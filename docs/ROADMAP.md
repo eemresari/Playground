@@ -22,16 +22,16 @@ uygulamanın efekt kütüphanesine eklenir. `architect` her faz planında "küt�
 ## F1: Arayüz tasarımı (Claude Design) · ADR-0011
 
 Kod yazılmaz. Tasarımı kullanıcı seçer. Süreç: `/tasarim` skill'i.
-- [ ] Tasarım dili (design system): renk (koyu, düşük parlaklık, projektör odası için), tipografi, boşluk, bileşenler.
+- [x] Tasarım dili (design system): renk (koyu, düşük parlaklık, projektör odası için), tipografi, boşluk, bileşenler.
       2–3 varyasyon → kullanıcı seçer.
-- [ ] Ana ekranlar, her biri için 2–3 varyasyon → kullanıcı seçer:
+- [x] Ana ekranlar, her biri için 2–3 varyasyon → kullanıcı seçer:
   - Sahne görünümü: Outliner + Viewport + Inspector + "bağla" akışı (parametreyi sinyale bağlama)
   - Önizleme/çıktı düzeni: Program · Preview · Simülasyon · projektör penceresi durumu
   - Vision paneli: maske, kenar alanı, iskelet, el noktaları, yüz koruma katmanları
   - Kurulum: kamera/projektör seçimi, kalibrasyon
   - Kütüphane: efekt/operatör/varlık tarayıcısı, içe aktarma
   - Telefon kumandası (mobil)
-- [ ] Seçilenler `docs/design/README.md`'ye bağlantılarıyla yazılır, ADR-0011'e "seçilen tasarım" eklenir.
+- [x] Seçilenler `docs/design/README.md`'ye bağlantılarıyla yazılır, ADR-0011'e "seçilen tasarım" eklenir.
 - **Kabul:** Her ekran için kullanıcının seçtiği tasarım kayıtlı. F6 ve sonrası UI işi bu tasarımlara göre yapılır.
 
 ## F2: Test altyapısı + mevcut uygulamanın güvenlik ağı
@@ -100,3 +100,6 @@ yüzey mapping · Node görünümü · TD köprüsü / `.toe` · ses üretimi ·
 ## Notlar ve ölçümler
 
 Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
+
+- _F1 (2026-11-30):_ Kod yok, ölçüm yok. 7/7 ekran için seçilen tasarım `docs/design/README.md` ve ADR-0011'de.
+  Açık sorular (V kısayolu, Ayarlar ekranı, tarayıcı kısayolu, telefonda sensör sekmesi) README'de.

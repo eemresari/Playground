@@ -35,4 +35,14 @@ B. Kod yazılmadan önce (F1) tasarım dili ve ana ekranlar Claude Design ile ta
 
 ## Seçilen tasarımlar
 
-(F1'de doldurulacak.)
+F1'de (2026-11-30) kullanıcı seçti. Ayrıntı, bağlantılar ve seçilmeyenler: `docs/design/README.md`.
+
+| Ekran | Seçilen |
+|---|---|
+| Tasarım dili | Stüdyo: B · Konsol renkleri + C · Sahne biçimi (Manrope + DM Mono, 40 px yuvarlak kontroller) |
+| Sahne görünümü | A · Üç panel (Outliner · Viewport · Inspector), bağlama "+ Bağla" menüsüyle |
+| Önizleme / çıktı | 1 · Tek monitör (1–4 görünüm) + projektör kartı |
+| Vision paneli | Dört düzen ayardan seçilir (Katman listesi · İşlem hattı · Katman mozaiği · Karışık), varsayılan Katman listesi |
+| Kurulum / kalibrasyon | 1 · Sihirbaz (6 adım) |
+| Kütüphane / içe aktarma | 1 · Panel sekmesi + 2 · Tam ekran tarayıcı (içe aktarma raporu) |
+| Telefon kumandası | A · Kontrol listesi (yayınlanan parametreler + Karart) |
