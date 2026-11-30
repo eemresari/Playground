@@ -1,0 +1,106 @@
+{
+  "ad": "silhouette-glow",
+  "commit": "be1eaa9",
+  "dirty": true,
+  "tarih": "2026-11-30T21:06:03.834Z",
+  "platform": "darwin-arm64",
+  "tarayici": "159.0.8154.6",
+  "adapter": "apple/metal-3",
+  "url": "http://localhost:5199/?testmask=1",
+  "sahne": {
+    "layers": [
+      {
+        "id": "silhouetteGlow",
+        "params": {
+          "breath": 0
+        }
+      }
+    ],
+    "postfx": {
+      "bloom": {
+        "enabled": false
+      }
+    }
+  },
+  "seed": 12345,
+  "tekrar": 5,
+  "degerler": {
+    "offsets": [
+      -0.03,
+      -0.006,
+      0.005,
+      0.015,
+      0.03,
+      0.15
+    ],
+    "rgb": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        94.22,
+        73,
+        53
+      ],
+      [
+        51.44,
+        38.44,
+        26
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  "yayilim": {
+    "rgb": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  "tolerans": {
+    "rgb": 2
+  }
+}

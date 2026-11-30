@@ -49,7 +49,8 @@ export const config = {
     lo: 0.35, // düşürmek maskeyi genişletir
     hi: 0.65,
     // ?testmask=1: sentetik silüet (maske uzayı, v aşağı; x en-boy ile ölçekli)
-    testShape: { headR: 0.1, headY: 0.22, torsoRx: 0.2, torsoRy: 0.42, torsoY: 0.72 },
+    testShape: { headR: 0.1, headY: 0.22, torsoRx: 0.2, torsoRy: 0.42, torsoY: 0.72,
+      face: true }, // face: testmask'te de yüz elipsi üret (yüz koruma testi; kısma yine platformda)
   },
 
   // Segmentasyon girdisi iyileştirme (sadece modele giden kare; 1 = kapalı). Karanlık odada artır.
@@ -84,6 +85,8 @@ export const config = {
     fadeStep: 0.05, // sonra kısma her karede bu kadar azalır
     spawnMargin: 0.0, // elipsin bu oran dışına kadar yaprak doğmaz
     dim: 0.85, // yüz üstündeki gövde ışığı ve parçacık kısma oranı
+    // ADR-0006: kısmanın alt sınırı. Panel, sahne kaydı ya da kod dim'i bunun altına indiremez (platformda zorlanır).
+    dimMin: 0.7,
     soft: 0.35, // kısma kenarı yumuşaklığı (yarıçap oranı)
   },
 
@@ -135,17 +138,29 @@ export const config = {
     // Siyah zemin: bloom'un en geniş mip'i ekran köşesine kadar ~0.002 (lineer) kuyruk bırakır. Son işlemin EKLEDİĞİ
     // ışıktan bu kadar çıkarılır → gövdeden uzak zemin tam siyah kalır (sahne kaydına girmez).
     blackFloor: 0.006,
+    // Hale sınırı: son işlemin EKLEDİĞİ ışık (bloom/anamorfik/iz/gren) silüet kenarından uzaklaştıkça sıfıra iner. Birim: maske
+    // kare yüksekliği (v ekseni; efektlerin distTex ölçüsüyle aynı). Kenara (haloRadius - haloFade)'den yakın her yerde ışık tam, haloRadius'ta
+    // tam sıfır, arası smoothstep. Maske ya da gövde yoksa sınırlama kapalı (blackFloor yine geçerli). Sahne kaydına girmez.
+    // 0.30/0.15: ışık kenardan 0.15 kare yüksekliğine kadar tam, 0.30'da sıfır. Ölçüm (gommage bodyLight 1, varsayılan bloom, torso
+    // satırı): sınırsız halede kenardan 0.1'de 66/255, 0.4'te hâlâ 16/255 (köşelere uzanan kuyruk, E5'te 17/255). 0.22/0.12 denendi:
+    // 0.18'de halenin yarısından çoğunu (48→20) siliyordu, gövde yakını fazla soluyordu; 0.30'da yakın hale (≤0.15) bire bir kalır.
+    // E5'te silüet kenarına en yakın köşe yaması ~0.4 uzakta, yani 0.30 sıfır noktasının ötesinde (pay ~0.1).
+    haloRadius: 0.3,
+    haloFade: 0.15,
   },
 
   // Kenara uzaklık alanı (engine/distanceField.js): düşük çözünürlük yeter, yumuşak filtrelenir.
   distanceField: {
     width: 192, // yükseklik maskenin en-boyundan
     holeMaxArea: 0.004, // kadraj kenarına bağlı olmayan bu orandan küçük boşluklar (yüzde göz/ağız) gövde sayılır
+    outsideRange: 0.5, // silüet DIŞI uzaklık dokusunun kapsadığı en büyük uzaklık (kare yüksekliği); postfx.haloRadius'tan büyük olmalı
   },
 
   // Kamera ↔ projektör kalibrasyonu (calib/). Noktalar [0,1] uzayında (u sağa, v aşağı).
   calibration: {
     storageKey: 'gommage.calibration',
+    // solveHomography: |det(H)| / ‖H‖³ (normalize uzayda) bunun altındaysa çözüm tekil sayılır → null
+    singularRelDet: 1e-9,
     defaultPoints: [
       [0.2, 0.2],
       [0.8, 0.2],

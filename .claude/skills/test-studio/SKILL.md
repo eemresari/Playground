@@ -5,37 +5,60 @@ description: Stüdyo projesinin test tarifi - birim (Vitest) ve e2e (Playwright,
 
 # /test-studio
 
-> **Durum:** Test altyapısı F2'de kurulacak. F2 bitince bu dosyadaki komutlar ve yollar gerçek değerlerle
-> güncellenir. Şu an "(F2)" işaretli her şey **plandır, henüz yok**.
+> F2'de kuruldu (ADR-0013). Yapılandırma: `app/vite.config.js` (test bloğu), `app/playwright.config.js`,
+> tüm eşik/tolerans/süreler `app/test/e2e/e2e.config.js`. Testte sabit sayı yazma, config'e ekle.
 
-## Komutlar
-| Ne | Komut | Durum |
+## Komutlar (`cd app`)
+| Ne | Komut | Süre (M-serisi) |
 |---|---|---|
-| Build | `cd app && npm run build` | var |
-| Birim testleri | `npm test` (Vitest) | (F2) |
-| E2E | `npm run test:e2e` (Playwright) | (F2) |
+| Build | `npm run build` | |
+| Birim testleri | `npm test` (Vitest 5, `test/unit/**/*.test.js`, Node ortamı) | ~0,5 s |
+| E2E | `npm run test:e2e` (Playwright 1.65, `test/e2e/*.spec.js`) | ~1,1 dk |
+| Baseline güncelle | `npm run test:e2e:update` (`--update-snapshots=all`) | |
+| Tek test tekrar | `npx playwright test -g "E3" --repeat-each=10` | |
 | E2E Electron | `npm run test:e2e:electron` | (F3) |
 
-## Zorunlu kontroller (her faz, her e2e koşusu)
-1. **Konsol:** `console.error` ve yakalanmamış hata yok.
-2. **Siyah zemin:** Projektör çıktısında efekt dışı bölge piksel düzeyinde `(0,0,0)`.
-3. **Yüz koruma:** Test yüzünün elipsindeki parlaklık, aynı efektin yüz dışındaki parlaklığının eşik oranının altında.
-4. **Regresyon:** Baseline varsa piksel imzaları tolerans içinde.
+İlk kurulum: `npx playwright install chromium`, `npm run fetch-models` (modeller gitignore'da). `global-setup.js`
+eksik model/Chromium'da anlaşılır hatayla düşer, sahte kamera videosunu yoksa üretir.
 
-## Headless Chromium (doğrulanacak, F2)
-- WebGPU: headless'ta WebGPU'nun açılması için gereken bayraklar macOS'ta denenecek. Eski projede headless Edge +
-  sahte kamera ile doğrulama yapılmıştı (`docs/archive/PLAN-v1.md` §11 notları).
-- Sahte kamera: `--use-fake-ui-for-media-stream`, `--use-fake-device-for-media-stream`,
-  `--use-file-for-fake-video-capture=<dosya.y4m|mjpeg>`. Test videoları `app/test/fixtures/` (F2).
-- Sentetik maske: `?testmask=1` (mevcut app'te var). Model seçimi: `?model=selfie|poseLite|poseFull`.
+Koşu disiplini: geliştirirken bir kez koş, yalnız düşen testi `--repeat-each` ile tekrarla. Tam paketi 3 kez
+koşmak yalnız faz kapısında (K2).
+
+## Zorunlu kontroller (her faz, her e2e koşusu)
+1. **Konsol:** `console.error` ve `pageerror` yok (`helpers/console.js`; `warning` sayılmaz, Chromium her açılışta
+   GL uyarısı basar). İzin listesi `e2e.config.js`'te, boş tutulur.
+2. **Gerçek WebGPU:** `assertRealWebGPU` (`helpers/gpu.js`): `isWebGPUBackend === true` **ve** adaptör
+   `swiftshader` değil **ve** `isFallbackAdapter === false`. Yalnız `isWebGPUBackend` yetmez (headless shell'de
+   SwiftShader'da da true döner).
+3. **Siyah zemin** (`black.spec.js`): boş sahnede tüm pikseller 0; efektli sahnede 4 köşe yaması 0. Her siyah testi
+   pozitif kontrol taşır (WebGPU + döngü canlı + gövde yanıyor), yoksa çizmeyen ekran yanlış-geçer.
+4. **Yüz koruma** (`face.spec.js`, `?testmask=1`): yüz/gövde oranı **lineer ışıkta** ≤ 0.20 (bloom açık ≤ 0.25).
+5. **Regresyon** (`signatures.spec.js`): baseline piksel imzaları tolerans içinde.
+
+## Headless Chromium (F2'de doğrulandı, macOS Metal)
+- `headless: true`, **`channel: 'chromium'` zorunlu** (kanalsız headless shell SwiftShader verir → device lost).
+  Bayraklar: `--enable-unsafe-webgpu --ignore-gpu-blocklist`. Yedek: `channel: 'chrome'` (sistem Chrome).
+- Sahte kamera: `--use-fake-ui-for-media-stream --use-fake-device-for-media-stream
+  --use-file-for-fake-video-capture=<y4m>`. Video `scripts/make-fake-video.mjs` ile üretilir (Y4M I420 640×360,
+  silüet `config.mask.testShape`'ten), `test/fixtures/generated/` (gitignore).
+- `?testmask=1`: sentetik silüet + `config.mask.testShape.face` ile yüz elipsi (`faceTracker.setTest`).
+- Ortam denemesi: `node test/e2e/spike.mjs <new-headless|chrome|shell|headed|swiftshader>` (dev server 5199'da açık).
 
 ## Piksel okuma
-- Mevcut app'te render hedefi okunurken satır 0 = üst (PLAN-v1 Faz 3 notu). Yeni yardımcıda bunu testle sabitle.
-- Toleranslar: renk ±2/255 (HalfFloat → 8 bit), konum ±1 px. Farklı tolerans gerekiyorsa test içinde gerekçeyle yaz.
+- Birincil: popup (Çıktı penceresi) ekran görüntüsü → `pngjs` (`helpers/pixels.js`). Satır 0 = üst.
+- Yedek: `renderer.readRenderTargetPixelsAsync(engine.rt, …)` → `Uint16Array` (HalfFloat, lineer), satır 0 = üst.
+- Toleranslar `e2e.config.js`'te: renk ±2/255, konum ±1 px.
+- Determinizm: `helpers/seed.js` `Math.random`'ı tohumlar (seed config'te). Sahne `localStorage[config.scene.storageKey]`
+  ile kurulur.
 
 ## Baseline kuralları
-- Baseline'lar `app/test/baselines/` (F2) altında, hangi commit'te ve hangi girdiyle üretildiği yazılı.
-- Güncelleme yalnız bilinçli davranış değişikliğinde, gerekçe ve kullanıcı onayıyla.
+- `app/test/baselines/<ad>.json` (ortak) ve `app/test/baselines/<platform>/<ad>.json` (platforma özel, önce bu okunur).
+  Her dosyada commit, `dirty`, platform, adaptör, tarayıcı sürümü, seed ve tekrar sayısı yazılı.
+- Platform/adaptör uyuşmazlığında test düşmez, `baseline-uyari` annotation'ı + uyarı verir. Başka platformda
+  `test:e2e:update` platform klasörüne yazar, ortak dosyayı ezmez.
+- Normal koşuda baseline yoksa test düşer. Güncelleme yalnız bilinçli davranış değişikliğinde, gerekçe ve kullanıcı
+  onayıyla; faz commit'inden sonra `dirty: false` için yeniden üretilir.
+- `gommage-particles` toleransı geniştir (±%50): "parçacık var mı" kontrolüdür, ince regresyon referansı değildir.
 
 ## Kullanıcı kontrolüne kalanlar
 Gerçek webcam + kişi, gerçek projektör hizası, Windows/RTX 5070 performansı, ikinci ekran seçimi, görsel beğeni.

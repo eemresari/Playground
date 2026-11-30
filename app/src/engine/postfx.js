@@ -8,10 +8,12 @@
 // Göz güvenliği: rt'deki gövde ışığı zaten yüzde kısılmış. Son işlemin EKLEDİĞİ ışık (bloom/anamorfik/iz/gren)
 // yüze taşabileceği için yalnızca bu fark yeniden faceK ile çarpılır: final = base + max(out - base, 0) × faceK.
 // Siyah zemin: bloom/anamorfik ışığı gövde çevresine yayar (projeksiyonda doğal hâle); gren çarpımsal → siyah siyah kalır.
-// Bloom'un uzak kuyruğu (ekran köşesine kadar ~0.002) eklenen ışıktan blackFloor çıkarılarak kesilir.
+// Bloom'un uzak kuyruğu (ekran köşesine kadar ~0.002) eklenen ışıktan blackFloor çıkarılarak kesilir. Ayrıca eklenen ışık
+// silüet kenarından config.postfx.haloRadius'tan uzakta sıfıra iner (smoothstep, haloFade genişliğinde): gövde parlakken
+// bloom'un geniş mip kuyruğu blackFloor'u aşıp uzak zemini (ekran köşelerini) aydınlatmasın. Base (b0) ışığına dokunulmaz.
 
 import * as THREE from 'three/webgpu';
-import { texture, uv, uniform, vec4, max } from 'three/tsl';
+import { texture, uv, uniform, vec4, max, smoothstep, float } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { anamorphic } from 'three/addons/tsl/display/AnamorphicNode.js';
 import { afterImage } from 'three/addons/tsl/display/AfterImageNode.js';
@@ -70,11 +72,13 @@ export class PostFX {
 
   /**
    * @param {THREE.RenderTarget} rt projektör sahnesinin çizildiği hedef
-   * @param {(projUV:any) => {faceK:any, inside:any}} projParts projektör uv'si (v aşağı) → yüz kısması / kamera kapsamı
+   * @param {(projUV:any) => {maskUV:any, faceK:any, inside:any}} projParts projektör uv'si (v aşağı) → maske uv'si / yüz kısması / kamera kapsamı
+   * @param {(maskUV:any) => any} outsideDist maske uv'si → silüet kenarına dış uzaklık (kare yüksekliği; gövdede ya da maskesizken 0)
    */
-  constructor(rt, projParts) {
+  constructor(rt, projParts, outsideDist) {
     this.input = texture(rt.texture); // uv() varsayılanı: rt'nin örnekleme koordinatı = projektör uv'si (v aşağı)
     this.parts = projParts(uv());
+    this.outsideDist = outsideDist;
     this.U = {
       damp: uniform(0),
       anaIntensity: uniform(0),
@@ -83,6 +87,8 @@ export class PostFX {
       anaColor: uniform(new THREE.Color()),
       filmIntensity: uniform(0),
       blackFloor: uniform(config.postfx.blackFloor),
+      haloRadius: uniform(config.postfx.haloRadius),
+      haloFade: uniform(config.postfx.haloFade),
     };
     this.material = new THREE.NodeMaterial();
     this.material.name = 'PostFX';
@@ -146,9 +152,11 @@ export class PostFX {
     }
     if (p.film.enabled) out = film(out, U.filmIntensity);
 
-    const { faceK, inside } = this.parts;
+    const { maskUV, faceK, inside } = this.parts;
     const b0 = base.rgb;
-    const added = max(out.rgb.sub(b0).sub(U.blackFloor), 0).mul(faceK).mul(inside);
+    // Hale sınırı: dış uzaklık haloRadius - haloFade'e kadar 1, haloRadius'ta 0. Dokuda 0 = gövde / sınırlama kapalı → 1.
+    const haloK = float(1).sub(smoothstep(U.haloRadius.sub(U.haloFade), U.haloRadius, this.outsideDist(maskUV)));
+    const added = max(out.rgb.sub(b0).sub(U.blackFloor), 0).mul(faceK).mul(inside).mul(haloK);
     this.material.fragmentNode = vec4(b0.add(added), 1);
     this.material.needsUpdate = true;
 

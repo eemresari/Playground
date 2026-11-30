@@ -1,0 +1,40 @@
+{
+  "ad": "gommage-particles",
+  "commit": "be1eaa9",
+  "dirty": true,
+  "tarih": "2026-11-30T21:05:42.230Z",
+  "platform": "darwin-arm64",
+  "tarayici": "159.0.8154.6",
+  "adapter": "apple/metal-3",
+  "url": "http://localhost:5199/?testmask=1",
+  "sahne": {
+    "layers": [
+      {
+        "id": "gommage"
+      }
+    ],
+    "postfx": {
+      "bloom": {
+        "enabled": false
+      }
+    }
+  },
+  "seed": 12345,
+  "tekrar": 5,
+  "degerler": {
+    "count": 16623,
+    "runs": [
+      17290,
+      18014,
+      15569,
+      15710,
+      16532
+    ]
+  },
+  "yayilim": {
+    "count": 2445
+  },
+  "tolerans": {
+    "count": 8311.5
+  }
+}

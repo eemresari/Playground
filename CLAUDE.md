@@ -52,6 +52,9 @@ nesne ekle, özellik ver, parametreleri sinyallere bağla, projektöre yansıt, 
 ## Komutlar (app/, F2 ve F5'te güncellenecek)
 - `npm install` (postinstall MediaPipe wasm'ı kopyalar), `npm run fetch-models`
 - `npm run dev`: Vite dev server · `npm run build`
+- `npm test`: birim (Vitest) · `npm run test:e2e`: e2e (Playwright, headless Chromium + WebGPU)
+- `npm run test:e2e:update`: baseline yeniden üret (yalnız bilinçli davranış değişikliğinde, onayla)
+- İlk kurulumda bir kez: `npx playwright install chromium` ve `npm run fetch-models`
 
 ## Ortam
 macOS (geliştirme) ve Windows + NVIDIA RTX 5070 (sahne). Chromium tabanlı WebGPU (Chrome; F3 sonrası Electron).
