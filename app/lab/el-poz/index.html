@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Lab: el / poz (MediaPipe)</title>
+<style>body { background: #000; color: #ccc; font: 12px system-ui, sans-serif; margin: 8px; } canvas { display: block; max-width: 640px; border: 1px solid #333; } pre { white-space: pre-wrap; }</style>
+</head>
+<body>
+<pre id="log">çalışıyor…</pre>
+<canvas id="view" width="342" height="362"></canvas>
+<script type="module">
+// el-poz: MediaPipe tasks-vision (HandLandmarker, PoseLandmarker, GestureRecognizer, ImageSegmenter) IMAGE ve VIDEO modu.
+// VIDEO modu: fikstür görseli her kare canvas'a çizilir, detectForVideo(canvas, ts). Ölçüm ham değer olarak window.lab'e yazılır.
+// Elle deneme: ?kaynak=kamera → gerçek kamera + canlı landmark çizimi (kullanıcı kontrolü; otomatik teste girmez).
+import { FilesetResolver, HandLandmarker, PoseLandmarker, GestureRecognizer, ImageSegmenter, DrawingUtils } from '@mediapipe/tasks-vision';
+import { defineLab, THREE } from '../_shared/harness.js';
+import { summarize } from '../_shared/stats.js';
+import { lab as labCfg } from '../config.js';
+import { elPoz as cfg } from './config.js';
+
+// MediaPipe wasm bilgi mesajlarını console.error ile basar ("INFO: Created TensorFlow Lite XNNPACK delegate for CPU.").
+// Konsol toplayıcı (K5) bunu hata sayar; INFO ön ekli satırlar console.info'ya yönlendirilir, gerçek hatalar olduğu gibi kalır.
+// F7 bulgusu: üründe de aynı bilgi satırı console.error'a düşüyor.
+const nativeError = console.error.bind(console);
+console.error = (...args) => (typeof args[0] === 'string' && /^INFO:/.test(args[0]) ? console.info(...args) : nativeError(...args));
+
+const log = document.getElementById('log');
+const view = document.getElementById('view');
+const vctx = view.getContext('2d');
+const say = (s) => { log.textContent += `\n${s}`; };
+
+const loadImage = async (url) => {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  return img;
+};
+const r3 = (v) => (v == null ? null : +v.toFixed(3));
+const mean = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : null);
+
+defineLab({
+  id: 'el-poz',
+  async run(ctx) {
+    const kaynak = ctx.params.get(labCfg.audio.params.kaynak) ?? 'dosya';
+    const wantDelegate = (ctx.params.get('delegate') ?? cfg.delegate).toUpperCase();
+    const values = { kaynak, delegate: null, delegateFallback: false, load: {}, image: {}, video: {}, wasmPath: cfg.wasmPath };
+    ctx.api.values = values;
+
+    const fileset = await FilesetResolver.forVisionTasks(cfg.wasmPath);
+
+    // Görev oluşturma: GPU kurulamazsa CPU'ya düşer (values.delegate gerçek kullanılanı yazar)
+    let delegate = wantDelegate;
+    const create = async (name, factory) => {
+      const t0 = performance.now();
+      let task;
+      try {
+        task = await factory(delegate);
+      } catch (e) {
+        if (delegate !== 'GPU') throw e;
+        console.warn(`[el-poz] ${name}: GPU delegate kurulamadı (${e?.message ?? e}); CPU'ya düşülüyor`);
+        delegate = 'CPU';
+        values.delegateFallback = true;
+        task = await factory('CPU');
+      }
+      values.load[name] = { ms: r3(performance.now() - t0), delegate };
+      return task;
+    };
+    const base = (path, d) => ({ modelAssetPath: path, delegate: d });
+    const tasks = {};
+    const need = new Set(kaynak === 'kamera' ? cfg.camera.frameTask : ['hand', 'gesture', 'poseLite', 'poseFull', 'seg']);
+    if (need.has('hand')) tasks.hand = await create('hand', (d) => HandLandmarker.createFromOptions(fileset, { baseOptions: base(cfg.models.hand, d), runningMode: 'IMAGE', numHands: cfg.numHands }));
+    if (need.has('gesture')) tasks.gesture = await create('gesture', (d) => GestureRecognizer.createFromOptions(fileset, { baseOptions: base(cfg.models.gesture, d), runningMode: 'IMAGE', numHands: cfg.numHands }));
+    for (const k of ['poseLite', 'poseFull']) {
+      if (need.has(k)) tasks[k] = await create(k, (d) => PoseLandmarker.createFromOptions(fileset, { baseOptions: base(cfg.models[k], d), runningMode: 'IMAGE', numPoses: cfg.numPoses }));
+    }
+    if (need.has('seg')) tasks.seg = await create('seg', (d) => ImageSegmenter.createFromOptions(fileset, { baseOptions: base(cfg.models.selfie, d), runningMode: 'IMAGE', outputConfidenceMasks: true, outputCategoryMask: false }));
+    values.delegate = delegate;
+    say(`görevler hazır (delegate ${delegate}${values.delegateFallback ? ', GPU düştü' : ''})`);
+
+    const du = new DrawingUtils(vctx);
+    const drawOverlay = (res) => {
+      for (const lm of res.hand ?? []) {
+        du.drawConnectors(lm, HandLandmarker.HAND_CONNECTIONS, { color: cfg.overlay.handColor, lineWidth: cfg.overlay.lineWidth });
+        du.drawLandmarks(lm, { color: cfg.overlay.handColor, radius: cfg.overlay.pointRadius });
+      }
+      for (const lm of res.pose ?? []) {
+        du.drawConnectors(lm, PoseLandmarker.POSE_CONNECTIONS, { color: cfg.overlay.poseColor, lineWidth: cfg.overlay.lineWidth });
+        du.drawLandmarks(lm, { color: cfg.overlay.poseColor, radius: cfg.overlay.pointRadius });
+      }
+    };
+
+    // ---- Elle deneme: gerçek kamera, canlı döngü (ready kısa bir ısınmadan sonra çözülür) ----
+    if (kaynak === 'kamera') {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: cfg.camera.width, height: cfg.camera.height } });
+      const video = document.createElement('video');
+      video.srcObject = stream;
+      video.muted = true;
+      video.playsInline = true;
+      await video.play();
+      view.width = video.videoWidth;
+      view.height = video.videoHeight;
+      for (const t of Object.values(tasks)) t.setOptions({ runningMode: 'VIDEO' });
+      let ts = 0;
+      const loop = () => {
+        ts += cfg.video.tickMs;
+        vctx.drawImage(video, 0, 0);
+        const res = { hand: tasks.hand?.detectForVideo(view, ts).landmarks, pose: tasks.poseLite?.detectForVideo(view, ts).landmarks };
+        drawOverlay(res);
+        requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+      values.camera = { width: video.videoWidth, height: video.videoHeight };
+      return { values };
+    }
+
+    // ---- IMAGE modu ----
+    const imgs = {};
+    for (const [k, url] of Object.entries(cfg.images)) imgs[k] = await loadImage(url);
+
+    const timeCalls = (fn) => {
+      const t0 = performance.now();
+      const first = fn();
+      const cold = performance.now() - t0;
+      const warm = [];
+      for (let i = 0; i < cfg.image.warmCalls; i++) {
+        const t = performance.now();
+        fn();
+        warm.push(performance.now() - t);
+      }
+      return { first, coldMs: r3(cold), warmMs: summarize(warm) };
+    };
+    const handInfo = (res) => ({
+      count: res.landmarks.length,
+      landmarks: res.landmarks.map((l) => l.length),
+      scores: res.handedness.map((h) => r3(h[0]?.score)),
+      handedness: res.handedness.map((h) => h[0]?.categoryName),
+    });
+    const poseInfo = (res) => ({
+      count: res.landmarks.length,
+      landmarks: res.landmarks.map((l) => l.length),
+      // poz skoru: landmark görünürlüğünün (visibility) ortalaması
+      scores: res.landmarks.map((l) => r3(mean(l.map((p) => p.visibility ?? 0)))),
+    });
+    for (const [imgName, img] of Object.entries(imgs)) {
+      const out = (values.image[imgName] = { width: img.naturalWidth, height: img.naturalHeight });
+      if (tasks.hand) {
+        const t = timeCalls(() => tasks.hand.detect(img));
+        out.hand = { ...handInfo(t.first), coldMs: t.coldMs, warmMs: t.warmMs };
+      }
+      if (tasks.gesture) {
+        const t = timeCalls(() => tasks.gesture.recognize(img));
+        const g = t.first;
+        out.gesture = {
+          count: g.landmarks.length,
+          landmarks: g.landmarks.map((l) => l.length),
+          gestures: g.gestures.map((x) => x[0]?.categoryName),
+          scores: g.gestures.map((x) => r3(x[0]?.score)),
+          coldMs: t.coldMs,
+          warmMs: t.warmMs,
+        };
+      }
+      for (const k of ['poseLite', 'poseFull']) {
+        if (!tasks[k]) continue;
+        const t = timeCalls(() => tasks[k].detect(img));
+        out[k] = { ...poseInfo(t.first), coldMs: t.coldMs, warmMs: t.warmMs };
+      }
+      if (tasks.seg) {
+        const t = timeCalls(() => {
+          const res = tasks.seg.segment(img);
+          const m = res.confidenceMasks?.[0];
+          const info = m ? { width: m.width, height: m.height } : null;
+          res.close?.();
+          return info;
+        });
+        out.seg = { mask: t.first, coldMs: t.coldMs, warmMs: t.warmMs };
+      }
+    }
+    say(`IMAGE: ${JSON.stringify(values.image.victory?.hand?.count)} el (victory), ${JSON.stringify(values.image.male?.poseLite?.count)} poz (male)`);
+
+    // ---- VIDEO modu: fikstür her kare canvas'a çizilir ----
+    for (const t of Object.values(tasks)) await t.setOptions({ runningMode: 'VIDEO' });
+    const frame = document.createElement('canvas');
+    const fctx = frame.getContext('2d');
+    let ts = 0; // görev başına zaman damgası kesin artan olmalı: etiketler arasında da sürer
+    for (const [label, spec] of Object.entries(cfg.video.labels)) {
+      const img = imgs[spec.image];
+      frame.width = img.naturalWidth;
+      frame.height = img.naturalHeight;
+      const last = {}; // son kare sonuç özeti (ham)
+      const stats = { drawMs: [] };
+      const step = (i) => {
+        ts += cfg.video.tickMs;
+        const t0 = performance.now();
+        fctx.drawImage(img, 0, 0);
+        const t1 = performance.now();
+        for (const name of spec.tasks) {
+          if (name === 'hand') last.hand = handInfo(tasks.hand.detectForVideo(frame, ts));
+          else if (name === 'gesture') {
+            const g = tasks.gesture.recognizeForVideo(frame, ts);
+            last.gesture = { count: g.landmarks.length, gestures: g.gestures.map((x) => x[0]?.categoryName) };
+          } else if (name === 'poseLite' || name === 'poseFull') last[name] = poseInfo(tasks[name].detectForVideo(frame, ts));
+          else if (name === 'seg') {
+            const res = tasks.seg.segmentForVideo(frame, ts);
+            const m = res.confidenceMasks?.[0];
+            last.seg = m ? { width: m.width, height: m.height } : null;
+            // ürün yolu (src/input/segmenter.js): maske kare başı CPU'ya kopyalanır; GPU okuması ölçüme girer
+            if (m && cfg.video.readMaskData) last.seg.sum = m.getAsFloat32Array()[0];
+            res.close?.();
+          }
+        }
+        if (i >= 0) stats.drawMs.push(t1 - t0);
+      };
+      const m = await ctx.measure(`video_${label}`, cfg.video.frames, step, { warmup: cfg.video.warmup });
+      values.video[label] = { image: spec.image, tasks: spec.tasks, last, drawMs: summarize(stats.drawMs), frames: m.frames };
+    }
+    // Son çizim (görsel denetim için)
+    const lastImg = imgs.male;
+    view.width = lastImg.naturalWidth;
+    view.height = lastImg.naturalHeight;
+    vctx.drawImage(lastImg, 0, 0);
+    values.threeRevision = THREE.REVISION;
+    say(`VIDEO tamam: ${Object.keys(values.video).join(', ')}`);
+    return { values };
+  },
+});
+</script>
+</body>
+</html>

@@ -38,6 +38,7 @@ app/electron/            masaüstü kabuğu (F3 kanıtı, ADR-0002): main.js, ru
   render: three.js WebGPU, projektör uzayı, saf siyah çıktı, yüz koruma
   girdi: kamera · segmentasyon · el/poz · ses analizi
 ui
+  çatısız vanilla ESM, paneller dockview-core, kontroller tasarıma göre (ADR-0015)
   Sahne görünümü (Outliner · Viewport · Inspector · "bağla")   → önce
   Node görünümü                                                → sonra
   pencereler: Program · Preview · Simülasyon · Vision katmanları · projektör çıktısı

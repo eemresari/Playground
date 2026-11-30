@@ -144,3 +144,36 @@ describe('scripts: Electron kabuğu ve paketleme (U-SCR, K20)', () => {
     expect(pkg.scripts['test:e2e:electron']).toBeTruthy();
   });
 });
+
+// F4 K23 / U-SCR: yeni script'ler (make-test-audio, fetch-lab-fixtures, fetch-models eki) ve lab npm script'leri.
+describe('scripts: F4 yeni script\'ler (U-SCR, K23)', () => {
+  const f4 = ['make-test-audio.mjs', 'fetch-lab-fixtures.mjs', 'fetch-models.mjs', 'make-lab-atlas.mjs'];
+
+  it('K23 U-SCR-11 F4 script\'leri var ve taranan kümede', () => {
+    const files = readdirSync(scriptsDir);
+    for (const f of f4) expect(files, f).toContain(f);
+  });
+
+  it('K23 U-SCR-12 F4 script\'leri alt süreç, kabuk betiği ve mutlak yol kullanmaz; yollar path ile, lab/config.js göreli içe aktarılır', () => {
+    for (const f of f4) {
+      const src = noComments(readFileSync(resolve(scriptsDir, f), 'utf8'));
+      expect(/child_process/.test(src), `${f}: child_process`).toBe(false); // indirme fetch ile, üretim saf Node
+      expect(/\bshell\s*:/.test(src), `${f}: shell`).toBe(false);
+      expect(/\b(?:exec|execSync|spawn|spawnSync|execFile|execFileSync)\s*\(/.test(src), `${f}: alt süreç çağrısı`).toBe(false);
+      expect(/['"`][^'"`\n]*\.(sh|bat|cmd|ps1)['"`]/.test(src), `${f}: kabuk betiği`).toBe(false);
+      expect(/['"`](?:[A-Za-z]:\\|\/Users\/|\/home\/)/.test(src), `${f}: mutlak yol`).toBe(false);
+      expect(/['"`][^'"`\n]*\\[^'"`\n]*['"`]/.test(src.replace(/\\[nrt0'"`\\$]/g, '')), `${f}: ters bölülü yol`).toBe(false);
+      if (/node:fs/.test(src)) expect(/node:path/.test(src), `${f}: node:path yok`).toBe(true);
+      if (/make-test-audio|fetch-lab-fixtures/.test(f)) expect(src, `${f}: lab/config.js`).toMatch(/from\s+['"]\.\.\/lab\/config\.js['"]/);
+    }
+  });
+
+  it('K23 U-SCR-13 lab npm script\'leri tanımlı, kabuksuz ve beklenen komutlara bağlı', () => {
+    expect(pkg.scripts.lab).toBe('vite --open /lab/');
+    expect(pkg.scripts['test:lab']).toBe('vitest run lab && playwright test test/e2e/lab');
+    expect(pkg.scripts['fetch-lab-fixtures']).toBe('node scripts/fetch-lab-fixtures.mjs');
+    for (const n of ['lab', 'test:lab', 'fetch-lab-fixtures']) expect(violations(pkg.scripts[n]), n).toEqual([]);
+    // npm test lab testlerini de koşar: vitest include'u (vite.config.js) lab/**/*.lab.test.js içerir (U-LAB-ISO-3 ayrıca doğrular)
+    expect(pkg.scripts.test).toBe('vitest run');
+  });
+});

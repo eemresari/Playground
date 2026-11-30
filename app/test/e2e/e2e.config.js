@@ -2,6 +2,7 @@
 // Eşik ve tolerans değerleri docs/phases/F2-plan.md §2 kabul kriterlerinden. T4/T6 sonuçlarıyla güncellenir.
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { lab as labCfg } from '../../lab/config.js';
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -96,6 +97,21 @@ export const e2e = {
       closedPollMs: 100,
       closedTimeoutMs: 3_000,
     },
+  },
+
+  // F4 lab testleri (E28-E35). Sayfa sayıları lab/config.js'te (readyTimeoutMs, insideMinLuma); burada test tarafı.
+  lab: {
+    base: '/lab/', // Vite dev: lab/index.html ve lab/<ad>/
+    revision: '181', // K6: THREE.REVISION
+    readyTimeoutMs: labCfg.readyTimeoutMs, // K: window.lab.ready (30 s)
+    testTimeoutMs: 90_000, // lab testi: açılış + ready (ölçüm dahil) + gözlem; Electron açılışı dahil
+    offlineObserveMs: 2_000, // K4: ready'den sonra dış istek gözlem süresi
+    metricsFile: 'test-results/f4-lab.json', // K9: { [proje]: { [anahtar]: değer } }
+    insideMinLuma: labCfg.insideMinLuma, // K8 pozitif kontrol (render denemeleri; bos'ta uygulanmaz: maske içi 0 beklenir)
+    // E28 bos: boş sahne, her piksel 0 (RenderTarget okuması + canvas ekran görüntüsü)
+    bos: { cornerMax: 0, maxChannel: 0, nonZero: 0, insideMeanLuma: 0 },
+    // E28: dizin sayfası beklenen bağlantılar en az bu denemeleri içerir (liste dizinden türetilir; tam eşleşme ayrıca dizinle)
+    indexMustInclude: ['bos'],
   },
 
   timeouts: {

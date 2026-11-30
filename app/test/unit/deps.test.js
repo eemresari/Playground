@@ -40,4 +40,13 @@ describe('bağımlılıklar (U-DEP, K21)', () => {
       expect(readJson(`node_modules/${name}/package.json`).version, name).toBe(all[name]);
     }
   });
+
+  it('F4 U-DEP-6 lab deneme paketleri devDependencies\'te, tam sürümle ve kurulu sürüm eşleşiyor', () => {
+    const lab = ['meyda', 'realtime-bpm-analyzer', 'web-audio-beat-detector', 'dockview-core', 'immer', 'valibot', 'msdf-bmfont-xml'];
+    for (const name of lab) {
+      expect(pkg.devDependencies?.[name], `${name} devDependencies'te değil`).toMatch(EXACT);
+      expect(pkg.dependencies?.[name], `${name} dependencies'te (ürüne girmemeli)`).toBeUndefined();
+      expect(readJson(`node_modules/${name}/package.json`).version, name).toBe(pkg.devDependencies[name]);
+    }
+  });
 });

@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Lab: sahne nesneleri (three dahili yükleyiciler)</title>
+<style>body { background: #000; color: #ccc; font: 12px system-ui, sans-serif; margin: 8px; } canvas { display: block; } pre { white-space: pre-wrap; }</style>
+</head>
+<body>
+<pre id="log">çalışıyor… (?tur=gltf|cizgi|sekil|gorsel|video|metin)</pre>
+<script type="module">
+// nesneler: sahne nesneleri, three 0.181 dahili yükleyiciler + three-msdf-text-utils. Her tür ışık × sentetik maske ile
+// çizilir (maske dışı siyah kalmalı). Maske uygulaması malzeme çıktısında: outputNode = vec4(output.rgb × maske × katman opaklığı, a).
+// Not (opaklık kuralı): Line2NodeMaterial şeffaflığı desteklemez (NoBlending); siyah zeminde rgb × opaklık eşdeğerdir.
+import * as THREE_CORE from 'three'; // yalnız tek-three kontrolü (instanceof); 'three/webgpu' ile aynı çekirdek olmalı
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
+import { Line2 } from 'three/examples/jsm/lines/webgpu/Line2.js';
+import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
+import { vec4, output, texture, screenUV, color } from 'three/tsl';
+import * as msdfBundle from 'three-msdf-text-utils'; // paketin UMD derlemesi (main): require('three') → three.cjs kopyası (bulgu)
+// paketin ESM kaynağı ('three' ile aynı çekirdek). src/index.js GLSL malzemesini de çeker (.glsl yükleyicisi yok); yalnız gereken iki modül alınır
+import MSDFTextGeometrySrc from 'three-msdf-text-utils/src/MSDFTextGeometry/index.js';
+import MSDFTextNodeMaterialSrc from 'three-msdf-text-utils/src/MSDFTextNodeMaterial/index.js';
+const msdfSrc = { MSDFTextGeometry: MSDFTextGeometrySrc, MSDFTextNodeMaterial: MSDFTextNodeMaterialSrc };
+import svgSource from './sekil.svg?raw';
+import { defineLab, THREE } from '../_shared/harness.js';
+import { maskTexture, insideRect } from '../_shared/mask.js';
+import { lab as labCfg } from '../config.js';
+import { nesneler as cfg } from './config.js';
+
+const log = document.getElementById('log');
+const say = (s) => { log.textContent += `\n${s}`; };
+const r3 = (v) => +v.toFixed(3);
+
+defineLab({
+  id: 'nesneler',
+  async run(ctx) {
+    const tur = ctx.params.get('tur') ?? 'gorsel';
+    const msdfKind = ctx.params.get('msdf') ?? cfg.metin.msdfImport; // 'src' | 'bundle'
+    const { MSDFTextGeometry, MSDFTextNodeMaterial } = msdfKind === 'bundle' ? msdfBundle : msdfSrc;
+    if (!cfg.turler.includes(tur)) throw new Error(`bilinmeyen tür "${tur}" (${cfg.turler.join('|')})`);
+    const r = await ctx.createRenderer({ timestamps: true });
+    const { width, height } = r;
+    const aspect = width / height;
+    const camera = new THREE.OrthographicCamera(-aspect, aspect, 1, -1, 0.1, 20);
+    camera.position.z = 5;
+    const scene = new THREE.Scene();
+    const values = { tur, aspect, ellipse: null, load: {} };
+
+    // Elips (maske) ölçüleri ortografik birimde: y ±1 = tüm yükseklik
+    const sh = labCfg.mask.shape;
+    const ellipse = { w: 2 * sh.rx * 2 * aspect, h: 2 * sh.ry * 2 };
+    values.ellipse = ellipse;
+
+    // ---- ışık × maske ----
+    const maskNode = texture(maskTexture(THREE, labCfg.mask), screenUV).r.mul(cfg.layerOpacity);
+    const masked = (material) => {
+      material.outputNode = vec4(output.rgb.mul(maskNode), output.a);
+      return material;
+    };
+    const basic = (params = {}) => masked(new THREE.MeshBasicNodeMaterial(params));
+
+    // ---- tek three kontrolü ----
+    values.singleThree = {
+      revisionEqual: THREE_CORE.REVISION === THREE.REVISION,
+      meshInstance: new THREE_CORE.Mesh() instanceof THREE.Mesh,
+      materialInstance: new THREE_CORE.MeshBasicMaterial() instanceof THREE.Material,
+    };
+
+    /** Nesneyi elipsin sınırlayıcı kutusuna sığdırır (yükseklik × fill; genişlik elipsi aşarsa genişliğe göre). flipY: SVG gibi y aşağı. */
+    const fit = (obj, { flipY = false, fill = cfg.fit.fill, anchorX = 0.5, heightOnly = false } = {}) => {
+      const holder = new THREE.Group();
+      holder.add(obj);
+      const box = new THREE.Box3().setFromObject(obj);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      center.x = box.min.x + anchorX * size.x; // ekran merkezine oturacak nokta (bbox genişliğinin oranı)
+      const k = heightOnly ? (ellipse.h * fill) / size.y : Math.min((ellipse.h * fill) / size.y, (ellipse.w * fill) / size.x);
+      holder.scale.set(k, flipY ? -k : k, k);
+      holder.position.set(-center.x * k, flipY ? center.y * k : -center.y * k, -center.z * k);
+      const wrap = new THREE.Group();
+      wrap.add(holder);
+      return { wrap, size: size.toArray(), k };
+    };
+
+    const t0 = performance.now();
+
+    if (tur === 'gltf') {
+      const draco = new DRACOLoader();
+      draco.setDecoderPath(cfg.gltf.dracoPath);
+      const loader = new GLTFLoader().setDRACOLoader(draco);
+      const gltf = await loader.loadAsync(cfg.gltf.url);
+      const cache = new Map();
+      let tris = 0;
+      const mats = new Set();
+      gltf.scene.traverse((o) => {
+        if (!o.isMesh) return;
+        const src = o.material;
+        mats.add(src.type);
+        if (!cache.has(src)) {
+          const nm = r.renderer.library.fromMaterial(src);
+          cache.set(src, nm ? masked(nm) : masked(new THREE.MeshStandardNodeMaterial({ color: 0xffffff })));
+        }
+        o.material = cache.get(src);
+        tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+      });
+      const { wrap, size } = fit(gltf.scene, { fill: cfg.gltf.fill, anchorX: cfg.gltf.anchorX, heightOnly: true });
+      wrap.rotation.y = cfg.gltf.rotateY;
+      scene.add(wrap);
+      scene.add(new THREE.AmbientLight(0xffffff, cfg.gltf.ambient));
+      const sun = new THREE.DirectionalLight(0xffffff, cfg.gltf.sun);
+      sun.position.set(...cfg.gltf.sunDir);
+      scene.add(sun);
+      values.gltf = {
+        extensionsUsed: gltf.parser.json.extensionsUsed ?? [],
+        dracoUsed: (gltf.parser.json.extensionsUsed ?? []).includes('KHR_draco_mesh_compression'),
+        triangles: tris,
+        materialTypes: [...mats],
+        size: size.map(r3),
+        sceneInstanceOfObject3D: gltf.scene instanceof THREE.Object3D && gltf.scene instanceof THREE_CORE.Object3D,
+      };
+    } else if (tur === 'cizgi') {
+      const c = cfg.cizgi;
+      const pts = [];
+      for (let i = 0; i < c.points; i++) {
+        const t = i / (c.points - 1);
+        const a = t * Math.PI * 2 * c.turns;
+        const rad = 0.25 + 0.75 * t;
+        pts.push(Math.cos(a) * c.radiusX * rad * 2, Math.sin(a) * c.radiusY * rad * 2, 0);
+      }
+      const geo = new LineGeometry();
+      geo.setPositions(pts);
+      const mat = new THREE.Line2NodeMaterial({ color: c.color, linewidth: c.linewidth, worldUnits: false });
+      // Line2NodeMaterial kendi colorNode'unu kurar: maske lineColorNode üzerinden çarpılır
+      mat.lineColorNode = color(c.color).mul(maskNode);
+      const line = new Line2(geo, mat);
+      line.computeLineDistances();
+      scene.add(line);
+      values.cizgi = { vertices: c.points, linewidth: c.linewidth, materialIsLine2NodeMaterial: mat instanceof THREE.Line2NodeMaterial };
+    } else if (tur === 'sekil') {
+      const data = new SVGLoader().parse(svgSource);
+      const group = new THREE.Group();
+      let z = 0;
+      let shapes = 0;
+      let strokes = 0;
+      for (const path of data.paths) {
+        const style = path.userData.style;
+        if (style.fill && style.fill !== 'none') {
+          const col = new THREE.Color().setStyle(style.fill);
+          for (const shape of SVGLoader.createShapes(path)) {
+            const g = new THREE.ShapeGeometry(shape, cfg.sekil.curveDivisions);
+            const m = basic({ color: col, side: THREE.DoubleSide });
+            const mesh = new THREE.Mesh(g, m);
+            mesh.position.z = (z += 0.01);
+            group.add(mesh);
+            shapes++;
+          }
+        }
+        if (style.stroke && style.stroke !== 'none') {
+          const col = new THREE.Color().setStyle(style.stroke);
+          const sty = SVGLoader.getStrokeStyle(style.strokeWidth ?? cfg.sekil.strokeWidth, style.stroke, style.strokeLineJoin, style.strokeLineCap, style.strokeMiterLimit);
+          for (const sub of path.subPaths) {
+            const g = SVGLoader.pointsToStroke(sub.getPoints(cfg.sekil.curveDivisions), sty);
+            if (!g) continue;
+            const mesh = new THREE.Mesh(g, basic({ color: col, side: THREE.DoubleSide }));
+            mesh.position.z = (z += 0.01);
+            group.add(mesh);
+            strokes++;
+          }
+        }
+      }
+      const { wrap } = fit(group, { flipY: true });
+      scene.add(wrap);
+      values.sekil = { paths: data.paths.length, shapes, strokes };
+    } else if (tur === 'gorsel') {
+      const tex = await new THREE.TextureLoader().loadAsync(cfg.gorsel.url);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const img = tex.image;
+      const h = ellipse.h;
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(h * (img.width / img.height), h), basic({ map: tex }));
+      scene.add(mesh);
+      values.gorsel = { width: img.width, height: img.height };
+    } else if (tur === 'video') {
+      const v = cfg.video;
+      // WebM'i kendimiz üretiriz: canvas animasyonu → MediaRecorder (dış kaynak yok)
+      const g0 = performance.now();
+      const cv = document.createElement('canvas');
+      cv.width = v.width;
+      cv.height = v.height;
+      const c2 = cv.getContext('2d');
+      const mime = v.mimeTypes.find((m) => MediaRecorder.isTypeSupported(m));
+      if (!mime) throw new Error(`MediaRecorder WebM desteklemiyor (${v.mimeTypes.join(', ')})`);
+      const rec = new MediaRecorder(cv.captureStream(v.fps), { mimeType: mime, videoBitsPerSecond: v.bitsPerSecond });
+      const chunks = [];
+      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      const stopped = new Promise((res) => (rec.onstop = res));
+      rec.start();
+      const startT = performance.now();
+      await new Promise((res) => {
+        const id = setInterval(() => {
+          const t = (performance.now() - startT) / 1000;
+          c2.fillStyle = '#000';
+          c2.fillRect(0, 0, v.width, v.height);
+          for (let i = 0; i < 6; i++) {
+            c2.fillStyle = `hsl(${(i * 60 + t * 120) % 360} 90% 55%)`;
+            const x = (((i / 6 + t * 0.35) % 1) * v.width * 1.2) - v.width * 0.1;
+            c2.fillRect(x, 0, v.width / 9, v.height);
+          }
+          c2.fillStyle = '#fff';
+          c2.beginPath();
+          c2.arc(v.width / 2 + Math.cos(t * 4) * v.width * 0.3, v.height / 2 + Math.sin(t * 4) * v.height * 0.3, v.height * 0.15, 0, Math.PI * 2);
+          c2.fill();
+          if (t >= v.seconds) {
+            clearInterval(id);
+            res();
+          }
+        }, 1000 / v.fps);
+      });
+      rec.stop();
+      await stopped;
+      const blob = new Blob(chunks, { type: mime });
+      const genMs = performance.now() - g0;
+      const video = document.createElement('video');
+      video.muted = true;
+      video.loop = true;
+      video.playsInline = true;
+      video.src = URL.createObjectURL(blob);
+      video.addEventListener('ended', () => { video.currentTime = 0; video.play(); });
+      await Promise.race([
+        video.play(),
+        new Promise((_, rej) => setTimeout(() => rej(new Error(`video ${v.startTimeoutMs} ms içinde oynamadı`)), v.startTimeoutMs)),
+      ]);
+      await new Promise((res) => (video.readyState >= v.readyStateMin ? res() : video.addEventListener('loadeddata', res, { once: true })));
+      const tex = new THREE.VideoTexture(video);
+      tex.colorSpace = THREE.SRGBColorSpace; // WebGPURenderer için zorunlu (VideoTexture belgesi)
+      const h = ellipse.h;
+      scene.add(new THREE.Mesh(new THREE.PlaneGeometry(h * (v.width / v.height), h), basic({ map: tex })));
+      ctx.api.video = video;
+      values.video = { mime, bytes: blob.size, genMs: r3(genMs), videoWidth: video.videoWidth, videoHeight: video.videoHeight, textureColorSpace: tex.colorSpace };
+    } else if (tur === 'metin') {
+      const m = cfg.metin;
+      const fontJson = {};
+      const atlasTex = {};
+      const atlasInfo = {};
+      for (const [name, a] of Object.entries(m.atlases)) {
+        const res = await fetch(a.json);
+        if (!res.ok) throw new Error(`atlas yok: ${a.json} (node scripts/make-lab-atlas.mjs; Cinzel için public/fonts)`);
+        fontJson[name] = await res.json();
+        atlasTex[name] = await new THREE.TextureLoader().loadAsync(a.png);
+        atlasInfo[name] = { chars: fontJson[name].chars.length, face: fontJson[name].info?.face, atlas: [fontJson[name].common.scaleW, fontJson[name].common.scaleH] };
+      }
+      const has = (name, ch) => fontJson[name].chars.some((c) => c.id === ch.codePointAt(0));
+      const missing = (name, text) => [...new Set([...text])].filter((ch) => !has(name, ch));
+      values.metin = { msdfImport: msdfKind, atlases: atlasInfo, tr: m.textTr, missing: {}, glyphs: {} };
+      const lines = [
+        { font: 'cinzel', text: m.text },
+        { font: 'cinzel', text: m.textTr },
+        { font: 'dmmono', text: m.textTr },
+      ];
+      const geoms = [];
+      lines.forEach((ln, i) => {
+        const geo = new MSDFTextGeometry({ text: ln.text, font: fontJson[ln.font], width: 100_000, align: 'left' });
+        geo.computeBoundingBox();
+        const bb = geo.boundingBox;
+        const bw = bb.max.x - bb.min.x;
+        const bh = bb.max.y - bb.min.y;
+        const s = Math.min((ellipse.w * m.widthFrac) / bw, m.lineHeight / (bh || 1));
+        const mat = masked(new MSDFTextNodeMaterial({ map: atlasTex[ln.font], color: '#ffffff', transparent: true }));
+        mat.side = THREE.DoubleSide;
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.scale.set(s, -s, s);
+        mesh.position.set(-((bb.min.x + bb.max.x) / 2) * s, ((bb.min.y + bb.max.y) / 2) * s + (1 - i) * m.linePitch, 0);
+        scene.add(mesh);
+        geoms.push(geo);
+        const key = `${ln.font}:${ln.text === m.textTr ? 'tr' : 'ascii'}`;
+        values.metin.glyphs[key] = { chars: [...ln.text].length, layoutGlyphs: geo.layout.glyphs.length, visibleGlyphs: geo.visibleGlyphs.length, vertexAttributes: Object.keys(geo.attributes).length, scale: r3(s) };
+        values.metin.missing[key] = missing(ln.font, ln.text);
+        values.singleThree.textGeometryIsCore = geo instanceof THREE_CORE.BufferGeometry;
+        values.singleThree.textGeometryIsWebgpu = geo instanceof THREE.BufferGeometry;
+        values.singleThree.textMaterialIsNodeMaterial = mat instanceof THREE.NodeMaterial;
+      });
+    }
+    values.load.assetMs = r3(performance.now() - t0);
+
+    ctx.api.render = () => r.render(scene, camera);
+    ctx.api.readPixels = () => r.readPixels(scene, camera);
+    ctx.api.analyze = () => r.analyze(scene, camera);
+    const inside = insideRect(width, height, labCfg.mask);
+    /** İki kare arası (waitMs gerçek süre) maske içi kutuda ortalama |fark| (8 bit, RGB). */
+    ctx.api.frameDiff = async (waitMs) => {
+      const a = (await r.readPixels(scene, camera)).slice();
+      await new Promise((res) => setTimeout(res, waitMs));
+      const b = await r.readPixels(scene, camera);
+      let sum = 0;
+      let n = 0;
+      for (let y = inside.y; y < inside.y + inside.h; y++) {
+        for (let x = inside.x; x < inside.x + inside.w; x++) {
+          const i = (y * width + x) * 4;
+          sum += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
+          n += 3;
+        }
+      }
+      return { meanAbsDiff: sum / n, waitMs };
+    };
+
+    // İlk kare (boru hattı derleme dahil)
+    const f0 = performance.now();
+    await r.renderer.renderAsync(scene, camera);
+    values.load.firstRenderMs = r3(performance.now() - f0);
+
+    // Taban: aynı renderer, boş sahne (bos'a eşdeğer) ve nesne ölçümü: fark = nesne − taban
+    const empty = new THREE.Scene();
+    await ctx.measure('taban', cfg.frames, () => r.render(empty, camera), { warmup: cfg.warmup });
+    await ctx.measure('nesne', cfg.frames, () => r.render(scene, camera), { warmup: cfg.warmup });
+
+    values.pixels = await r.analyze(scene, camera);
+    values.size = { width, height };
+    values.hasTimestamp = r.hasTimestamp;
+    if (tur === 'video') {
+      const video = ctx.api.video;
+      values.video.readyState = video.readyState;
+      values.video.currentTime = r3(video.currentTime);
+      values.video.paused = video.paused;
+    }
+    log.textContent = `nesneler tur=${tur}: ${r.backend}, asset ${values.load.assetMs} ms, ilk kare ${values.load.firstRenderMs} ms, maske içi luma ${r3(values.pixels.insideMeanLuma)}, köşe ${values.pixels.cornerMax}`;
+    return { values };
+  },
+});
+</script>
+</body>
+</html>

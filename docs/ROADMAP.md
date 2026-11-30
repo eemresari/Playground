@@ -73,15 +73,28 @@ Kod yazılmaz. Tasarımı kullanıcı seçer. Süreç: `/tasarim` skill'i.
 
 ## F4: Kütüphane keşfi + uygulama içi deneme · ADR-0012
 
-- [ ] `lib-scout`: her alanda **en yaygın** (GitHub yıldızı, npm haftalık indirme, bakım) ve projeye uygun
+- [x] `lib-scout`: her alanda **en yaygın** (GitHub yıldızı, npm haftalık indirme, bakım) ve projeye uygun
       kütüphane/repoları bulur: ses analizi, visualizer, görüntü işleme, görsel efekt/shader, fizik, animasyon,
       arayüz (panel, node editörü), kayıt, OSC/NDI/Syphon/Spout. Paralel, alan başına bir çağrı.
-- [ ] Kullanıcıyla aday listesi gözden geçirilir, denenecekler seçilir.
-- [ ] Her seçilen aday **uygulama içinde denenir** (`lab/` altında küçük deneme sayfası + e2e duman testi):
+- [x] Kullanıcıyla aday listesi gözden geçirilir, denenecekler seçilir.
+- [x] Her seçilen aday **uygulama içinde denenir** (`lab/` altında küçük deneme sayfası + e2e duman testi):
       çevrimdışı yükleniyor mu, three 0.181 ile çakışıyor mu, WebGPU hattına giriyor mu (ya da HTML Kaynak), kare maliyeti.
-- [ ] Geçenler: CATALOG'a `seçildi`, mimariyi etkileyenler ADR'ye. Hazır efekt/shader/preset içerenler
+- [x] Geçenler: CATALOG'a `seçildi`, mimariyi etkileyenler ADR'ye. Hazır efekt/shader/preset içerenler
       (ör. ISF arşivi, butterchurn presetleri, lygia) uygulamanın **efekt kütüphanesine** eklenecekler listesine.
 - **Kabul:** Her denenen aday için sürüm, lisans, uyum, ölçüm ve sonuç (seçildi/ret) kayıtlı. Duman testleri yeşil.
+- **Plan:** `docs/phases/F4-plan.md`, rapor `docs/phases/F4-rapor.md` (görevler T0–T7, denemeler D1–D9, kabul kriterleri K1–K23, test kimlikleri
+  U-LAB-*/E28–E35). Yeni ADR yok; F4 sonunda ADR-0015 Arayüz yığını taslağı beklenir (F6 ona bağlı).
+  Kapsam MVP'ye göre: F7 (ses, el/poz, yumuşatma/eğri), F6 (paneller, Inspector, nesneler), F5 (durum/undo, şema)
+  denenir; node editörü, kayıt, OSC/NDI/Syphon/Spout, fizik, timeline, lygia/ISF/Hydra yalnız masa başı.
+  Gece özerk: aday gözden geçirme ana oturumun ölçütlü seçimi (plan §3, kayıt §8), sabah kullanıcı teyit eder.
+  - T0 `lib-scout` ×4 paralel (LS1 sinyaller · LS2 arayüz · LS3 görsel+nesneler · LS4 çekirdek+bağlantı)
+    ∥ T1 `app/lab/` altyapısı (`studio-dev`) → T1b lab e2e yardımcısı + E28 (`e2e-verifier`)
+  - T2 seçim (ana oturum) → T3 tek seferde kurulum (`studio-dev`, devDependencies, tam sürüm)
+  - T4 dört şerit paralel: `operator-author` D1 ses → D4 visualizer · `operator-author` D3 el-poz → D5 nesneler ·
+    `studio-dev` D6 paneller → D7 inspector · `studio-dev` D8 proje-durum → D9 sinyal-işleme
+  - T5 duman testleri iki projede, Chromium + Electron (`e2e-verifier`) ∥ T6 koruma birim testleri (`test-engineer`)
+    → T7 CATALOG "F4 sonuçları" + "Efekt kütüphanesine eklenecekler", THIRD_PARTY, belgeler (ana oturum)
+  - `lab/` Vite dev sayfası (`/lab/<ad>/`), build'e ve pakete girmez; mantık denemeleri `*.lab.test.js` (Vitest).
 
 ## F5: Yeni iskelet + graph veri modeli
 
@@ -141,3 +154,12 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
   kilidi; projektör ekranı sökülünce çerçeveli pencereye yeniden açılır; postinstall ağ yokken düşmez. macOS paket adı
   ASCII (`ü` NFD → SIGTRAP), Windows exe de ASCII. Açık: gerçek küçültmede projektör akışı (E21 `hide()` yedeğiyle),
   bindHost 0.0.0.0 (risk kabul, kumanda fazında tek arayüz), Windows/RTX 5070 ve gerçek ikinci ekran/telefon kullanıcıda.
+- _F4 (2026-12-01, gece özerk yetkiyle onaylandı, sabah teyit):_ Gece kararıyla D4 visualizer, D7 Inspector, D9 sinyal
+  işleme kullanıldıkları faza kaldı. Birim 268/268, e2e 82/82 (Chromium + Electron, 8,9 dk). Seçilenler: immer 11.2.14 +
+  valibot 1.5.0 (F5; 1000 düğümde işlem p95 ≤ 0,28 ms, şema 1,5 ms), dockview-core 8.11.0 (F6; canvas ±0 px, FPS
+  kaybı %0), three dahili yükleyiciler + three-msdf-text-utils ESM alt modülleri + msdf-bmfont-xml Türkçe atlas (F6;
+  kare farkı ≤ 0,4 ms), MediaPipe el/jest/poz (F7; seg+el+poz p50 24,6 ms, bütçe sınırda), realtime-bpm-analyzer +
+  web-audio-beat-detector (F7; 2 Hz bas → 120 BPM). Ret: meyda (spectralFlux bozuk), essentia.js/Hydra/@theatre/studio
+  (AGPL), lygia (ticari kısıt), troika (WebGPU yok), NDI/Syphon/Spout (Electron 45 ikilisi yok). ADR-0015 Arayüz yığını
+  Kabul (gece). Açık: gsap lisansı (kullanıcı kararı), MediaPipe test görsellerinin kökeni, Cinzel atlasında Türkçe yok,
+  lab/proje-durum'da prototip anahtarı ve işlem doğrulaması bulguları F5'e kriter olarak taşındı.
