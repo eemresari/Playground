@@ -36,12 +36,19 @@ Kod yazılmaz. Tasarımı kullanıcı seçer. Süreç: `/tasarim` skill'i.
 
 ## F2: Test altyapısı + mevcut uygulamanın güvenlik ağı
 
-- [ ] Vitest: homography, params, maskStore gibi saf modüller
-- [ ] Playwright: headless Chromium'da WebGPU (macOS/Metal, doğrulanacak), sahte kamera
+- [x] Vitest: homography, params, maskStore gibi saf modüller
+- [x] Playwright: headless Chromium'da WebGPU (macOS/Metal, doğrulandı), sahte kamera
       (`--use-fake-device-for-media-stream`, `--use-file-for-fake-video-capture`), `?testmask=1`
-- [ ] Baseline: konsol hatasız açılış, projektör çıktısı saf siyah zemin, gommage ve Silüet Işığı piksel imzaları,
+- [x] Baseline: konsol hatasız açılış, projektör çıktısı saf siyah zemin, gommage ve Silüet Işığı piksel imzaları,
       yüz elipsinde ışık kısık. F8 regresyonunun referansı.
 - **Kabul:** `npm test` ve `npm run test:e2e` yeşil.
+- **Plan:** `docs/phases/F2-plan.md` (görevler T1–T7, kabul kriterleri K1–K15, test kimlikleri U-*/E-*).
+  Karar: ADR-0013 (Kabul).
+  - T1 iskelet + bağımlılıklar (`studio-dev`) ∥ T2 testmask'te sentetik yüz elipsi kancası (`studio-dev`)
+  - T3 birim testleri (`test-engineer`) ∥ T4 headless WebGPU spike (`e2e-verifier`)
+  - T5 e2e yardımcıları → T6 senaryolar + baseline (`e2e-verifier`) → T7 belgeler (ana oturum)
+  - Ek ölçütler: gerçek WebGPU backend (`isWebGPUBackend`), yüz çekirdeği/gövde luma oranı ≤ 0.20,
+    boş sahnede tüm pikseller 0, efektli sahnede köşeler 0.
 
 ## F3: Çalışma ortamı kanıtı → ADR-0002 kararı
 
@@ -103,3 +110,10 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
 
 - _F1 (2026-11-30):_ Kod yok, ölçüm yok. 7/7 ekran için seçilen tasarım `docs/design/README.md` ve ADR-0011'de.
   Açık sorular (V kısayolu, Ayarlar ekranı, tarayıcı kısayolu, telefonda sensör sekmesi) README'de.
+- _F2 (2026-12-01):_ M-serisi Mac, headless Chromium 159 (`channel: 'chromium'`), Metal WebGPU. Birim 88/88
+  (~0,3 s), e2e 13/13 (~1,1 dk, 3 ardışık koşu yeşil). FPS 60 (16,67 ms), `ready` ~0,8 s. Yüz/gövde oranı (lineer)
+  0,148 (bloom açık 0,090). Boş sahne tüm pikseller 0, efektli sahne 4 köşe 0. Gommage gövde RGB 204,196,200.
+  Düzeltilenler: `solveHomography` tekil çözüm kontrolü; bloom halesi silüetten uzaklıkla sınırlı
+  (`postfx.haloRadius 0.3`, `haloFade 0.15`); yüz kısması alt sınırı `face.dimMin 0.7` (ADR-0006, sahne kaydı ve
+  panel artık yüz korumayı zayıflatamaz). Baseline'lar darwin-arm64'te; Windows'ta platforma özel üretilecek.
+  Açık: Silüet Işığı iç kontur asimetrisi (sol kenarda içte ışık, sağda yok); maske yokken hale sınırsız.

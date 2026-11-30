@@ -1,6 +1,8 @@
 // homography.js — 2D projektif dönüşüm (3x3, satır düzeninde dizi [h00,h01,h02,h10,...,h22]).
 // solveHomography: N ≥ 4 nokta çifti → en küçük kareler DLT (h22 = 1), Hartley normalizasyonu ile.
 
+import { config } from '../config.js';
+
 export const IDENTITY = Object.freeze([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
 /** H·(x, y, 1) → out {x, y, w}. w ≤ 0 ise nokta "arkada" (geçersiz). */
@@ -33,6 +35,10 @@ export function invert(H) {
     C, -(a * h - b * g), a * e - b * d,
   ].map((x) => x / det);
   return normalize(inv);
+}
+
+function det3([a, b, c, d, e, f, g, h, i]) {
+  return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
 }
 
 function normalize(H) {
@@ -87,6 +93,10 @@ export function solveHomography(src, dst) {
   const h = gaussSolve(M);
   if (!h) return null;
   const Hn = [...h, 1];
+  // Pivot eşiği yuvarlama hatasıyla aşılabilir (ör. 3 kaynak nokta doğrusal): ölçekten bağımsız
+  // determinant ile tekil çözümü reddet. Normalize uzayda geçerli H için bu değer O(1)'dir.
+  const fro = Math.hypot(...Hn);
+  if (Math.abs(det3(Hn)) / fro ** 3 < config.calibration.singularRelDet) return null;
   const TdInv = invert(Td);
   return normalize(multiply(multiply(TdInv, Hn), Ts));
 }

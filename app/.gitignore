@@ -9,3 +9,8 @@ public/mediapipe/
 # Modeller ~60 MB, `npm run fetch-models` ile yeniden indirilir (petal.glb kalır)
 public/models/*.task
 public/models/*.tflite
+
+# Test çıktıları (F2)
+test-results/
+playwright-report/
+test/fixtures/generated/

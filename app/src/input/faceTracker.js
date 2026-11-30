@@ -74,6 +74,12 @@ export class FaceTracker {
     f.strength = 1;
   }
 
+  /** Yalnız ?testmask=1: sentetik silüetin başına uygun sabit elips (segmentasyon yok). Kısma platformda yapılır. */
+  setTest(shape) {
+    const rx = shape.headR * config.face.scaleX;
+    Object.assign(this.face, { valid: true, cx: 0.5, cy: shape.headY, rx, ry: rx * config.face.aspectY, strength: 1 });
+  }
+
   /** (u, v) maske uv'si elipsin (1 + margin) katı içinde mi? */
   contains(u, v, aspect, margin = 0) {
     const f = this.face;

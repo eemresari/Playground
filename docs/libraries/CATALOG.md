@@ -14,6 +14,9 @@ Doğrulama `lib-scout` agent'ıyla yapılır: sürüm, lisans, WebGPU/Electron u
 | gsap | ^3.14.2 | (doğrulanacak) | Animasyon zamanlaması | |
 | three-msdf-text-utils | 1.2.1 | MIT | MSDF metin | 1.5.0 build kırıyor (PLAN-v1 Faz 0) |
 | vite | ^7.3.1 | MIT | Build | dev |
+| vitest | 5.1.2 | MIT | Birim testleri | dev, tam sürüm; Node ^22.12 / ^24 / >=26 (F2, ADR-0013) |
+| @playwright/test | 1.65.1 | Apache-2.0 | E2E (headless Chromium, WebGPU, sahte kamera) | dev, tam sürüm; Chromium 159 (F2, ADR-0013) |
+| pngjs | 7.0.0 | MIT | E2E piksel okuma (ekran görüntüsü PNG) | dev, tam sürüm (F2) |
 
 Lisanslar `app/THIRD_PARTY.md` ile karşılaştırılıp F4'te doğrulanacak.
 

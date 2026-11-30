@@ -88,6 +88,9 @@ export class SceneStore {
         }
       }
       if (data?.face) assignDeep(config.face, pickKnown(data.face, FACE_KEYS));
+      // ADR-0006: kayıttaki dim yüz korumayı zayıflatamaz (geçersizse varsayılan, sonra [dimMin, 1]).
+      const dim = Number.isFinite(config.face.dim) ? config.face.dim : FACE_DEFAULTS.dim;
+      config.face.dim = Math.min(1, Math.max(config.face.dimMin, dim));
       // Son işlem: önce varsayılan, sonra kayıttaki (eski kayıtta alan yoksa varsayılan kalır)
       assignDeep(e.postfx.params, clone(config.postfx));
       if (data?.postfx && typeof data.postfx === 'object') assignDeep(e.postfx.params, data.postfx);

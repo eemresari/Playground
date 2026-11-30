@@ -12,16 +12,23 @@ export class DistanceField {
   width = 1;
   height = 1;
   bytes = new Uint8Array(1);
+  outBytes = new Uint8Array(1);
   /** Normalize uzaklık (0..1), CPU kopyası — bytes/255 ile aynı değerler. */
   dist = new Float32Array(1);
   /** Normalize uzaklık × scale = kare yüksekliği biriminde mutlak uzaklık. */
   scale = 0;
-  texture = this.#makeTexture();
+  texture = this.#makeTexture(this.bytes);
+  /**
+   * Silüetin DIŞINDAKİ kenara uzaklık (son işlem halesini sınırlamak için): 0 = gövde ya da kenar, 1 = config.distanceField.outsideRange
+   * ve ötesi. Kare yüksekliği biriminde mutlak uzaklık = r × outsideRange. Maske yokken tümü 0 (sınırlama yok).
+   */
+  outTexture = this.#makeTexture(this.outBytes);
   textureVersion = 0;
   #work = new Float32Array(1);
+  #workOut = new Float32Array(1);
 
-  #makeTexture() {
-    const tex = new THREE.DataTexture(this.bytes, this.width, this.height, THREE.RedFormat, THREE.UnsignedByteType);
+  #makeTexture(bytes) {
+    const tex = new THREE.DataTexture(bytes, this.width, this.height, THREE.RedFormat, THREE.UnsignedByteType);
     tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
     tex.generateMipmaps = false;
@@ -33,12 +40,18 @@ export class DistanceField {
     this.width = w;
     this.height = h;
     this.bytes = new Uint8Array(w * h);
+    this.outBytes = new Uint8Array(w * h);
     this.dist = new Float32Array(w * h);
     this.#work = new Float32Array(w * h);
-    const old = this.texture;
-    this.texture = this.#makeTexture();
+    this.#workOut = new Float32Array(w * h);
+    const old = this.texture, oldOut = this.outTexture;
+    this.texture = this.#makeTexture(this.bytes);
+    this.outTexture = this.#makeTexture(this.outBytes);
     this.textureVersion++;
-    setTimeout(() => old.dispose(), config.mask.disposeDelayMs);
+    setTimeout(() => {
+      old.dispose();
+      oldOut.dispose();
+    }, config.mask.disposeDelayMs);
   }
 
   /** Maske değiştiğinde çağrılır. thr: gövde eşiği (maske değeri). */
@@ -59,38 +72,24 @@ export class DistanceField {
       }
     }
     this.#fillHoles(d, W, H);
-    // Chamfer 3-4 iki geçiş. Görüntü sınırı kaynak sayılmaz (kadrajdan taşan bacak kenar değildir).
-    const a = 1, b = Math.SQRT2;
-    for (let y = 0; y < H; y++) {
-      for (let x = 0; x < W; x++) {
-        const i = y * W + x;
-        let v = d[i];
-        if (v === 0) continue;
-        if (x > 0) v = Math.min(v, d[i - 1] + a);
-        if (y > 0) {
-          v = Math.min(v, d[i - W] + a);
-          if (x > 0) v = Math.min(v, d[i - W - 1] + b);
-          if (x < W - 1) v = Math.min(v, d[i - W + 1] + b);
-        }
-        d[i] = v;
-      }
+    // Dış uzaklık için kaynak: gövde pikselleri 0, dışarısı INF (iç uzaklık hesabı d'yi bozmadan önce).
+    const e = this.#workOut;
+    let hasBody = false;
+    for (let i = 0; i < d.length; i++) {
+      const body = d[i] >= INF;
+      e[i] = body ? 0 : INF;
+      hasBody ||= body;
     }
-    let max = 0;
-    for (let y = H - 1; y >= 0; y--) {
-      for (let x = W - 1; x >= 0; x--) {
-        const i = y * W + x;
-        let v = d[i];
-        if (v === 0) continue;
-        if (x < W - 1) v = Math.min(v, d[i + 1] + a);
-        if (y < H - 1) {
-          v = Math.min(v, d[i + W] + a);
-          if (x < W - 1) v = Math.min(v, d[i + W + 1] + b);
-          if (x > 0) v = Math.min(v, d[i + W - 1] + b);
-        }
-        d[i] = v;
-        if (v < INF && v > max) max = v;
-      }
+    const max = chamfer(d, W, H);
+    // Karede gövde yoksa sınırlanacak bir hale de yok: dış uzaklık 0 (sınırlama kapalı), her şey kesilmez.
+    if (hasBody) {
+      chamfer(e, W, H);
+      const outRange = config.distanceField.outsideRange * H; // düşük çözünürlük pikseli
+      for (let i = 0; i < e.length; i++) this.outBytes[i] = (Math.min(1, e[i] / outRange) * 255 + 0.5) | 0;
+    } else {
+      this.outBytes.fill(0);
     }
+    this.outTexture.needsUpdate = true;
     // Hiç dış piksel yoksa (tüm kare gövde) INF kalır → 1.
     const inv = max > 0 ? 1 / max : 0;
     this.scale = max / H;
@@ -169,6 +168,43 @@ export class DistanceField {
     out.y = -gy / len;
     return out;
   }
+}
+
+/** Chamfer 3-4 iki geçiş, yerinde: d[i] = 0 kaynak, INF bilinmeyen. Görüntü sınırı kaynak sayılmaz (kadrajdan taşan bacak kenar değildir).
+ *  Dönüş: INF olmayan en büyük uzaklık. */
+function chamfer(d, W, H) {
+  const a = 1, b = Math.SQRT2;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      let v = d[i];
+      if (v === 0) continue;
+      if (x > 0) v = Math.min(v, d[i - 1] + a);
+      if (y > 0) {
+        v = Math.min(v, d[i - W] + a);
+        if (x > 0) v = Math.min(v, d[i - W - 1] + b);
+        if (x < W - 1) v = Math.min(v, d[i - W + 1] + b);
+      }
+      d[i] = v;
+    }
+  }
+  let max = 0;
+  for (let y = H - 1; y >= 0; y--) {
+    for (let x = W - 1; x >= 0; x--) {
+      const i = y * W + x;
+      let v = d[i];
+      if (v === 0) continue;
+      if (x < W - 1) v = Math.min(v, d[i + 1] + a);
+      if (y < H - 1) {
+        v = Math.min(v, d[i + W] + a);
+        if (x < W - 1) v = Math.min(v, d[i + W + 1] + b);
+        if (x > 0) v = Math.min(v, d[i + W - 1] + b);
+      }
+      d[i] = v;
+      if (v < INF && v > max) max = v;
+    }
+  }
+  return max;
 }
 
 function clamp(x, a, b) {

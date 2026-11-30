@@ -29,3 +29,4 @@ Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
 | [0010](0010-faz-kapili-gelistirme.md) | Faz kapılı geliştirme | Kabul | 2026-11-30 |
 | [0011](0011-arayuz-tasarimi-claude-design.md) | Arayüz tasarımı Claude Design ile, kullanıcı varyasyonlardan seçer | Kabul | 2026-11-30 |
 | [0012](0012-acik-kaynak-oncelikli.md) | Açık kaynak öncelikli geliştirme ve uygulama içi deneme | Kabul | 2026-11-30 |
+| [0013](0013-test-altyapisi.md) | Test altyapısı: Vitest + Playwright, baseline'lar repoda JSON imzası | Kabul | 2026-11-30 |

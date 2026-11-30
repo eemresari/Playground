@@ -117,7 +117,10 @@ export class Engine {
       cam.video.requestVideoFrameCallback(onFrame);
     }
     this.#testMask = new URLSearchParams(location.search).has('testmask');
-    if (this.#testMask) store.fillTestMask(cam.width, cam.height);
+    if (this.#testMask) {
+      store.fillTestMask(cam.width, cam.height);
+      if (config.mask.testShape.face) this.face.setTest(config.mask.testShape);
+    }
 
     if (cam.source === 'webcam') {
       this.cameras = await cam.listDevices();
@@ -176,6 +179,7 @@ export class Engine {
     // Paylaşılan texture düğümleri: efektler .sample(uv) ile örnekler; texture değişince (boyut) .value güncellenir.
     this.maskTexNode = texture(this.store.texture);
     this.distTexNode = texture(this.dist.texture);
+    this.distOutTexNode = texture(this.dist.outTexture); // silüet dışı uzaklık (son işlem hale sınırı)
   }
 
   /** Kamera görüntüsü, maske uzayında (v aşağı). Video texture'ı v yukarı. */
@@ -211,7 +215,9 @@ export class Engine {
     this.rebuildCompose(false);
 
     // Son işlem: rt → rtPost (açıksa). Blit ve önizleme paylaşılan outTexNode'u okur (rt ya da rtPost).
-    this.postfx = new PostFX(this.rt, (projUV) => this.#projParts(projUV));
+    this.postfx = new PostFX(this.rt, (projUV) => this.#projParts(projUV), (maskUV) =>
+      this.distOutTexNode.sample(maskUV).r.mul(config.distanceField.outsideRange),
+    );
     this.outTexNode = texture(this.rt.texture);
 
     // rt → projektör canvas'ı
@@ -535,7 +541,8 @@ export class Engine {
     const U = this.U;
     const aspect = this.camAspect;
     const on = config.face.enabled && f.valid;
-    U.faceDim.value = on ? config.face.dim * f.strength : 0;
+    // ADR-0006: kısma hiçbir yolla dimMin altına inemez (panel/sahne kaydı/kod).
+    U.faceDim.value = on ? Math.min(1, Math.max(config.face.dimMin, config.face.dim)) * f.strength : 0;
     if (!on) return;
     U.faceC.value.set(f.cx, f.cy);
     U.faceR.value.set(f.rx / aspect, f.ry);
@@ -620,6 +627,7 @@ export class Engine {
     }
     if (this.maskTexNode.value !== store.texture) this.maskTexNode.value = store.texture;
     if (this.distTexNode.value !== dist.texture) this.distTexNode.value = dist.texture;
+    if (this.distOutTexNode.value !== dist.outTexture) this.distOutTexNode.value = dist.outTexture;
 
     this.#syncOutputSize();
     this.U.camAspect.value = this.camAspect;

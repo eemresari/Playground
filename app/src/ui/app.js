@@ -611,7 +611,7 @@ export class ControlUI {
       cardHead('', 'fc-h', 'Yüz koruma'),
       this.#setupCtl({ type: 'toggle', key: 'enabled', label: 'Açık' }, F, () => this.#renderFaceNote()),
       this.faceNote,
-      this.#setupCtl({ key: 'dim', label: 'Yüzde ışık kısma', ...rng('faceDim'), format: 'pct' }, F),
+      this.#setupCtl({ key: 'dim', label: 'Yüzde ışık kısma', ...rng('faceDim'), min: config.face.dimMin, format: 'pct' }, F),
       this.#setupCtl({ key: 'scaleX', label: 'Koruma alanı genişliği', ...rng('faceScale') }, F),
       this.#setupCtl({ key: 'aspectY', label: 'Koruma alanı boyu', ...rng('faceScale') }, F),
       this.#setupCtl({ key: 'spawnMargin', label: 'Parçacık yasak payı', hint: 'Elipsin bu oran dışına kadar parçacık doğmaz.', ...rng('faceMargin') }, F),
