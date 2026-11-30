@@ -115,8 +115,9 @@ export const test = base.extend({
     /**
      * Motorsuz sayfa (ör. test/e2e/pages/shader-compare.html): Vite dev server'dan açılır, konsol toplanır.
      * @param {string} path '/' ile başlayan yol (+ sorgu)
+     * @param {{onRequest?: (r: import('@playwright/test').Request) => void}} [opts] onRequest: ilk gezinmeden ÖNCE bağlanır (F4 lab dış istek sayacı)
      */
-    api.openPage = async (path) => {
+    api.openPage = async (path, { onRequest } = {}) => {
       let context, page, errors, electron = null, browserVersion;
       if (isElectron) {
         electron = await launchElectron();
@@ -136,6 +137,7 @@ export const test = base.extend({
       }
       const s = { context, page, errors, electron, browserVersion };
       opened.push(s);
+      if (onRequest) context.on('request', onRequest);
       await page.goto(`http://localhost:${e2e.port}${path}`);
       return s;
     };

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Lab: deneme sayfaları</title>
+<style>
+  /* deneme sayfası, ürün ekranı değil (ADR-0011): biçimsiz, sistem fontu, siyah zemin */
+  body { background: #000; color: #ccc; font: 14px system-ui, sans-serif; margin: 16px; }
+  a { color: #8cf; }
+  li { margin: 4px 0; }
+  code { color: #aaa; }
+</style>
+</head>
+<body>
+<h3>Lab: kütüphane denemeleri (F4)</h3>
+<p>Sonuçlar <code>docs/libraries/CATALOG.md</code> içinde. Sözleşme: <code>lab/README.md</code>. Bu sayfa ürüne girmez.</p>
+<ul id="pages"></ul>
+<script type="module">
+import { defineLab } from './_shared/harness.js';
+
+// Deneme listesi dizinden türetilir (her deneme lab/<ad>/index.html); elle bakım yok, şeritler çakışmaz.
+const found = Object.keys(import.meta.glob('./*/index.html'))
+  .map((k) => k.slice(2, -'/index.html'.length))
+  .sort();
+
+defineLab({
+  id: 'index',
+  async run() {
+    const ul = document.getElementById('pages');
+    for (const name of found) {
+      const li = document.createElement('li');
+      const a = document.createElement('a');
+      a.href = `./${name}/index.html`;
+      a.textContent = name;
+      li.appendChild(a);
+      ul.appendChild(li);
+    }
+    return { values: { pages: found, links: [...ul.querySelectorAll('a')].map((a) => a.getAttribute('href')) } };
+  },
+});
+</script>
+</body>
+</html>

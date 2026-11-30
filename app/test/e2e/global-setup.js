@@ -36,6 +36,21 @@ export default async function globalSetup(config) {
     console.log(`[e2e] sahte kamera videosu üretildi: ${out}`);
   }
 
+  // 2b) Lab test sesi (bas-2hz.wav; yoksa üret, F4 T1)
+  const audio = await import(pathToFileURL(resolve(e2e.appRoot, 'scripts/make-test-audio.mjs')).href);
+  if (!existsSync(audio.defaultOut)) {
+    console.log(`[e2e] lab test sesi üretildi: ${await audio.makeTestAudio()}`);
+  }
+
+  // 2c) Lab fikstürleri (lisanslı görsel, glTF, font; F4 T3). Çevrimdışı test kuralı: indirme TETİKLENMEZ.
+  //     Kasıtlı olarak durdurmaz (lab dışı testler fikstürsüz de koşar); yalnız uyarır. Lab spec'leri eksikse kendi
+  //     başına anlaşılır şekilde düşer. Kaynak: lab/ ve test/e2e/lab/ dosyası seçiliyse ya da tüm koşu.
+  const fx = await import(pathToFileURL(resolve(e2e.appRoot, 'scripts/fetch-lab-fixtures.mjs')).href);
+  const missingFx = fx.required.filter((p) => !existsSync(resolve(fx.outDir, p)));
+  if (missingFx.length) {
+    console.warn(`[e2e] UYARI: lab fikstürleri eksik (${missingFx.join(', ')}). Lab testleri (el-poz, nesneler) düşer.\n  İndir: npm run fetch-lab-fixtures`);
+  }
+
   // 3) Playwright Chromium kurulu mu (yalnız chromium projesi)
   if (projects.includes('chromium')) {
     const exe = chromium.executablePath();

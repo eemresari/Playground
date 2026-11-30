@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- lab/nesneler/sekil.svg: D5 'sekil' denemesi için kendi çizimimiz (dış kaynak yok, lisans sorusu yok). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <!-- beş köşeli yıldız (dolgu) -->
+  <path d="M100 10 L123 72 L190 76 L138 118 L156 184 L100 148 L44 184 L62 118 L10 76 L77 72 Z" fill="#ffffff"/>
+  <!-- eğrili dolgu (kübik bezier) -->
+  <path d="M60 100 C60 60 140 60 140 100 C140 140 60 140 60 100 Z" fill="#ff5050"/>
+  <!-- yalnız çizgi (stroke) halka -->
+  <circle cx="100" cy="100" r="92" fill="none" stroke="#50a0ff" stroke-width="6"/>
+</svg>

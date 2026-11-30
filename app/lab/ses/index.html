@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Lab: ses (D1) Meyda, AnalyserNode, vuruş</title>
+<style>body { background: #000; color: #ccc; font: 12px system-ui, sans-serif; margin: 8px; } pre { white-space: pre-wrap; }</style>
+</head>
+<body>
+<h3>D1 ses: <code>?kaynak=dosya|mikrofon</code> · <code>?worklet=blob|url</code></h3>
+<pre id="log">çalışıyor…</pre>
+<script type="module">
+// ses: öznitelik (Meyda + AnalyserNode yedeği) ve vuruş (realtime-bpm-analyzer, web-audio-beat-detector). Render yok.
+// Sayılar: lab/ses/config.js ve lab/config.js. Saf analiz: lab/ses/analiz.js (Vitest ile ortak). Eşik kararı testte.
+import { defineLab } from '../_shared/harness.js';
+import { lab as labCfg } from '../config.js';
+import { sourceKind, fetchWav, decodeWav16, decodeToAudioBuffer, createSource } from '../_shared/audio.js';
+import { summarize } from '../_shared/stats.js';
+import { ses } from './config.js';
+import {
+  Meyda, configureMeyda, extractMeyda, extractOwnRms, dominantFrequency, findPeaks, intervalBpm,
+  spectrumFeatures, dbToLinear, rmsOf, timedPeaks,
+} from './analiz.js';
+
+const log = document.getElementById('log');
+const say = (t) => { log.textContent = t; };
+const r3 = (v) => (typeof v === 'number' && Number.isFinite(v) ? +v.toFixed(3) : v);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const errText = (e) => String(e?.message ?? e);
+
+/** Fikstür: saf Meyda.extract ve kendi RMS (AudioContext gerektirmez). */
+function offlineFeatures(wav) {
+  const m = extractMeyda(wav.samples);
+  const o = extractOwnRms(wav.samples);
+  const dom = (s, rate) => dominantFrequency(s, rate);
+  const peaksM = findPeaks(m.series.rms, m.rateHz);
+  const peaksO = findPeaks(o.rms, o.rateHz);
+  return {
+    meyda: {
+      version: Meyda.version ?? null, features: ses.frame.features, bufferSize: ses.frame.bufferSize, hopSize: ses.frame.hopSize,
+      blocks: m.blocks, rateHz: m.rateHz, rmsDominantHz: dom(m.series.rms, m.rateHz).hz, rmsPeaks: peaksM.length,
+      peakTimesS: peaksM.slice(0, 6).map((i) => r3(i / m.rateHz)), interval: intervalBpm(peaksM, m.rateHz),
+      msPerBlock: summarize(m.blockMs), rmsMax: Math.max(...m.series.rms),
+    },
+    own: {
+      blocks: o.blocks, rmsDominantHz: dom(o.rms, o.rateHz).hz, rmsPeaks: peaksO.length, interval: intervalBpm(peaksO, o.rateHz),
+      msPerBlock: summarize(o.blockMs), rmsMax: Math.max(...o.rms),
+    },
+  };
+}
+
+/** web-audio-beat-detector + realtime-bpm-analyzer (dosya, AudioBuffer): AudioContext çalışmasa da koşar. */
+async function offlineBpm(audioBuffer) {
+  const out = {};
+  try {
+    const { analyze, guess } = await import('web-audio-beat-detector');
+    const t0 = performance.now();
+    const bpm = await analyze(audioBuffer);
+    out.beatDetector = { ok: true, bpm, analyzeMs: performance.now() - t0 };
+    const t1 = performance.now();
+    const g = await guess(audioBuffer);
+    out.beatDetector.guess = { bpm: g.bpm, offset: g.offset, tempo: g.tempo, ms: performance.now() - t1 };
+  } catch (e) {
+    out.beatDetector = { ok: false, error: errText(e) };
+  }
+  try {
+    const { analyzeFullBuffer } = await import('realtime-bpm-analyzer');
+    const t0 = performance.now();
+    const rd = await analyzeFullBuffer(audioBuffer);
+    out.fullBuffer = { ok: true, bpm: rd?.bpm ?? null, bpmExact: rd?.bpmExact ?? null, confidence: rd?.confidence ?? null, candidates: (rd?.candidates ?? []).slice(0, 3), analyzeMs: performance.now() - t0 };
+  } catch (e) {
+    out.fullBuffer = { ok: false, error: errText(e) };
+  }
+  return out;
+}
+
+/** Canlı yol: AudioContext + Meyda (ScriptProcessor) + AnalyserNode + realtime-bpm-analyzer (AudioWorklet). */
+async function liveRun(kind, params, ctx) {
+  const L = ses.live;
+  const out = { ok: false, kind };
+  let src;
+  try {
+    src = await createSource({ kind });
+  } catch (e) {
+    out.error = `ses kaynağı/AudioContext: ${errText(e)}`;
+    return { out };
+  }
+  const ac = src.ctx;
+  out.sampleRate = ac.sampleRate;
+  out.baseLatency = ac.baseLatency ?? null;
+  out.state = ac.state;
+  out.hasAudioWorklet = !!ac.audioWorklet;
+
+  // 1) AnalyserNode (taban + kendi öznitelikler)
+  const an = ac.createAnalyser();
+  an.fftSize = L.analyserFftSize;
+  an.smoothingTimeConstant = L.analyserSmoothing;
+  src.node.connect(an);
+  const td = new Float32Array(an.fftSize);
+  const fd = new Float32Array(an.frequencyBinCount);
+  const lin = new Float32Array(an.frequencyBinCount);
+  const anMs = [];
+  const anT = [];
+  const anRms = [];
+  let last = { rms: 0, centroidHz: 0, bands: {} };
+  let polling = true;
+  const poll = () => {
+    if (!polling) return;
+    const t0 = performance.now();
+    an.getFloatTimeDomainData(td);
+    an.getFloatFrequencyData(fd);
+    const rms = rmsOf(td);
+    const sf = spectrumFeatures(dbToLinear(fd, lin), ac.sampleRate);
+    const dt = performance.now() - t0;
+    anMs.push(dt);
+    anT.push(t0);
+    anRms.push(rms);
+    last = { rms, centroidHz: sf.centroidHz, bands: sf.bands };
+    requestAnimationFrame(poll);
+  };
+
+  // 2) Meyda (ScriptProcessor, ana iş parçacığı): blok başına süre onaudioprocess sarılarak ölçülür
+  configureMeyda({ ...ses.frame, bufferSize: L.meydaBufferSize, sampleRate: ac.sampleRate });
+  const meydaMs = [];
+  const mRms = [];
+  let mLast = null;
+  let meydaErr = null;
+  const ma = Meyda.createMeydaAnalyzer({
+    audioContext: ac, source: src.node, bufferSize: L.meydaBufferSize, sampleRate: ac.sampleRate,
+    featureExtractors: ['rms', 'spectralCentroid', 'amplitudeSpectrum'],
+    callback: (f) => { mLast = f; mRms.push(f.rms); },
+  });
+  const spn = ma._m.spn; // createMeydaAnalyzer Meyda'nın kopyasını verir (Meyda.spn null kalır)
+  const orig = spn.onaudioprocess;
+  spn.onaudioprocess = function (e) {
+    const t0 = performance.now();
+    try { orig.call(this, e); } catch (err) { meydaErr = errText(err); }
+    meydaMs.push(performance.now() - t0);
+  };
+  ma.start();
+
+  // 3) realtime-bpm-analyzer (AudioWorklet)
+  const mode = ses.bpm.workletModes.includes(params.get(ses.bpm.workletParam)) ? params.get(ses.bpm.workletParam) : ses.bpm.workletModes[0];
+  const bpm = { mode, ok: false, kicks: [], readings: [], states: [], errors: [] };
+  let bpmAnalyzer = null;
+  let t0Ctx = 0;
+  try {
+    const lib = await import('realtime-bpm-analyzer');
+    const options = { tempoRange: ses.bpm.tempoRange };
+    if (mode === 'url') options.processorUrl = (await import('realtime-bpm-analyzer/processor?url')).default;
+    const tw = performance.now();
+    bpmAnalyzer = await lib.createRealtimeBpmAnalyzer(ac, options);
+    bpm.workletLoadMs = performance.now() - tw;
+    bpm.ok = true;
+    src.node.connect(bpmAnalyzer.input);
+    bpmAnalyzer.on('kick', (k) => bpm.kicks.push(k.contextTime - t0Ctx));
+    bpmAnalyzer.on('reading', (rd) => bpm.readings.push({ t: ac.currentTime - t0Ctx, bpm: rd.bpm, bpmExact: rd.bpmExact }));
+    bpmAnalyzer.on('statechange', ({ to }) => bpm.states.push({ t: ac.currentTime - t0Ctx, status: to.status, bpm: to.reading?.bpm ?? null }));
+    bpmAnalyzer.on('error', (e) => bpm.errors.push(errText(e)));
+  } catch (e) {
+    bpm.error = errText(e);
+  }
+  out.bpm = bpm;
+
+  // başlat
+  await wait(L.startupSeconds * 1000);
+  t0Ctx = ac.currentTime;
+  const wall0 = performance.now();
+  src.start();
+  requestAnimationFrame(poll);
+
+  const api = {
+    last: () => ({ ...last, meyda: mLast ? { rms: mLast.rms, centroidBin: mLast.spectralCentroid } : null, bpm: bpm.readings.at(-1) ?? null, state: bpm.states.at(-1) ?? null }),
+    stop: () => { polling = false; ma.stop(); bpmAnalyzer?.stop(); src.stop(); },
+  };
+  ctx.api.live = api;
+
+  if (kind === 'mikrofon') {
+    // elle deneme: ready hemen döner, göstergeler sürer
+    setInterval(() => {
+      const s = api.last();
+      say(`mikrofon: rms ${r3(s.rms)} · centroid ${Math.round(s.centroidHz)} Hz · bas ${r3(s.bands.bas)} orta ${r3(s.bands.orta)} tiz ${r3(s.bands.tiz)} · BPM ${s.bpm ? `${s.bpm.bpm} (${r3(s.bpm.bpmExact)})` : '...'} · ${s.state?.status ?? ''}`);
+    }, ses.display.intervalMs);
+    out.ok = true;
+    return { out };
+  }
+
+  // dosya: kilitlenene (en az minSeconds) ya da maxSeconds'a kadar çal
+  while (true) {
+    const elapsed = ac.currentTime - t0Ctx;
+    const locked = bpm.states.some((s) => s.status === 'locked');
+    if ((locked || !bpm.ok) && elapsed >= L.minSeconds) break;
+    if (elapsed >= L.maxSeconds || performance.now() - wall0 > L.maxSeconds * 2000) break;
+    await wait(100);
+  }
+  polling = false;
+  ma.stop();
+  const elapsed = ac.currentTime - t0Ctx;
+  out.seconds = elapsed;
+  out.state = ac.state;
+
+  // Meyda canlı bulguları
+  const expected = Math.floor((elapsed * ac.sampleRate) / L.meydaBufferSize);
+  const rate = ac.sampleRate / L.meydaBufferSize;
+  const mPeaks = findPeaks(Float32Array.from(mRms), rate);
+  out.meyda = {
+    error: meydaErr, callbacks: mRms.length, expectedBlocks: expected, dropPct: expected ? (100 * (expected - mRms.length)) / expected : null,
+    msPerBlock: summarize(meydaMs), rmsDominantHz: mRms.length > 64 ? dominantFrequency(Float32Array.from(mRms), rate).hz : null,
+    rmsPeaks: mPeaks.length, rmsPeaksPerS: mPeaks.length / elapsed,
+  };
+  // AnalyserNode canlı bulguları
+  const aPk = timedPeaks(anT, anRms);
+  out.analyser = { polls: anMs.length, msPerPoll: summarize(anMs), pulses: aPk.length, pulsesPerS: aPk.length / elapsed, rmsMax: Math.max(...anRms) };
+
+  // BPM canlı bulguları
+  if (bpm.ok) {
+    const kd = [];
+    for (let i = 1; i < bpm.kicks.length; i++) kd.push((bpm.kicks[i] - bpm.kicks[i - 1]) * 1000);
+    const locked = bpm.states.find((s) => s.status === 'locked');
+    const firstReading = bpm.readings[0];
+    bpm.kickCount = bpm.kicks.length;
+    bpm.firstKickS = bpm.kicks[0] ?? null;
+    bpm.kickIntervalMedianMs = kd.length ? summarize(kd).p50 : null;
+    bpm.kickBpm = kd.length ? 60_000 / summarize(kd).p50 : null;
+    bpm.firstReadingS = firstReading?.t ?? null;
+    bpm.lockedS = locked?.t ?? null;
+    bpm.final = bpm.readings.at(-1) ?? null;
+    bpm.readings = bpm.readings.slice(-5);
+    bpm.kicks = bpm.kicks.slice(0, 8);
+  }
+  out.ok = true;
+  api.stop();
+  return { out };
+}
+
+defineLab({
+  id: 'ses',
+  async run(ctx) {
+    const kind = sourceKind(ctx.params);
+    const values = { kaynak: kind, fixture: labCfg.audio.fixture.url };
+    say('fikstür yükleniyor…');
+    const wav = decodeWav16(await fetchWav());
+    values.wav = { sampleRate: wav.sampleRate, seconds: wav.seconds, frames: wav.frames };
+
+    say('Meyda.extract + kendi RMS (saf, Float32Array)…');
+    Object.assign(values, offlineFeatures(wav));
+
+    say('dosya BPM (web-audio-beat-detector, realtime-bpm-analyzer analyzeFullBuffer)…');
+    try {
+      Object.assign(values, await offlineBpm(await decodeToAudioBuffer()));
+    } catch (e) {
+      values.offlineBpmError = errText(e);
+    }
+
+    say('canlı yol (AudioContext)…');
+    const { out } = await liveRun(kind, ctx.params, ctx);
+    values.live = out;
+    if (kind !== 'mikrofon') say(JSON.stringify(values, (k, v) => (typeof v === 'number' ? r3(v) : v), 1));
+    return { values };
+  },
+});
+</script>
+</body>
+</html>

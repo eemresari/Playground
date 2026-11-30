@@ -16,6 +16,32 @@ Cyberpunk efekt paketindeki efektler (neonGlitch, hologram, cyberScan ve son iş
 | Paketli uygulama (`npm run paketle`) | [Electron](https://github.com/electron/electron) 45.5.0 ve içindeki Chromium | MIT (Electron); Chromium bileşen lisansları | Paketin `LICENSE.electron.txt` ve `LICENSES.chromium.html` dosyalarında, electron-builder kendisi ekler |
 | Yalnız test (dağıtıma girmez) | [jsqr](https://github.com/cozmo/jsQR) 1.4.0 | Apache-2.0 | QR çözümü, e2e ve birim testleri |
 
+## Dağıtıma giren kütüphaneler ve varlıklar (F4 lisans denetimi, 2026-12-01)
+
+Vite bu kütüphaneleri `dist/` içine gömer; paketli uygulamaya da girerler. Kaynak: `docs/libraries/CATALOG.md` LS3.
+
+| Ne | Kaynak | Lisans | Not |
+|---|---|---|---|
+| three 0.181.2 | [mrdoob/three.js](https://github.com/mrdoob/three.js) | MIT | Draco çözücüsü ve Basis transcoder (`examples/jsm/libs`) Apache-2.0, meshopt MIT |
+| @mediapipe/tasks-vision ve wasm | [google-ai-edge/mediapipe](https://github.com/google-ai-edge/mediapipe) | Apache-2.0 | |
+| MediaPipe modelleri (`public/models/*.task`, `*.tflite`) | Google, model kartları Hugging Face `litert-community` | Apache-2.0 | Model kartı kimlik tanıma ve gözetimi kapsam dışı bırakır |
+| three-msdf-text-utils 1.2.1 | [leochocolat/three-msdf-text-utils](https://github.com/leochocolat/three-msdf-text-utils) | ISC (yalnız `package.json` beyanı, LICENSE dosyası yok) | |
+| gsap 3.14 | [greensock/GSAP](https://github.com/greensock/GSAP) | Webflow "Standard no-charge" (tescilli, OSI değil) | **Açık karar:** kodsuz görsel animasyon araçlarında rakip kullanım yasağı. Yeni kodda kullanılmaz; eski uygulamada F8 taşımasına kadar. Kullanıcı teyidi bekliyor |
+| Cinzel fontu (`public/fonts/Cinzel`) | Google Fonts | SIL OFL 1.1 | |
+| `public/textures/perlin.webp` | [Screaming Brain Studios](https://screamingbrainstudios.com/downloads/) | CC0 | |
+| Gommage demosu (başlangıç kodu) | [codrops/WebGPU-clair-obscur-gommage](https://github.com/codrops) | MIT, © Codrops | `app/LICENSE` |
+| `public/models/petal.glb`, `public/textures/dustParticle.png` | Codrops demosu (varsayım) | **doğrulanmadı** | Kaynak kontrol edilecek |
+
+### Geliştirme ve deneme (dağıtıma girmez; `devDependencies`, `app/lab/`, test fikstürleri)
+
+| Ne | Lisans | Not |
+|---|---|---|
+| meyda 5.6.3, web-audio-beat-detector 8.2.39, dockview-core 8.11.0, immer 11.2.14, valibot 1.5.0, msdf-bmfont-xml 2.8.0 | MIT | F4 lab denemeleri; seçilenler kullanıldıkları fazda `dependencies`'e taşınır ve yukarıdaki tabloya girer |
+| realtime-bpm-analyzer 6.3.1 | Apache-2.0 | F4 lab (ses) |
+| Khronos glTF-Sample-Assets "Lantern" (glTF-Draco) | CC0-1.0 | `test/fixtures/generated/lab/lantern/` (indirilir, repoda yok) |
+| DM Mono Regular | SIL OFL 1.1 | `test/fixtures/generated/lab/font/` (+ `OFL.txt`) |
+| MediaPipe test görselleri (`male_full_height_hands.jpg`, `victory.jpg`) | depo Apache-2.0; görsel kökeni belgesiz | `test/fixtures/generated/lab/images/`; kullanıcı teyidi bekliyor |
+
 ## zlib (pmndrs/postprocessing)
 
 Copyright © 2015 Raoul van Rüschen

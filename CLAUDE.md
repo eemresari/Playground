@@ -56,6 +56,8 @@ nesne ekle, özellik ver, parametreleri sinyallere bağla, projektöre yansıt, 
 - `npm test`: birim (Vitest) · `npm run test:e2e`: e2e Chromium · `npm run test:e2e:electron`: e2e Electron ·
   `npm run test:e2e:all`: ikisi (~5 dk, Electron pencereleri ekranda açılır)
 - `npm run test:e2e:update`: baseline yeniden üret (yalnız Chromium, bilinçli davranış değişikliğinde, onayla)
+- `npm run lab`: kütüphane denemeleri (`app/lab/`, yalnız dev; ADR-0012) · `npm run test:lab` ·
+  `npm run fetch-lab-fixtures`: lab fikstürleri (gitignore'lu, bir kez)
 - İlk kurulumda bir kez: `npx playwright install chromium` ve `npm run fetch-models`
 
 ## Ortam

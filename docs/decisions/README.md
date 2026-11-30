@@ -31,3 +31,4 @@ Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
 | [0012](0012-acik-kaynak-oncelikli.md) | Açık kaynak öncelikli geliştirme ve uygulama içi deneme | Kabul | 2026-11-30 |
 | [0013](0013-test-altyapisi.md) | Test altyapısı: Vitest + Playwright, baseline'lar repoda JSON imzası | Kabul | 2026-11-30 |
 | [0014](0014-masaustu-paketleme.md) | Masaüstü paketleme: çift tıkla açılan uygulama | Kabul | 2026-12-01 |
+| [0015](0015-arayuz-yigini.md) | Arayüz yığını: çatısız vanilla ESM + dockview-core + tasarıma göre kontroller | Kabul | 2026-12-01 |

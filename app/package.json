@@ -16,9 +16,12 @@
     "paketle": "node scripts/paketle.mjs",
     "copy-wasm": "node scripts/copy-wasm.mjs",
     "fetch-models": "node scripts/fetch-models.mjs",
+    "fetch-lab-fixtures": "node scripts/fetch-lab-fixtures.mjs",
     "postinstall": "node scripts/postinstall.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
+    "lab": "vite --open /lab/",
+    "test:lab": "vitest run lab && playwright test test/e2e/lab",
     "test:e2e": "playwright test --project=chromium",
     "test:e2e:electron": "playwright test --project=electron",
     "test:e2e:all": "playwright test",
@@ -34,11 +37,18 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
+    "dockview-core": "8.11.0",
     "electron": "45.5.0",
     "electron-builder": "26.18.0",
+    "immer": "11.2.14",
     "jsqr": "1.4.0",
+    "meyda": "5.6.3",
+    "msdf-bmfont-xml": "2.8.0",
     "pngjs": "7.0.0",
+    "realtime-bpm-analyzer": "6.3.1",
+    "valibot": "1.5.0",
     "vite": "^7.3.1",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "web-audio-beat-detector": "8.2.39"
   }
 }

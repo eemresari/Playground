@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Lab: boş sahne (kare maliyeti tabanı)</title>
+<style>body { background: #000; color: #ccc; font: 12px system-ui, sans-serif; margin: 8px; } canvas { display: block; }</style>
+</head>
+<body>
+<pre id="log">çalışıyor…</pre>
+<script type="module">
+// bos: boş sahne. Diğer denemelerin "bos'a göre fark" tabanı (K9) ve zemin siyah kontrolü (K8: tüm pikseller 0).
+import { defineLab, THREE } from '../_shared/harness.js';
+import { lab as cfg } from '../config.js';
+
+defineLab({
+  id: 'bos',
+  async run(ctx) {
+    const r = await ctx.createRenderer({ timestamps: true });
+    const scene = new THREE.Scene();
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    ctx.api.render = () => r.render(scene, camera);
+    ctx.api.analyze = () => r.analyze(scene, camera);
+    await ctx.measure('bos', cfg.measure.frames, () => r.render(scene, camera));
+    const pixels = await r.analyze(scene, camera);
+    document.getElementById('log').textContent = `bos: ${r.backend}, ${pixels.width}×${pixels.height}, sıfır olmayan piksel ${pixels.nonZero}`;
+    return { values: { pixels, size: { width: r.width, height: r.height }, hasTimestamp: r.hasTimestamp } };
+  },
+});
+</script>
+</body>
+</html>
