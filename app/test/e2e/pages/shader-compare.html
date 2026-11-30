@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Shadertoy çeviri karşılaştırması</title>
+<style>body{background:#000;color:#ccc;font:12px monospace;margin:8px}canvas{image-rendering:pixelated;margin:0 8px 8px 0}pre{white-space:pre-wrap}</style>
+</head>
+<body>
+<h3>Grid Glow: original.glsl (WebGL2) ↔ shader.js (WebGPU TSL)</h3>
+<div id="views"></div>
+<pre id="out">çalışıyor…</pre>
+<script type="module">
+// shader-compare.html — K14/E17. Aynı iTime ve 320×180'de:
+//  (a) original.glsl WebGL2'de Shadertoy sarmalayıcısıyla çizilir, readPixels
+//  (b) shader.js WebGPURenderer ile 8 bit RenderTarget'a çizilir, readRenderTargetPixelsAsync
+// İkisi de çıkışı doğrudan ekran değeri sayar (renk dönüşümü/ton eşleme yok). Ham 8 bit değerler karşılaştırılır.
+// Sonuç: window.shaderCompare = { ready: Promise<result>, result } ; result = { error?, backend, size, times:[{iTime, mean, meanPerChannel, p99, max, ...}], thresholds, pass }.
+import * as THREE from 'three/webgpu';
+import { uniform, vec2, vec4, screenCoordinate } from 'three/tsl';
+import { gridGlow } from '/src/effects/gridGlow/shader.js';
+import glslSource from '/src/effects/gridGlow/original.glsl?raw';
+import { compare as cfg } from '/src/effects/gridGlow/config.js';
+
+const W = cfg.width, H = cfg.height;
+
+// ---- (a) WebGL2 -------------------------------------------------------------------------------------------------------
+function makeGL() {
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true, premultipliedAlpha: false });
+  if (!gl) throw new Error('WebGL2 yok');
+  // Shadertoy sarmalayıcısı: mainImage(out vec4, in vec2 fragCoord) + iResolution/iTime uniform'ları
+  const fsSrc = `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec3 iResolution;
+uniform float iTime;
+out vec4 shadertoyOut;
+${glslSource}
+void main() {
+  vec4 c = vec4(0.0, 0.0, 0.0, 1.0);
+  mainImage(c, gl_FragCoord.xy);
+  shadertoyOut = vec4(c.rgb, 1.0);
+}`;
+  const vsSrc = `#version 300 es
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+  const sh = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('GLSL derleme: ' + gl.getShaderInfoLog(s));
+    return s;
+  };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('GLSL bağlama: ' + gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  gl.viewport(0, 0, W, H);
+  const uRes = gl.getUniformLocation(prog, 'iResolution');
+  const uTime = gl.getUniformLocation(prog, 'iTime');
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const buf = new Uint8Array(W * H * 4);
+  return {
+    canvas,
+    /** @returns {Uint8Array} RGBA, satır 0 = ÜST (readPixels alttan başlar, burada çevrilir) */
+    render(t) {
+      gl.uniform3f(uRes, W, H, 1);
+      gl.uniform1f(uTime, t);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+      const out = new Uint8Array(W * H * 4);
+      for (let y = 0; y < H; y++) out.set(buf.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
+      return out;
+    },
+  };
+}
+
+// ---- (b) WebGPU TSL ---------------------------------------------------------------------------------------------------
+async function makeGPU() {
+  const renderer = new THREE.WebGPURenderer({ antialias: false });
+  await renderer.init();
+  const rt = new THREE.RenderTarget(W, H, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: false, samples: 0 });
+  const uTime = uniform(0);
+  const mat = new THREE.NodeMaterial();
+  mat.fragmentNode = vec4(gridGlow(screenCoordinate, vec2(W, H), uTime), 1);
+  const quad = new THREE.QuadMesh(mat);
+  return {
+    renderer,
+    backend: renderer.backend?.isWebGPUBackend ? 'webgpu' : 'webgl',
+    /** @returns {Promise<Uint8Array>} RGBA, satır 0 = ÜST */
+    async render(t) {
+      uTime.value = t;
+      renderer.setRenderTarget(rt);
+      quad.render(renderer);
+      renderer.setRenderTarget(null);
+      const px = await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H);
+      return new Uint8Array(px.buffer, px.byteOffset, px.byteLength);
+    },
+    dispose() { rt.dispose(); mat.dispose(); renderer.dispose(); },
+  };
+}
+
+// ---- istatistik -------------------------------------------------------------------------------------------------------
+function stats(a, b) {
+  const n = W * H;
+  const sum = [0, 0, 0];
+  const maxPx = new Uint8Array(n); // piksel başına maks. kanal farkı
+  let max = 0, maxAt = -1;
+  for (let i = 0; i < n; i++) {
+    let m = 0;
+    for (let c = 0; c < 3; c++) {
+      const d = Math.abs(a[i * 4 + c] - b[i * 4 + c]);
+      sum[c] += d;
+      if (d > m) m = d;
+    }
+    maxPx[i] = m;
+    if (m > max) { max = m; maxAt = i; }
+  }
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < n; i++) hist[maxPx[i]]++;
+  const pct = (q) => { // en küçük v: piksellerin ≥ q'su ≤ v
+    let acc = 0;
+    for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= q * n) return v; }
+    return 255;
+  };
+  let meanA = 0;
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) meanA += a[i * 4 + c];
+  return {
+    meanPerChannel: sum.map((s) => s / n),
+    mean: (sum[0] + sum[1] + sum[2]) / (3 * n),
+    p99: pct(0.99),
+    p999: pct(0.999),
+    max,
+    maxAt: { x: maxAt % W, y: Math.floor(maxAt / W) },
+    over: { gt3: hist.slice(4).reduce((s, v) => s + v, 0) / n, gt8: hist.slice(9).reduce((s, v) => s + v, 0) / n },
+    refMean: meanA / (3 * n), // GLSL çıktısının ortalama değeri (boş geçmediğini göstermek için)
+  };
+}
+
+function show(label, px) {
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H; c.title = label;
+  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.byteLength), W, H), 0, 0);
+  document.getElementById('views').append(c);
+}
+
+async function run() {
+  const gl = makeGL();
+  const gpu = await makeGPU();
+  const times = [];
+  for (const t of cfg.times) {
+    const a = gl.render(t);
+    const b = await gpu.render(t);
+    times.push({ iTime: t, ...stats(a, b) });
+    show(`GLSL t=${t}`, a);
+    show(`TSL t=${t}`, b);
+  }
+  const th = cfg.thresholds;
+  const result = {
+    backend: gpu.backend,
+    size: { w: W, h: H },
+    times,
+    thresholds: th,
+    pass: times.every((s) => s.mean <= th.meanMax && s.meanPerChannel.every((m) => m <= th.meanMax) && s.p99 <= th.p99Max && s.max <= th.maxMax),
+  };
+  gpu.dispose();
+  return result;
+}
+
+const state = { result: null, ready: null };
+window.shaderCompare = state;
+state.ready = run().catch((e) => ({ error: String(e?.stack ?? e) })).then((r) => {
+  state.result = r;
+  document.getElementById('out').textContent = JSON.stringify(r, null, 1);
+  document.title = r.error ? 'shader-compare: HATA' : `shader-compare: ${r.pass ? 'GEÇTİ' : 'KALDI'}`;
+  return r;
+});
+</script>
+</body>
+</html>

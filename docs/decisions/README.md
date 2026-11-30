@@ -18,7 +18,7 @@ Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
 | No | Başlık | Durum | Tarih |
 |---|---|---|---|
 | [0001](0001-karar-logu.md) | Karar logu süreci | Kabul | 2026-11-30 |
-| [0002](0002-calisma-ortami.md) | Çalışma ortamı: web çekirdek + Electron kabuk | Önerildi | 2026-11-30 |
+| [0002](0002-calisma-ortami.md) | Çalışma ortamı: web çekirdek + Electron kabuk | Kabul | 2026-11-30 |
 | [0003](0003-paradigma.md) | Paradigma: tek graph, önce Sahne sonra Node görünümü | Kabul | 2026-11-30 |
 | [0004](0004-mevcut-kodun-tasinmasi.md) | Mevcut kodun taşınması | Kabul | 2026-11-30 |
 | [0005](0005-render-yigini.md) | Render yığını: three.js 0.181 WebGPU + TSL | Kabul | 2026-11-30 |
@@ -30,3 +30,4 @@ Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
 | [0011](0011-arayuz-tasarimi-claude-design.md) | Arayüz tasarımı Claude Design ile, kullanıcı varyasyonlardan seçer | Kabul | 2026-11-30 |
 | [0012](0012-acik-kaynak-oncelikli.md) | Açık kaynak öncelikli geliştirme ve uygulama içi deneme | Kabul | 2026-11-30 |
 | [0013](0013-test-altyapisi.md) | Test altyapısı: Vitest + Playwright, baseline'lar repoda JSON imzası | Kabul | 2026-11-30 |
+| [0014](0014-masaustu-paketleme.md) | Masaüstü paketleme: çift tıkla açılan uygulama | Kabul | 2026-12-01 |

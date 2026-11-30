@@ -5,6 +5,7 @@ import { geometry, halfToFloat } from './helpers/pixels.js';
 import { config } from '../../src/config.js';
 import { e2e } from './e2e.config.js';
 import { sceneWith } from './helpers/seed.js';
+import { recordMetric } from './helpers/f3.js';
 
 test('E1 varsayılan sahne açılır, popup açılır, konsol temiz (K4)', async ({ studio }) => {
   // Uygulamanın kendi varsayılan sahnesi (sahne kaydı yok), ?testmask=1; open() ready + settleMs bekler
@@ -79,5 +80,6 @@ test('E3 döngü çalışıyor: fps > 0, frameMs güncelleniyor (K5)', async ({ 
   const msg = `fps=${avg(0).toFixed(1)} frameMs=${avg(1).toFixed(2)} (${samples.length} örnek, ${e2e.waits.fpsSampleMs} ms)`;
   testInfo.annotations.push({ type: 'fps', description: msg });
   console.log(`[E3] ${msg}`);
+  recordMetric(testInfo.project.name, 'E3_fps5s', { fps: +avg(0).toFixed(2), frameMs: +avg(1).toFixed(3), samples: samples.length });
   expect(avg(0)).toBeGreaterThan(0);
 });

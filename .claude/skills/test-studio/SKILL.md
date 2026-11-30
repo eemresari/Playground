@@ -13,10 +13,11 @@ description: Stüdyo projesinin test tarifi - birim (Vitest) ve e2e (Playwright,
 |---|---|---|
 | Build | `npm run build` | |
 | Birim testleri | `npm test` (Vitest 5, `test/unit/**/*.test.js`, Node ortamı) | ~0,5 s |
-| E2E | `npm run test:e2e` (Playwright 1.65, `test/e2e/*.spec.js`) | ~1,1 dk |
+| E2E Chromium | `npm run test:e2e` (Playwright 1.65, `--project=chromium`) | ~1,2 dk |
 | Baseline güncelle | `npm run test:e2e:update` (`--update-snapshots=all`) | |
 | Tek test tekrar | `npx playwright test -g "E3" --repeat-each=10` | |
-| E2E Electron | `npm run test:e2e:electron` | (F3) |
+| E2E Electron | `npm run test:e2e:electron` (`--project=electron`, `test/e2e/electron/*` dahil) | ~4 dk |
+| E2E ikisi | `npm run test:e2e:all` (faz kapısında bir kez) | ~5,2 dk |
 
 İlk kurulum: `npx playwright install chromium`, `npm run fetch-models` (modeller gitignore'da). `global-setup.js`
 eksik model/Chromium'da anlaşılır hatayla düşer, sahte kamera videosunu yoksa üretir.
@@ -43,6 +44,24 @@ koşmak yalnız faz kapısında (K2).
   silüet `config.mask.testShape`'ten), `test/fixtures/generated/` (gitignore).
 - `?testmask=1`: sentetik silüet + `config.mask.testShape.face` ile yüz elipsi (`faceTracker.setTest`).
 - Ortam denemesi: `node test/e2e/spike.mjs <new-headless|chrome|shell|headed|swiftshader>` (dev server 5199'da açık).
+
+## Electron (F3'te doğrulandı, macOS, Electron 45.5.0 / Chromium 156)
+- Fixture (`helpers/studio.js`) projeye göre açar: `electron` projesinde `helpers/electron.js` `_electron.launch`
+  (ana süreç `electron/main.js`), env `STUDIO_E2E=1`, `STUDIO_URL=about:blank`, test başı geçici `STUDIO_USER_DATA`;
+  `ELECTRON_RUN_AS_NODE` silinir (Playwright #44272).
+- Chromium anahtarları `STUDIO_E2E_SWITCHES` ile kabuğa geçer (`app.commandLine.appendSwitch`). Playwright'ın kendi
+  `--force-color-profile=srgb`'si Electron'a **geçmez**; `e2e.electron.args`'ta açıkça verilir, yoksa P3 ekranlı Mac'te
+  renkler kayar (E11/E14 düşer). `--force-device-scale-factor=1`.
+- Sahte ekranlar: `STUDIO_FAKE_DISPLAYS=[{id,bounds,primary?}]`. OS pencereyi gerçek ekrana kırpar; testler
+  `studioShell.projector.bounds` (istenen sınırlar) ile karşılaştırır.
+- Kabuk durumu: `electronApp.evaluate(() => globalThis.studioShell)` → `projector`, `remote`, menü id'leri
+  (`projector-toggle`, `remote`, ...). Üretim modu (`studio://app`): `dataset.studioReady/studioBackend`; `window.gommage`
+  yalnız Vite dev'de.
+- Kumanda: `STUDIO_REMOTE_HOST=127.0.0.1`, `STUDIO_REMOTE_PORT=0`.
+- Electron pencereleri headless değildir, ekranda açılır: koşu sırasında Mac'i kullanma. `minimize()` bazı
+  oturumlarda OS tarafından uygulanmaz (E21 `hide()` yedeğine düşer).
+- Ölçümler `test-results/f3-metrics.json` ve test annotation'larında.
+- Paralel e2e koşuları `test-results/`'u ve 5199 portunu paylaşır: aynı anda tek koşu ya da `STUDIO_E2E_PORT`.
 
 ## Piksel okuma
 - Birincil: popup (Çıktı penceresi) ekran görüntüsü → `pngjs` (`helpers/pixels.js`). Satır 0 = üst.

@@ -52,12 +52,24 @@ Kod yazılmaz. Tasarımı kullanıcı seçer. Süreç: `/tasarim` skill'i.
 
 ## F3: Çalışma ortamı kanıtı → ADR-0002 kararı
 
-- [ ] Electron kabuğu mevcut app'i açar: WebGPU, kamera, MediaPipe, ikinci ekranda projektör penceresi
-- [ ] Yerel WebSocket sunucusu + telefonda "merhaba" kumanda sayfası (QR)
-- [ ] HTML Kaynak denemesi: WebGL efekti → WebGPU texture, kare başı kopyalama maliyeti ölçülür
-- [ ] Bir Shadertoy shader'ı shader operatörüne çevrilir
-- [ ] Aynı e2e testleri Electron'da da koşar
+- [x] Electron kabuğu mevcut app'i açar: WebGPU, kamera, MediaPipe, ikinci ekranda projektör penceresi
+- [x] Yerel WebSocket sunucusu + telefonda "merhaba" kumanda sayfası (QR)
+- [x] HTML Kaynak denemesi: WebGL efekti → WebGPU texture, kare başı kopyalama maliyeti ölçülür
+- [x] Bir Shadertoy shader'ı shader operatörüne çevrilir
+- [x] Aynı e2e testleri Electron'da da koşar
 - **Kabul:** Ölçümler raporda, kullanıcı Windows'ta tek komutla dener, ADR-0002 Kabul.
+- **Plan:** `docs/phases/F3-plan.md`, rapor `docs/phases/F3-rapor.md` (görevler T0–T9, kabul kriterleri K1–K21, test kimlikleri U-EL-*/E13–E27).
+  Kullanıcının göreceği: `cd app` → `npm run studio` ile tarayıcısız masaüstü penceresi, ikinci ekran varsa
+  projektör penceresi orada çerçevesiz/siyah açılır, menüden telefon QR'ı. Kabuk kodu `app/electron/`.
+  - T0 kütüphane + Shadertoy lisans doğrulaması (`lib-scout`) ∥ T1 Electron iskeleti + spike (`studio-dev`, opus)
+    ∥ T4 HTML Kaynak efekti + kopyalama ölçümü (`operator-author`)
+  - T0 → T5 Shadertoy → TSL efekt + karşılaştırma sayfası (`operator-author`)
+  - T1 → T2 projektör penceresi ikinci ekranda (`studio-dev`) ∥ T3 WebSocket + QR + telefon "merhaba" (`studio-dev`);
+    T1 → T7a Playwright `electron` projesi (`e2e-verifier`)
+  - T6 birim testleri (`test-engineer`) ∥ T7b e2e senaryoları + ölçümler (`e2e-verifier`) → T9 belgeler (ana oturum)
+  - T8 paketleme (çift tıkla exe/.app, `npm run paketle`): ADR-0014 Kabul (2026-12-01), F3 kapsamında.
+  - Ölçümler: HTML Kaynak kopya ms (960×540, 1080p), Electron FPS / tazeleme, açılış süresi, MediaPipe segFps,
+    Shadertoy çeviri hatası, WebSocket RTT. Telefon sayfası ve QR penceresi kanıt sayfası, tasarım dışı (ADR-0011).
 
 ## F4: Kütüphane keşfi + uygulama içi deneme · ADR-0012
 
@@ -117,3 +129,15 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
   (`postfx.haloRadius 0.3`, `haloFade 0.15`); yüz kısması alt sınırı `face.dimMin 0.7` (ADR-0006, sahne kaydı ve
   panel artık yüz korumayı zayıflatamaz). Baseline'lar darwin-arm64'te; Windows'ta platforma özel üretilecek.
   Açık: Silüet Işığı iç kontur asimetrisi (sol kenarda içte ışık, sağda yok); maske yokken hale sınırsız.
+- _F3 (2026-12-01, gece özerk yetkiyle onaylandı, sabah teyit):_ Electron 45.5.0 (Chromium 156, Node 24.22.3), macOS
+  M-serisi, 120 Hz ekran. Birim 190/190 (~0,7 s), e2e 50/50 (Chromium 19 + Electron 31, 5,1 dk). WebGPU ek anahtarsız
+  (apple/metal-3). FPS Electron 120 (displayFrequency oranı 1,0), Chromium headless 60. Açılış üretim `studioReady`
+  ~1,1–1,3 s (ilk soğuk açılış ~13,6 s, shader derlemesi), projektör bağlı ~1,9–2,4 s, `--smoke` 1,3 s. MediaPipe
+  segFps 29,6 / segMs 9,1. HTML Kaynak kopya CPU p50 0,1 ms (960×540 ve 1080p), GPU farkı gürültü düzeyinde.
+  Shadertoy (Grid glow, CC0) çeviri farkı maks. 1/255; efekt ağır (Apple GPU 1080p ~42 ms, Electron 120 Hz'de ~65 fps).
+  WS loopback RTT p50 1 ms. Paket (`npm run paketle`) macOS `.app` 365 MB, 11 s. Düzeltilenler: Electron'da sRGB renk
+  profili testlerde açıkça verilir (E11/E14 kök nedeni P3 ekran); kumanda sunucusu bozuk URL'de çökme, start/stop
+  yarışı, kalp atışı + hız sınırı; paketlide test ortam değişkenleri kapalı; alt çerçeve gezinme kısıtı; tek örnek
+  kilidi; projektör ekranı sökülünce çerçeveli pencereye yeniden açılır; postinstall ağ yokken düşmez. macOS paket adı
+  ASCII (`ü` NFD → SIGTRAP), Windows exe de ASCII. Açık: gerçek küçültmede projektör akışı (E21 `hide()` yedeğiyle),
+  bindHost 0.0.0.0 (risk kabul, kumanda fazında tek arayüz), Windows/RTX 5070 ve gerçek ikinci ekran/telefon kullanıcıda.

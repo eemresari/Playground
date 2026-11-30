@@ -20,14 +20,27 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: e2e.timeouts.webServer,
   },
-  use: {
-    baseURL: `http://localhost:${e2e.port}`,
-    viewport: e2e.viewport,
-    permissions: ['camera'],
-    headless: e2e.launch.headless,
-    channel: e2e.launch.channel,
-    launchOptions: {
-      args: [...e2e.launch.args, ...e2e.fakeCameraArgs, `--use-file-for-fake-video-capture=${e2e.paths.fakeVideo}`],
+  // İki proje, aynı spec'ler: chromium (headless Chromium) ve electron (T1 kabuğu, _electron.launch; fixture helpers/studio.js).
+  // Electron'a özel spec'ler test/e2e/electron/ altındadır; chromium projesi onları almaz.
+  projects: [
+    {
+      name: 'chromium',
+      testIgnore: '**/electron/**',
+      use: {
+        baseURL: `http://localhost:${e2e.port}`,
+        viewport: e2e.viewport,
+        permissions: ['camera'],
+        headless: e2e.launch.headless,
+        channel: e2e.launch.channel,
+        launchOptions: {
+          args: [...e2e.launch.args, ...e2e.fakeCameraArgs, `--use-file-for-fake-video-capture=${e2e.paths.fakeVideo}`],
+        },
+      },
     },
-  },
+    {
+      name: 'electron',
+      // Tarayıcı seçenekleri yok: pencereyi, anahtarları ve sahte kamerayı helpers/electron.js verir (e2e.config.js electron bloğu)
+      use: { baseURL: `http://localhost:${e2e.port}` },
+    },
+  ],
 });

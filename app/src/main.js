@@ -13,6 +13,10 @@ async function main() {
   ui.attach(engine, scene);
   await scene.restoreOrDefault();
 
+  // Durum işareti (üretim modunda da): Electron kabuğu açılış süresini ölçer, e2e hazır olmayı ve backend'i okur.
+  document.documentElement.dataset.studioBackend = engine.renderer.backend?.isWebGPUBackend ? 'webgpu' : 'webgl';
+  document.documentElement.dataset.studioReady = '1';
+
   if (import.meta.env.DEV) {
     // Konsoldan erişim: gommage.verifyNoise() → CPU/GPU dN eşleşmesi (~1e-4 beklenir).
     const layer = (id) => engine.layers.get(id)?.instance;
