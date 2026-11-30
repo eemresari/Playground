@@ -52,7 +52,10 @@ function gitHead() {
 /** Çalışma ağacı kirli mi (commit edilmemiş değişiklik ya da izlenmeyen dosya var): baseline HEAD'den üretilmemiş olabilir. */
 function gitDirty() {
   try {
-    return git(['status', '--porcelain']).trim().length > 0;
+    // Baseline dosyalarının kendisi sayılmaz: aynı güncelleme koşusunda önce yazılan baseline ağacı kirletmesin.
+    return git(['status', '--porcelain'])
+      .split('\n')
+      .some((l) => l.trim() && !/(^|\/)test\/baselines\//.test(l.slice(3)));
   } catch {
     return null;
   }
