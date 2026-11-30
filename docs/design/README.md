@@ -8,17 +8,22 @@ UI kodu bu tablodaki tasarıma göre yazılır.
 | Tasarım dili | **Stüdyo** (B · Konsol renkleri + C · Sahne biçimi) | https://claude.ai/artifact/JvM5f1YH1rwdsZZ6v9jq8Q | 2026-11-30 | Kullanıcı: "renk paleti B, diğer tasarım elemanları C". Karşılaştırma: https://claude.ai/artifact/FCxLcTGuLMD1bm55GrAcFa · seçilmeyen: A · Kor (eski tema), saf B, saf C |
 | Sahne görünümü | **A · Üç panel** + bağlama: **menüden seç** | https://claude.ai/artifact/U2AFj8Vr8Y2HHZ7XV6Kb5A#artboard-Main | 2026-11-30 | Sol: Sahne/Kütüphane sekmeleri + nesne listesi; orta: önizleme + canlı sinyal şeridi; sağ: Inspector. "+ Bağla" menüsü: sinyal, aralık, yumuşatma, eğri, ters. Seçilmeyen: B · Sinyal rafı (sürükle bırak), C · Sahne odaklı (öğrenme modu) |
 | Önizleme / çıktı düzeni | **1 · Tek monitör + projektör kartı** | https://claude.ai/artifact/M7UXxv12q67d9RyZWnk97j#artboard-Main | 2026-11-30 | Tek önizleme, 1–4 ile görünüm (Simülasyon/Maske/Hizalama/Çıktı); sağda projektör kartı (küçük çıktı, çözünürlük, kalibrasyon hatası, gecikme, Karart). Seçilmeyen: 2 · Program/Preview + cue listesi, 3 · Monitör ızgarası |
-| Vision paneli | (F1) | | | |
-| Kurulum / kalibrasyon | (F1) | | | |
-| Kütüphane / içe aktarma | (F1) | | | |
-| Telefon kumandası | (F1) | | | |
+| Vision paneli | **Dört düzen, ayardan seçilir** · varsayılan **A · Katman listesi** | https://claude.ai/artifact/M7UXxv12q67d9RyZWnk97j#page-vision | 2026-11-30 | Kullanıcı: "ayarlardan seçilebilir bir ayar olarak 4 seçeneği ekle". A · Katman listesi (sol panelde Vision sekmesi, Inspector'da katman ayarları) · B · İşlem hattı (Kamera→Kırpma→Segmentasyon→Maske→Kenar→Poz/el→Yüz kartları + kare bütçesi) · C · Katman mozaiği (3×2 ayrı monitör, ⇧1–6) · D · Karışık (A + B'nin kare bütçesi). Ayar: Ayarlar › Görünüm › "Vision paneli düzeni" (kullanıcı ayarı, proje dosyası değil), panelde `V` ile sırayla geçiş. Yüz koruma her düzende görünür, kilitli |
+| Kurulum / kalibrasyon | **1 · Sihirbaz (adım adım)** | https://claude.ai/artifact/M7UXxv12q67d9RyZWnk97j#artboard-KurulumSihirbaz | 2026-11-30 | Solda 6 adım (Kamera → Projektör → Ses girişi → Kalibrasyon → İnce ayar → Gecikme), ortada etkin adım kartı. Kalibrasyonda Otomatik/Manuel seçimi, kamera + projektör görüntüsü yan yana, 5×4 nokta ilerlemesi (bulundu/reddedildi/bekliyor), kabul: ort. hata ≤ 3 px. İçe/dışa aktar, Geri/Atla/İleri. Seçilmeyen: 2 · Cihaz kartları (tek sayfa), 3 · Yan yana kalibrasyon (manuel odaklı) |
+| Kütüphane / içe aktarma | **1 · Panel sekmesi + 2 · Tarayıcı** (ikisi birlikte) | https://claude.ai/artifact/M7UXxv12q67d9RyZWnk97j#page-kutuphane | 2026-11-30 | Kullanıcı: "1 ve 2". Panel sekmesi (#artboard-KutuphanePanel): Sahne görünümü A'nın sol panelinde Kütüphane sekmesi, arama, girdi çipleri (Beden/Ses/El/Benim), gruplu liste, sürükle-bırak ile sahneye/bedene uygula, altta dosya bırakma alanı, Inspector'da öğe ayrıntısı (kaynak, girdi, maliyet, lisans). Tarayıcı (#artboard-KutuphaneTarayici): tam ekran kart ızgarası, filtreler (tür/girdi/kaynak), sağda içe aktarma raporu (dönüştürme adımları, eşlenen ve uyarı veren girdiler, lisans). İçe aktarma her iki yerden başlar, rapor tarayıcıda açılır. Seçilmeyen: 3 · Hızlı ekle paleti (Tab/⌘K) |
+| Telefon kumandası | **A · Kontrol listesi** | https://claude.ai/artifact/M7UXxv12q67d9RyZWnk97j#artboard-TelefonListe | 2026-11-30 | 390×844. Üstte bağlantı durumu + sahne adı, Kontroller/Sahneler sekmeleri, stüdyoda "Kumandada yayınla" ile seçilen parametreler nesneye göre gruplu (44 px slider, renk, aç-kapa; sinyale bağlı parametrede bağ çipi). Altta her zaman: önceki/sonraki sahne + büyük Karart. Seçilmeyen: B · Performans pad'i (sahne pad'leri, XY, fader), C · Sensör modu (dokunma/eğim/sallama sinyal kaynağı; ileride sekme olarak eklenebilir) |
 
 Eski prototipin onaylı tasarımı (referans): `docs/archive/PLAN-v1.md` §11.
 
-## Devam notu (F1 yarıda, 2026-11-30)
+## Tuval ve açık tasarım soruları (F1 sonu, 2026-11-30)
 
-- Bitti: tasarım dili, Sahne görünümü, Önizleme/çıktı.
-- Kalan ekranlar: **Vision paneli**, **Kurulum / kalibrasyon**, **Kütüphane / içe aktarma**, **Telefon kumandası (390×844)**.
+- Tüm ekranlar "Stüdyo · Ekranlar" tuvalinde, her ekran ayrı sayfa: https://claude.ai/artifact/M7UXxv12q67d9RyZWnk97j
+  (sayfalar: onizleme, vision, kurulum, kutuphane, telefon). Sahne görünümü ayrı tuvalde (yukarıdaki bağlantı).
+- Açık sorular (ilgili fazda karar verilecek):
+  - `V` kısayolu çakışması: eski prototipte "kamera penceresini taşı", yeni tasarımda "Vision düzenini değiştir". F6/F8'de kısayol tablosu.
+  - Ayarlar ekranı ayrıca tasarlanmadı. Şimdilik yalnız "Vision paneli düzeni" kartı var (#artboard-VisionAyar).
+  - Kütüphane tarayıcısının açılış kısayolu (öneri: panelden "Tümü" ve `⌘L`).
+  - Telefonda Sensör modu (C) ileride ayrı bir sekme olabilir. Telefon kumandası fazında yeniden sorulacak.
 - Nereye: "Stüdyo · Ekranlar" tuvali https://claude.ai/artifact/M7UXxv12q67d9RyZWnk97j — her ekran yeni bir **sayfa**
   (`pages`), 2–3 artboard, 1440×900, `expand: "fill"`. Tasarım sistemi `studyo` olarak kurulu.
 - Ekranlar seçilen dili kullanır: renkler tokens.json (B · Konsol), Manrope + DM Mono, 40 px yuvarlak kontroller.
