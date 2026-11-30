@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Projektör çıktısı</title>
+  <link rel="icon" href="data:," />
+  <style>
+    /* Projektör penceresi: saf siyah, imleç yok, UI yok. Motor kontrol penceresinde çalışır ve bu canvas'a çizer. */
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; cursor: none; }
+    #out { display: block; width: 100vw; height: 100vh; }
+    #status {
+      position: fixed; left: 20px; bottom: 16px; display: flex; align-items: center; gap: 8px;
+      font: 12px/1.4 ui-monospace, Consolas, monospace; color: #5a5650; pointer-events: none;
+    }
+    #status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #5a5650; }
+    body.connected #status { display: none; }
+  </style>
+</head>
+<body>
+  <canvas id="out"></canvas>
+  <div id="status">kontrol penceresi bekleniyor · çift tıkla / F11 tam ekran</div>
+  <script>
+    // Tam ekran bu pencerede kullanıcı hareketi ister: çift tık. Diğer tuşlar kontrol penceresine iletilir.
+    addEventListener('dblclick', () => {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else document.documentElement.requestFullscreen().catch(() => {});
+    });
+  </script>
+</body>
+</html>
