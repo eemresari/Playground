@@ -1,0 +1,31 @@
+# Karar logu (ADR)
+
+Mimariyi, araçları ya da çalışma biçimini etkileyen her karar burada numaralı bir dosya olarak tutulur.
+Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
+
+## Kurallar
+
+1. **Durumlar:** `Önerildi` → `Kabul` | `Reddedildi`. Sonradan değişen karar: yeni ADR açılır, eskisi
+   `Yerini aldı: NNNN` olur.
+2. **Kabul edilmiş ADR'nin kararı değiştirilmez.** Sadece durum satırı ve "İlgili" bağlantıları güncellenebilir.
+3. Mimariyi etkileyen kod, dayandığı ADR **Kabul** olmadan yazılmaz.
+4. `ARCHITECTURE.md` yalnız kabul edilmiş ADR'lerden türetilir. `ROADMAP.md` fazları ADR'lere atıf yapar.
+5. Dosya adı: `NNNN-kisa-baslik.md` (4 hane, küçük harf, Türkçe karakter yok).
+6. ADR'yi kullanıcı kabul eder. Claude `Önerildi` olarak yazar, kullanıcı onayıyla `Kabul` yapar.
+
+## İndeks
+
+| No | Başlık | Durum | Tarih |
+|---|---|---|---|
+| [0001](0001-karar-logu.md) | Karar logu süreci | Kabul | 2026-11-30 |
+| [0002](0002-calisma-ortami.md) | Çalışma ortamı: web çekirdek + Electron kabuk | Önerildi | 2026-11-30 |
+| [0003](0003-paradigma.md) | Paradigma: tek graph, önce Sahne sonra Node görünümü | Kabul | 2026-11-30 |
+| [0004](0004-mevcut-kodun-tasinmasi.md) | Mevcut kodun taşınması | Kabul | 2026-11-30 |
+| [0005](0005-render-yigini.md) | Render yığını: three.js 0.181 WebGPU + TSL | Kabul | 2026-11-30 |
+| [0006](0006-guvenlik-ve-cikti.md) | Güvenlik ve çıktı kuralları | Kabul | 2026-11-30 |
+| [0007](0007-uzaktan-kumanda.md) | Uzaktan kumanda: stüdyonun sunduğu web sayfası | Kabul | 2026-11-30 |
+| [0008](0008-toe-yaklasimi.md) | `.toe` yaklaşımı: kısmi içe aktarma + canlı köprü | Önerildi | 2026-11-30 |
+| [0009](0009-hedef-platformlar.md) | Hedef platformlar: macOS + Windows | Kabul | 2026-11-30 |
+| [0010](0010-faz-kapili-gelistirme.md) | Faz kapılı geliştirme | Kabul | 2026-11-30 |
+| [0011](0011-arayuz-tasarimi-claude-design.md) | Arayüz tasarımı Claude Design ile, kullanıcı varyasyonlardan seçer | Kabul | 2026-11-30 |
+| [0012](0012-acik-kaynak-oncelikli.md) | Açık kaynak öncelikli geliştirme ve uygulama içi deneme | Kabul | 2026-11-30 |
