@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>Telefon kumandası</title>
+<style>
+  body { background: #000; color: #ddd; font: 14px system-ui, sans-serif; margin: 0; padding: 20px; }
+  h1 { font-size: 16px; margin: 0 0 12px; }
+  #qr { display: block; background: #fff; margin: 12px 0; }
+  #url { font: 13px ui-monospace, Menlo, Consolas, monospace; word-break: break-all; color: #fff; }
+  #hata { color: #e66; margin: 8px 0; }
+  ul { padding-left: 18px; margin: 6px 0; }
+  .alt { color: #999; margin-top: 12px; }
+  #mesajlar li { font-family: ui-monospace, Menlo, Consolas, monospace; }
+</style>
+</head>
+<body>
+<h1>Telefon kumandası</h1>
+<div>Telefon kamerasıyla QR'ı okut (telefon ve bilgisayar aynı Wi-Fi'de olmalı).</div>
+<img id="qr" alt="QR" width="360" height="360" hidden>
+<div id="url"></div>
+<div id="hata"></div>
+<div class="alt">Diğer adresler: <ul id="adaylar"></ul></div>
+<div>Bağlı telefon: <b id="istemci">0</b> · alınan ping: <span id="ping">0</span></div>
+<div class="alt">Son mesajlar:</div>
+<ul id="mesajlar"></ul>
+<div class="alt">Güvenlik duvarı sorarsa "Özel ağ"a izin ver.</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  function render(s) {
+    $('qr').hidden = !s.qrSrc;
+    if (s.qrSrc) $('qr').src = s.qrSrc;
+    $('url').textContent = s.url || '';
+    $('hata').textContent = s.error || '';
+    $('adaylar').replaceChildren(...s.others.map((u) => Object.assign(document.createElement('li'), { textContent: u })));
+    $('istemci').textContent = String(s.clients);
+    $('ping').textContent = String(s.pings);
+    $('mesajlar').replaceChildren(...s.messages.map((m) => Object.assign(document.createElement('li'), { textContent: m.time + '  ' + m.text })));
+    document.body.dataset.clients = String(s.clients);
+    document.body.dataset.ready = s.url ? '1' : '0';
+  }
+  window.remote.onState(render);
+  window.remote.getState().then(render);
+</script>
+</body>
+</html>

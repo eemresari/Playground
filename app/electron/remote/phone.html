@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telefon kumandası (kanıt)</title>
+<style>
+  body { background: #000; color: #ddd; font: 18px system-ui, sans-serif; margin: 0; padding: 24px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 16px; }
+  #durum { font-size: 28px; margin: 12px 0; }
+  body[data-state="baglandi"] #durum { color: #6c6; }
+  body[data-state="koptu"] #durum { color: #e66; }
+  button { font: inherit; padding: 18px 28px; margin: 8px 8px 8px 0; background: #222; color: #fff; border: 1px solid #555; border-radius: 8px; }
+  button:disabled { opacity: .4; }
+  #rtt, #bilgi { margin: 12px 0; color: #aaa; }
+</style>
+</head>
+<body data-state="baglaniyor">
+<h1>Projeksiyon Stüdyosu · kumanda (kanıt sayfası)</h1>
+<div id="durum">Bağlanıyor</div>
+<button id="merhaba" disabled>Merhaba</button>
+<button id="olc" disabled>Gidiş-dönüş ölç</button>
+<div id="rtt">Gidiş-dönüş: —</div>
+<div id="bilgi"></div>
+<script type="application/json" id="cfg">__PHONE_CONFIG__</script>
+<script>
+(() => {
+  // Sayılar stüdyodan gelir (electron/config.js remote.phone); sayfa yalnız kendi origin'ine bağlanır.
+  let cfg = {};
+  try { cfg = JSON.parse(document.getElementById('cfg').textContent); } catch (e) {}
+  const q = new URLSearchParams(location.search);
+  const token = q.get('t') || '';
+  const nReq = parseInt(q.get('n') || '', 10);
+  const pingCount = Math.min(cfg.maxPingCount || 200, nReq > 0 ? nReq : (cfg.pingCount || 20));
+  const $ = (id) => document.getElementById(id);
+  const state = { status: 'baglaniyor', rtt: { n: 0, p50: null, p95: null, samples: [] }, sent: 0 };
+  window.__remote = state;
+
+  const setStatus = (key, text) => {
+    state.status = key;
+    document.body.dataset.state = key;
+    $('durum').textContent = text;
+    const open = key === 'baglandi';
+    $('merhaba').disabled = !open;
+    $('olc').disabled = !open;
+  };
+  const pct = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)];
+  const showRtt = () => {
+    const s = state.rtt.samples.slice().sort((a, b) => a - b);
+    state.rtt.n = s.length;
+    if (!s.length) return;
+    state.rtt.p50 = pct(s, 0.5);
+    state.rtt.p95 = pct(s, 0.95);
+    $('rtt').textContent = 'Gidiş-dönüş (' + s.length + ' ping): p50 ' + state.rtt.p50.toFixed(1) + ' ms · p95 ' + state.rtt.p95.toFixed(1) + ' ms';
+  };
+
+  let ws = null;
+  let everOpen = false;
+  let running = false;
+
+  function runPings() {
+    if (running || !ws || ws.readyState !== 1) return;
+    running = true;
+    state.rtt.samples = [];
+    let sent = 0;
+    const next = () => {
+      if (!ws || ws.readyState !== 1 || sent >= pingCount) { running = false; return; }
+      sent++;
+      ws.send(JSON.stringify({ type: 'ping', t: performance.now() }));
+    };
+    state.onPong = (t) => {
+      state.rtt.samples.push(performance.now() - t);
+      showRtt();
+      setTimeout(next, cfg.pingIntervalMs || 100);
+    };
+    next();
+  }
+
+  function connect() {
+    setStatus('baglaniyor', 'Bağlanıyor');
+    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/?t=' + encodeURIComponent(token));
+    ws.onopen = () => { everOpen = true; setStatus('baglandi', 'Bağlandı'); runPings(); };
+    ws.onmessage = (ev) => {
+      let m = null;
+      try { m = JSON.parse(ev.data); } catch (e) {}
+      if (m && m.type === 'pong' && state.onPong) state.onPong(m.t);
+    };
+    ws.onclose = () => {
+      running = false;
+      setStatus('koptu', 'Koptu');
+      $('bilgi').textContent = everOpen ? 'Yeniden bağlanıyor…' : 'Bağlanamadı: adres, token ya da ağ (aynı Wi-Fi mi?) kontrol edilmeli.';
+      setTimeout(connect, cfg.reconnectMs || 1000);
+    };
+  }
+
+  $('merhaba').onclick = () => {
+    if (!ws || ws.readyState !== 1) return;
+    ws.send(JSON.stringify({ type: 'merhaba', t: Date.now() }));
+    state.sent++;
+    $('bilgi').textContent = 'Merhaba gönderildi (' + state.sent + ')';
+  };
+  $('olc').onclick = runPings;
+  connect();
+})();
+</script>
+</body>
+</html>

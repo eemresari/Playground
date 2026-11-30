@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <title>HTML Kaynak: split / white / plasma</title>
+  <link rel="icon" href="data:," />
+  <style>
+    html, body { margin: 0; background: #000; overflow: hidden; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+  // HTML Kaynak deneme sayfası (F3/T4): kendi yazdığımız küçük WebGL2 sahnesi, dış kaynak yok.
+  // Sorgu: ?mode=split|white|plasma  &w=960 &h=540  &drive=self|host
+  //   split  : sol yarı saf kırmızı (1,0,0), sağ yarı saf mavi (0,0,1)  → yön/renk testi
+  //   white  : düz beyaz                                                 → yüz koruma testi
+  //   plasma : animasyonlu (zamana bağlı)                                 → maliyet ölçümü
+  //   drive=self : sayfa kendi requestAnimationFrame döngüsünü çalıştırır (varsayılan, tek başına açılınca)
+  //   drive=host : döngü yok; üst pencere window.studioRender(tSaniye) çağırır (ekran dışı iframe'de rAF kısılmasın,
+  //                çizim efektin kare akışıyla eşzamanlı olsun diye)
+  // Dışa açılanlar: studioCanvas, studioRender(t), studioFrames (çizilen kare sayısı), studioReady.
+  'use strict';
+  const q = new URLSearchParams(location.search);
+  const MODES = { split: 0, white: 1, plasma: 2 };
+  const mode = q.get('mode') in MODES ? q.get('mode') : 'split';
+  const clampInt = (v, d) => { const n = parseInt(v, 10); return Number.isFinite(n) && n >= 16 && n <= 4096 ? n : d; };
+  const W = clampInt(q.get('w'), 960);
+  const H = clampInt(q.get('h'), 540);
+  const drive = q.get('drive') === 'host' ? 'host' : 'self';
+
+  const canvas = document.getElementById('c');
+  canvas.width = W;
+  canvas.height = H;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  // preserveDrawingBuffer: true → üst belgenin copyExternalImageToTexture'ı canvas'ı her an boş olmayan hâliyle okur.
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+  if (!gl) throw new Error('WebGL2 yok');
+
+  const VS = `#version 300 es
+  void main() {
+    // ekranı kaplayan tek üçgen
+    vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+  }`;
+  const FS = `#version 300 es
+  precision highp float;
+  uniform vec2 uRes;
+  uniform float uTime;
+  uniform int uMode;
+  out vec4 o;
+  void main() {
+    vec2 uv = gl_FragCoord.xy / uRes; // sol-alt orijin
+    vec3 c;
+    if (uMode == 0) {
+      c = uv.x < 0.5 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
+    } else if (uMode == 1) {
+      c = vec3(1.0);
+    } else {
+      // klasik plazma: üst üste binen sinüsler (mor/turkuaz/turuncu)
+      vec2 p = (uv - 0.5) * vec2(uRes.x / uRes.y, 1.0) * 6.0;
+      float v = sin(p.x + uTime) + sin((p.y + uTime * 0.7) * 1.3) + sin((p.x + p.y + uTime * 0.5) * 0.8);
+      v += sin(length(p + vec2(sin(uTime * 0.3), cos(uTime * 0.4)) * 3.0) * 1.5 - uTime);
+      c = 0.5 + 0.5 * cos(6.2831853 * (vec3(0.0, 0.33, 0.67) + v * 0.25));
+    }
+    o = vec4(c, 1.0);
+  }`;
+  function shader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  gl.bindVertexArray(gl.createVertexArray());
+  gl.viewport(0, 0, W, H);
+  gl.uniform2f(gl.getUniformLocation(prog, 'uRes'), W, H);
+  gl.uniform1i(gl.getUniformLocation(prog, 'uMode'), MODES[mode]);
+  const uTime = gl.getUniformLocation(prog, 'uTime');
+
+  window.studioCanvas = canvas;
+  window.studioFrames = 0;
+  window.studioMode = mode;
+  window.studioRender = function studioRender(t) {
+    gl.uniform1f(uTime, t);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    window.studioFrames++;
+  };
+
+  window.studioRender(0); // ilk kare hemen: yükleme biter bitmez canvas dolu
+  window.studioReady = true;
+  if (drive === 'self') {
+    const loop = (ms) => { window.studioRender(ms / 1000); requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  }
+</script>
+</body>
+</html>

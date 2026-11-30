@@ -49,14 +49,16 @@ nesne ekle, özellik ver, parametreleri sinyallere bağla, projektöre yansıt, 
 `/faz` faz döngüsü · `/adr` karar kaydı · `/tasarim` Claude Design varyasyonları · `/new-operator` yeni operatör · `/port-effect` eski efekt taşıma ·
 `/add-library` kütüphane ekleme · `/test-studio` test tarifi.
 
-## Komutlar (app/, F2 ve F5'te güncellenecek)
-- `npm install` (postinstall MediaPipe wasm'ı kopyalar), `npm run fetch-models`
-- `npm run dev`: Vite dev server · `npm run build`
-- `npm test`: birim (Vitest) · `npm run test:e2e`: e2e (Playwright, headless Chromium + WebGPU)
-- `npm run test:e2e:update`: baseline yeniden üret (yalnız bilinçli davranış değişikliğinde, onayla)
+## Komutlar (app/, F5'te güncellenecek)
+- `npm install` (postinstall MediaPipe wasm'ı kopyalar ve Electron ikilisini indirir), `npm run fetch-models`
+- `npm run studio`: masaüstü uygulaması (Electron, `dist/` eskiyse derler) · `npm run studio:dev`: Electron + Vite dev
+- `npm run paketle`: çift tıkla açılan klasör (`release/`; ADR-0014) · `npm run dev`: tarayıcıda Vite · `npm run build`
+- `npm test`: birim (Vitest) · `npm run test:e2e`: e2e Chromium · `npm run test:e2e:electron`: e2e Electron ·
+  `npm run test:e2e:all`: ikisi (~5 dk, Electron pencereleri ekranda açılır)
+- `npm run test:e2e:update`: baseline yeniden üret (yalnız Chromium, bilinçli davranış değişikliğinde, onayla)
 - İlk kurulumda bir kez: `npx playwright install chromium` ve `npm run fetch-models`
 
 ## Ortam
-macOS (geliştirme) ve Windows + NVIDIA RTX 5070 (sahne). Chromium tabanlı WebGPU (Chrome; F3 sonrası Electron).
+macOS (geliştirme) ve Windows + NVIDIA RTX 5070 (sahne). Electron 45 (Chromium 156) içinde WebGPU; tarayıcı geliştirme ve test için.
 
 Kullanıcıyla Türkçe konuş, kısa ve net.

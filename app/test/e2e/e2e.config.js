@@ -7,7 +7,7 @@ const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 export const e2e = {
   appRoot,
-  port: 5199, // Vite dev server (kullanıcının 5173'ündeyle çakışmasın); --strictPort
+  port: Number(process.env.STUDIO_E2E_PORT) || 5199, // Vite dev server (kullanıcının 5173'ündeyle çakışmasın); --strictPort. Paralel koşu: STUDIO_E2E_PORT
   viewport: { width: 1280, height: 720 }, // popup ve kontrol sayfası
   seed: 12345, // Math.random yerine mulberry32 (helpers/seed.js)
 
@@ -34,12 +34,78 @@ export const e2e = {
     '--autoplay-policy=no-user-gesture-required',
   ],
 
+  // Electron projesi (F3 T7a). Dev modunda Vite (port) üzerinden açılır; kabuğun STUDIO_URL'i about:blank, fixture gezinir.
+  // Sahte kamera anahtarları kabuğa STUDIO_E2E_SWITCHES ile geçer (appendSwitch; R7). Pencere boyutu 1280×720 (içerik).
+  electron: {
+    main: resolve(appRoot, 'electron/main.js'),
+    // DPR 1 + sRGB çıkış (R6). --force-color-profile=srgb ŞART: Playwright loader'ı bunu bu kabukta uygulamıyor
+    // (ölçüm: app.commandLine.hasSwitch → false); Mac P3 ekranında ekran görüntüsünde saf kırmızı 234,51,35 çıkıyordu.
+    args: ['--force-device-scale-factor=1', '--force-color-profile=srgb'],
+    contentSize: { width: 1280, height: 720 }, // kontrol penceresi içerik boyutu (Chromium viewport'uyla aynı)
+    launchTimeoutMs: 30_000,
+    closeTimeoutMs: 10_000,
+    // Kabuğun ana süreç stderr'inde hata imi (konsol toplayıcı sayar). [studio:renderer] sayılmaz: sayfa hataları
+    // zaten page.on('console'/'pageerror') ile toplanıyor, çift sayım olur.
+    mainErrorTag: '[studio:error]',
+    remotePort: 8791, // T3 kumanda sunucusu (kullanıcınınki 8790); E26/E27 STUDIO_REMOTE_PORT'a verir
+    remoteHost: '127.0.0.1', // STUDIO_REMOTE_HOST: QR'a loopback yazılır (e2e)
+    productionUrl: 'studio://app/index.html', // E19/E22/E23: üretim modu başlangıç sayfası
+    // K8: sahte ekran listesi (STUDIO_FAKE_DISPLAYS). Ana 1440×900 @0,0; dış (projektör) 1920×1080 @1440,0.
+    fakeDisplays: {
+      two: [
+        { id: 1, primary: true, bounds: { x: 0, y: 0, width: 1440, height: 900 } },
+        { id: 2, bounds: { x: 1440, y: 0, width: 1920, height: 1080 } },
+      ],
+      one: [{ id: 1, primary: true, bounds: { x: 0, y: 0, width: 1440, height: 900 } }],
+    },
+    projector: {
+      connectMs: 2_000, // K8: projektör düğmesi → engine.output.connected
+      backgroundColor: '#000000', // K8: pencere zemini
+      windowedSize: { width: 1280, height: 720 }, // K8: tek ekran, çerçeveli
+    },
+    minimize: {
+      windowMs: 3_000, // K9: küçültmeden sonra gözlem süresi
+      minRefreshes: 4, // K9: bu sürede engine 'stats' olayı en az bu kadar
+      fpsRatioMin: 0.5, // K9: küçültme sonrası fps / önceki fps
+      osWaitMs: 2_000, // minimize()'ın uygulanmasını bekleme; uygulanmazsa hide() yedeği (E21 annotation'ı işaretler)
+    },
+    // K16: düşürme eşiği / hedef (rapor); runs: üretim modunda ardışık açılış (ilki dist/ ve dosya önbelleğini ısıtır)
+    startup: { readyMaxMs: 10_000, readyTargetMs: 3_000, runs: 3, devRuns: 2, pollMs: 50, waitMs: 20_000 },
+    fpsRatioMin: 0.8, // K17: fps ≥ bu × screen displayFrequency
+    smoke: { timeoutMs: 30_000, pattern: /\[studio\] hazır (\d+) ms/ }, // K18
+    // E25 paket sürümü (T8; yoksa atlanır): macOS .app içindeki çalıştırılabilir dosya (app/ köküne göre)
+    packagedMac: 'release/mac-arm64/Projeksiyon Studyosu.app/Contents/MacOS/Projeksiyon Studyosu',
+    // K19: kontrol/projektör pencerelerinin beklenen webPreferences'ı; engellenmesi gereken dış URL
+    security: {
+      prefs: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+      externalUrl: 'https://example.com/',
+      settleMs: 1_000,
+    },
+    // K10: açılıştan sonra istek gözlem süresi; pozitif kontrol için bilerek dış (ulaşılamaz, .invalid) adres
+    network: { observeMs: 3_000, controlUrl: 'https://studio-e2e-kontrol.invalid/' },
+    // K11: telefon kumandası
+    remote: {
+      qrSize: 360, // pages/remote.html görseli
+      tokenMinLength: 22, // base64url 128 bit
+      phoneViewport: { width: 390, height: 844 },
+      connectedMs: 2_000, // telefon sayfası → "Bağlandı"
+      helloMs: 1_000, // "Merhaba" → QR penceresinde görünür
+      pings: 50, // ?n=
+      pingTimeoutMs: 15_000,
+      rttP50MaxMs: 10,
+      closedPollMs: 100,
+      closedTimeoutMs: 3_000,
+    },
+  },
+
   timeouts: {
     test: 60_000, // tek test
     expect: 10_000,
     ready: 30_000, // window.gommage + katmanlar + fps > 0
     popup: 15_000,
     webServer: 60_000,
+    measure: 180_000, // HTML Kaynak ölçümü (2 çözünürlük × 2 faz × 300 kare), Electron başlatma dahil
+    electronTest: 90_000, // Electron'a özel senaryolar (E19-E27)
   },
   waits: {
     settleMs: 3_000, // açılıştan sonra konsol gözlemi (K4) ve imza öncesi bekleme (K11)
@@ -51,8 +117,26 @@ export const e2e = {
   // Konsol izin listesi: varsayılan boş. Her girdi gerekçe yorumuyla (ör. { pattern: /.../, reason: '...' }).
   consoleAllow: [],
 
-  // Eşikler (F2-plan §2)
+  // Eşikler (F2-plan §2 + F3-plan §2)
   thresholds: {
+    // F3
+    html: {
+      patchOffset: 0.08, // K12a: yamalar gövde merkezinden ±bu kadar (normalize x)
+      patch: 0.05, // yama kenarı
+      high: 150, // /255: asıl kanal en az
+      low: 10, // /255: diğer kanallar en çok
+    },
+    shadertoy: {
+      torsoLumaMin: 32, // K15: gövde yaması ortalama luma /255
+      refMeanMin: 5, // E17: GLSL referans çıktısının ortalaması /255 (boş görüntü yanlış-geçmesin)
+      faceRatioMax: 0.2, // K15 (bloom açık)
+    },
+    mediapipe: {
+      cameraMs: 5_000, // K6
+      cameraResolution: '640×360', // fake-camera.y4m (scripts/make-fake-video.mjs)
+      modelMs: 10_000, // K7
+      sampleMs: 3_000, // segFps/segMs örnekleme penceresi (rapora)
+    },
     cornerPatch: 0.15, // K7: 4 köşe yaması kenarı (normalize)
     faceRatioMax: 0.2, // K8: yüz çekirdeği luma / gövde luma
     faceRatioBloomMax: 0.25, // K9
@@ -96,6 +180,16 @@ export const e2e = {
     },
     // K11: varsayılan gommage, postfx kapalı
     particles: { layers: [{ id: 'gommage' }], postfx: { bloom: { enabled: false } } },
+    // F3 K12a: HTML Kaynak, bölünmüş mod (sol kırmızı / sağ mavi), postfx kapalı
+    htmlSplit: { layers: [{ id: 'htmlSource', params: { mode: 'split', resolution: '540p' } }], postfx: { bloom: { enabled: false } } },
+    // F3 K12c: düz beyaz, postfx kapalı (yüz oranı)
+    htmlWhite: { layers: [{ id: 'htmlSource', params: { mode: 'white', resolution: '540p' } }], postfx: { bloom: { enabled: false } } },
+    // F3 K12b: düz beyaz, varsayılan postfx (bloom açık): köşeler 0
+    htmlWhiteBloom: { layers: [{ id: 'htmlSource', params: { mode: 'white', resolution: '540p' } }] },
+    // F3 E16: ölçüm sahnesi (mod/çözünürlük measure() ile verilir), postfx kapalı
+    htmlMeasure: { layers: [{ id: 'htmlSource', params: { mode: 'plasma', resolution: '540p' } }], postfx: { bloom: { enabled: false } } },
+    // F3 K15: Grid Glow (Shadertoy), varsayılan postfx (bloom açık)
+    gridGlow: { layers: [{ id: 'gridGlow' }] },
     // K12 / E2b: Silüet Işığı, nefes kapalı, postfx kapalı
     glowStatic: { layers: [{ id: 'silhouetteGlow', params: { breath: 0 } }], postfx: { bloom: { enabled: false } } },
   },
