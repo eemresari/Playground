@@ -1,27 +1,59 @@
 # CLAUDE.md
 
-Projeksiyonla gerçek bir insanın (ve nesnelerin) üzerine görsel efektler uygulayan tarayıcı platformu. İlk efekt: gommage
-(Clair Obscur: Expedition 33). Efektler kütüphaneden seçilip katmanlı uygulanır; kontrol penceresi + ayrı projektör penceresi.
+Emre'nin TouchDesigner ruhunda **yaratıcı teknoloji stüdyosu**: projeksiyon, kamera, ses ve hareketle çalışan görsel
+işler (beden projeksiyonu, ses reaktif visualizer, el/beden etkileşimli simülasyon, projection mapping). Boş sahneye
+nesne ekle, özellik ver, parametreleri sinyallere bağla, projektöre yansıt, kaydet. Ayrıntı: `docs/VISION.md`.
+
+Şu an çalışan kod `app/` içindeki eski prototip (gommage + 4 efekt). Yeni yapı fazlarla kuruluyor.
 
 ## Önce oku
-- `PLAN.md`: mimari, fazlar, kabul kriterleri. Sıradaki işaretlenmemiş fazdan devam et. Güncel platform mimarisi: **§11**.
-- `app/src/effects/README.md`: yeni efekt yazma rehberi (sözleşme, bağlam, zorunlu kurallar).
-- `reference/EFFECT_REFERENCE.md`: efektin nasıl görünmesi gerektiği. Görsellere sadece gerekirse bak (token).
+1. `docs/decisions/README.md`: karar logu indeksi. Bir işe dokunmadan önce ilgili ADR'leri oku.
+2. `docs/ARCHITECTURE.md`: güncel ve hedef mimari, değişmez kurallar tablosu.
+3. `docs/ROADMAP.md`: fazlar. Sıradaki işaretlenmemiş fazdan devam et.
+4. Gerekirse: `app/src/effects/README.md` (eski efekt sözleşmesi), `reference/EFFECT_REFERENCE.md` (gommage görünümü;
+   görsellere yalnız gerekirse bak), `docs/archive/PLAN-v1.md` (eski plan, ölçümler, teknik notlar).
 
-## Kurallar
-- Kod `app/` içinde. `WebGPU-clair-obscur-gommage-codrops/` salt okunur referanstır, değiştirme.
-- three.js **0.181.x**'te kal, yükseltme.
-- Sayısal parametreleri koda gömme: platform → `app/src/config.js`, efekt → `app/src/effects/<id>/config.js`.
-- Efektler yalnızca projektör uzayında çizer; yüz koruma (göz güvenliği) platformdadır, hiçbir efekt kapatamaz.
-- Çıktı arka planı saf siyah (`0x000000`).
-- Emin olmadığın API'yi tahmin etme. `node_modules` içindeki `.d.ts` dosyasından doğrula.
-- Faz bitince `PLAN.md`'de checkbox'ı işaretle, ölçümleri §10'a yaz.
-- Kullanıcıyla Türkçe konuş, kısa ve net.
+## Çalışma biçimi
+- **Önce karar, sonra kod.** Mimari, araç, kütüphane ya da çalışma biçimi kararı `/adr` ile kaydedilir. Dayandığı ADR
+  `Kabul` olmadan mimariyi etkileyen kod yazılmaz. ADR'yi kullanıcı kabul eder.
+- **Faz kapısı (ADR-0010).** Fazlar `/faz` skill'iyle yürür: plan → kod → test → en fazla 3 tur otomatik düzeltme →
+  faz raporu → **DUR**, kullanıcı onayı. Onaysız sonraki faza geçme, main'e birleştirme.
+- Ana oturum yöneticidir: planlar, delege eder, doğrular. Küçük işi (tek dosya, ~50 satırdan az) kendin yap.
+- **Tasarımı kullanıcı seçer (ADR-0011).** UI, `/tasarim` ile Claude Design'da üretilen varyasyonlardan kullanıcının
+  seçtiği tasarıma göre yazılır (`docs/design/README.md`). Seçilmiş tasarımı olmayan ekran kodlanmaz.
+- **Açık kaynak öncelikli (ADR-0012).** Sıfırdan yazmadan önce yaygın bir kütüphane/repo ara (`lib-scout`), `lab/`
+  altında uygulama içinde dene, geçerse `/add-library` ile kataloğa ve gerekirse efekt kütüphanesine ekle.
 
-## Komutlar (app/)
-- `npm install`
-- `npm run dev`: Vite dev server
-- `npm run build`
+## Değişmez kurallar
+- three.js **0.181.x**, yükseltme yok (ADR-0005). Emin olmadığın API'yi `node_modules` içindeki `.d.ts`'den doğrula.
+- **Yüz koruma** (göz güvenliği) platformdadır, hiçbir operatör kapatamaz. Çıktı zemini **saf siyah** `0x000000` (ADR-0006).
+- Sayılar config'te: platform → `app/src/config.js`, efekt → `app/src/effects/<id>/config.js` (yeni yapıda F5 ADR'si).
+- Çevrimdışı: varlıklar yerelde, çalışma anında CDN yok (ADR-0006).
+- macOS ve Windows ikisi de çalışmalı. Script'ler Node ile, platforma özel kabuk komutu yok (ADR-0009).
+- `WebGPU-clair-obscur-gommage-codrops/` salt okunur (`.claude/settings.json` ile korunuyor).
+- Test düştüyse "düzelttim" deme: düşen testin adı ve hata satırını göster.
+
+## Agent'lar (`.claude/agents/`)
+| Rol | Agent | Ne zaman |
+|---|---|---|
+| Düşünen | `architect` (opus) | Faz planı, kabul kriterleri, test planı, ADR taslağı |
+| Düşünen | `reviewer` (global) | Faz sonu diff incelemesi |
+| Kodlayan | `studio-dev` | Motor, graph, UI mantığı, girdi, Electron. Bu projede global `coder` yerine |
+| Kodlayan | `operator-author` | Operatör, efekt, shader, parçacık, simülasyon, efekt taşıma |
+| Kodlayan | `designer` (global) | Arayüz düzeni, CSS |
+| Test | `test-engineer` | Birim/entegrasyon testleri (Vitest) |
+| Test | `e2e-verifier` | Build, headless Chromium/Electron, piksel kontrolleri, FPS, regresyon |
+| Araştırma | `lib-scout` | Açık kaynak kütüphane doğrulaması, CATALOG.md |
+
+## Skill'ler (`.claude/skills/`)
+`/faz` faz döngüsü · `/adr` karar kaydı · `/tasarim` Claude Design varyasyonları · `/new-operator` yeni operatör · `/port-effect` eski efekt taşıma ·
+`/add-library` kütüphane ekleme · `/test-studio` test tarifi.
+
+## Komutlar (app/, F2 ve F5'te güncellenecek)
+- `npm install` (postinstall MediaPipe wasm'ı kopyalar), `npm run fetch-models`
+- `npm run dev`: Vite dev server · `npm run build`
 
 ## Ortam
-Windows, Chrome (WebGPU), NVIDIA RTX 5070.
+macOS (geliştirme) ve Windows + NVIDIA RTX 5070 (sahne). Chromium tabanlı WebGPU (Chrome; F3 sonrası Electron).
+
+Kullanıcıyla Türkçe konuş, kısa ve net.
