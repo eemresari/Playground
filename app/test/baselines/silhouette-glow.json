@@ -1,8 +1,8 @@
 {
   "ad": "silhouette-glow",
-  "commit": "be1eaa9",
-  "dirty": true,
-  "tarih": "2026-11-30T21:06:03.834Z",
+  "commit": "6adc511",
+  "dirty": false,
+  "tarih": "2026-11-30T21:24:41.592Z",
   "platform": "darwin-arm64",
   "tarayici": "159.0.8154.6",
   "adapter": "apple/metal-3",
