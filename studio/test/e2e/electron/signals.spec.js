@@ -44,7 +44,7 @@ test.describe('Electron ses', () => {
     expect(s.external, `dış ağ isteği: ${JSON.stringify(s.external)}`).toEqual([]);
   });
 
-  test('E54 sahte mikrofon: useMic ≤ 2 s running, level > 0; kamera (video) reddedilir', async ({ studio }) => {
+  test('E54 sahte mikrofon: useMic ≤ 2 s running, level > 0; kamera (video) izni F8 ile verilir', async ({ studio }) => {
     const s = await studio.open();
     await s.api.addNode('audio');
     const t0 = Date.now();
@@ -71,7 +71,8 @@ test.describe('Electron ses', () => {
     recordMetric('electron.f7.E54', { runningMs: ms, level: round(level.max, 4), levelMs: round(level.ms, 0) });
     expect(level.max, 'sahte mikrofon seviyesi').toBeGreaterThan(0);
 
-    // izin işleyicisi kamerayı vermez (ADR-0019 §4): video ve audio+video → NotAllowedError
+    // F8 (ADR-0021, K16): izin işleyicisi kamerayı da verir (['video'] ve ['audio','video']); eski beklenti (reddet) KASITLI değişti.
+    // Bilinmeyen/boş tür reddi birim testinde (U-EL-CAM). Sahte aygıt bayrağı bu spec'te var; fake-ui yok → izin işleyicisi sınanır.
     const denied = await s.page.evaluate(async () => {
       const tryGet = async (c) => {
         try {
@@ -86,8 +87,8 @@ test.describe('Electron ses', () => {
     });
     console.log(`[e2e] E54 kamera izni: video ${denied.video}, audio+video ${denied.both}`);
     recordMetric('electron.f7.E54cam', denied);
-    expect(denied.video, 'kamera izni verilmemeli').toBe('NotAllowedError');
-    expect(denied.both, 'ses+kamera izni verilmemeli').toBe('NotAllowedError');
+    expect(denied.video, 'kamera izni verilmeli (F8)').toBe('verildi');
+    expect(denied.both, 'ses+kamera izni verilmeli (F8)').toBe('verildi');
     await s.page.evaluate(() => window.studio.inputs.audio.stop());
     expect(await s.api.get('inputs.audio.status')).toBe('off');
   });

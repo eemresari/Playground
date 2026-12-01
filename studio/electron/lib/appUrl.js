@@ -139,10 +139,13 @@ export function isProjectorOpen(details, openerUrl, projector) {
 }
 
 /**
- * İzin isteği mediaTypes (ADR-0019 §4): yalnız tamamen ['audio'] (mikrofon) → evet. Video (kamera) F8'e kadar hayır;
- * ['audio', 'video'], boş/tanımsız → hayır.
+ * İzin isteği mediaTypes (ADR-0019 §4, ADR-0021): ['audio'] (mikrofon), ['video'] (kamera) ve ['audio', 'video'] → evet;
+ * boş/tanımsız ve başka tür ('screen' vb.) içeren → hayır. Electron 45'te yalnız-video isteği `['video']` olarak gelir (F8 T1 c).
  */
-export const mediaTypesOk = (types) => Array.isArray(types) && types.length > 0 && types.every((t) => t === 'audio');
+export const mediaTypesOk = (types) => Array.isArray(types) && types.length > 0 && types.every((t) => t === 'audio' || t === 'video');
 
-/** İzin denetimi mediaType: yalnız 'audio'; 'video'/'unknown'/tanımsız → hayır. */
-export const mediaCheckOk = (type) => type === 'audio';
+/**
+ * İzin denetimi mediaType: 'audio' ve 'video' → evet; 'unknown'/tanımsız → hayır. Not: Electron 45 check işleyicisini kamera
+ * için `mediaType: null` ile çağırıyor ve kararı istek işleyicisi veriyor (F8 T1 c); null burada da hayır kalır.
+ */
+export const mediaCheckOk = (type) => type === 'audio' || type === 'video';

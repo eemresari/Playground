@@ -16,3 +16,9 @@ release/
 
 # Draco çözücüsü (scripts/copy-decoders.mjs three paketinden kopyalar; ADR-0020 §5)
 public/decoders/
+
+# MediaPipe wasm ve modelleri (ADR-0021 §5; scripts/copy-wasm.mjs kopyalar, scripts/fetch-models.mjs indirir; model sabitleri SHA-256 doğrulamalı)
+public/mediapipe/
+public/models/*.task
+public/models/*.tflite
+public/models/*.bad

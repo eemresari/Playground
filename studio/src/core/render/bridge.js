@@ -16,6 +16,12 @@
 //     ctx.assets sarmalayıcısı verilir (durumu düğüm kimliğiyle yazar; künye iletisi state.assets'ten). Düğüm silinince
 //     (operatör dispose'undan SONRA) sarmalayıcı kalan başvuruları ve yer tutucuları bırakır. Eksik varlık sonradan
 //     içe aktarılınca (assets.refresh) durumu 'missing' olan düğüm yeniden kurulur.
+//   - Girdiler (ADR-0019 §2, ADR-0021 §3-4): manifest `needs` ile istenen sağlayıcı ctx.inputs'a girer (audio, hand, pose;
+//     camera yalnız { status, size } görünümüyle: video öğesi operatöre verilmez). `needs: ['body']` ise ctx.body (maske,
+//     doku düğümleri, CPU maske/uzaklık, maskToWorld ailesi, perlin) ve ctx.builtin (uygulama içi doku/model) eklenir;
+//     create'ten önce perlin yüklenir (async). Açık beden düğümlerinin `light` düğümleri gövde quad'ına toplanır
+//     (body.setNodes: eklenince/silinince/enabled değişince/hata olunca yeniden derleme; opaklık uniform).
+//   - trigger(id) / reset(id) / phase(id): düğümün örneğine (yoksa güvenle reddedilir).
 // Değişiklikler immer'in yapısal paylaşımıyla (referans eşitliği) bulunur; yamalar okunmaz.
 //
 // Yalnız `three` çekirdeği (Group) ve `three/tsl` (uniform) içe aktarılır: Node'da (Vitest) WebGPU'suz çalışır.
@@ -27,6 +33,18 @@ import { createEvaluator } from '../signals/evaluate.js';
 
 const has = Object.hasOwn;
 
+/** `needs: ['camera']` görünümü (ADR-0021 §4): yalnız { status, size }; video öğesi ve denetim operatöre verilmez. */
+function cameraView(src) {
+  return Object.freeze({
+    get status() {
+      return src.status;
+    },
+    get size() {
+      return src.size;
+    },
+  });
+}
+
 /**
  * @param {object} o
  * @param {{ state: object, subscribe(fn): () => void }} o.store ADR-0017 §3 store
@@ -36,8 +54,10 @@ const has = Object.hasOwn;
  * @param {object} o.config platform config (objectParams.opacity.default)
  * @param {(msg: string, err: unknown) => void} [o.warn]
  * @param {() => number} [o.clock] ms saati (bridge.stats; testte sahte)
- * @param {Record<string, object>} [o.inputs] girdi sağlayıcıları ({ audio }); yalnız manifest `needs` ile isteyen
- *   operatörün ctx.inputs'una girer (ADR-0019 §2)
+ * @param {Record<string, object>} [o.inputs] girdi sağlayıcıları ({ audio, hand, pose, camera }); yalnız manifest `needs`
+ *   ile isteyen operatörün ctx.inputs'una girer (ADR-0019 §2). `camera` salt okunur { status, size } görünümüne daraltılır
+ * @param {object | null} [o.body] gövde katmanı (render/body.js createBody): ctx.body/builtin, load(), setNodes(). Yoksa
+ *   `needs: ['body']` operatörleri ctx.body almaz (kurulumları kendi create'lerinde hata verir, yalıtılır)
  */
 export function createBridge({
   store,
@@ -48,6 +68,7 @@ export function createBridge({
   warn = (m, e) => console.warn(m, e),
   clock = () => performance.now(),
   inputs = {},
+  body = null,
 }) {
   /** @type {Map<string, Entry>} */
   const entries = new Map();
@@ -70,6 +91,21 @@ export function createBridge({
     return Number.isFinite(v) ? v : opacityDefault;
   }
 
+  /**
+   * Açık, hazır beden düğümlerini (graph sırasıyla) gövde katmanına bildirir. Gövde quad'ı yalnız `light`'lı kümenin
+   * kimliği değişince derlenir; opaklık değişimi (uniform) buradan geçmez.
+   */
+  function syncBody() {
+    if (!body || disposed || !state) return;
+    const list = [];
+    for (const id of state.order) {
+      const e = entries.get(id);
+      if (!e || !e.needsBody || e.status !== 'ready' || !e.node.enabled) continue;
+      list.push({ id, light: e.instance?.light ?? null, opacity: e.opacity });
+    }
+    body.setNodes(list);
+  }
+
   function fail(entry, phase, err) {
     entry.status = 'error';
     entry.error = err;
@@ -78,6 +114,7 @@ export function createBridge({
       entry.warned = true;
       warn(`[köprü] ${entry.node.type} düğümü ${entry.id}: ${phase} hatası; düğüm devre dışı.`, err);
     }
+    syncBody();
   }
 
   function safeDispose(entry, instance) {
@@ -131,6 +168,7 @@ export function createBridge({
     entry.applied = params;
     entry.opacity.value = opacityOf(entry);
     callSetParams(entry, params, Object.keys(params ?? {}));
+    syncBody();
   }
 
   function add(node, index) {
@@ -149,6 +187,7 @@ export function createBridge({
       outputs: null, // sinyal: bu kareki read() sonucu (donmuş) ya da null
       opacity: uniform(0),
       assets: null, // düğüme bağlı ctx.assets sarmalayıcısı (context.assets.forNode)
+      needsBody: false, // manifest needs 'body' ve gövde katmanı bağlı
     };
     entry.opacity.value = opacityOf(entry);
     entries.set(node.id, entry);
@@ -158,8 +197,10 @@ export function createBridge({
     if (!manifest || manifest.kind !== node.kind) return entry; // eksik operatör / ayrılmış tür: çizilmez
 
     entry.status = 'pending';
+    const needs = manifest.needs ?? [];
     const wanted = {};
-    for (const need of manifest.needs ?? []) if (has(inputs, need)) wanted[need] = inputs[need];
+    for (const need of needs) if (has(inputs, need)) wanted[need] = need === 'camera' ? cameraView(inputs[need]) : inputs[need];
+    entry.needsBody = Boolean(body) && needs.includes('body');
     if (typeof context.assets?.forNode === 'function') {
       entry.assets = context.assets.forNode(node.id, {
         opacity: entry.opacity,
@@ -173,23 +214,39 @@ export function createBridge({
       opacity: entry.opacity,
       ...(entry.assets ? { assets: entry.assets.api } : {}),
       ...(Object.keys(wanted).length ? { inputs: Object.freeze(wanted) } : {}),
+      ...(entry.needsBody ? { body: body.ctx, builtin: body.builtin } : {}),
     });
-    let result;
-    try {
-      result = manifest.create(ctx);
-    } catch (err) {
-      fail(entry, 'create', err);
-      return entry;
-    }
-    if (result && typeof result.then === 'function') {
-      result.then(
-        (instance) => attach(entry, instance),
+    const create = () => {
+      let result;
+      try {
+        result = manifest.create(ctx);
+      } catch (err) {
+        fail(entry, 'create', err);
+        return;
+      }
+      if (result && typeof result.then === 'function') {
+        result.then(
+          (instance) => attach(entry, instance),
+          (err) => {
+            if (!disposed && entries.get(entry.id) === entry) fail(entry, 'create', err);
+          },
+        );
+      } else {
+        attach(entry, result);
+      }
+    };
+    if (entry.needsBody && typeof body.load === 'function') {
+      // Beden operatörü: perlin dokusu hazır olmadan kurulmaz (yükleme hatası reddetmez; ctx.body.perlin null kalır)
+      Promise.resolve(body.load()).then(
+        () => {
+          if (!disposed && entries.get(entry.id) === entry) create();
+        },
         (err) => {
           if (!disposed && entries.get(entry.id) === entry) fail(entry, 'create', err);
         },
       );
     } else {
-      attach(entry, result);
+      create();
     }
     return entry;
   }
@@ -206,6 +263,7 @@ export function createBridge({
     entry.instance = null;
     entry.outputs = null;
     entry.status = 'removed';
+    syncBody();
     // Operatör kendi bırakmalarını yaptıktan sonra: kalan varlık başvuruları ve yer tutucular
     if (entry.assets) {
       try {
@@ -289,6 +347,7 @@ export function createBridge({
       evaluator.sync(next);
       sync(next, prev);
     }
+    syncBody();
   }
 
   state = store.state;
@@ -323,6 +382,19 @@ export function createBridge({
     }
   }
 
+  function callAction(id, name, needsEnabled) {
+    const e = typeof id === 'string' ? entries.get(id) : undefined;
+    if (!e || e.status !== 'ready' || typeof e.instance[name] !== 'function') return false;
+    if (needsEnabled && !e.node.enabled) return false;
+    try {
+      e.instance[name]();
+      return true;
+    } catch (err) {
+      fail(e, name, err);
+      return false;
+    }
+  }
+
   return {
     /**
      * Kare (ADR-0019 §1): sinyaller topolojik sırada (gelen bağlantıları çöz → setParams → update → read) →
@@ -343,6 +415,14 @@ export function createBridge({
         if (needsResolve(e)) apply(e, dt);
         runUpdate(e, frame);
         e.outputs = e.status === 'ready' ? readOutputs(e) : null;
+      }
+      // Bayat vision (ADR-0022 B2): gövde quad'ının ışığı gain 0 ile kapanır (body.js); beden operatörlerinin kendi nesneleri
+      // (parçacıklar vb.) de gizlenir. Kareler dönünce (body.stale false) kendiliğinden geri görünür.
+      if (body) {
+        const stale = body.stale === true;
+        for (const e of entries.values()) {
+          if (e.needsBody && e.status === 'ready') e.group.visible = e.node.enabled && !stale;
+        }
       }
       for (const id of state.order) {
         const e = entries.get(id);
@@ -366,6 +446,32 @@ export function createBridge({
       return entries.get(id)?.outputs ?? null;
     },
 
+    /**
+     * Düğümün `trigger()`'ını çağırır (yalnız hazır ve açık düğüm; legacy: devre dışı katman tetiklenmez).
+     * @returns {boolean} çağrıldı mı (geçersiz kimlik, hazır değil, kapalı, trigger yok, hata → false)
+     */
+    trigger(id) {
+      return callAction(id, 'trigger', true);
+    },
+
+    /** Düğümün `reset()`'ini çağırır (kapalı düğüm de sıfırlanır; legacy ile aynı). @returns {boolean} */
+    reset(id) {
+      return callAction(id, 'reset', false);
+    },
+
+    /** Düğümün evresi (`phase()`; yoksa ''); geçersiz kimlik ya da hata → ''. */
+    phase(id) {
+      const e = entries.get(id);
+      if (!e || e.status !== 'ready' || typeof e.instance.phase !== 'function') return '';
+      try {
+        const p = e.instance.phase();
+        return typeof p === 'string' ? p : '';
+      } catch (err) {
+        fail(e, 'phase', err);
+        return '';
+      }
+    },
+
     /** Sinyal değerlendirme sırası (topolojik). */
     signalOrder() {
       return evaluator.signals;
@@ -373,7 +479,7 @@ export function createBridge({
 
     /** Teşhis: son kare süresi (ms, operatör update'leri dahil), sıra kurulum sayısı, bütçe (config). */
     stats() {
-      return { updateMs, orderBuilds: evaluator.builds, budgetMs: config.signals?.budgetMs };
+      return { updateMs, orderBuilds: evaluator.builds, budgetMs: config.signals?.budgetMs, bodyRebuilds: body?.stats?.().rebuilds ?? 0 };
     },
 
     /** Düğümün köprü durumu (test/teşhis): { status, group, instance, error } | null */
@@ -391,6 +497,7 @@ export function createBridge({
       disposed = true;
       unsubscribe();
       clear();
+      body?.setNodes?.([]);
     },
   };
 }

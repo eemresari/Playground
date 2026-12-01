@@ -280,6 +280,63 @@ export const e2e = {
     // E52: reddedilen mikrofon sonrası kare sayacı artmaya devam etmeli
     deniedFramesMs: 1_000,
   },
+  // F8 beden efektleri e2e'si (T12; plan §3 K1/K2/K13-K15/K23/K24, E86-E101). F2 baseline'ları legacy/app/test/baselines'tan OKUNUR.
+  body: {
+    legacyBaselines: '../legacy/app/test/baselines', // appRoot'a göre
+    effects: ['gommage', 'silhouetteGlow', 'neonGlitch', 'hologram', 'cyberScan'],
+    // K1 sahneleri (legacy signatures.spec.js ile aynı parametreler; düz anahtar)
+    scenes: {
+      gommageBody: { operator: 'gommage', params: { density: 0, bodyLight: 1, 'cont.pitting': 0, 'fx.breathAmp': 0 } },
+      gommageParticles: { operator: 'gommage', params: {} },
+      glow: { operator: 'silhouetteGlow', params: { breath: 0 } },
+    },
+    tol: { bodyRgb: 3, glowRgb: 2 }, // K1 (baseline dosyasındaki tolerans öncelikli; bunlar alt sınır sözleşmesi)
+    torsoPatch: 0.1, // gövde yaması kenarı (normalize)
+    torsoLumaMin: 32, // /255: gövde yaması en az (test boş geçmesin; efekt başına)
+    litPixelsMin: 200, // K2/K24 pozitif kontrol: gövde kutusunda yanan (> litLevel) en az bu kadar piksel
+    faceCoreScale: 0.8,
+    faceRatioMax: 0.2, // K2 bloom kapalı
+    faceRatioBloomMax: 0.25, // K2 bloom açık
+    particleBand: 0.2, particleLevel: 8, particleMin: 100, particleSettleMs: 3_000,
+    glowOffsets: [-0.03, -0.006, 0.005, 0.015, 0.03, 0.15], glowRowsHalf: 4,
+    faceRatioFallbackMax: 0.3, // K5: yedek elips, yüz bölgesi / gövde
+    calibBboxLevel: 120, // K11: gövde dolgusu (bodyLight 1 ≈ 200/255); parçacık/toz bunun altında kalır
+    calibPx: 2, // K11: kalibre gövde kenarı ±px
+    mainVisionP95MaxMs: 1.5, // K17 (ADR-0024 sonrası): ana iş parçacığı vision maliyeti p95 (vekil: rAF aralığı p95 farkı)
+    // K6 (kullanıcı kararı): aynı ortamda legacy 2,6e-4, studio 2,45e-4 ölçüldü (legacy'nin 9,8e-5'i başka koşulda); legacy eşdeğeri 3e-4
+    verifyNoiseMax: 3e-4,
+    // K2 A/B (hologram, cyberScan): kısma ≥ %85 hedef, ≥ 0,80 kabul; N kare ortalaması; B = elips uzak köşede (dünya birimi)
+    abEffects: ['hologram', 'cyberScan'], dimMin: 0.8, abFrames: 20, abFar: { cx: 1.5, cy: -0.8 },
+    verifyNoiseMaxOld: 1e-4, // K6
+    noiseParamSets: [{}, { 'cont.enabled': false }], // K6 iki parametre seti (legacy ölçümü: sürekli 9,8e-5 / kapalı 8,5e-5)
+    // K5/K17
+    staleSettleMs: 400, // staleMs (500) + 2 kare payı hesaplanır: testte config.safety.vision.staleMs kullanılır
+    fpsRatioMin: 0.85, effectFpsMin: 30, fpsSampleMs: 3_000,
+    handShapeTol: 0.05, // K7: shape.x ← hand.x eşleme tutarlılığı (çözülmüş değer)
+  },
+
+  // F8 vision e2e'si (docs/phases/F8-plan.md T15a, K3/K7/K8/K18). Fikstürler scripts/make-vision-fixtures.mjs ile üretilir
+  // (indirilen fotoğraf, gitignore'lu). Sahte kamera: --use-file-for-fake-video-capture=<.mjpeg> (helpers/vision.js).
+  vision: {
+    dir: 'test/fixtures/generated/vision',
+    fixtures: { body: 'body.mjpeg', hand: 'hand.mjpeg' }, // body: K3/K8 (male_full_height_hands), hand: K7 (victory)
+    size: { width: 1280, height: 720 }, // letterbox; camera config'i ile aynı
+    // true: fikstür üretilemezse global-setup durur (K18). T12 vision senaryoları gelince true yapılır; o zamana dek uyarır.
+    strict: true,
+    fakeCameraFlags: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'], // Chromium: izin istemi yok
+    fileFlag: '--use-file-for-fake-video-capture',
+    // Sinyal gelene dek bekleme ve kararlılık (K7: present ≤ 5 s, 2 s boyunca σ ≤ 0,02; K3: faceEllipse ≤ 5 s)
+    waits: { presentMs: 5_000, stableMs: 2_000, pollMs: 100 },
+    thresholds: { handSigmaMax: 0.02, poseSpreadMin: 0.3, faceLitMax: 0.25 }, // faceLitMax ilk ölçümle kesinleşir (K3)
+    // body.mjpeg (male_full_height_hands.jpg 638x1000, 1280x720'e ortalı) üzerinde bölgeler (kamera uv, v aşağı; elle ölçüldü)
+    bodyFixture: {
+      faceRegion: { x0: 0.44, x1: 0.57, y0: 0.06, y1: 0.26 }, // yüz elipsi merkezi buraya düşmeli (K3)
+      torsoRef: { cx: 0.5, cy: 0.42, w: 0.04, h: 0.08 }, // gövde referans yaması (siyah kazak: ışık altında; maskeli gövde)
+    },
+    // K17 ölçümleri: Chromium ve Electron; oran ve ms eşikleri (Apple GPU; RTX 5070 kullanıcı kontrolü)
+    budget: { fpsRatioMin: 0.85, segP50MaxMs: 15, poseHandP95MaxMs: 12, sampleMs: 3_000, warmupMs: 1_500 },
+  },
+
   // F6b varlıklı nesneler e2e'si (docs/phases/F6b-plan.md §2 K21-K38, E72-E85). Fikstür üretimi:
   // scripts/make-asset-fixtures.mjs (üretilenler gitignore'lu, depodakiler KAYNAK.md'li). Eşikler plan §2'den; testte sabit yok.
   assets: {

@@ -793,6 +793,8 @@ export function createAssets({ config, resolveUrl, releaseUrl, loadJson, loadTex
     font,
     acquire,
     forNode,
+    /** Uygulama içi model (ctx.builtin.gltf; GLTFLoader yalnız burada, K40): ayrıştırılmış, önbelleksiz, sahibi dispose eder. */
+    builtinGltf: (url) => loadGltfAsset(url),
 
     /** Yüklenmiş font kimlikleri (test/stats). */
     get loadedFonts() {

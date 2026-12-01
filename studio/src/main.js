@@ -11,11 +11,22 @@
 //     projector: { open, close, connected (değer), message (değer) },
 //     inputs: { audio: { useMic, useFile(ArrayBuffer|Blob|File), stop (Promise döner),
 //               status, source, bpm, bpmStatus, error (değer) } },                    // ADR-0019 §3
+//     inputs.camera: { start(deviceId?) → Promise<{ ok, status, ... }>, stop, status ('off'|'starting'|'running'|'denied'|'error'),
+//               devices() → Promise<[{ deviceId, label }]>, error (değer) },               // ADR-0021 §1; kendiliğinden açılmaz
+//     inputs.vision: { status, stats() },                                                  // salt okunur (ADR-0021 §2, ADR-0024)
+//     calibration: { status (değer), load, save, reset, setPoints(proj, cam, camSize?), nudge(dx, dy, ds, big),
+//               runAuto, measureLatency (Promise), cancel, export() → metin, import(metin) → sonuç },   // ADR-0023
+//     commands.trigger(nodeId) / reset(nodeId): Promise<boolean> (beden efektleri; köprü trigger/reset)
 //     assets: { import(file, { accept?, onProgress? }) → Promise<{ id, kind, name, mime, bytes }> (ret: AssetError
 //               { code, message }); yalnız depoya alır, graph'a yazmaz (çağıran asset.register + setParam gönderir),
 //               status(nodeId) → { state, id, code?, message? } | null },              // ADR-0020, F6b §0.3/4, S5
 //     test?: src/testHooks.js (yalnız ?test=1 ve paketsiz derleme; `ui: { selection, stats, layout }`,
-//            `assets: { stats, videoInfo }` dahil) }
+//            `assets: { stats, videoInfo }`, `vision: { setSyntheticBody, maskStats, faceEllipse, frameAge }`,
+//            `operators: { verify }` dahil) }
+//
+// Vision hattı (F8; ADR-0021..0024): kamera (kendiliğinden açılmaz) → vision (worker) → maske/kenar alanı → gövde katmanı. Kare sırası:
+// audio.update → vision.update → (sentetik tik) → body.update → bridge.update; yüz koruma kaynağı (faceSource) renderer'a verilir ve
+// güvenlik bileşimi her karede BİR kez ilerletir (main `current()` çağırmaz). Kalibrasyon kaydı settings `studyo.kurulum` (proje dışı).
 //
 // Varlıklar (ADR-0020, F6b T16): renderer URL'yi platform.assets.url/release'ten alır; başarılı her içe aktarmadan
 // sonra r.refreshAssets([id]) (eksik varlık kendiliğinden çözülür, K28); proje yüklenince (Aç, Yeni) platform
@@ -31,8 +42,17 @@ import { createAutosave } from './core/project/autosave.js';
 import { serialize, parse } from './core/project/file.js';
 import { createRenderer, createBridge } from './core/render/index.js';
 import { createAudioInput, audioView } from './core/inputs/audio.js';
+import { createCameraInput } from './core/inputs/camera.js';
+import { createVision, releaseMask } from './core/inputs/vision.js';
+import { createMask } from './core/inputs/mask.js';
+import { createDistance } from './core/inputs/distance.js';
+import { faceEllipseFromLandmarks } from './core/inputs/face.js';
+import { createCalibration } from './core/calib/calibration.js';
+import { createCalibrationService } from './core/calib/service.js';
+import { createVisionFaceSource } from './core/render/faceSource.js';
 import { createDirtyTracker, contentFingerprint } from './core/project/dirty.js';
 import { mountApp } from './ui/app.js';
+import { mountTechShell } from './ui/shell.js';
 import { createScenePanel } from './ui/panels/scene.js';
 import { createSignalsPanel } from './ui/panels/signals.js';
 import { createInspectorPanel } from './ui/panels/inspector.js';
@@ -48,6 +68,16 @@ const html = document.documentElement;
  */
 const testHooks = __STUDIO_TEST_HOOKS__ && new URLSearchParams(location.search).get(config.test.query) === '1';
 
+/** Kamera <video>'su: gizli ama DOM'da (kopuk öğede requestVideoFrameCallback güvenilmez; stil config.inputs.camera.videoStyle). */
+function createCameraVideo() {
+  const v = document.createElement('video');
+  v.setAttribute('aria-hidden', 'true');
+  v.dataset.studioCamera = '1';
+  v.style.cssText = config.inputs.camera.videoStyle;
+  document.body.append(v);
+  return v;
+}
+
 async function boot() {
   const platform = selectPlatform();
   html.dataset.studioPlatform = platform.kind;
@@ -59,6 +89,7 @@ async function boot() {
   platform.onBeforeClose(() => autosave.flush());
 
   let r = null; // renderer (hazır olunca)
+  let bridge = null; // graph → render köprüsü (hazır olunca)
   let app = null; // arayüz çerçevesi (mountApp; hazır olunca)
   let tracker = null; // kaydedilmemiş değişiklik takibi (hazır olunca)
   const projectorView = () => r?.projector ?? null;
@@ -175,6 +206,13 @@ async function boot() {
       const missingAssets = await warnMissingAssets();
       return { ok: true, name: picked.name, warnings: p.warnings.length, missingAssets };
     },
+    /** Beden efektini tetikler / sıfırlar (köprü; hazır ve açık düğüm için true). */
+    async trigger(nodeId) {
+      return bridge?.trigger(nodeId) ?? false;
+    },
+    async reset(nodeId) {
+      return bridge?.reset(nodeId) ?? false;
+    },
     saveProject: () => save(false),
     saveProjectAs: () => save(true),
     /** Görünüm › Düzeni sıfırla (Electron menüsü): varsayılan dock düzeni. */
@@ -203,6 +241,76 @@ async function boot() {
 
   window.addEventListener('pagehide', () => void audio.dispose()); // iz ve AudioContext bırakılır
 
+  // ---- Kamera ve vision hattı (ADR-0021..0024) ----
+  // Kamera ses gibi KENDİLİĞİNDEN AÇILMAZ (kullanıcı eylemi: window.studio.inputs.camera.start / teknik kabuk düğmesi). Vision worker'ı
+  // kamera ilk kez çalışınca kurulur. Maske vision'dan doğrudan Mask'e akar (maskSink); gövde katmanı mask/dist'i her karede okur.
+  const nowMs = () => performance.now(); // body, faceSource, mask: hepsi aynı ms saati
+  const notify = (level, msg) => platform.notify(level, msg);
+  const settings = platform.settings ?? null;
+  const camera = createCameraInput({ config, notify, settings, createVideo: createCameraVideo });
+  const mask = createMask(config.mask, { now: nowMs });
+  const dist = createDistance(config.distanceField);
+  // Projektör boyutu (kalibrasyon `screenMismatch`): bağlıysa projektör, değilse sanal çıktı boyutu (UI çıktı boyutuyla aynı kural)
+  const calibration = createCalibration({
+    config: config.calibration,
+    screenSize: () => {
+      const s = r?.projector.size();
+      return s ? { w: s.w, h: s.h } : { w: config.output.virtualWidth, h: config.output.virtualHeight };
+    },
+  });
+  const vision = createVision({ camera, config, notify, now: nowMs, maskSink: mask });
+  window.addEventListener('pagehide', () => {
+    vision.dispose(); // worker sonlanır
+    camera.dispose(); // izler durur
+  });
+
+  // Test derlemesinde sentetik gövde (kamerasız beden testi); paket derlemesinde bu dal ve testHooks.js hiç yok (K18).
+  const testMod = __STUDIO_TEST_HOOKS__ && testHooks ? await import('./testHooks.js') : null;
+  const synthetic =
+    testMod?.createSyntheticBody({
+      config,
+      mask,
+      now: nowMs,
+      onChange: (on) => {
+        vision.maskSink = on ? null : mask; // sentetik gövdeyken gerçek kameranın maskesi onu ezmez
+      },
+    }) ?? null;
+
+  const cameraLive = () => (synthetic?.active ?? false) || camera.status === 'running';
+
+  // Yüz koruma kaynağı (ADR-0022): kamera poz-lite yüzü + kalibrasyon → projektör elipsi; yedek elips gövde kutusundan. Renderer'a
+  // verilir, güvenlik bileşimi her karede BİR kez ilerletir. Kapatma yolu yok; face.js adı faceSource beklentisinden farklı (adaptör).
+  const baseFaces = { ellipseFromLandmarks: (lm, aspect, cfg) => faceEllipseFromLandmarks(lm, aspect, cfg) };
+  const faceSource = createVisionFaceSource({
+    vision: synthetic ? synthetic.wrapVision(vision) : vision,
+    calibration,
+    config,
+    faces: synthetic ? synthetic.wrapFaces(baseFaces) : baseFaces,
+    bbox: () => mask.bbox,
+    now: nowMs,
+    notify,
+    // Kare kaynağı açık mı: kamera çalışıyor ya da sentetik gövde. Kamera düşünce (stop, kopma, izin yok) elips son konumda
+    // dondurulmaz: tutma → yedek → kademeli sönme kuralı işler (ani kapanma yok). Açıkken kare kesilirse bayat kuralı geçerli.
+    live: () => cameraLive(),
+  });
+  const visionFrame = () => synthetic?.frame() ?? vision.frame();
+  const bodyInputs = Object.freeze({
+    camAspect: () => {
+      const f = visionFrame();
+      return f && f.height > 0 ? f.width / f.height : null; // null → gövde katmanı config kamera oranına düşer
+    },
+    faceEllipse: () => faceSource.cameraEllipse,
+    // Son yeni kare zamanı (body.js bayat kuralı). Kamera durunca (running değil) da son kare zamanı döner: maske kameradan
+    // beslenmediği için kendiliğinden boşalmaz (e2e E97 ölçümü), bayat kuralı gövde ışığını staleMs sonra 0 yapar (ADR-0022 B2).
+    // Kamera hiç açılmadıysa frameAge sonsuzdur → null (bayat sayılmaz).
+    lastFrameAt: () => {
+      const sentetik = synthetic?.lastFrameAt() ?? null;
+      if (sentetik !== null) return sentetik;
+      const age = faceSource.frameAge();
+      return Number.isFinite(age) ? nowMs() - age : null;
+    },
+  });
+
   // Önizleme canvas'ı: renderer'a verilir, Viewport paneline (onizleme) yerleşir (panel taşınınca aynı canvas yaşar).
   const canvas = document.createElement('canvas');
   canvas.id = 'preview';
@@ -210,6 +318,8 @@ async function boot() {
     canvas,
     config,
     test: testHooks,
+    faceSource,
+    bodySources: { mask, dist, calibration, inputs: bodyInputs, notify },
     // Çekirdek platformu içe aktarmaz (ADR-0016 §2): URL çözücüsü buradan enjekte edilir
     assets: {
       resolveUrl: (id) => platform.assets?.url?.(id) ?? null,
@@ -231,19 +341,66 @@ async function boot() {
       return meta;
     },
   });
-  const bridge = createBridge({
+  // Operatörlere salt okunur cepheler (ADR-0019 §3, ADR-0021 §4): kaynak denetimi (start/stop) yok. Köprü yalnız manifest `needs`
+  // ile isteyene verir; `camera` köprüde { status, size }'a daraltılır (video öğesi verilmez).
+  const operatorInputs = {
+    audio: audioView(audio),
+    camera: Object.freeze({
+      get status() {
+        return camera.status;
+      },
+      get size() {
+        const s = camera.size;
+        return s.w > 0 && s.h > 0 ? { width: s.w, height: s.h } : null;
+      },
+    }),
+    hand: Object.freeze({
+      get status() {
+        return vision.status;
+      },
+      frame: () => vision.hands(),
+    }),
+    pose: Object.freeze({
+      get status() {
+        return vision.status;
+      },
+      frame: () => vision.pose(),
+    }),
+  };
+  bridge = createBridge({
     store,
     registry: store.registry,
     scene: r.scene,
     context: r.context,
     config,
-    // Operatörlere salt okunur cephe (ADR-0019 §3): status, source, frame(); kaynak denetimi yok.
-    inputs: { audio: audioView(audio) },
+    inputs: operatorInputs,
+    body: r.body,
   });
-  // Kare sırası (ADR-0019 §1): ses öznitelikleri → köprü (sinyaller → nesneler) → render (renderer içinde)
+
+  // El modeli yalnız bir el düğümü varken çalışır (segmentasyon ve poz her zaman: yüz koruma yedek elipsi maske kutusundan türer)
+  const needsHand = (state) => state.order.some((id) => operators.get(state.nodes[id]?.type)?.needs?.includes('hand'));
+  vision.setDemand({ hand: needsHand(store.state) });
+  store.subscribe(({ state }) => vision.setDemand({ hand: needsHand(state) }));
+
+  // Kare sırası (ADR-0019 §1, ADR-0021): ses öznitelikleri → vision (maske, el, poz) → gövde katmanı (maske/kenar alanı/homografi)
+  // → köprü (sinyaller → nesneler) → render (renderer içinde; güvenlik bileşimi yüz kaynağını burada ilerletir)
   r.start((frame) => {
     audio.update(frame);
+    vision.update(frame);
+    synthetic?.tick();
+    // Kamera 'running' dışına düştüyse (stop, ended→error, denied) maske kameradan beslenmez: holdMs sonra boşalır; gövde ışığı
+    // bayatlıkla (bodyInputs.lastFrameAt: kamera daha önce kare verdiyse) staleMs sonra zaten 0
+    if (!cameraLive()) releaseMask(mask);
+    r.body.update(frame);
     bridge.update(frame);
+  });
+
+  // Kalibrasyon hizmeti (ADR-0023): kayıt settings `studyo.kurulum` (proje dosyasına girmez); açılışta kayıtlı kalibrasyon yüklenir
+  const calibrationService = createCalibrationService({ calibration, config, settings, notify, camera, pattern: r.pattern });
+  calibrationService.load();
+  // Esc: süren otomatik kalibrasyon/gecikme ölçümünü iptal eder (düğmeyle aynı yol; desen kapanır)
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && calibrationService.busy) calibrationService.cancel();
   });
 
   // Seçim main'de kurulur: içe aktarma denetleyicisi (bırakılan son nesneyi seçer) ve paneller aynı seçimi paylaşır.
@@ -287,6 +444,16 @@ async function boot() {
     },
   });
   window.addEventListener('pagehide', () => importer.dispose());
+
+  // Teknik kabuk düğmeleri (geçici; F8b'de kalkar): Kamera aç/kapat, Kalibrasyon: otomatik, Tetikle, Sıfırla
+  const techShell = mountTechShell({
+    camera,
+    calibration: calibrationService,
+    commands: { trigger: (id) => commands.trigger(id), reset: (id) => commands.reset(id) },
+    selection,
+    status: (msg, level) => status(msg, level),
+  });
+  window.addEventListener('pagehide', () => techShell.dispose());
 
   // Kaydedilmemiş değişiklik (K14): temel boş proje (otomatik kayıttan dönen, hiç kaydedilmemiş iş kirli sayılır);
   // Kaydet/Aç/Yeni temeli günceller. Bayrak üst çubukta "•" ve macOS pencere noktası.
@@ -372,6 +539,39 @@ async function boot() {
           return audio.error;
         },
       }),
+      camera: Object.freeze({
+        start: (deviceId) => camera.start(deviceId),
+        stop: () => camera.stop(),
+        devices: () => camera.listDevices(),
+        get status() {
+          return camera.status;
+        },
+        get error() {
+          return camera.error;
+        },
+      }),
+      vision: Object.freeze({
+        get status() {
+          return vision.status;
+        },
+        stats: () => vision.stats(),
+      }),
+    }),
+    calibration: Object.freeze({
+      get status() {
+        return calibrationService.status;
+      },
+      load: () => calibrationService.load(),
+      save: () => calibrationService.save(),
+      reset: () => calibrationService.reset(),
+      setPoints: (proj, cam, camSize) => calibrationService.setPoints(proj, cam, camSize),
+      nudge: (dx, dy, ds, big) => calibrationService.nudge(dx, dy, ds, big),
+      runAuto: () => calibrationService.runAuto(),
+      measureLatency: () => calibrationService.measureLatency(),
+      cancel: () => calibrationService.cancel(),
+      export: () => calibrationService.exportText(),
+      // (özellik sözdizimi: kısa yöntem `import(` yapı testinde dinamik içe aktarma sanılır)
+      import: (text) => calibrationService.importText(text),
     }),
     commands: Object.freeze(commands),
     assets: Object.freeze({
@@ -390,13 +590,28 @@ async function boot() {
     }),
   };
   if (__STUDIO_TEST_HOOKS__ && testHooks) {
-    const { installTestHooks } = await import('./testHooks.js');
+    const { installTestHooks, maskStats } = testMod;
+    const { renderNodeToFloat } = await import('./core/render/offscreen.js');
     const ui = {
       selection: () => app.selection.get(),
       stats: () => app.stats(),
       layout: () => app.layout(),
     };
-    const hooks = installTestHooks({ store, renderer: r, bridge, audio, ui });
+    const vision_ = {
+      setSyntheticBody: (shape) => synthetic.set(shape),
+      maskStats: () => maskStats(mask, config.mask.bboxThreshold),
+      faceEllipse: () => faceSource.cameraEllipse,
+      frameAge: () => faceSource.frameAge(),
+    };
+    // Köprü `verifyNoise`'u taşımaz; örnek bridge.get(id).instance'tadır (gommage: GPU dN ↔ CPU). Render hedefi platformda (K18).
+    const operators_ = {
+      verify: async (nodeId) => {
+        const inst = bridge.get(nodeId)?.instance;
+        if (typeof inst?.verifyNoise !== 'function') return null;
+        return inst.verifyNoise((node, w, h) => renderNodeToFloat(r.renderer, node, w, h));
+      },
+    };
+    const hooks = installTestHooks({ store, renderer: r, bridge, audio, ui, vision: vision_, operators: operators_ });
     if (hooks) studio.test = hooks;
   }
   Object.defineProperty(window, 'studio', { value: Object.freeze(studio), enumerable: true });

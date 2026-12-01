@@ -3,8 +3,10 @@
 //
 // - Açma/kapama anahtarı YOKTUR. Yüz bulunmadığında kısma 0'dır (ışık olduğu gibi geçer).
 // - Kısma config `safety.face.dim`'dir ve hiçbir yolla `dimMin` altına inemez (clampFaceDim).
-// - Yüz kaynağı: F5'te `noFace` (yüz yok) ve test kancasının sentetik elips GİRDİSİ (createTestFaceSource).
-//   F8'de kamera tabanlı kaynak aynı arayüzle (`current()` → elips | null) bağlanır.
+// - Yüz kaynağı: `noFace` (yüz yok), test kancasının sentetik elips GİRDİSİ (createTestFaceSource) ve F8'de kamera
+//   tabanlı kaynak (faceSource.js, ADR-0022). Hepsi aynı arayüzle: `current(outAspect)` → elips | null. Kaynak elipsle
+//   birlikte isteğe bağlı `strength` (0..1, kaybolan yüzün sönmesi) verebilir; kısma = clampFaceDim(dim) × strength.
+//   Kaynak dim/dimMin'e yazamaz (yalnız elips + strength döner); `strength` yalnız AZALTIR, config dim'i artıramaz.
 // - Elips projektör uzayındadır (dünya birimi): dikey [-1, 1], yatay [-outAspect, outAspect], y yukarı.
 //   { cx, cy, rx, ry } — merkez ve yarıçaplar. ctx.face.world aynı değeri (x, y, rx, ry) taşır.
 //
@@ -37,9 +39,18 @@ export function isEllipse(e) {
   );
 }
 
-/** O karede uygulanacak kısma: yüz yoksa 0, varsa config'teki dim (dimMin kıskacıyla). */
+/** Elipsin sönme çarpanı: yok ya da geçersizse 1 (güvenli taraf: tam kısma), aksi halde [0, 1]. */
+export function strengthOf(ellipse) {
+  const s = ellipse?.strength;
+  return Number.isFinite(s) ? Math.min(1, Math.max(0, s)) : 1;
+}
+
+/**
+ * O karede uygulanacak kısma: yüz yoksa 0, varsa config'teki dim (dimMin kıskacıyla) × elips `strength`'i.
+ * Yalnız kaybolmuş yüzün sönmesi (ADR-0022: holdMs sonrası fadeStep) strength < 1 verir; canlı yüzde 1'dir.
+ */
 export function faceDimFor(ellipse, faceConfig) {
-  return isEllipse(ellipse) ? clampFaceDim(faceConfig.dim, faceConfig.dimMin) : 0;
+  return isEllipse(ellipse) ? clampFaceDim(faceConfig.dim, faceConfig.dimMin) * strengthOf(ellipse) : 0;
 }
 
 function smoothstepJS(e0, e1, x) {
@@ -128,7 +139,7 @@ export function createSafetyComposite({ source, faceConfig: given }) {
     update(outAspect) {
       U.aspect.value = outAspect;
       U.soft.value = faceConfig.soft;
-      const e = source_.current();
+      const e = source_.current(outAspect);
       U.dim.value = faceDimFor(e, faceConfig);
       if (isEllipse(e)) U.world.value.set(e.cx, e.cy, e.rx, e.ry);
     },

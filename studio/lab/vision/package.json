@@ -1,0 +1,9 @@
+{
+  "name": "lab-vision",
+  "private": true,
+  "type": "module",
+  "description": "T1 spike (F8): MediaPipe ölçümleri. Uygulamaya girmez; yalnız bu klasörde tasks-vision kurulu (ADR-0012).",
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.2.3"
+  }
+}

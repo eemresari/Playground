@@ -1,0 +1,1000 @@
+{
+ "_kaynak": "legacy/app/src/config.js ve effects/*/config.js anlık görüntüsü (F8 T11, K21); tek seferlik betikle üretildi",
+ "platform": {
+  "postfx": {
+   "bloom": {
+    "enabled": true,
+    "strength": 0.4,
+    "radius": 0.5,
+    "threshold": 0.35
+   },
+   "anamorphic": {
+    "enabled": false,
+    "intensity": 1,
+    "threshold": 0.4,
+    "scale": 3,
+    "samples": 32,
+    "color": "#3d5afe"
+   },
+   "afterImage": {
+    "enabled": false,
+    "damp": 0.88
+   },
+   "film": {
+    "enabled": false,
+    "intensity": 0.5
+   },
+   "blackFloor": 0.006,
+   "haloRadius": 0.3,
+   "haloFade": 0.15
+  },
+  "distanceField": {
+   "width": 192,
+   "holeMaxArea": 0.004,
+   "outsideRange": 0.5
+  },
+  "latency": {
+   "trials": 10,
+   "probeWidth": 160,
+   "warmupMs": 800,
+   "settleMs": 800,
+   "levelFrames": 4,
+   "gapMs": 500,
+   "timeoutMs": 1500,
+   "minContrast": 0.05
+  },
+  "calibration": {
+   "singularRelDet": 1e-9,
+   "defaultPoints": [
+    [
+     0.2,
+     0.2
+    ],
+    [
+     0.8,
+     0.2
+    ],
+    [
+     0.8,
+     0.8
+    ],
+    [
+     0.2,
+     0.8
+    ]
+   ],
+   "handleRadius": 18,
+   "crossSize": 28,
+   "pipWidth": 0.34,
+   "pipMargin": 16,
+   "pipBorder": "#555",
+   "colors": [
+    "#ff4d4d",
+    "#4dff6a",
+    "#4d8cff",
+    "#ffd23d"
+   ],
+   "textColor": "#888",
+   "font": "14px ui-monospace, Consolas, monospace",
+   "checkColor": "#3a6a9a",
+   "checkVideo": 0,
+   "nudge": {
+    "step": 0.002,
+    "bigStep": 5,
+    "scaleStep": 0.005,
+    "scaleMin": 0.5
+   },
+   "auto": {
+    "cols": 5,
+    "rows": 4,
+    "margin": 0.1,
+    "dotRadius": 12,
+    "warmupMs": 800,
+    "settleMs": 250,
+    "gapMs": 120,
+    "framesAvg": 2,
+    "probeWidth": 640,
+    "minDiff": 0.08,
+    "centroidFrac": 0.4,
+    "searchRadius": 14,
+    "outlierPx": 4,
+    "outlierK": 3,
+    "maxStray": 0.5,
+    "maxErrorPx": 3
+   }
+  },
+  "mask": {
+   "emaAlpha": 0.6,
+   "invert": false,
+   "disposeDelayMs": 500,
+   "bboxThreshold": 0.5,
+   "holdMs": 600,
+   "lo": 0.35,
+   "hi": 0.65
+  },
+  "maskTestShape": {
+   "headR": 0.1,
+   "headY": 0.22,
+   "torsoRx": 0.2,
+   "torsoRy": 0.42,
+   "torsoY": 0.72,
+   "face": true
+  },
+  "face": {
+   "enabled": true,
+   "model": "poseLite",
+   "everyN": 2,
+   "minVisibility": 0.5,
+   "minPoints": 3,
+   "scaleX": 0.85,
+   "aspectY": 1.3,
+   "centerShiftY": -0.1,
+   "minFromHeight": 0.9,
+   "smooth": 0.5,
+   "holdMs": 500,
+   "fadeStep": 0.05,
+   "spawnMargin": 0,
+   "dim": 0.85,
+   "dimMin": 0.7,
+   "soft": 0.35
+  }
+ },
+ "effects": {
+  "gommage": {
+   "config": {
+    "density": 1,
+    "fling": 1,
+    "wind": 0.05,
+    "bodyLight": 0,
+    "palette": "kizil",
+    "outline": {
+     "enabled": false,
+     "strength": 0.8,
+     "width": 0.01,
+     "halo": 0.7,
+     "haloWidth": 0.035,
+     "color": "#ececf2"
+    },
+    "fx": {
+     "noiseMin": 0.5,
+     "noiseMax": 0.85,
+     "intensity": 1,
+     "idleColor": "#f2dcc8",
+     "coldColor": "#9aa8c8",
+     "flakeColor": "#e8eaf6",
+     "breathAmp": 0.12,
+     "breathScale": 1.2,
+     "breathSpeed": 0.04,
+     "pitScale": 16,
+     "pitAmount": 0.25,
+     "disScale": 2.4,
+     "edgeWeight": 0.65,
+     "dirWeight": 0,
+     "dirAngle": 90,
+     "edgeWidth": 0.05,
+     "flakeScale": 18,
+     "flakeThresh": 0.55,
+     "octAngle": 37,
+     "octScale": 1.618
+    },
+    "cont": {
+     "enabled": true,
+     "grade": 0.5,
+     "pitting": 0.2,
+     "erosion": 0.18,
+     "driftX": 0.04,
+     "driftY": 0.06
+    },
+    "tl": {
+     "timeScale": 1,
+     "gradeStart": 0,
+     "gradeEnd": 1,
+     "pitStart": 0.5,
+     "pitEnd": 2.5,
+     "dissolveStart": 1.5,
+     "dissolveEnd": 11,
+     "dissolveEase": 1,
+     "cloudStart": 9,
+     "goneStart": 13,
+     "autoResetAfter": 0,
+     "speedBoost": 3
+    },
+    "edge": {
+     "tries": 3000,
+     "spawnBand": 0.04,
+     "edgeBand": 0.025,
+     "snapMaxPx": 40,
+     "outsetPx": 4,
+     "patchiness": 0.6
+    },
+    "particles": {
+     "petals": {
+      "kind": "mesh",
+      "capacity": 3500,
+      "perBody": 1800,
+      "rate": 45,
+      "size": 0.055,
+      "scaleMin": 0.45,
+      "scaleMax": 1.5,
+      "lifeMin": 8,
+      "lifeMax": 12,
+      "colors": [
+       {
+        "color": "#8b1a1a",
+        "weight": 0.4,
+        "opacity": 1
+       },
+       {
+        "color": "#c97a86",
+        "weight": 0.3,
+        "opacity": 0.85
+       },
+       {
+        "color": "#d6d6e4",
+        "weight": 0.3,
+        "opacity": 0.75
+       }
+      ],
+      "speedMin": 0.04,
+      "speedMax": 0.16,
+      "randomness": 0.22,
+      "peel": 0.7,
+      "drag": 0.2,
+      "windX": 0.012,
+      "windY": 0,
+      "windResponse": 1,
+      "windJitter": 0.3,
+      "rise": 0.018,
+      "turbScale": 30,
+      "turbSpeed": 0.015,
+      "turbAmp": 0.1,
+      "spinSpeed": 1.2,
+      "spinAmp": 0.45,
+      "bendAmount": 2.5,
+      "bendSpeed": 1,
+      "facingMin": 0.35,
+      "popIn": 0.15,
+      "fadeStart": 0.8
+     },
+     "dust": {
+      "kind": "sprite",
+      "capacity": 1500,
+      "perBody": 1000,
+      "rate": 30,
+      "size": 0.018,
+      "scaleMin": 0.4,
+      "scaleMax": 1.2,
+      "lifeMin": 1.2,
+      "lifeMax": 2.2,
+      "colors": [
+       {
+        "color": "#24242c",
+        "weight": 0.5,
+        "opacity": 1
+       },
+       {
+        "color": "#eeeef6",
+        "weight": 0.5,
+        "opacity": 0.9
+       }
+      ],
+      "speedMin": 0.05,
+      "speedMax": 0.2,
+      "randomness": 0.35,
+      "peel": 3,
+      "drag": 0.7,
+      "windX": 0.02,
+      "windY": 0,
+      "windResponse": 1.3,
+      "windJitter": 0.4,
+      "rise": 0.04,
+      "turbScale": 30,
+      "turbSpeed": 0.02,
+      "turbAmp": 0.1,
+      "spinSpeed": 0,
+      "spinAmp": 0,
+      "bendAmount": 0,
+      "bendSpeed": 0,
+      "facingMin": 1,
+      "popIn": 0.05,
+      "fadeStart": 0.6
+     },
+     "flakes": {
+      "kind": "quad",
+      "capacity": 1000,
+      "perBody": 700,
+      "rate": 25,
+      "size": 0.022,
+      "scaleMin": 0.4,
+      "scaleMax": 1.2,
+      "lifeMin": 0.5,
+      "lifeMax": 1.3,
+      "colors": [
+       {
+        "color": "#e8eaf6",
+        "weight": 0.7,
+        "opacity": 1
+       },
+       {
+        "color": "#b4b3c2",
+        "weight": 0.3,
+        "opacity": 1
+       }
+      ],
+      "speedMin": 0.02,
+      "speedMax": 0.06,
+      "randomness": 0.3,
+      "peel": 2,
+      "drag": 0.8,
+      "windX": 0,
+      "windY": 0,
+      "windResponse": 0.4,
+      "windJitter": 0.3,
+      "rise": -0.04,
+      "turbScale": 30,
+      "turbSpeed": 0.02,
+      "turbAmp": 0.05,
+      "spinSpeed": 3,
+      "spinAmp": 0.6,
+      "bendAmount": 0,
+      "bendSpeed": 0,
+      "facingMin": 0.3,
+      "popIn": 0.02,
+      "fadeStart": 0.4
+     }
+    }
+   },
+   "ranges": {
+    "perBody": [
+     0,
+     5000,
+     10
+    ],
+    "rate": [
+     0,
+     400,
+     1
+    ],
+    "grade": [
+     0,
+     1,
+     0.01
+    ],
+    "pitting": [
+     0,
+     1,
+     0.01
+    ],
+    "erosion": [
+     -0.05,
+     0.4,
+     0.005
+    ],
+    "driftX": [
+     -0.5,
+     0.5,
+     0.005
+    ],
+    "driftY": [
+     -0.5,
+     0.5,
+     0.005
+    ],
+    "size": [
+     0.002,
+     0.2,
+     0.001
+    ],
+    "scaleMin": [
+     0.1,
+     3,
+     0.05
+    ],
+    "scaleMax": [
+     0.1,
+     3,
+     0.05
+    ],
+    "lifeMin": [
+     0.1,
+     30,
+     0.1
+    ],
+    "lifeMax": [
+     0.1,
+     30,
+     0.1
+    ],
+    "speedMin": [
+     0,
+     2,
+     0.005
+    ],
+    "speedMax": [
+     0,
+     2,
+     0.005
+    ],
+    "peel": [
+     0.05,
+     30,
+     0.05
+    ],
+    "edgeWeight": [
+     0,
+     1,
+     0.01
+    ],
+    "randomness": [
+     0,
+     1,
+     0.01
+    ],
+    "drag": [
+     0,
+     5,
+     0.05
+    ],
+    "windX": [
+     -1,
+     1,
+     0.01
+    ],
+    "windY": [
+     -1,
+     1,
+     0.01
+    ],
+    "rise": [
+     -0.5,
+     0.5,
+     0.005
+    ],
+    "turbAmp": [
+     0,
+     1,
+     0.01
+    ],
+    "spinSpeed": [
+     0,
+     8,
+     0.1
+    ],
+    "spinAmp": [
+     0,
+     2,
+     0.01
+    ],
+    "fadeStart": [
+     0,
+     1,
+     0.01
+    ],
+    "spawnBand": [
+     0.005,
+     0.2,
+     0.005
+    ],
+    "edgeBand": [
+     0.002,
+     0.1,
+     0.001
+    ],
+    "patchiness": [
+     0,
+     1,
+     0.01
+    ],
+    "outsetPx": [
+     -5,
+     30,
+     0.5
+    ],
+    "speedBoost": [
+     0.5,
+     6,
+     0.1
+    ],
+    "tries": [
+     100,
+     20000,
+     100
+    ],
+    "noiseMin": [
+     0,
+     1,
+     0.01
+    ],
+    "noiseMax": [
+     0,
+     1,
+     0.01
+    ],
+    "intensity": [
+     0,
+     3,
+     0.05
+    ],
+    "breathAmp": [
+     0,
+     0.5,
+     0.01
+    ],
+    "breathScale": [
+     0.1,
+     6,
+     0.1
+    ],
+    "breathSpeed": [
+     0,
+     0.3,
+     0.005
+    ],
+    "pitScale": [
+     1,
+     30,
+     0.5
+    ],
+    "pitAmount": [
+     0,
+     1,
+     0.01
+    ],
+    "disScale": [
+     0.1,
+     5,
+     0.05
+    ],
+    "dirWeight": [
+     0,
+     1,
+     0.01
+    ],
+    "dirAngle": [
+     0,
+     360,
+     1
+    ],
+    "edgeWidth": [
+     0.005,
+     0.3,
+     0.005
+    ],
+    "flakeScale": [
+     1,
+     40,
+     0.5
+    ],
+    "flakeThresh": [
+     0,
+     1,
+     0.01
+    ],
+    "octAngle": [
+     0,
+     90,
+     1
+    ],
+    "octScale": [
+     1,
+     3,
+     0.01
+    ],
+    "windResponse": [
+     0,
+     3,
+     0.05
+    ],
+    "windJitter": [
+     0,
+     1,
+     0.01
+    ],
+    "timeScale": [
+     0.1,
+     4,
+     0.05
+    ],
+    "dissolveEase": [
+     0.3,
+     3,
+     0.05
+    ],
+    "strength": [
+     0,
+     2,
+     0.01
+    ],
+    "width": [
+     0.001,
+     0.06,
+     0.001
+    ],
+    "halo": [
+     0,
+     2,
+     0.01
+    ],
+    "haloWidth": [
+     0.002,
+     0.12,
+     0.001
+    ],
+    "tl.*": [
+     0,
+     20,
+     0.1
+    ]
+   },
+   "palettes": {
+    "kizil": {
+     "label": "Kızıl",
+     "colors": [
+      "#8b1a1a",
+      "#c97a86",
+      "#d6d6e4"
+     ]
+    },
+    "altin": {
+     "label": "Altın",
+     "colors": [
+      "#9a6b1f",
+      "#d9a441",
+      "#efe3c2"
+     ]
+    },
+    "buz": {
+     "label": "Buz",
+     "colors": [
+      "#3b5f8a",
+      "#8fb3d9",
+      "#e3edf7"
+     ]
+    }
+   }
+  },
+  "cyberScan": {
+   "config": {
+    "mode": "loop",
+    "direction": "down",
+    "pattern": "dots",
+    "duration": 3,
+    "pause": 0.8,
+    "bandWidth": 0.02,
+    "dotTiling": 120,
+    "crossTiling": 50,
+    "bandGain": 3,
+    "lineGain": 0.8,
+    "color": "#00f0ff",
+    "gridColor": "#ff2bd6",
+    "gridGain": 0.6,
+    "gridDensity": 24,
+    "gridLine": 0.06,
+    "trail": 1.2,
+    "pulseSpeed": 0.6,
+    "pulseGain": 1,
+    "bboxSmooth": 0.2
+   },
+   "ranges": {
+    "duration": [
+     0.3,
+     10,
+     0.1
+    ],
+    "pause": [
+     0,
+     5,
+     0.1
+    ],
+    "bandWidth": [
+     0.002,
+     0.15,
+     0.001
+    ],
+    "dotTiling": [
+     20,
+     300,
+     1
+    ],
+    "crossTiling": [
+     10,
+     150,
+     1
+    ],
+    "bandGain": [
+     0,
+     10,
+     0.01
+    ],
+    "lineGain": [
+     0,
+     4,
+     0.01
+    ],
+    "gridGain": [
+     0,
+     3,
+     0.01
+    ],
+    "gridDensity": [
+     4,
+     80,
+     1
+    ],
+    "gridLine": [
+     0.01,
+     0.3,
+     0.005
+    ],
+    "trail": [
+     0,
+     5,
+     0.05
+    ],
+    "pulseSpeed": [
+     0,
+     4,
+     0.01
+    ],
+    "pulseGain": [
+     0,
+     4,
+     0.01
+    ],
+    "bboxSmooth": [
+     0.01,
+     1,
+     0.01
+    ]
+   }
+  },
+  "hologram": {
+   "config": {
+    "gain": 1,
+    "fill": 0.22,
+    "lineGain": 2.5,
+    "color": "#00d5ff",
+    "rimColor": "#bff9ff",
+    "hologramBrightness": 1,
+    "hologramOpacity": 1,
+    "scanlineSize": 8,
+    "signalSpeed": 1,
+    "fresnelAmount": 0.45,
+    "fresnelOpacity": 1,
+    "fresnelWidth": 0.06,
+    "enableBlinking": true,
+    "blinkFresnelOnly": true,
+    "blinkMin": 0.45,
+    "burst": 0.5,
+    "glitch": {
+     "mode": "sporadic",
+     "amount": 0.5,
+     "caBoost": 0,
+     "delay": [
+      1.5,
+      3.5
+     ],
+     "duration": [
+      0.6,
+      1
+     ],
+     "strength": [
+      0.3,
+      1
+     ],
+     "ratio": 0.85,
+     "columns": 0.05
+    }
+   },
+   "ranges": {
+    "gain": [
+     0,
+     3,
+     0.01
+    ],
+    "fill": [
+     0,
+     1,
+     0.01
+    ],
+    "lineGain": [
+     0,
+     8,
+     0.01
+    ],
+    "hologramBrightness": [
+     0,
+     3,
+     0.01
+    ],
+    "hologramOpacity": [
+     0,
+     1,
+     0.01
+    ],
+    "scanlineSize": [
+     0.5,
+     30,
+     0.1
+    ],
+    "signalSpeed": [
+     0,
+     3,
+     0.01
+    ],
+    "fresnelAmount": [
+     0,
+     1.5,
+     0.01
+    ],
+    "fresnelOpacity": [
+     0,
+     2,
+     0.01
+    ],
+    "fresnelWidth": [
+     0.005,
+     0.3,
+     0.005
+    ],
+    "blinkMin": [
+     0,
+     1,
+     0.01
+    ]
+   }
+  },
+  "neonGlitch": {
+   "config": {
+    "brightness": 1,
+    "color": "#00f0ff",
+    "fringeA": "#ff2bd6",
+    "fringeB": "#3d5afe",
+    "width": 0.008,
+    "halo": 0.7,
+    "haloWidth": 0.025,
+    "haloRing": 10,
+    "rgbSplit": 1,
+    "rgbScale": 1.1,
+    "flicker": 0.25,
+    "flickerRate": 18,
+    "burst": 0.7,
+    "glitch": {
+     "mode": "sporadic",
+     "amount": 1,
+     "caBoost": 1,
+     "delay": [
+      1.5,
+      3.5
+     ],
+     "duration": [
+      0.6,
+      1
+     ],
+     "strength": [
+      0.3,
+      1
+     ],
+     "ratio": 0.85,
+     "columns": 0.05
+    }
+   },
+   "ranges": {
+    "brightness": [
+     0,
+     3,
+     0.01
+    ],
+    "width": [
+     0.001,
+     0.05,
+     0.001
+    ],
+    "halo": [
+     0,
+     3,
+     0.01
+    ],
+    "haloWidth": [
+     0.002,
+     0.1,
+     0.001
+    ],
+    "rgbSplit": [
+     0,
+     5,
+     0.01
+    ],
+    "rgbScale": [
+     0,
+     5,
+     0.01
+    ],
+    "flicker": [
+     0,
+     1,
+     0.01
+    ],
+    "flickerRate": [
+     1,
+     60,
+     1
+    ],
+    "burst": [
+     0.1,
+     3,
+     0.05
+    ],
+    "amount": [
+     0,
+     3,
+     0.01
+    ],
+    "caBoost": [
+     0,
+     5,
+     0.01
+    ],
+    "ratio": [
+     0,
+     1,
+     0.01
+    ],
+    "columns": [
+     0.005,
+     0.3,
+     0.005
+    ]
+   }
+  },
+  "silhouetteGlow": {
+   "config": {
+    "brightness": 0.6,
+    "color": "#e9b88a",
+    "width": 0.012,
+    "halo": 0.5,
+    "haloWidth": 0.03,
+    "breath": 0.3,
+    "breathAmp": 0.35,
+    "breathScale": 1.5
+   },
+   "ranges": {
+    "brightness": [
+     0,
+     2,
+     0.01
+    ],
+    "width": [
+     0.001,
+     0.08,
+     0.001
+    ],
+    "halo": [
+     0,
+     2,
+     0.01
+    ],
+    "haloWidth": [
+     0.002,
+     0.12,
+     0.001
+    ],
+    "breath": [
+     0,
+     2,
+     0.01
+    ],
+    "breathAmp": [
+     0,
+     1,
+     0.01
+    ],
+    "breathScale": [
+     0.1,
+     6,
+     0.1
+    ]
+   }
+  }
+ }
+}

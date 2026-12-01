@@ -163,14 +163,27 @@ Kod yazılmaz. Tasarımı kullanıcı seçer. Süreç: `/tasarim` skill'i.
     taban değer; ses kaynağı proje durumunda değil, kendiliğinden açılmaz; worklet `?url` ile ('self' CSP).
   - Kapsam dışı: **F7b** el/poz (MediaPipe, 1€ filtresi; kamera hattı F8 ile ortak), "+ Bağla" menüsü ve kaynak
     seçici (F6 tasarımı), telefon sinyali, butterchurn.
-- [ ] **F7b:** el/poz sinyalleri (sahte kamera videosunda el → el sinyali), F8 kamera hattıyla birlikte.
+- [x] **F7b:** el/poz sinyalleri (sahte kamera videosunda el → el sinyali), F8 kamera hattıyla birlikte (**F8a'da**, `docs/phases/F8-plan.md`).
 
-## F8: Beden efektleri + kalibrasyon taşıma (MVP)
+## F8: Beden efektleri + kalibrasyon taşıma (MVP) · F7b el/poz ile birlikte
 
-- [ ] Segmentasyon, maske, kenar alanı, yüz koruma platform katmanında
-- [ ] 5 efekt operatör olarak (gommage, silhouetteGlow, neonGlitch, hologram, cyberScan)
-- [ ] Kalibrasyon arayüzü, Vision paneli (maske katmanları)
-- **Kabul:** F2 baseline regresyonu, yüz koruma testi, CPU/GPU noise eşleşmesi. Kullanıcı: gerçek kamera + projektör.
+- [x] Segmentasyon, maske, kenar alanı, yüz koruma platform katmanında (F8a)
+- [x] 5 efekt operatör olarak (gommage, silhouetteGlow, neonGlitch, hologram, cyberScan) (F8a)
+- [ ] Kalibrasyon arayüzü, Vision paneli (maske katmanları) (F8b; kalibrasyon çekirdeği F8a'da)
+- **Kabul:** F2 baseline regresyonu, yüz koruma testi, CPU/GPU noise eşleşmesi; sahte kamera videosunda el → el sinyali (F7b).
+  Kullanıcı: gerçek kamera + projektör.
+- **Plan:** `docs/phases/F8-plan.md` (F8a görevleri T0–T15a, kabul K1–K24, test kimlikleri U-CAM/U-VIS/U-MASK/U-DIST/U-FACE/
+  U-SAFE/U-1EURO/U-HAND/U-POSE/U-CAL/U-SET/U-BODY/U-POST/U-LEG/U-EL-CAM/U-STR-F8, E86–E102; F8b T20–T29, E103–E109).
+  Yeni ADR'ler (**Kabul, 2026-12-01**): ADR-0021 Vision hattı, ADR-0022 Yüz koruma kaynağı ve fail-safe,
+  ADR-0023 Kalibrasyon ve kurulum verisi. İki kapı (F6a/F6b emsali); **F8a önce yürür:**
+  - **F8a (arayüzsüz çekirdek, ~7,5 saat):** kamera sağlayıcı + Electron video izni, vision (selfie + poz-lite + el, 1€), maske/kenar
+    alanı/`ctx.body`/gövde quad'ı/postfx, kameradan yüz koruma (yedek elips + bayat vision), kalibrasyon çekirdeği + otomatik çözücü,
+    `fromLegacyEffect` + 5 efekt, `hand`/`pose` sinyalleri. Teknik kabuk düğmeleri (F5/F7 emsali).
+    T1 spike ∥ T2 lib-scout → T3a config → dalga 1 paralel: T3 kamera, T4 vision, T5 saf çekirdek, T6a gövde katmanı, T6b yüz kaynağı,
+    T7a köprü + silhouetteGlow, T15a e2e altyapısı → dalga 2: T7b gommage ∥ T7c 3 efekt ∥ T8 hand/pose ∥ T10 kalibrasyon çalıştırıcı
+    ∥ T9a entegrasyon → T9b → T11 birim ∥ T12 e2e → kapı → T13 inceleme → T14 belgeler.
+  - **F8b (arayüz, ~4,5 saat):** Önizleme görünümleri 1–4, Vision paneli A (+ düzen ayarı altyapısı; B/C/D sonra), Kurulum sihirbazı 1,
+    overlay'lar, Tetikle/Sıfırla. Tasarımlar seçili (`docs/design/README.md`); yeni /tasarim gerekmez.
 
 ## Sonraki fazlar (sıra MVP sonrası birlikte belirlenecek)
 
@@ -252,3 +265,10 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
   bırakma alanı 178 → 82 px). ADR-0020 içi uygulama ayrıntıları teyitli (rapor). Açık: Windows (H.264, rename/antivirüs,
   paketli `varlik://`/Draco, Explorer bırakma, 1–2 GB), model ışığı beğenisi, E85 bir kez "Execution context was
   destroyed" (kaynak eşzamanlı değişirken; kapıda geçti), depo çöp toplaması ve "varlıklarla dışa aktar" ayrı iş.
+- _F8a (2026-12-01, onaylandı):_ Rapor `docs/phases/F8a-rapor.md`. Birim 1405/1406 (düşen U-PERF K12 yalnız tam paralel
+  koşuda, tek başına p95 0,36 / 2 ms), e2e son koşu Chromium 19/19 + Electron 6/6 (vision/el/beden/sinyal). Vision
+  worker'da (ADR-0024; T1: ana iş parçacığında 120 Hz oran 0,61): FPS oranı 1,00 (60/60, 120/120), seg/poz/el p50
+  9/9/7 ms, rtt ~18 ms. Yüz koruma gerçek hat oran 0,087; kamera durunca ışık 0 ≤ 655 ms; gommage F2 gövde RGB birebir;
+  K6 2,59e-4 (aynı ortamda legacy 2,6e-4, eşik 3e-4); K2 hologram/cyberScan A/B kısma %84,7–87,6; el present 924 ms σ 0.
+  Paket +~43 MB (wasm 29, model 14). Açık: gerçek webcam/projektör/Windows, el-poz eşikleri, fikstür fotoğraf lisansı,
+  gommage Inspector alt grupları, cyber ortak kodu 3 kopya, yanıtsız izin isteminde zaman aşımı yok.
