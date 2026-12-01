@@ -49,7 +49,7 @@ export const config = deepFreeze({
   },
 
   project: {
-    format: 'projeksiyon-studyosu',
+    format: 'playground',
     version: 1,
     extension: 'studyo',
     maxBytes: 20_000_000,
@@ -109,7 +109,7 @@ export const config = deepFreeze({
 
   // Kontrol penceresi (F5 tasarımsız teknik kabuk, ui/shell.js; F6 Sahne görünümüyle değişir)
   ui: {
-    appTitle: 'Projeksiyon Stüdyosu', // pencere başlığı: `<proje adı> · <appTitle>`
+    appTitle: 'Playground', // pencere başlığı: `<proje adı> · <appTitle>`
     titleSeparator: ' · ',
     addOperator: 'shape', // "Şekil ekle" düğmesinin operatörü
     addLfoOperator: 'lfo', // "LFO ekle" (teknik kabuk, F6'ya dek)

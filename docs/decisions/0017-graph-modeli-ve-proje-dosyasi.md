@@ -1,6 +1,6 @@
 # 0017: Graph modeli, undo/redo ve proje dosyası
 
-- **Durum:** Kabul (2026-12-01; kullanıcının gece verdiği özerk karar yetkisiyle, sabah teyit edilecek)
+- **Durum:** Kabul (2026-12-01; kullanıcı teyit etti)
 - **Tarih:** 2026-12-01
 - **İlgili:** ADR-0003, ADR-0006, ADR-0012, ADR-0015, ADR-0016, ADR-0018, ROADMAP F5–F8, `docs/phases/F4-rapor.md`
   ("F5'e taşınan zorunlu kriterler"), `legacy/app/lab/proje-durum/` (D8 denemesi)
@@ -113,7 +113,7 @@ store.subscribe(fn)                           // → unsubscribe
 ### 4. Proje dosyası
 ```json
 {
-  "format": "projeksiyon-studyosu",
+  "format": "playground",
   "version": 1,
   "meta": { "name": "Adsız", "created": "2026-12-01T22:00:00.000Z" },
   "nodes": [ { "id": "n_k3j9x0", "type": "shape", "kind": "object", "name": "Şekil 1", "enabled": true,

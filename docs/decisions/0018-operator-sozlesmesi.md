@@ -1,6 +1,6 @@
 # 0018: Operatör sözleşmesi ve graph → render köprüsü
 
-- **Durum:** Kabul (2026-12-01; kullanıcının gece verdiği özerk karar yetkisiyle, sabah teyit edilecek)
+- **Durum:** Kabul (2026-12-01; kullanıcı teyit etti)
 - **Tarih:** 2026-12-01
 - **İlgili:** ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0015, ADR-0016, ADR-0017, ROADMAP F5–F8,
   `legacy/app/src/effects/types.js` + `README.md` (eski efekt sözleşmesi)

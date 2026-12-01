@@ -5,7 +5,7 @@
 import { config as appConfig } from '../src/config.js';
 
 export const shell = {
-  appName: 'Projeksiyon Stüdyosu',
+  appName: 'Playground',
 
   // Kontrol penceresi
   window: {

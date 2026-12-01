@@ -1,6 +1,6 @@
 # 0019: Girdi sağlayıcıları ve sinyal değerlendirme
 
-- **Durum:** Kabul (2026-12-01; kullanıcının gece verdiği özerk karar yetkisiyle, sabah teyit edilecek)
+- **Durum:** Kabul (2026-12-01; kullanıcı teyit etti)
 - **Tarih:** 2026-12-01
 - **İlgili:** ADR-0006, ADR-0012, ADR-0016, ADR-0017, ADR-0018, ROADMAP F7, `docs/phases/F7-plan.md`,
   `docs/phases/F4-rapor.md` (D1 ses), `docs/libraries/CATALOG.md` "F4 sonuçları"

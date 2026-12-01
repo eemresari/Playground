@@ -1,6 +1,6 @@
 # 0016: Klasör yapısı, katman sınırları ve platform adaptörü
 
-- **Durum:** Kabul (2026-12-01; kullanıcının gece verdiği özerk karar yetkisiyle, sabah teyit edilecek)
+- **Durum:** Kabul (2026-12-01; kullanıcı teyit etti)
 - **Tarih:** 2026-12-01
 - **İlgili:** ADR-0002, ADR-0003, ADR-0004, ADR-0006, ADR-0009, ADR-0012, ADR-0013, ADR-0014, ADR-0015, ROADMAP F5,
   `docs/phases/F5-plan.md`
@@ -125,8 +125,8 @@ Eski uygulama: `cd legacy/app` → aynı eski komutlar. Portlar çakışmasın d
   `.claude/settings.json`'a `Edit(legacy/**)` ve `Write(legacy/**)` yasağı eklenir.
 - `legacy/app/test/baselines/*.json` F8 regresyonunun referansıdır; yeni testler bu dosyaları **okuyabilir**, kopyalamaz.
 - `legacy/` F8 bitip kullanıcı onaylayınca silinir ya da arşivlenir (ayrı karar).
-- Yeni uygulamanın görünen adı "Projeksiyon Stüdyosu" kalır. Eski kabuk da aynı adı kullandığından ikisi aynı anda
-  açılamaz (tek örnek kilidi); kabul edilen sınırlama. Yeni uygulamanın dosyaları `userData/projeler/` altındadır,
+- Yeni uygulamanın adı **"Playground"** (depo klasörünün adı; 2026-12-01 kullanıcı kararı). Paket dosya adı ve görünen
+  ad aynıdır (ASCII). Eski kabuk "Projeksiyon Stüdyosu" adıyla kalır; adlar ayrıştığı için ikisi aynı anda açılabilir. Yeni uygulamanın dosyaları `userData/projeler/` altındadır,
   eskisininkine dokunmaz.
 
 ## Sonuçlar

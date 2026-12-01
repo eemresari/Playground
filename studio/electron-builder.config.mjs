@@ -1,6 +1,6 @@
 // electron-builder yapılandırması (ADR-0014): yalnız paketlenmemiş klasör hedefi (dir). `npm run paketle` kullanır.
 // legacy/app/electron-builder.config.mjs'ten evrildi (kamera izni, model/MediaPipe dışlamaları F5'te yok).
-// Windows: release/win-unpacked/Projeksiyon Studyosu.exe · macOS: release/mac-<arch>/Projeksiyon Studyosu.app (Finder adı: Projeksiyon Stüdyosu)
+// Windows: release/win-unpacked/Playground.exe · macOS: release/mac-<arch>/Playground.app
 // Her platform kendi makinesinde paketlenir (çapraz paketleme yok). İmza/notarizasyon/yükleyici sonraki faz.
 import { shell } from './electron/config.js';
 
@@ -11,7 +11,7 @@ const asciiName = shell.appName.normalize('NFD').replace(/[̀-ͯ]/g, '');
 const fileName = asciiName;
 
 export default {
-  appId: 'studio.projeksiyon.app',
+  appId: 'studio.playground.app',
   productName: fileName,
   executableName: fileName,
   directories: { output: 'release' },
@@ -32,7 +32,7 @@ export default {
     extendInfo: {
       CFBundleDisplayName: shell.appName,
       // Mikrofon izin istemi metni (ADR-0019 §4). Yoksa macOS paketli uygulamada sessizce reddeder.
-      NSMicrophoneUsageDescription: 'Projeksiyon Stüdyosu, görüntüyü sese tepki verecek şekilde çalıştırmak için mikrofonu kullanır.',
+      NSMicrophoneUsageDescription: 'Playground, görüntüyü sese tepki verecek şekilde çalıştırmak için mikrofonu kullanır.',
     },
     // Geliştirici sertifikası yok (ADR-0014). Info.plist değişince Electron'un imzası geçersiz olur ve Apple Silicon
     // süreci öldürür (SIGTRAP) → ad-hoc imza ('-'). Ad-hoc + hardened runtime kitaplık doğrulamasında takılır → kapalı.

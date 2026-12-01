@@ -47,7 +47,7 @@ export function parseRangeInput(raw) {
   return Number.isFinite(n) ? n : null;
 }
 
-/** Pencere başlığı: `<proje adı> · Projeksiyon Stüdyosu`. */
+/** Pencere başlığı: `<proje adı> · Playground`. */
 export function titleFor(state, ui) {
   return `${state.meta.name}${ui.titleSeparator}${ui.appTitle}`;
 }

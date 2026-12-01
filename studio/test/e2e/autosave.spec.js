@@ -44,7 +44,7 @@ test.describe('E40 otomatik kayıt', () => {
   });
 
   test('E40 bozuk otomatik kayıt: boş proje açılır, konsol temiz, bozuk metin saklanır, sonraki açılış temiz', async ({ studio }) => {
-    const bozuk = '{"format":"projeksiyon-studyosu","version":1,"nodes":[{"id":';
+    const bozuk = '{"format":"playground","version":1,"nodes":[{"id":';
     const s = await studio.open({ autosave: bozuk });
     const st = await s.api.state();
     expect(Object.keys(st.nodes), 'bozuk kayıtla boş proje').toHaveLength(0);
@@ -70,7 +70,7 @@ test.describe('E40 otomatik kayıt', () => {
   });
 
   test('E40 geçerli JSON ama şema dışı otomatik kayıt: boş proje, konsol temiz', async ({ studio }) => {
-    const s = await studio.open({ autosave: JSON.stringify({ format: 'projeksiyon-studyosu', version: 999, nodes: [] }) });
+    const s = await studio.open({ autosave: JSON.stringify({ format: 'playground', version: 999, nodes: [] }) });
     expect(Object.keys((await s.api.state()).nodes)).toHaveLength(0);
     await s.api.addNode('shape');
     expect(Object.keys((await s.api.state()).nodes)).toHaveLength(1);

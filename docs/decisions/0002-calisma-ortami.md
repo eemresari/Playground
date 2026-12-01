@@ -1,6 +1,6 @@
 # 0002: Çalışma ortamı: web çekirdek + Electron kabuk
 
-- **Durum:** Kabul (2026-12-01, F3 kanıtlarıyla; kullanıcının gece verdiği özerk karar yetkisiyle, sabah teyit edilecek)
+- **Durum:** Kabul (2026-12-01, F3 kanıtlarıyla; kullanıcı teyit etti)
 - **Tarih:** 2026-11-30
 - **İlgili:** ADR-0005, ADR-0007, ADR-0009, ROADMAP F3
 

@@ -203,7 +203,7 @@ export function createFileSchema(model) {
   const { base, config } = model;
   return v.pipe(
     v.strictObject({
-      format: v.literal(config.project.format, 'Projeksiyon Stüdyosu proje dosyası değil'),
+      format: v.literal(config.project.format, 'Playground proje dosyası değil'),
       version: v.literal(config.project.version, `sürüm ${config.project.version} olmalı`),
       meta: base.meta,
       nodes: v.pipe(

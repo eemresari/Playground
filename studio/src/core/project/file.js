@@ -105,7 +105,7 @@ export function parse(text, opts = {}) {
     return fail('invalid-json', 'dosya okunamadı: geçerli JSON değil');
   }
   if (!isPlainObject(file)) return fail('invalid-file', 'proje dosyası bir JSON nesnesi olmalı');
-  if (file.format !== P.format) return fail('wrong-format', 'bu bir Projeksiyon Stüdyosu proje dosyası değil', 'format');
+  if (file.format !== P.format) return fail('wrong-format', 'bu bir Playground proje dosyası değil', 'format');
 
   const m = migrate(file, { current: P.version, table: opts.migrations ?? defaultMigrations });
   if (m.ok) {

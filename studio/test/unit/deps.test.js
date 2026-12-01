@@ -79,7 +79,7 @@ describe('bağımlılıklar (U-DEP, K4)', () => {
   });
 
   it('K4 U-DEP-8 ad, type: module, main ve engines (legacy ile aynı)', () => {
-    expect(pkg.name).toBe('projeksiyon-studyosu');
+    expect(pkg.name).toBe('playground');
     expect(pkg.type).toBe('module');
     expect(pkg.main).toBe('electron/main.js');
     const legacy = JSON.parse(readFileSync(resolve(root, '../legacy/app/package.json'), 'utf8'));

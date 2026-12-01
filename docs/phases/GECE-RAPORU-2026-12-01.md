@@ -19,6 +19,8 @@ raporlarında: `F3-rapor.md`, `F4-rapor.md`, `F5-rapor.md`, `F7-rapor.md`. Gece 
 
 ## Senin kararın gereken konular
 
+> **Sabah (2026-12-01):** Emre hepsini teyit etti: gece önerileri geçerli. Tasarım bağlantıları bu oturumda okunabildi → F6 başlayabilir.
+
 0. **F6 tasarımları:** `docs/design/README.md`'deki Claude Design bağlantıları (Sahne görünümü, Stüdyo · Ekranlar)
    "not found" döndü. Bağlantıları yeniden paylaş (ya da ekran görüntüsü / token dosyası ver); F6 ondan sonra başlar.
 
@@ -32,6 +34,8 @@ raporlarında: `F3-rapor.md`, `F4-rapor.md`, `F5-rapor.md`, `F7-rapor.md`. Gece 
 
 ## Teyit etmen gereken gece kararları
 
+> **Sabah (2026-12-01):** Hepsi teyit edildi; ADR'ler "kullanıcı teyit etti" olarak işaretlendi. Ek karar: iç format adı `playground`.
+
 - ADR'ler: **0019** (girdi sağlayıcıları, sinyal değerlendirme), **0002** (Electron), **0015** (arayüz yığını: çatısız JS + dockview), **0016** (klasör yapısı, `legacy/`),
   **0017** (graph modeli + proje dosyası), **0018** (operatör sözleşmesi) → Kabul. (0014'ü sen onayladın.)
 - F4 kapsam kesintisi: visualizer, Inspector kütüphanesi ve sinyal işleme denemeleri kullanıldıkları faza kaldı.
@@ -39,7 +43,7 @@ raporlarında: `F3-rapor.md`, `F4-rapor.md`, `F5-rapor.md`, `F7-rapor.md`. Gece 
 - F5'te ADR'den küçük sapmalar (F5-rapor "bilinçli sapmalar").
 - F6'yı atlayıp F7 çekirdeğini öne alma; `signals.smoothMaxSec` 1 s, `inputs.audio.maxFileSec` 1200 s.
 - `legacy/**` düzenleme yasağı (`.claude/settings.json`).
-- Paket dosya adı ASCII (`Projeksiyon Studyosu`), görünen ad Türkçe.
+- ~~Paket dosya adı ASCII (`Projeksiyon Studyosu`), görünen ad Türkçe.~~ → Emre kararı: uygulama adı **Playground** (`studio/`).
 - Kumanda sunucusu tüm ağ arayüzlerini dinliyor (kanıt fazı risk kabulü; kumanda fazında tek arayüz).
 
 ## Senin denemen gerekenler (otomatik test edilemeyenler)

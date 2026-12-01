@@ -1,6 +1,6 @@
 # 0015: Arayüz yığını: çatısız vanilla ESM + dockview-core + tasarıma göre kontroller
 
-- **Durum:** Kabul (2026-12-01, F4 sonuçlarıyla; kullanıcının gece verdiği özerk karar yetkisiyle, sabah teyit edilecek)
+- **Durum:** Kabul (2026-12-01, F4 sonuçlarıyla; kullanıcı teyit etti)
 - **Tarih:** 2026-12-01
 - **İlgili:** ADR-0002, ADR-0003, ADR-0005, ADR-0011, ADR-0012, ROADMAP F4/F6, `docs/phases/F4-plan.md` §8,
   `docs/libraries/CATALOG.md` "F4 sonuçları" ve LS2
