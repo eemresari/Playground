@@ -130,8 +130,9 @@ export const shell = {
   security: {
     // Uygulama origin'i dışında yalnız yerel geri döngü (Vite dev server) http origin'leri.
     loopbackHosts: ['localhost', '127.0.0.1', '[::1]'],
-    // İzin işleyicisi: yalnız bunlar. Kamera (media, yalnız video) F8'de gerekince eklenir.
-    allowPermissions: ['fullscreen', 'window-management'],
+    // İzin işleyicisi: yalnız bunlar. `media` yalnız mikrofon (mediaTypes tamamen ['audio'], ADR-0019 §4);
+    // kamera (video) F8'de gerekince açılır.
+    allowPermissions: ['fullscreen', 'window-management', 'media'],
   },
 
   // studio:dev: Vite dev server (eski uygulamanın 5180'i ve e2e'nin 5299'u ile çakışmasın). Port sabit → origin sabit.

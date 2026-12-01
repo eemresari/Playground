@@ -74,6 +74,36 @@ export const config = deepFreeze({
     smooth: { min: 0, max: 1, default: 0 },
   },
 
+  // Bağlama motoru (ADR-0019 §1; core/signals, core/render/bridge.js)
+  signals: {
+    smoothMaxSec: 1, // s; yumuşatma zaman sabiti τ = map.smooth × smoothMaxSec (smooth 1 → τ 1 s)
+    budgetMs: 0.5, // ms; kare başı bağlama değerlendirmesi bütçesi (100 bağlantı, p95; K17). Ölçüm: bridge.stats()
+  },
+
+  // Girdi sağlayıcıları (ADR-0019 §3; core/inputs). Ses: tek AudioContext + AnalyserNode + realtime-bpm-analyzer.
+  inputs: {
+    audio: {
+      fftSize: 2048, // AnalyserNode; 48 kHz'de bin ≈ 23,4 Hz
+      minDb: -90, // AnalyserNode.minDecibels/maxDecibels: getByteFrequencyData 0..255 eşlemesi
+      maxDb: -10,
+      bands: { bass: [20, 150], mid: [150, 2000], treble: [2000, 8000] }, // Hz [alt, üst)
+      levelScale: 1, // level = RMS × bu (tam ölçekli sinüs RMS'i 0,707)
+      fluxScale: 8, // spektral flux çarpanı (0..1'e kırpılır)
+      onset: { k: 1.5, windowFrames: 43, decaySec: 0.25, minFlux: 0.02, refractorySec: 0.15 },
+      beat: { decaySec: 0.15 }, // kick olayı → 1'den üstel sönen zarf
+      bpmMax: 240, // bpm çıkışı üst sınırı; operators/audio/config.js bpmMax ile EŞİT olmalı (birim testi zorlar)
+      tempoRange: { min: 90, max: 180 }, // realtime-bpm-analyzer varsayılanı
+      mic: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, // ham sinyal
+      monitorFile: true, // dosya kaynağı hoparlöre de gider (mikrofon asla: geri besleme)
+      resumeTimeoutMs: 3000, // AudioContext.resume() üst sınırı (askıda kalırsa 'error')
+      maxFileBytes: 100_000_000, // dosya kaynağı üst sınırı (bayt); aşan dosya çözülmeden reddedilir
+      maxFileSec: 1200, // çözülmüş dosya süresi üst sınırı (s); 20 dk stereo 48 kHz ≈ 460 MB bellek
+      // File/Blob türü: MIME audio/* ya da bu uzantılar (bazı sistemler türü boş/video/* verir). Bayt girdisinde yok.
+      fileExtensions: ['wav', 'mp3', 'ogg', 'oga', 'opus', 'flac', 'm4a', 'aac', 'webm', 'weba', 'aif', 'aiff'],
+      statsWindow: 240, // update süresi ölçüm penceresi (kare; yalnız test kancası açıkken, studio.test.audioUpdateMs)
+    },
+  },
+
   // Kimlik üretimi (core/graph/ids.js): önek + `length` rastgele karakter; çakışmada en çok `maxAttempts` deneme
   ids: { nodePrefix: 'n_', connectionPrefix: 'c_', length: 8, maxAttempts: 32 },
 
@@ -82,6 +112,8 @@ export const config = deepFreeze({
     appTitle: 'Projeksiyon Stüdyosu', // pencere başlığı: `<proje adı> · <appTitle>`
     titleSeparator: ' · ',
     addOperator: 'shape', // "Şekil ekle" düğmesinin operatörü
+    addLfoOperator: 'lfo', // "LFO ekle" (teknik kabuk, F6'ya dek)
+    addAudioOperator: 'audio', // "Ses ekle"
     statusMs: 4000, // durum satırı iletisinin görünme süresi
   },
 

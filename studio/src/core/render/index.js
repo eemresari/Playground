@@ -126,10 +126,11 @@ export async function createRenderer({ canvas, config, test = false }) {
   }
 
   function frame() {
-    const now = performance.now();
-    const raw = lastT ? (now - lastT) / 1000 : 0;
+    const t = performance.now(); // ms
+    const raw = lastT ? (t - lastT) / 1000 : 0;
     const dt = Number.isFinite(config.render.maxDt) ? Math.min(raw, config.render.maxDt) : raw;
-    lastT = now;
+    lastT = t;
+    const now = t / 1000; // frame.now saniyedir (operators/types.js Frame; ADR-0019 §2)
     frames++;
 
     syncProgramSize();

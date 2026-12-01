@@ -86,3 +86,30 @@ describe('bağımlılıklar (U-DEP, K4)', () => {
     expect(pkg.engines).toEqual(legacy.engines);
   });
 });
+
+describe('F7 ses bağımlılığı ve mikrofon izni (K15, K18)', () => {
+  it('K18 U-STR-5 realtime-bpm-analyzer dependencies\'te TAM sürüm 6.3.1 (devDependencies\'te değil, ^/~ yok); kurulu sürüm eşleşir', () => {
+    expect(pkg.dependencies['realtime-bpm-analyzer']).toBe('6.3.1');
+    expect(pkg.devDependencies?.['realtime-bpm-analyzer']).toBeUndefined();
+    expect(readJson('node_modules/realtime-bpm-analyzer/package.json').version).toBe('6.3.1');
+  });
+
+  it('K18 U-STR-6 ses işlemcisi (worklet) yerel pakette var: realtime-bpm-analyzer/processor çözülür (çalışma anında CDN yok)', () => {
+    const exp = readJson('node_modules/realtime-bpm-analyzer/package.json').exports;
+    expect(Object.keys(exp)).toContain('./processor');
+  });
+
+  it('K15 U-EL-MIC-3 electron-builder macOS: NSMicrophoneUsageDescription dolu; NSCameraUsageDescription yok (kamera F8); izin işleyicisi `media` içerir', async () => {
+    const builder = (await import('../../electron-builder.config.mjs')).default;
+    const info = builder.mac.extendInfo;
+    expect(typeof info.NSMicrophoneUsageDescription).toBe('string');
+    expect(info.NSMicrophoneUsageDescription.trim().length).toBeGreaterThan(10);
+    expect(info.NSCameraUsageDescription).toBeUndefined();
+    const { shell } = await import('../../electron/config.js');
+    expect(shell.security.allowPermissions).toContain('media');
+    expect(shell.security.allowPermissions).not.toContain('geolocation');
+    // realtime-bpm-analyzer Vite ile dist/ içine gömülür: pakette node_modules'a gerek yok (dışlama listesinde)
+    expect(builder.files.join('\n')).toMatch(/realtime-bpm-analyzer/);
+  });
+});
+

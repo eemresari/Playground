@@ -4,6 +4,9 @@
 //     sıra state.order (Group.renderOrder = sıra indeksi; three Group'un renderOrder'ını alt nesnelere grup sırası
 //     olarak uygular).
 //   - Parametre değişince setParams(params, changed); ilk çağrı create'ten hemen sonra tüm anahtarlarla.
+//   - Bağlama (ADR-0019 §1): params = taban (store) + bağlı parametrelerin çözülmüş değerleri (core/signals).
+//     Çözüm yalnız köprüde yaşar; store'a, geçmişe, otomatik kayda hiçbir şey yazılmaz. Sinyal yok → taban.
+//     setParams yalnız çözülmüş değer değişince, `changed` yalnız değişen anahtarlar, params donmuş.
 //   - enabled:false → grup görünmez, update çağrılmaz, ctx.opacity 0.
 //   - Kaldırılınca dispose + sahneden çıkış. Async create sonuçlanmadan silinen düğümün örneği dispose edilir.
 //   - create/setParams/update atarsa düğüm 'error' olur, bir kez console.warn, grubu gizlenir; diğerleri etkilenmez.
@@ -15,6 +18,8 @@
 
 import { Group } from 'three';
 import { uniform } from 'three/tsl';
+import { createRegistry } from '../graph/spec.js';
+import { createEvaluator } from '../signals/evaluate.js';
 
 const has = Object.hasOwn;
 
@@ -26,17 +31,38 @@ const has = Object.hasOwn;
  * @param {object} o.context operatör bağlamının ortak kısmı: { renderer, space, assets, face } (opacity köprüden)
  * @param {object} o.config platform config (objectParams.opacity.default)
  * @param {(msg: string, err: unknown) => void} [o.warn]
+ * @param {() => number} [o.clock] ms saati (bridge.stats; testte sahte)
+ * @param {Record<string, object>} [o.inputs] girdi sağlayıcıları ({ audio }); yalnız manifest `needs` ile isteyen
+ *   operatörün ctx.inputs'una girer (ADR-0019 §2)
  */
-export function createBridge({ store, registry, scene, context, config, warn = (m, e) => console.warn(m, e) }) {
+export function createBridge({
+  store,
+  registry,
+  scene,
+  context,
+  config,
+  warn = (m, e) => console.warn(m, e),
+  clock = () => performance.now(),
+  inputs = {},
+}) {
   /** @type {Map<string, Entry>} */
   const entries = new Map();
   const opacityDefault = config.objectParams.opacity.default;
+  // Bağlama belirtimleri (hedef [min,max], kaynak çıkış aralığı) graph kaydından: bağlantılar ona göre doğrulandı
+  const graph = store.registry ?? createRegistry(registry, { config });
+  const evaluator = createEvaluator({ entryOf: (type) => graph.entry(type), config });
+  /** Kaynak sinyalin bu kareki çıkışları (yoksa null → bağlı parametre taban değer). */
+  const outputsOf = (id) => entries.get(id)?.outputs ?? null;
   let state = null;
   let disposed = false;
+  let updateMs = 0;
 
-  function opacityOf(node) {
+  /** Uygulanan (çözülmüş) parametrelerden opaklık; hazır değilse taban. */
+  function opacityOf(entry) {
+    const node = entry.node;
     if (!node.enabled) return 0;
-    const v = node.params && has(node.params, 'opacity') ? node.params.opacity : opacityDefault;
+    const params = entry.applied ?? node.params;
+    const v = params && has(params, 'opacity') ? params.opacity : opacityDefault;
     return Number.isFinite(v) ? v : opacityDefault;
   }
 
@@ -59,13 +85,28 @@ export function createBridge({ store, registry, scene, context, config, warn = (
     }
   }
 
-  function callSetParams(entry, changed) {
+  function callSetParams(entry, params, changed) {
     if (entry.status !== 'ready' || typeof entry.instance.setParams !== 'function') return;
     try {
-      entry.instance.setParams(entry.node.params, changed);
+      entry.instance.setParams(params, changed);
     } catch (err) {
       fail(entry, 'setParams', err);
     }
+  }
+
+  /**
+   * Çözülmüş parametreleri uygular: yalnız değişince setParams(donmuş, changed); opaklık uniform'u çözülmüşten.
+   * @param {number} dt yumuşatma adımı (store değişiminde 0: yumuşatma ilerlemez)
+   */
+  function apply(entry, dt) {
+    if (entry.status === 'ready') {
+      const { params, changed } = evaluator.resolve(entry.node, outputsOf, dt, entry.applied);
+      if (changed.length) {
+        entry.applied = params;
+        callSetParams(entry, params, changed);
+      }
+    }
+    entry.opacity.value = opacityOf(entry);
   }
 
   function attach(entry, instance) {
@@ -82,7 +123,10 @@ export function createBridge({ store, registry, scene, context, config, warn = (
     entry.status = 'ready';
     for (const o of instance.objects ?? []) entry.group.add(o);
     entry.group.visible = entry.node.enabled;
-    callSetParams(entry, Object.keys(entry.node.params ?? {}));
+    const { params } = evaluator.resolve(entry.node, outputsOf, 0, null);
+    entry.applied = params;
+    entry.opacity.value = opacityOf(entry);
+    callSetParams(entry, params, Object.keys(params ?? {}));
   }
 
   function add(node, index) {
@@ -97,8 +141,11 @@ export function createBridge({ store, registry, scene, context, config, warn = (
       instance: null,
       error: null,
       warned: false,
-      opacity: uniform(opacityOf(node)),
+      applied: null, // son setParams'a verilen (çözülmüş) parametreler
+      outputs: null, // sinyal: bu kareki read() sonucu (donmuş) ya da null
+      opacity: uniform(0),
     };
+    entry.opacity.value = opacityOf(entry);
     entries.set(node.id, entry);
     scene.add(group);
 
@@ -106,7 +153,13 @@ export function createBridge({ store, registry, scene, context, config, warn = (
     if (!manifest || manifest.kind !== node.kind) return entry; // eksik operatör / ayrılmış tür: çizilmez
 
     entry.status = 'pending';
-    const ctx = Object.freeze({ ...context, opacity: entry.opacity });
+    const wanted = {};
+    for (const need of manifest.needs ?? []) if (has(inputs, need)) wanted[need] = inputs[need];
+    const ctx = Object.freeze({
+      ...context,
+      opacity: entry.opacity,
+      ...(Object.keys(wanted).length ? { inputs: Object.freeze(wanted) } : {}),
+    });
     let result;
     try {
       result = manifest.create(ctx);
@@ -137,25 +190,15 @@ export function createBridge({ store, registry, scene, context, config, warn = (
       safeDispose(entry, entry.instance);
     }
     entry.instance = null;
+    entry.outputs = null;
     entry.status = 'removed';
-  }
-
-  function changedKeys(a, b) {
-    const out = [];
-    for (const k of Object.keys(b)) if (!has(a, k) || !Object.is(a[k], b[k])) out.push(k);
-    for (const k of Object.keys(a)) if (!has(b, k)) out.push(k);
-    return out;
   }
 
   function update(entry, next) {
     const prev = entry.node;
     entry.node = next;
-    entry.opacity.value = opacityOf(next);
     if (prev.enabled !== next.enabled && entry.status === 'ready') entry.group.visible = next.enabled;
-    if (prev.params !== next.params) {
-      const changed = changedKeys(prev.params ?? {}, next.params ?? {});
-      if (changed.length) callSetParams(entry, changed);
-    }
+    apply(entry, 0);
   }
 
   function applyOrder(order) {
@@ -176,6 +219,7 @@ export function createBridge({ store, registry, scene, context, config, warn = (
   }
 
   function sync(next, prev) {
+    const relinked = next.connections !== prev.connections;
     if (next.nodes !== prev.nodes) {
       for (const id of [...entries.keys()]) if (!has(next.nodes, id)) remove(id);
       for (const id of Object.keys(next.nodes)) {
@@ -191,6 +235,8 @@ export function createBridge({ store, registry, scene, context, config, warn = (
       }
     }
     if (next.order !== prev.order) applyOrder(next.order);
+    // Bağlantı eklendi/silindi/eşleme değişti (undo/redo dahil): hedefler hemen yeni çözüme (ya da tabana) geçer
+    if (relinked) for (const e of entries.values()) apply(e, 0);
   }
 
   function onChange({ state: next, origin }) {
@@ -199,15 +245,37 @@ export function createBridge({ store, registry, scene, context, config, warn = (
     state = next;
     if (origin === 'load' || !prev) {
       clear();
+      evaluator.reset();
+      evaluator.sync(next);
       build(next);
     } else {
+      evaluator.sync(next);
       sync(next, prev);
     }
   }
 
   state = store.state;
+  evaluator.sync(state);
   build(state);
   const unsubscribe = store.subscribe(onChange);
+
+  /** Sinyalin bu kareki çıkışları: read() → donmuş kopya; null / nesne değil / hata → null (sinyal yok). */
+  function readOutputs(entry) {
+    const inst = entry.instance;
+    if (typeof inst.read !== 'function') return null;
+    let r;
+    try {
+      r = inst.read();
+    } catch (err) {
+      fail(entry, 'read', err);
+      return null;
+    }
+    if (r === null || typeof r !== 'object') return null;
+    return Object.isFrozen(r) ? r : Object.freeze({ ...r });
+  }
+
+  /** Bağlı ya da bağı yeni kalkmış düğüm çözülür; diğerleri (taban zaten uygulandı) atlanır. */
+  const needsResolve = (e) => evaluator.isBound(e.id) || e.applied !== e.node.params;
 
   function runUpdate(entry, frame) {
     if (entry.status !== 'ready' || !entry.node.enabled || typeof entry.instance.update !== 'function') return;
@@ -220,19 +288,55 @@ export function createBridge({ store, registry, scene, context, config, warn = (
 
   return {
     /**
-     * Kare: sinyaller (F7'de topolojik sıra + bağlama çözümü) → nesne update. Render ve bileşim çağıranda.
-     * @param {{dt:number, now:number, outAspect:number}} frame
+     * Kare (ADR-0019 §1): sinyaller topolojik sırada (gelen bağlantıları çöz → setParams → update → read) →
+     * nesneler state.order sırasında (çöz → setParams → update). Zincir aynı karede yayılır. Girdi sağlayıcılarının
+     * update'i (ses) bundan önce, render ve bileşim sonra (çağıranda).
+     * @param {{dt:number, now:number, outAspect:number}} frame dt ve now saniye
      */
     update(frame) {
-      const order = state.order;
-      for (const id of order) {
+      const t0 = clock();
+      const dt = frame.dt;
+      for (const id of evaluator.signals) {
         const e = entries.get(id);
-        if (e && e.node.kind === 'signal') runUpdate(e, frame);
+        if (!e) continue;
+        if (e.status !== 'ready' || !e.node.enabled) {
+          e.outputs = null;
+          continue;
+        }
+        if (needsResolve(e)) apply(e, dt);
+        runUpdate(e, frame);
+        e.outputs = e.status === 'ready' ? readOutputs(e) : null;
       }
-      for (const id of order) {
+      for (const id of state.order) {
         const e = entries.get(id);
-        if (e && e.node.kind === 'object') runUpdate(e, frame);
+        if (!e || e.node.kind !== 'object' || e.status !== 'ready' || !e.node.enabled) continue;
+        if (needsResolve(e)) apply(e, dt);
+        runUpdate(e, frame);
       }
+      updateMs = clock() - t0;
+    },
+
+    /**
+     * Düğümün son uygulanan (çözülmüş, donmuş) parametreleri; örnek yoksa null. Taban için store.state kullanın.
+     * F6 Inspector "canlı değer" ve e2e buradan okur.
+     */
+    resolved(id) {
+      return entries.get(id)?.applied ?? null;
+    },
+
+    /** Sinyal düğümünün bu kareki çıkışları (donmuş) ya da null (sinyal yok / devre dışı / hata / hazır değil). */
+    outputs(id) {
+      return entries.get(id)?.outputs ?? null;
+    },
+
+    /** Sinyal değerlendirme sırası (topolojik). */
+    signalOrder() {
+      return evaluator.signals;
+    },
+
+    /** Teşhis: son kare süresi (ms, operatör update'leri dahil), sıra kurulum sayısı, bütçe (config). */
+    stats() {
+      return { updateMs, orderBuilds: evaluator.builds, budgetMs: config.signals?.budgetMs };
     },
 
     /** Düğümün köprü durumu (test/teşhis): { status, group, instance, error } | null */

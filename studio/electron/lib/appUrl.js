@@ -138,8 +138,11 @@ export function isProjectorOpen(details, openerUrl, projector) {
   return pathname === `/${projector.page}` || pathname.endsWith(`/${projector.page}`);
 }
 
-/** İzin isteği mediaTypes: boş/tanımsız → hayır; yalnız 'video' (kamera) → evet, ses yok. */
-export const mediaTypesOk = (types) => Array.isArray(types) && types.length > 0 && types.every((t) => t === 'video');
+/**
+ * İzin isteği mediaTypes (ADR-0019 §4): yalnız tamamen ['audio'] (mikrofon) → evet. Video (kamera) F8'e kadar hayır;
+ * ['audio', 'video'], boş/tanımsız → hayır.
+ */
+export const mediaTypesOk = (types) => Array.isArray(types) && types.length > 0 && types.every((t) => t === 'audio');
 
-/** İzin denetimi mediaType: yalnız 'video'; 'audio'/'unknown'/tanımsız → hayır. */
-export const mediaCheckOk = (type) => type === 'video';
+/** İzin denetimi mediaType: yalnız 'audio'; 'video'/'unknown'/tanımsız → hayır. */
+export const mediaCheckOk = (type) => type === 'audio';
