@@ -2,7 +2,7 @@
 
 Emre uyurken özerk çalışma yetkisiyle yürütüldü ("sabaha kadar uygulama bitsin; kararları kendin ver"). Her faz kendi
 dalında yürüdü, testler yeşil olunca main'e `--no-ff` ile birleştirildi. **Push yapılmadı.** Ayrıntılar faz
-raporlarında: `F3-rapor.md`, `F4-rapor.md`, `F5-rapor.md` (ve sonraki fazlar varsa onların raporları).
+raporlarında: `F3-rapor.md`, `F4-rapor.md`, `F5-rapor.md`, `F7-rapor.md`. Gece çalışması 07:35'te durdu.
 
 ## Ne değişti (kısaca)
 
@@ -11,11 +11,16 @@ raporlarında: `F3-rapor.md`, `F4-rapor.md`, `F5-rapor.md` (ve sonraki fazlar va
 | F3 Çalışma ortamı | Electron masaüstü uygulaması, projektör ikinci ekranda, telefon QR kanıtı, HTML Kaynak, Shadertoy çevirisi, çift tıkla paket | birim 190, e2e 50 |
 | F4 Kütüphane keşfi | `lab/` deneme altyapısı, 5 deneme; immer, valibot, dockview, MediaPipe el/jest, BPM kütüphaneleri seçildi | birim 268, e2e 82 |
 | F5 Yeni iskelet | `studio/` (graph + undo/redo + proje dosyası + render + yüz koruma + Electron), eski kod `legacy/app/` | birim 279, e2e 41 (+ legacy 268/82) |
+| F6 Sahne görünümü | **Bekliyor:** seçilen tasarımlar (Claude Design) bu hesapta okunamadı | — |
+| F7 çekirdeği | Sinyal bağlama motoru, LFO, ses (mikrofon + dosya, BPM); 2 Hz bas → bağlı parametre 2 Hz | birim 381, e2e 63 |
 
-**Denemek için:** `cd studio` → `npm install` → `npm run studio`. Eski uygulama (efektler): `cd legacy/app` →
+**Denemek için:** `cd studio` → `npm install` → `npm run studio` (Şekil ekle, Ses ekle → Mikrofon, Opaklık'ı ses → bas'a Bağla). Eski uygulama (efektler): `cd legacy/app` →
 `npm run studio`.
 
 ## Senin kararın gereken konular
+
+0. **F6 tasarımları:** `docs/design/README.md`'deki Claude Design bağlantıları (Sahne görünümü, Stüdyo · Ekranlar)
+   "not found" döndü. Bağlantıları yeniden paylaş (ya da ekran görüntüsü / token dosyası ver); F6 ondan sonra başlar.
 
 1. **gsap lisansı:** Webflow "Standard no-charge" lisansı, kodsuz görsel animasyon araçlarında rakip kullanımı
    yasaklıyor. Gece kararı: yeni kodda gsap yok; eski uygulamada F8 taşımasına kadar kalır. Sürdürelim mi, kendi
@@ -27,11 +32,12 @@ raporlarında: `F3-rapor.md`, `F4-rapor.md`, `F5-rapor.md` (ve sonraki fazlar va
 
 ## Teyit etmen gereken gece kararları
 
-- ADR'ler: **0002** (Electron), **0015** (arayüz yığını: çatısız JS + dockview), **0016** (klasör yapısı, `legacy/`),
+- ADR'ler: **0019** (girdi sağlayıcıları, sinyal değerlendirme), **0002** (Electron), **0015** (arayüz yığını: çatısız JS + dockview), **0016** (klasör yapısı, `legacy/`),
   **0017** (graph modeli + proje dosyası), **0018** (operatör sözleşmesi) → Kabul. (0014'ü sen onayladın.)
 - F4 kapsam kesintisi: visualizer, Inspector kütüphanesi ve sinyal işleme denemeleri kullanıldıkları faza kaldı.
 - F4 seçimleri ve reddi (meyda ret: `spectralFlux` bozuk).
 - F5'te ADR'den küçük sapmalar (F5-rapor "bilinçli sapmalar").
+- F6'yı atlayıp F7 çekirdeğini öne alma; `signals.smoothMaxSec` 1 s, `inputs.audio.maxFileSec` 1200 s.
 - `legacy/**` düzenleme yasağı (`.claude/settings.json`).
 - Paket dosya adı ASCII (`Projeksiyon Studyosu`), görünen ad Türkçe.
 - Kumanda sunucusu tüm ağ arayüzlerini dinliyor (kanıt fazı risk kabulü; kumanda fazında tek arayüz).
