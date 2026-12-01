@@ -23,7 +23,7 @@ export default {
     'src/config.js',
     'dist/**/*', // vite çıktısı: index.html, projector.html, assets
     // node_modules: ana sürecin çalışma anı bağımlılığı yok. Tarayıcı tarafı paketleri Vite ile dist/ içine gömülüdür.
-    '!node_modules/{three,immer,valibot,realtime-bpm-analyzer}{,/**}',
+    '!node_modules/{three,immer,valibot,realtime-bpm-analyzer,@mediapipe}{,/**}', // @mediapipe/tasks-vision de dist/'e gömülü; wasm ve modeller dist/mediapipe, dist/models
   ],
   asar: true,
   mac: {
@@ -33,6 +33,8 @@ export default {
       CFBundleDisplayName: shell.appName,
       // Mikrofon izin istemi metni (ADR-0019 §4). Yoksa macOS paketli uygulamada sessizce reddeder.
       NSMicrophoneUsageDescription: 'Playground, görüntüyü sese tepki verecek şekilde çalıştırmak için mikrofonu kullanır.',
+      // Kamera izin istemi metni (ADR-0021; kamera girdisi, beden efektleri). Yoksa macOS paketli uygulamada sessizce reddeder.
+      NSCameraUsageDescription: 'Playground, bedeninizi ve ellerinizi algılayıp görüntüyü onlara tepki verecek şekilde çalıştırmak için kamerayı kullanır. Görüntü kaydedilmez ve dışarı gönderilmez.',
     },
     // Geliştirici sertifikası yok (ADR-0014). Info.plist değişince Electron'un imzası geçersiz olur ve Apple Silicon
     // süreci öldürür (SIGTRAP) → ad-hoc imza ('-'). Ad-hoc + hardened runtime kitaplık doğrulamasında takılır → kapalı.

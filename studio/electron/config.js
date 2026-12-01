@@ -172,8 +172,8 @@ export const shell = {
   security: {
     // Uygulama origin'i dışında yalnız yerel geri döngü (Vite dev server) http origin'leri.
     loopbackHosts: ['localhost', '127.0.0.1', '[::1]'],
-    // İzin işleyicisi: yalnız bunlar. `media` yalnız mikrofon (mediaTypes tamamen ['audio'], ADR-0019 §4);
-    // kamera (video) F8'de gerekince açılır.
+    // İzin işleyicisi: yalnız bunlar. `media` mikrofon ve kamera (mediaTypes yalnız 'audio'/'video' içerir; ADR-0019 §4,
+    // ADR-0021); ekran yakalama vb. reddedilir.
     allowPermissions: ['fullscreen', 'window-management', 'media'],
   },
 

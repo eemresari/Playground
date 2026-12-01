@@ -57,11 +57,18 @@ describe('bağımlılıklar (U-DEP, K4)', () => {
     expect(pkg.devDependencies['@playwright/test']).toBe('1.65.1');
   });
 
-  it('K4 U-DEP-5 gsap, meyda, MediaPipe, ws, qrcode, jsqr yok (sonraki fazlar / legacy)', () => {
-    for (const name of ['gsap', 'meyda', '@mediapipe/tasks-vision', 'ws', 'qrcode', 'jsqr']) {
+  it('K4 U-DEP-5 gsap, meyda, ws, qrcode, jsqr yok (sonraki fazlar / legacy); MediaPipe F8 T3 ile geldi (U-DEP-5b)', () => {
+    for (const name of ['gsap', 'meyda', 'ws', 'qrcode', 'jsqr']) {
       expect(all[name], `${name} package.json'da`).toBeUndefined();
     }
     expect(existsSync(resolve(root, 'node_modules/gsap')), 'node_modules/gsap').toBe(false);
+  });
+
+  it('F8 T3 U-DEP-5b @mediapipe/tasks-vision tam sürüm 1.2.3 (dependencies, aralıksız); kurulu sürüm eşleşir; wasm dosyaları pakette', () => {
+    expect(pkg.dependencies['@mediapipe/tasks-vision']).toBe('1.2.3');
+    expect(pkg.devDependencies?.['@mediapipe/tasks-vision']).toBeUndefined();
+    expect(readJson('node_modules/@mediapipe/tasks-vision/package.json').version).toBe('1.2.3');
+    expect(existsSync(resolve(root, 'node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm'))).toBe(true);
   });
 
   it('K4 U-DEP-6 electron ve electron-builder devDependencies\'te (dependencies\'te değil); three/immer/valibot dependencies\'te', () => {
@@ -99,12 +106,13 @@ describe('F7 ses bağımlılığı ve mikrofon izni (K15, K18)', () => {
     expect(Object.keys(exp)).toContain('./processor');
   });
 
-  it('K15 U-EL-MIC-3 electron-builder macOS: NSMicrophoneUsageDescription dolu; NSCameraUsageDescription yok (kamera F8); izin işleyicisi `media` içerir', async () => {
+  it('K15 U-EL-MIC-3 electron-builder macOS: NSMicrophoneUsageDescription ve NSCameraUsageDescription (F8 T3, ADR-0021) dolu; izin işleyicisi `media` içerir', async () => {
     const builder = (await import('../../electron-builder.config.mjs')).default;
     const info = builder.mac.extendInfo;
     expect(typeof info.NSMicrophoneUsageDescription).toBe('string');
     expect(info.NSMicrophoneUsageDescription.trim().length).toBeGreaterThan(10);
-    expect(info.NSCameraUsageDescription).toBeUndefined();
+    expect(typeof info.NSCameraUsageDescription).toBe('string');
+    expect(info.NSCameraUsageDescription.trim().length).toBeGreaterThan(10);
     const { shell } = await import('../../electron/config.js');
     expect(shell.security.allowPermissions).toContain('media');
     expect(shell.security.allowPermissions).not.toContain('geolocation');
@@ -140,9 +148,9 @@ describe('F6a bağımlılıkları (K19, U-DEP-11)', () => {
 });
 
 describe('F6b bağımlılıkları (K31, K40, U-DEP-12)', () => {
-  it('K40 U-DEP-12 yeni çalışma zamanı bağımlılığı YOK: dependencies kümesi F6a sonundakiyle aynı (varlık çözücüleri three paketinden)', () => {
+  it('K40 U-DEP-12 yeni çalışma zamanı bağımlılığı YOK: dependencies kümesi F6a sonundakiyle aynı + F8 T3 @mediapipe/tasks-vision (varlık çözücüleri three paketinden)', () => {
     expect(Object.keys(pkg.dependencies).sort()).toEqual([
-      '@fontsource-variable/manrope', '@fontsource/dm-mono', 'dockview-core', 'immer', 'realtime-bpm-analyzer', 'three', 'three-msdf-text-utils', 'valibot',
+      '@fontsource-variable/manrope', '@fontsource/dm-mono', '@mediapipe/tasks-vision', 'dockview-core', 'immer', 'realtime-bpm-analyzer', 'three', 'three-msdf-text-utils', 'valibot',
     ]);
     for (const n of ['draco3d', 'draco3dgltf', 'meshoptimizer', '@gltf-transform/core', '@gltf-transform/cli', 'fake-indexeddb', 'jsdom', 'happy-dom', 'ffmpeg-static']) {
       expect(pkg.dependencies[n], `${n} dependencies'te`).toBeUndefined();

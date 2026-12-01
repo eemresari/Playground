@@ -9,6 +9,10 @@ import { strip, importSpecifiers, violations, walk, read, relStudio, studioRoot,
 const inDir = (d) => walk(join(studioRoot, d));
 const isUnder = (resolved, dir) => resolved === dir || resolved.startsWith(`${dir}/`);
 const FORBIDDEN_CORE = ['src/platform', 'src/ui', 'electron'];
+/** ADR-0018 §7: `_legacy/bridge.js`'i içe aktarabilen operatör klasörleri (eski efektten taşınanlar). */
+const LEGACY_EFFECTS = ['gommage', 'silhouetteGlow', 'neonGlitch', 'hologram', 'cyberScan'];
+const legacyBridgeAllowed = (file, resolved) =>
+  resolved === 'src/operators/_legacy/bridge.js' && LEGACY_EFFECTS.includes(file.split('/')[2]);
 const isThree = (spec) => spec === 'three' || spec.startsWith('three/');
 
 describe('U-MOVE (K1) taşıma', () => {
@@ -139,9 +143,20 @@ describe('U-BOUND (K3) katman sınırları', () => {
       if (resolved === null) return ['three', 'three/tsl', 'three/webgpu'].includes(spec) ? null : 'izinli olmayan paket';
       const own = file.split('/').slice(0, 3).join('/');
       if (isUnder(resolved, own) || resolved === 'src/operators/types.js') return null;
+      // ADR-0018 §7: eski efekt köprüsü tek paylaşılan istisna, yalnız eski efektleri taşıyan beş klasör için
+      if (legacyBridgeAllowed(file, resolved)) return null;
       return `kendi klasörü dışına çıkıyor: ${resolved}`;
     });
     expect(v).toEqual([]);
+  });
+
+  it('K3 U-BOUND-6b `_legacy/bridge.js` istisnası yalnız beş taşınmış efekt klasörüne (gommage, silhouetteGlow, neonGlitch, hologram, cyberScan) tanınır', () => {
+    const bridge = 'src/operators/_legacy/bridge.js';
+    for (const id of LEGACY_EFFECTS) expect(legacyBridgeAllowed(`src/operators/${id}/index.js`, bridge), id).toBe(true);
+    for (const id of ['hand', 'pose', 'shape', 'audio', 'lfo', '_template', '_cyber']) {
+      expect(legacyBridgeAllowed(`src/operators/${id}/index.js`, bridge), id).toBe(false);
+    }
+    expect(legacyBridgeAllowed('src/operators/gommage/index.js', 'src/operators/_legacy/baska.js')).toBe(false);
   });
 
   it('K3 U-BOUND-7 operators/ kök altyapısı (registry, validate, types): yalnız ./, src/config.js ve core/graph', () => {
@@ -219,14 +234,18 @@ describe('U-STR (F7, K18) sinyal katmanları', () => {
     expect(bare).not.toMatch(/\b(navigator|AudioContext|performance)\b/);
   });
 
-  it('F7 U-STR-2b core/inputs: yalnız kendi klasörü ve (yalnız audio.js) realtime-bpm-analyzer; three/platform/ui/electron/operators yok', () => {
+  it('F7 U-STR-2b core/inputs: yalnız kendi klasörü, (yalnız audio.js) realtime-bpm-analyzer, (yalnız vision.worker.js) @mediapipe/tasks-vision; three/platform/ui/electron/operators yok', () => {
     const files = inDir('src/core/inputs');
     const v = violations(files, ({ file, spec, resolved }) => {
       if (spec === null) return 'değişken belirteç';
       if (resolved === null) {
         if (file === 'src/core/inputs/audio.js' && BPM_PKG.test(spec)) return null;
+        // ADR-0024: MediaPipe yalnız worker'ın giriş dosyasında yüklenir (görev sarmalayıcıları paket içe aktarmaz, görev enjekte edilir)
+        if (file === 'src/core/inputs/vision.worker.js' && spec === '@mediapipe/tasks-vision') return null;
         return `paket yasak: ${spec}`;
       }
+      // F8 T3 (ADR-0023 §1): kamera aygıt seçimi kurulum kaydında; yalnız camera.js, yalnız saf setup.js (readSetup/makeSetup)
+      if (file === 'src/core/inputs/camera.js' && resolved === 'src/core/calib/setup.js') return null;
       return isUnder(resolved, 'src/core/inputs') ? null : `izinli olmayan modül: ${resolved}`;
     });
     expect(v).toEqual([]);
@@ -275,6 +294,16 @@ describe('U-STR (F7, K18) sinyal katmanları', () => {
       return DOM.test(bare) || /\b(navigator|AudioContext|performance)\b/.test(bare);
     });
     expect(bad.map(relStudio)).toEqual([]);
+  });
+
+  it('F8a-1 src/main.js: kamera çalışmıyorken maske boşaltılır (releaseMask), yüz kaynağına live verilir; lastFrameAt kamera durumuna bakmaz (kamera durunca bayat kuralı işler)', () => {
+    const { code } = strip(read(join(studioRoot, 'src/main.js')));
+    expect(code).toMatch(/if \(!cameraLive\(\)\) releaseMask\(mask\)/);
+    expect(code).toMatch(/live: \(\) => cameraLive\(\)/);
+    const at = code.indexOf('lastFrameAt: () =>');
+    expect(at).toBeGreaterThan(-1);
+    const body = code.slice(at, code.indexOf('});', at));
+    expect(body).not.toMatch(/camera\.status/);
   });
 
   it('F7 U-STR-4 src/main.js: kare sırası audio.update → bridge.update; sağlayıcı kendiliğinden başlatılmaz (useMic/useFile yalnız test kancası sarmalayıcılarında)', () => {
@@ -357,7 +386,7 @@ describe('U-STR-4..6 (F6 K19) dockview-core ve metin kütüphanesi sınırları'
     const v = violations(inDir('src/operators'), ({ spec: s, resolved }) => {
       if (s === null) return 'değişken belirteç';
       if (resolved && (isUnder(resolved, 'src/ui') || isUnder(resolved, 'src/platform'))) return `${resolved} yasak`;
-      if (/legacy/.test(s)) return 'legacy yasak';
+      if (/(^|\/)legacy(\/|$)/.test(s)) return 'legacy yasak'; // `_legacy/` köprüsü (ADR-0018 §7) hariç
       if (s === 'three-msdf-text-utils' || /^three-msdf-text-utils\/(build|dist)/.test(s)) return 'ana giriş / paketlenmiş yapı yasak';
       return null;
     });

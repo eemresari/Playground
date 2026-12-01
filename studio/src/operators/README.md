@@ -83,4 +83,10 @@ frame = { dt, now, outAspect }
 ## Eski efekt köprüsü (F8)
 
 `_legacy/bridge.js` `fromLegacyEffect(effectManifest, portConfig)` ile eski efektleri bu sözleşmeye sarar (ADR-0018 §7).
+F8: 5 efekt (`gommage`, `silhouetteGlow`, `neonGlitch`, `hologram`, `cyberScan`) bu köprüyle taşındı; her biri
+`index.js` (köprü çağrısı) + `effect.js` (legacy kopyası) + `config.js` + `thumb.svg`. Köprüyü yalnız bu 5 klasör içe
+aktarabilir (U-BOUND-6); paylaşılan kod her efektin klasörüne kopyalanır. `needs: ['body']` → `ctx.body` (`camAspect`
+TSL düğümü, sayı için `camAspectValue()`; `store`/`dist` salt okunur görünüm) ve `ctx.builtin.{texture(name,{repeat}),
+gltf(name)}`; `needs: ['hand'|'pose']` → `ctx.inputs.hand|pose.frame()` (ADR-0021 §3–4). Vision bayatken platform beden
+düğümlerinin nesnelerini gizler ve gövde ışığını 0 yapar; operatör yüz korumaya dokunmaz.
 F5'te yalnız iskelet; F8 doldurur. Efekt dosyaları `legacy/app/src/effects/<id>/`'den buraya **kopyalanır**.

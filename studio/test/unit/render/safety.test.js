@@ -156,8 +156,8 @@ describe('U-SAFETY: yüz kaynakları', () => {
 });
 
 describe('U-SAFETY: açma/kapama anahtarı YOK (K18, ADR-0006)', () => {
-  it('K18 config.safety yalnız face; face yalnız dim, dimMin, soft: anahtar/enabled/off alanı yok', () => {
-    expect(Object.keys(config.safety)).toEqual(['face']);
+  it('K18 config.safety yalnız face + vision (ADR-0022); face yalnız dim, dimMin, soft: anahtar/enabled/off alanı yok', () => {
+    expect(Object.keys(config.safety)).toEqual(['face', 'vision']);
     expect(Object.keys(config.safety.face).sort()).toEqual(['dim', 'dimMin', 'soft']);
     expect(JSON.stringify(config.safety)).not.toMatch(/"(enabled|disable|disabled|bypass|off|skipSafety|faceProtection)"\s*:/i);
   });

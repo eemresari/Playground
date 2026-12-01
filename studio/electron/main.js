@@ -154,7 +154,7 @@ function installPermissionHandlers(ses) {
   ses.setPermissionRequestHandler((contents, permission, callback, details) => {
     const url = details?.requestingUrl || contents.getURL();
     let ok = allowed.has(permission) && isAppOrigin(url, originRules);
-    // Mikrofon evet, kamera hayır (ADR-0019 §4): mediaTypes tamamen ['audio'] değilse reddet
+    // Mikrofon ve kamera evet (ADR-0019 §4, ADR-0021): mediaTypes yalnız audio/video içermiyorsa (ör. ekran) reddet
     if (ok && permission === 'media') ok = mediaTypesOk(details?.mediaTypes);
     if (!ok) log(`izin reddedildi: ${permission} (${url})`);
     callback(ok);

@@ -5,6 +5,7 @@ import { defineConfig } from 'vite';
 import { shell } from './electron/config.js';
 import { buildKind } from './electron/lib/freshness.js';
 import { copyDecoders } from './scripts/copy-decoders.mjs';
+import { copyWasm } from './scripts/copy-wasm.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 
@@ -59,6 +60,26 @@ export function decodersPlugin(copy = copyDecoders) {
 }
 
 /**
+ * MediaPipe wasm kopyası (ADR-0021 §5, F8 T3): decodersPlugin ile aynı gerekçe (npm kancaları e2e webServer/global-setup'ta yok).
+ * Paket kurulu değilse (npm install yok) derleme/sunucu düşmez: tek uyarı, vision wasm'sız 'error' durumuna geçer.
+ * Modeller ağdan indirildiği için burada değil (scripts/fetch-models.mjs).
+ */
+export function wasmPlugin(copy = copyWasm, warn = (m) => console.warn(m)) {
+  const run = () => {
+    try {
+      copy(root);
+    } catch (e) {
+      warn(`[studio-wasm] ${e.message}`);
+    }
+  };
+  return {
+    name: 'studio-wasm',
+    buildStart: run,
+    configureServer: run,
+  };
+}
+
+/**
  * Derleme kipi damgası (F6 T5): dist/ hangi kipte derlendi → { mode: 'production' | 'paket' }. run.mjs, e2e global-setup
  * ve paketle kip uyuşmazsa yeniden derler (paket derlemesi test kancasızdır; e2e ona girerse kancasız düşer).
  */
@@ -85,7 +106,7 @@ export function stampPlugin() {
 export default defineConfig(({ mode }) => ({
   define: { __STUDIO_TEST_HOOKS__: JSON.stringify(buildKind(mode, shell.build.packMode) !== shell.build.packMode) },
   base: './',
-  plugins: [decodersPlugin(), cspPlugin(), stampPlugin()],
+  plugins: [decodersPlugin(), wasmPlugin(), cspPlugin(), stampPlugin()],
   server: {
     port: 5280, // eski uygulamadan ayrı (ADR-0016 §4); e2e portu 5299 playwright.config.js'te
     strictPort: true,

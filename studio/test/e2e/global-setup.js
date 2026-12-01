@@ -8,6 +8,7 @@ import { distStatus } from '../../electron/lib/freshness.js';
 import { electronPath } from './helpers/electron.js';
 import { e2e } from './e2e.config.js';
 import { makeTestAudio } from '../../scripts/make-test-audio.mjs';
+import { makeVisionFixtures, missingVision, visionScope } from '../../scripts/make-vision-fixtures.mjs';
 import { makeGeneratedAssets, missingGenerated, missingStored } from '../../scripts/make-asset-fixtures.mjs';
 
 /** CLI'daki --project seçimi (yoksa tüm projeler). */
@@ -44,6 +45,22 @@ export default async function globalSetup(config) {
       `[e2e] depodaki varlık fikstürleri eksik (${e2e.assets.dirs.stored}): ${noStored.join(', ')}\n` +
         '  git checkout ile geri getir ya da yeniden üret: node scripts/make-asset-fixtures.mjs --regen (ffmpeg gerekir)',
     );
+  }
+
+  // 0c) Vision fikstürleri (F8, gitignore'lu, ağ + ffmpeg): YALNIZ vision/beden-efekt spec'leri için gerekir. Yalnız ilgisiz dosyalar
+  //     seçilmişse hiç denenmez; tam koşuda üretmeyi dener ve olmazsa UYARIR (ilgisiz senaryolar çalışır; vision spec'leri fikstür
+  //     yokken kendi açık hatasını verir: helpers/vision.js). Vision spec'i açıkça seçilmişse ve strict ise üretilemeyince durur (K18).
+  const visionDir = resolve(e2e.appRoot, e2e.vision.dir);
+  const scope = visionScope(process.argv);
+  if (scope !== 'none' && missingVision(visionDir).length) {
+    try {
+      const m = await makeVisionFixtures({ dir: visionDir });
+      console.log(`[e2e] vision fikstürleri üretildi: ${Object.keys(m).join(', ')} (${e2e.vision.dir})`);
+    } catch (e) {
+      const msg = `[e2e] vision fikstürleri yok (${e2e.vision.dir}): ${e.message}\n  Elle: node scripts/make-vision-fixtures.mjs`;
+      if (e2e.vision.strict && scope === 'targeted') throw new Error(msg);
+      console.warn(`${msg}\n  (vision/beden senaryoları fikstürsüz düşer; ilgisiz senaryolar etkilenmez)`);
+    }
   }
 
   // 1) Playwright Chromium kurulu mu (yalnız chromium projesi)

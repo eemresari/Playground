@@ -2,15 +2,20 @@
 // Graph → render köprüsü ayrı modülde (bridge.js); main.js ikisini bağlar:
 //
 //   const r = await createRenderer({ canvas, config, test, assets: { resolveUrl, releaseUrl } });
-//   const bridge = createBridge({ store, registry, scene: r.scene, context: r.context, config });
-//   r.start((frame) => bridge.update(frame));
+//   const bridge = createBridge({ store, registry, scene: r.scene, context: r.context, config, body: r.body });
+//   r.start((frame) => { /* vision.update, r.body.update(frame) */ bridge.update(frame); });
 //   r.projector.open();
 //
 // Çizim düzeni (tek renderer, iki CanvasTarget; legacy engine.js'ten sadeleştirildi):
 //   0) clearColor 0x000000 yeniden uygulanır (ADR-0006): kare başında, update'ten sonra ve güvenlik bileşiminden
 //      önce (frame.js runFrame; operatör zemini değiştirse bile bileşim siyah zeminle çizilir)
 //   1) kare güncellemesi (köprü: sinyaller → nesne update)
-//   2) program sahnesi → program hedefi (projektör çözünürlüğü; projektör yokken config'teki sanal boyut)
+//   2) program sahnesi → program hedefi (projektör çözünürlüğü; projektör yokken config'teki sanal boyut). Gövde quad'ı
+//      (body.js) beden düğümü varken bu sahnenin en altındadır.
+//   2b) son işlem (postfx.js; bloom vb.) program hedefini yerinde işler: YALNIZ açık `needs: ['body']` düğümü varken
+//      (ADR-0021 §5); yoksa bu geçiş atlanır ve postfx hiç kurulmaz (çıktı bayt bayt aynı)
+//   2c) kalibrasyon deseni (pattern.js, ADR-0023 §6): YALNIZ otomatik kalibrasyon/gecikme ölçümü sırasında; program içeriğinin
+//      önünde, güvenlik bileşiminin gerisinde (yüz kısması desene de uygulanır); kapalıyken hiçbir şey çizmez
 //   3) güvenlik bileşimi (yüz kısması) → projektör canvas'ı (bağlıysa)
 //   4) güvenlik bileşimi → önizleme canvas'ı ("contain"; pencere gizliyse atlanır)
 // Operatör yalnız 1)–2)'yi bilir; 3)–4)'e, canvas'lara ve clearColor'a erişemez (ADR-0018 §4).
@@ -21,10 +26,16 @@ import { createWebGPURenderer } from './renderer.js';
 import { runFrame } from './frame.js';
 import { createProgram, drawingSize } from './program.js';
 import { createSafetyComposite, createTestFaceSource } from './safety.js';
+import { withTestPriority } from './faceSource.js';
 import { createProjector } from './output.js';
 import { createAssets } from './assets.js';
+import { createBody } from './body.js';
+import { createPostfx } from './postfx.js';
+import { createPattern } from './pattern.js';
 
 export { createBridge } from './bridge.js';
+export { createBody } from './body.js';
+export { createPostfx } from './postfx.js';
 export { clampFaceDim, faceDimFor, faceFactorAt, isEllipse } from './safety.js';
 
 /**
@@ -35,12 +46,19 @@ export { clampFaceDim, faceDimFor, faceFactorAt, isEllipse } from './safety.js';
  * @param {object} [o.assets] varlık URL çözücüsü (ADR-0020 §9; main.js platform.assets'ten enjekte eder, çekirdek
  *   platformu içe aktarmaz): `resolveUrl(id) → Promise<string|null>` (null → 'missing'), `releaseUrl(id)` (kimliğin son
  *   kaynağı bırakılınca; tarayıcıda blob URL)
+ * @param {{ current(outAspect: number): object | null }} [o.faceSource] yüz koruma kaynağı (faceSource.js createVisionFaceSource; ADR-0022).
+ *   Güvenlik bileşimi her karede BİR kez çağırır (`safety.update`); main.js `current()`'ı çağırmaz. Verilmezse yüz yok kaynağı
+ *   (F5 davranışı). `?test=1`'de test elipsi önceliklidir (`withTestPriority`); kısma sayılarına dokunulamaz
+ * @param {object} [o.bodySources] gövde katmanı kaynakları (ADR-0021; main.js enjekte eder): `{ mask, dist, calibration,
+ *   inputs: { camAspect, faceEllipse, lastFrameAt }, notify, clock, loaders }`. Boşsa maske yoktur (beden ışığı 0);
+ *   `r.body.setSources(...)` ile sonradan bağlanır
  */
-export async function createRenderer({ canvas, config, test = false, assets: assetSource = {} }) {
+export async function createRenderer({ canvas, config, test = false, assets: assetSource = {}, bodySources = {}, faceSource = null }) {
   const renderer = await createWebGPURenderer(canvas, config);
   const previewTarget = renderer.getCanvasTarget();
   const program = createProgram(config);
   const safety = createSafetyComposite({ source: program.target.texture, faceConfig: config.safety.face });
+  if (faceSource) safety.setFaceSource(faceSource);
 
   let outTarget = null;
   let outKey = '';
@@ -86,6 +104,17 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
   for (const id of config.assets.preloadFonts ?? []) {
     assets.font(id).catch((e) => console.warn(`[assets] ön yükleme başarısız: ${id}`, e));
   }
+  // Gövde katmanı (ADR-0021 §3): kaynaklar enjekte; uygulama içi model yükleyicisi assets.js'ten (GLTFLoader tek yerde, K40)
+  const body = createBody({
+    config,
+    program,
+    ...bodySources,
+    loaders: { gltf: assets.builtinGltf, ...bodySources.loaders },
+  });
+  // Son işlem: ilk gereken karede kurulur (beden düğümü yokken hiç oluşturulmaz)
+  let postfx = null;
+  let postfxFrames = 0;
+  const pattern = createPattern();
   const context = Object.freeze({
     renderer,
     space: Object.freeze({ outAspect: () => program.outAspect }),
@@ -160,9 +189,31 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
         renderer.setRenderTarget(program.target);
         renderer.render(program.scene, program.camera);
         renderer.setRenderTarget(null);
+        // 2b) son işlem (yalnız açık beden düğümü varken)
+        if (body.active) runPostfx();
+        // 2c) kalibrasyon deseni (ADR-0023 §6): kapalıyken çizmez; açıkken güvenlik bileşiminin gerisinde, program içeriğinin önünde
+        pattern.render(renderer, program);
       },
       composite: () => composite(outAspect),
     });
+  }
+
+  /** 2b) program hedefi → son işlem → program hedefi. Kapalıysa (tüm efektler kapalı) hiçbir şey çizilmez. */
+  function runPostfx() {
+    postfx ??= createPostfx({ config, program, body, face: safety.faceUniforms });
+    if (!postfx.active) return;
+    // Yüz uniform'ları önceki karenin güvenlik güncellemesinden (safety.update kare başına BİR kez: kaynak durumlu); postfx kısması
+    // yalnız ek azaltmadır, asıl kısma bu karedeki bileşimde.
+    postfx.setSize(program.width, program.height);
+    // Pass'ler çizim tamponu boyutunu aktif canvas hedefinden alır: projektör bağlıysa o (eski motorla aynı)
+    const out = outTarget && projector.connected;
+    if (out) {
+      renderer.setCanvasTarget(outTarget);
+      syncOutTarget();
+    }
+    postfx.render(renderer);
+    renderer.setCanvasTarget(previewTarget);
+    postfxFrames++;
   }
 
   /** 3)–4) güvenlik bileşimi → projektör ve önizleme. */
@@ -195,6 +246,17 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
     scene: program.scene,
     /** Operatör bağlamının ortak kısmı (ADR-0018 §3); `opacity` düğüm başına köprüden eklenir. */
     context,
+    /**
+     * Gövde katmanı (body.js): köprüye `createBridge({ body: r.body })`; main her karede `r.body.update(frame)`
+     * (vision/mask/dist'ten sonra, bridge.update'ten önce); `setSources`, `maskToWorld`, `stats`.
+     */
+    body,
+    /** Kalibrasyon desen denetimi (dot/fill/black/off; ADR-0023 §6): yalnız kalibrasyon çalıştırıcıları için, operatöre açık değil. */
+    pattern: pattern.control,
+    /** Son işlemin çizildiği kare sayısı (E101: beden düğümü yokken artmaz). */
+    get postfxFrames() {
+      return postfxFrames;
+    },
     projector: {
       open: () => projector.open(),
       close: () => projector.close(),
@@ -260,6 +322,9 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
       for (const r of reads) r.reject(new Error('Renderer kapatıldı.'));
       reads = [];
       assets.dispose();
+      postfx?.dispose();
+      pattern.dispose();
+      body.dispose();
       safety.dispose();
       program.dispose();
       renderer.dispose();
@@ -270,7 +335,7 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
   // dal ve içindeki adlar (setFace, readOutput…) ağaç sallamayla düşer (K18, ADR-0016 §3).
   if (__STUDIO_TEST_HOOKS__ && test) {
     const testFace = createTestFaceSource();
-    safety.setFaceSource(testFace);
+    safety.setFaceSource(faceSource ? withTestPriority(testFace, faceSource) : testFace);
     api.test = Object.freeze({
       /**
        * Sentetik yüz elipsi GİRDİSİ (projektör uzayı, dünya birimi: { cx, cy, rx, ry }); null → yüz yok.

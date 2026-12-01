@@ -37,3 +37,7 @@ Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
 | [0018](0018-operator-sozlesmesi.md) | Operatör sözleşmesi ve graph → render köprüsü | Kabul | 2026-12-01 |
 | [0019](0019-girdi-saglayicilari-ve-sinyal-degerlendirme.md) | Girdi sağlayıcıları ve sinyal değerlendirme | Kabul | 2026-12-01 |
 | [0020](0020-varliklar.md) | Varlıklar: içe aktarma, saklama ve proje dosyasında başvuru | Kabul | 2026-12-01 |
+| [0021](0021-vision-hatti.md) | Vision hattı: kamera, segmentasyon, maske/kenar alanı, `ctx.body`, el/poz | Kabul | 2026-12-01 |
+| [0022](0022-yuz-koruma-kaynagi.md) | Yüz koruma kaynağı ve kamera kaybında güvenlik davranışı | Kabul | 2026-12-01 |
+| [0023](0023-kalibrasyon-ve-kurulum-verisi.md) | Kalibrasyon ve kurulum verisinin yeri | Kabul | 2026-12-01 |
+| [0024](0024-vision-worker.md) | Vision worker'da çalışır (ADR-0021 §1'in yerini alır) | Kabul | 2026-12-01 |

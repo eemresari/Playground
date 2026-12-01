@@ -38,6 +38,26 @@ export const config = deepFreeze({
       dimMin: 0.7, // kısmanın alt sınırı; hiçbir kaynak bunun altına indiremez
       soft: 0.35, // kısma kenarı yumuşaklığı (yarıçap oranı)
     },
+    // Yüz elipsinin kameradan (poz-lite) türetilmesi ve fail-safe (ADR-0022). Açma/kapama anahtarı YOKTUR.
+    // Yumuşatma/tutma/sönme sayıları eski `config.face` değerleridir (legacy/app/src/config.js).
+    vision: {
+      minVisibility: 0.5, // yüz noktası en az bu görünürlükte sayılır
+      minPoints: 3, // elips için en az nokta
+      scaleX: 0.85, // kulaktan kulağa yarı genişliğin katı (< 1: elips kafa siluetinin içinde kalsın)
+      aspectY: 1.3, // dikey yarıçap = yatay × bu
+      centerShiftY: -0.1, // merkez burundan yukarı kayma (kafa genişliği oranı)
+      minFromHeight: 0.9, // profilde: yatay yarıçap ≥ göz-ağız yüksekliği × bu
+      smooth: 0.5, // EMA
+      holdMs: 500, // yüz kaybedilince bu kadar tut
+      fadeStep: 0.05, // sonra kısma her karede bu kadar azalır
+      spawnMargin: 0, // elipsin bu oran dışına kadar parçacık doğmaz (ctx.body.faceContains varsayılan payı)
+      // YENİ (legacy'de yok): bayat vision. Bu süre boyunca yeni kamera karesi/maske yoksa gövde ışığı 0 (ADR-0022 B2).
+      staleMs: 500,
+      // YENİ (legacy'de yok): yedek elips. Gövde var, yüz holdMs sonra da yok → gövde sınır kutusundan türetilir (ADR-0022 B1).
+      // Merkez: kutu üstünden topFrac × kutu yüksekliği aşağıda; yarıçap: widthFrac × kutu genişliği (en-boy düzeltilmiş).
+      // Gerçek kişiyle ayarı kullanıcı kontrolüdür (F8-plan §3).
+      fallback: { topFrac: 0.09, widthFrac: 0.4 },
+    },
   },
 
   history: { limit: 1000 },
@@ -102,6 +122,172 @@ export const config = deepFreeze({
       fileExtensions: ['wav', 'mp3', 'ogg', 'oga', 'opus', 'flac', 'm4a', 'aac', 'webm', 'weba', 'aif', 'aiff'],
       statsWindow: 240, // update süresi ölçüm penceresi (kare; yalnız test kancası açıkken, studio.test.audioUpdateMs)
     },
+    // Kamera (ADR-0021; core/inputs/camera.js). Kendiliğinden açılmaz, kaynak proje durumunda değildir.
+    camera: {
+      width: 1280, // ideal istek; tarayıcı/cihaz farklı verebilir
+      height: 720,
+      frameRate: 30,
+      // Seçili aygıt kurulum ayarının `camera.deviceId` alanındadır (ADR-0023 §1: tek anahtar); kayıtlı aygıt yoksa varsayılana düşülür
+      settingsKey: 'studyo.kurulum',
+      startTimeoutMs: 10000, // YENİ: getUserMedia/ilk kare bu sürede gelmezse 'error' (askıda kalmaya karşı)
+      // <video> öğesi gizli ama DOM'dadır (kopuk <video>'da requestVideoFrameCallback güvenilmez): 2 px, saydam, tıklanmaz (main.js)
+      videoStyle: 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none',
+    },
+    // Vision (ADR-0021; core/inputs/{vision,segmenter,pose,hand,crop,oneeuro,landmarkFilter}.js)
+    vision: {
+      segEvery: 1, // segmentasyon: her kamera karesinde (YENİ ad; legacy her kare)
+      poseEvery: 2, // poz-lite: her N karede (legacy face.everyN = 2)
+      handEvery: 2, // el: her N karede (YENİ; ADR-0021 "2–3 karede")
+      delegate: 'GPU', // 'GPU' | 'CPU' (legacy mediapipe.delegate)
+      fallbackDelegate: 'CPU', // GPU kurulamazsa
+      statsWindow: 240, // stats() ms penceresi (kare)
+      // YENİ: worker bekçisi. Gönderilen kare bu süre (ms) içinde sonuç vermezse busy sıfırlanır (kare atlanır, sayaç artar, tek uyarı):
+      // askıda kalan bitmap/worker hattı yeni kareleri sonsuza dek engellemesin. Tipik gidiş-dönüş ≈ 50 ms; sınır bunun çok üstünde.
+      watchdogMs: 2000,
+      // YENİ: 1€ filtresi (landmark başına; [0,1] birimi, kare zaman damgasıyla). Değerler Node benzetimiyle seçildi:
+      // σ 0,01 gürültü 30 Hz çıkış σ ≈ 0,0024; 1 birim/s rampada gecikme ≈ 1,45 kare, 30 ve 60 Hz'de aynı süre (K9)
+      filter: { minCutoff: 0.3, beta: 3, dCutoff: 1 },
+      // El (HandLandmarker). numHands/eşikler YENİ (MediaPipe varsayılanları; ADR-0021 §4)
+      hand: { numHands: 2, minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5 },
+      // Poz-lite (yüz elipsi + poz sinyali). Legacy mediapipe.pose
+      pose: { numPoses: 1, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5 },
+      // Segmentasyon girdisi (legacy config.input; yalnız modele giden kare; 1 = kapalı)
+      segmentation: {
+        model: 'selfie',
+        brightness: 1.0,
+        contrast: 1.0,
+        // Kişiye kırpma: önceki maskenin sınır kutusu etrafında kare bölge kesilip modele verilir → ince uzuvlar korunur
+        crop: {
+          enabled: true,
+          margin: 0.3, // kutunun her yanına eklenen pay (kutu boyutunun oranı)
+          minSize: 0.35, // en küçük kırpma kenarı (kare yüksekliğinin oranı)
+          smooth: 0.5, // kırpma kutusu EMA (1 = anında takip)
+          edgePx: 3, // maske kırpma kenarına bu kadar yakınsa sonraki kare tam kareden yapılır
+        },
+      },
+    },
+  },
+
+  // MediaPipe modelleri ve wasm (ADR-0021 §5; çevrimdışı, yerel). Yollar BASE_URL'e göredir (legacy: './models/...').
+  // Dosyalar `public/` altında, git'te yok (scripts/fetch-models, copy-wasm). Legacy multiclass/poseFull/poseHeavy taşınmadı.
+  models: {
+    wasmPath: 'mediapipe/wasm',
+    fetchTimeoutMs: 120000, // scripts/fetch-models.mjs: tek istek (başlık + gövde) en çok bu kadar sürer; sonra yedek URL'ye geçilir
+    // kind: segmenter → confidenceMasks[maskIndex]; background=true ise o kanal arka plan (kişi = 1 - değer)
+    selfie: { path: 'models/selfie_segmenter.tflite', kind: 'segmenter', maskIndex: 0, background: false },
+    poseLite: { path: 'models/pose_landmarker_lite.task', kind: 'pose' },
+    hand: { path: 'models/hand_landmarker.task', kind: 'hand' }, // YENİ (legacy'de yok)
+  },
+
+  // Maske deposu (core/inputs/mask.js; legacy config.mask birebir)
+  mask: {
+    emaAlpha: 0.6, // 1 = yumuşatma yok, küçüldükçe daha yumuşak/gecikmeli
+    invert: false, // model arka planı veriyorsa çevir
+    disposeDelayMs: 500, // boyut değişiminde eski texture'ın bırakılma gecikmesi
+    bboxThreshold: 0.5, // gövde sınır kutusu için maske eşiği
+    holdMs: 600, // model kişiyi bir an kaybederse son maske bu kadar tutulur (titreme önler)
+    // Gövde eşiği: smoothstep(lo, hi, güven). Tüm efektler, uzaklık alanı ve spawn bu eşiği kullanır.
+    lo: 0.35, // düşürmek maskeyi genişletir
+    hi: 0.65,
+    // Sentetik silüet (test.vision.setSyntheticBody; legacy ?testmask=1): maske uzayı, v aşağı; x en-boy ile ölçekli
+    testShape: { headR: 0.1, headY: 0.22, torsoRx: 0.2, torsoRy: 0.42, torsoY: 0.72,
+      face: true }, // face: sentetik gövdede de yüz elipsi üret (yüz koruma testi; kısma yine platformda)
+    testSize: { width: 640, height: 360 }, // sentetik silüetin çözünürlüğü: legacy ?testmask=1 sahte kamera boyutu (640×360; F2 baseline'ı bu maskeyle alındı, 256×144'te kenar ~0,004 yayılır)
+  },
+
+  // Kenara uzaklık alanı (core/inputs/distance.js; legacy birebir): düşük çözünürlük yeter, yumuşak filtrelenir
+  distanceField: {
+    width: 192, // yükseklik maskenin en-boyundan
+    holeMaxArea: 0.004, // kadraj kenarına bağlı olmayan bu orandan küçük boşluklar (yüzde göz/ağız) gövde sayılır
+    outsideRange: 0.5, // silüet DIŞI uzaklık dokusunun kapsadığı en büyük uzaklık (kare yüksekliği); postfx.haloRadius'tan büyük olmalı
+  },
+
+  // Kamera ↔ projektör kalibrasyonu (core/calib/; legacy birebir, storageKey hariç). Noktalar [0,1] uzayında (u sağa, v aşağı).
+  // Kayıt yeri `setup.settingsKey` (ADR-0023): legacy storageKey ('gommage.calibration') taşınmadı.
+  calibration: {
+    // solveHomography: |det(H)| / ‖H‖³ (normalize uzayda) bunun altındaysa çözüm tekil sayılır → null
+    singularRelDet: 1e-9,
+    minPairs: 4, // YENİ (legacy'de sabit 4): kurulum ayarı doğrulaması en az nokta çifti (ADR-0023 §3)
+    defaultPoints: [
+      [0.2, 0.2],
+      [0.8, 0.2],
+      [0.8, 0.8],
+      [0.2, 0.8],
+    ],
+    handleRadius: 18, // px, sürükleme yakalama yarıçapı
+    crossSize: 28, // px, projektör artısının kol uzunluğu
+    pipWidth: 0.34, // kamera penceresi genişliği (ekran oranı)
+    pipMargin: 16, // px
+    pipBorder: '#555',
+    colors: ['#ff4d4d', '#4dff6a', '#4d8cff', '#ffd23d'],
+    textColor: '#888',
+    font: '14px ui-monospace, Consolas, monospace',
+    // Hizalama görünümü (projektöre gider): warp edilmiş maske rengi + isteğe bağlı warp edilmiş kamera görüntüsü
+    checkColor: '#3a6a9a',
+    checkVideo: 0.0, // 0..1; >0 kamera görüntüsü duvara yansır (geri besleme olur, dikkat)
+    // İnce ayar (ok tuşları, +/-): kişi duvarın önünde durduğu için kalan paralaks kayması
+    nudge: { step: 0.002, bigStep: 5, scaleStep: 0.005, scaleMin: 0.5 },
+    // Otomatik: projektör ızgarasındaki noktaları tek tek yansıt, kamerada fark görüntüsünden bul.
+    auto: {
+      cols: 5,
+      rows: 4,
+      margin: 0.1, // ekran kenarından pay
+      dotRadius: 12, // px
+      warmupMs: 800, // siyah ekranda pozlama otursun
+      settleMs: 250, // nokta yansıdıktan sonra bekleme (gecikme + pozlama)
+      gapMs: 120,
+      framesAvg: 2, // ortalaması alınan kare sayısı
+      probeWidth: 640, // kamera okuma çözünürlüğü (genişlik)
+      minDiff: 0.08, // luma farkı; altındaysa nokta bulunamadı
+      centroidFrac: 0.4, // tepe değerin bu oranının üstündeki pikseller merkeze katılır
+      searchRadius: 14, // probe px
+      outlierPx: 4, // kamera px; aykırı değer eşiği tabanı
+      outlierK: 3, // medyan kalıntının katı
+      maxStray: 0.5, // leke dışındaki parlaklaşan piksel / leke içi oranı üst sınırı (hareket reddi)
+      maxErrorPx: 3, // ortalama hata bunu aşarsa kalibrasyon kabul edilmez (kamera px)
+    },
+  },
+
+  // Gecikme ölçümü (core/calib/latency.js; legacy birebir): tam ekran beyaz flaş → kameranın parlak kareyi teslim etmesine kadar
+  latency: {
+    trials: 10,
+    probeWidth: 160,
+    warmupMs: 800,
+    settleMs: 800, // beyaz seviyesini ölçmeden önce
+    levelFrames: 4,
+    gapMs: 500, // denemeler arası siyah
+    timeoutMs: 1500,
+    minContrast: 0.05, // siyah/beyaz ortalama luma farkı en az
+  },
+
+  // Son işlem (core/render/postfx.js; legacy birebir, ADR-0021 §5): yalnız `needs: ['body']` düğümü varken devrede.
+  // Tüm beden efektlerinin toplam ışığına uygulanır. Hepsi three.js 0.181 TSL display node'ları. F8a'da arayüz ve proje kaydı yok.
+  postfx: {
+    bloom: { enabled: true, strength: 0.4, radius: 0.5, threshold: 0.35 },
+    // Blade Runner tarzı yatay ışık çizgileri
+    anamorphic: { enabled: false, intensity: 1.0, threshold: 0.4, scale: 3, samples: 32, color: '#3d5afe' },
+    // Hareket eden ışığın arkasında solan iz (damp: 0 = iz yok, 1 = hiç sönmez)
+    afterImage: { enabled: false, damp: 0.88 },
+    // Film greni: çarpımsal (base + base × gürültü) → siyah zemin siyah kalır
+    film: { enabled: false, intensity: 0.5 },
+    // Siyah zemin: bloom'un en geniş mip'i ekran köşesine kadar ~0.002 (lineer) kuyruk bırakır. Son işlemin EKLEDİĞİ
+    // ışıktan bu kadar çıkarılır → gövdeden uzak zemin tam siyah kalır.
+    blackFloor: 0.006,
+    // Hale sınırı: son işlemin EKLEDİĞİ ışık (bloom/anamorfik/iz/gren) silüet kenarından uzaklaştıkça sıfıra iner. Birim: maske
+    // kare yüksekliği (v ekseni; efektlerin distTex ölçüsüyle aynı). Kenara (haloRadius - haloFade)'den yakın her yerde ışık tam,
+    // haloRadius'ta tam sıfır, arası smoothstep. Maske ya da gövde yoksa sınırlama kapalı (blackFloor yine geçerli).
+    // 0.30/0.15 (legacy ölçümü, gommage bodyLight 1, varsayılan bloom): ışık kenardan 0.15 kare yüksekliğine kadar tam, 0.30'da sıfır.
+    haloRadius: 0.3,
+    haloFade: 0.15,
+  },
+
+  // Kurulum ayarı (core/calib/setup.js; ADR-0023): kullanıcı ayarı, proje dosyasına girmez. YENİ (legacy: gommage.calibration)
+  setup: {
+    settingsKey: 'studyo.kurulum', // platform/settings anahtarı
+    format: 'studyo.kurulum', // dışa aktarma metni biçim adı
+    version: 1,
+    maxBytes: 1_000_000, // içe aktarma metni üst sınırı
+    fileName: 'kurulum.json', // dışa aktarma dosya adı
   },
 
   // Kimlik üretimi (core/graph/ids.js): önek + `length` rastgele karakter; çakışmada en çok `maxAttempts` deneme

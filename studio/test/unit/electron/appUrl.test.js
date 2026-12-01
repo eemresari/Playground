@@ -150,14 +150,17 @@ describe('appUrl: paketli mod ve STUDIO_URL doğrulaması (F3 düzeltme turu 1)'
     }
   });
 
-  it('K19 U-EL-PROTO-13 izin (ADR-0019 §4): mediaTypes yalnız tamamen [audio] kabul; video (kamera, F8) ve boş/tanımsız reddedilir; denetimde yalnız audio', () => {
+  it('K19 U-EL-PROTO-13 izin (ADR-0019 §4, ADR-0021; F8 T3): mediaTypes yalnız audio/video içerenler kabul (mikrofon, kamera, ikisi); boş/tanımsız ve başka tür reddedilir; denetimde audio ve video', () => {
     expect(mediaTypesOk(undefined)).toBe(false);
     expect(mediaTypesOk([])).toBe(false);
     expect(mediaTypesOk(['audio'])).toBe(true);
-    expect(mediaTypesOk(['video'])).toBe(false);
-    expect(mediaTypesOk(['video', 'audio'])).toBe(false);
-    expect(mediaTypesOk(['audio', 'video'])).toBe(false);
+    expect(mediaTypesOk(['video'])).toBe(true);
+    expect(mediaTypesOk(['video', 'audio'])).toBe(true);
+    expect(mediaTypesOk(['audio', 'video'])).toBe(true);
+    expect(mediaTypesOk(['screen'])).toBe(false);
+    expect(mediaTypesOk(['video', 'screen'])).toBe(false);
     expect(mediaCheckOk('audio')).toBe(true);
-    for (const t of ['video', 'unknown', undefined]) expect(mediaCheckOk(t), String(t)).toBe(false);
+    expect(mediaCheckOk('video')).toBe(true);
+    for (const t of ['unknown', 'screen', null, undefined]) expect(mediaCheckOk(t), String(t)).toBe(false);
   });
 });

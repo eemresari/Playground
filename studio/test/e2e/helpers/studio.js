@@ -22,6 +22,7 @@ import { gpuInfo } from './gpu.js';
 import { decodePng } from './pixels.js';
 import { launchElectron, mockDialogs, sizeControlWindow, versions, waitForProjector } from './electron.js';
 import { createApi } from './api.js';
+import { fakeCameraArgs } from './vision.js';
 
 export { expect };
 
@@ -41,12 +42,18 @@ export async function waitReady(page, timeout = e2e.timeouts.ready) {
 }
 
 export const test = base.extend({
+  // F8 (T12): sahte kamera fikstürü adı ('hand' | 'body' | null). Chromium'da başlatma bayrağı olur (worker kapsamlı: dosya başına
+  // `test.use({ fakeCamera: 'hand' })`); Electron'da spec `open({ electron: { switches: fakeCameraElectronArgs(ad) } })` verir.
+  fakeCamera: [null, { option: true, scope: 'worker' }],
+
   // Chromium yalnız chromium projesinde başlatılır (yerleşik `browser` fixture'ı Electron projesinde gereksiz Chromium açardı).
   studioBrowser: [
-    async ({ playwright }, use, workerInfo) => {
+    async ({ playwright, fakeCamera }, use, workerInfo) => {
       if (workerInfo.project.name !== 'chromium') return use(null);
       const u = workerInfo.project.use;
-      const browser = await playwright.chromium.launch({ headless: u.headless, channel: u.channel, ...u.launchOptions });
+      const lo = { ...u.launchOptions };
+      if (fakeCamera) lo.args = [...(lo.args ?? []), ...fakeCameraArgs(fakeCamera)];
+      const browser = await playwright.chromium.launch({ headless: u.headless, channel: u.channel, ...lo });
       await use(browser);
       await browser.close();
     },

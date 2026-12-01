@@ -85,14 +85,67 @@
  * @property {OperatorAssets} [assets]   yerel varlık yükleyicileri (F6; ADR-0020 §9)
  * @property {{ world: import('three/webgpu').Node, dim: import('three/webgpu').Node, soft: import('three/webgpu').Node }} [face]
  *   yüz elipsi uniform'ları: spawn yasağı / ek yumuşak kısma için, zorunlu değil (asıl koruma platformda)
- * @property {object} [body]     needs 'body' ise (F8)
+ * @property {OperatorInputs} [inputs]   `needs` ile istenen girdi sağlayıcıları (yalnız istenenler; ADR-0019 §2, ADR-0021 §4)
+ * @property {BodyContext} [body]        yalnız `needs: ['body']` (ADR-0021 §3); donmuş, okuma amaçlı
+ * @property {BuiltinAssets} [builtin]   yalnız `needs: ['body']`: uygulama içi doku/model (public/textures, public/models)
+ */
+
+/**
+ * `ctx.inputs` (yalnız manifest `needs`'inde olanlar). Kaynak kendiliğinden açılmaz; veri yok/izin yok/el görünmüyor →
+ * `frame()` null (bağlı parametreler taban değerde, ADR-0019 §1). Koordinatlar kamera uzayı [0,1] (u sağa, v aşağı), 1€ filtreli,
+ * kare başına bir kez hesaplanır, donmuş.
+ * @typedef {object} OperatorInputs
+ * @property {object} [audio]   ses sağlayıcısı (ADR-0019 §2)
+ * @property {{ status: string, size: { width: number, height: number } | null }} [camera]
+ *   yalnız durum ve boyut; video öğesi operatöre verilmez
+ * @property {{ frame: () => (null | { hands: { handedness: string, score: number, landmarks: { x: number, y: number, z: number }[] }[] }) }} [hand]
+ *   hands[].landmarks: 21 nokta
+ * @property {{ frame: () => (null | { score: number, landmarks: { x: number, y: number, z: number, visibility: number }[] }) }} [pose]
+ *   landmarks: 33 nokta
+ */
+
+/**
+ * `ctx.body` (ADR-0021 §3). Dünya = projektör uzayı; maske uzayı = kamera karesi (u sağa, v aşağı, satır 0 üstte).
+ * Gövde quad'ına ışık yazmak için create dönüşündeki `light` kullanılır; yüz kısması platformdadır (operatör uygulamaz).
+ * @typedef {object} BodyContext
+ * @property {import('three/webgpu').Node} maskUV      projektör pikselinin maske uv'si (H ile; kamera kapsamı dışında `inside` 0)
+ * @property {import('three/webgpu').Node} maskTex     paylaşılan texture düğümü: `.sample(uv).r`
+ * @property {import('three/webgpu').Node} distTex     iç kenar uzaklığı (0 kenar, 1 en iç); `.sample(uv).r`
+ * @property {import('three/webgpu').Node} mask        eşiklenmiş gövde 0..1 (smoothstep(maskLo, maskHi, maskTex))
+ * @property {import('three/webgpu').Node} maskLo      uniform (config.mask.lo)
+ * @property {import('three/webgpu').Node} maskHi      uniform (config.mask.hi)
+ * @property {import('three/webgpu').Node} camAspect   uniform: kamera en/boy (TSL düğümü)
+ * @property {import('three/webgpu').Node} time        saniye (TSL `time`)
+ * @property {{ width: number, height: number, cpu: Float32Array, version: number, bbox: { empty: boolean, x0: number, y0: number, x1: number, y1: number }, hasMask: boolean }} store
+ *   CPU maske (EMA uygulanmış 0..1); `bbox` kişi sınır kutusu
+ * @property {{ width: number, height: number, dist: Float32Array, scale: number, sample: (u: number, v: number) => number, outward: (u: number, v: number, aspect: number, out: {x: number, y: number}) => {x: number, y: number} }} dist
+ *   CPU kenar alanı (GPU ile aynı bilinear)
+ * @property {{ texture: import('three/webgpu').Texture, cpu: { data: Float32Array, width: number, height: number } } | null} perlin
+ *   perlin dokusu ve R kanalı CPU kopyası (köprü create'ten önce yükler; yüklenemediyse null)
+ * @property {(u: number, v: number, out: {x: number, y: number}) => boolean} maskToWorld   maske uv → dünya; false: projektörün arkasında
+ * @property {(u: number, v: number, n: {x: number, y: number}, aspect: number, base: {x: number, y: number}, out: {x: number, y: number}) => {x: number, y: number}} maskDirToWorld
+ * @property {(u: number, v: number, n: {x: number, y: number}, aspect: number, outsetPx: number, maxPx: number, out: {u: number, v: number}) => boolean} snapToEdge
+ * @property {(u: number, v: number, margin?: number) => boolean} faceContains   yüz elipsinde mi (spawn yasağı; varsayılan pay config safety.vision.spawnMargin)
+ * @property {() => number} maskThreshold   gövde eşiği (CPU, maske değeri)
+ * @property {() => number} camAspectValue  kamera en/boy (sayı; `camAspect` düğümünün değeri)
+ * @property {() => number} outAspect       çıktı en/boy (sayı)
+ */
+
+/**
+ * `ctx.builtin`: uygulama içi varlık (kullanıcı varlıklarından ayrı; `ctx.assets` değil). Ad yalnız dosya adıdır
+ * (`petal.glb`, `dustParticle.png`; yol/URL yok). Her çağrı YENİ nesne döndürür; sahibi (operatör) `dispose` eder.
+ * @typedef {object} BuiltinAssets
+ * @property {(name: string, opts?: { repeat?: boolean }) => Promise<import('three/webgpu').Texture>} texture
+ *   public/textures/<ad>; veri dokusu (renk uzayı yok, lineer, mipmap yok; repeat: tekrarlı sarma)
+ * @property {(name: string) => Promise<{ scene: import('three/webgpu').Object3D, animations: object[] }>} gltf   public/models/<ad>
  */
 
 /**
  * create dönüşü. `object` ve `signal` türüne göre alanlar.
  * @typedef {object} OperatorInstance
  * @property {import('three/webgpu').Object3D[]} [objects]   object: program sahnesine eklenir
- * @property {import('three/webgpu').Node} [light]           object + needs body (F8)
+ * @property {import('three/webgpu').Node} [light]           object + needs body: gövde quad'ına toplamsal rgb ışık (vec3, projektör
+ *   uzayı); platform `light × ctx.opacity` toplar. Eklenince/silinince/enabled değişince quad yeniden derlenir
  * @property {(frame: Frame) => void} [update]               her kare; enabled:false iken çağrılmaz
  * @property {(params: Readonly<Record<string, any>>, changed?: string[] | Set<string>) => void} setParams
  *   params: donmuş düz nesne, çözülmüş değerler. İlk çağrı create'ten hemen sonra, changed verilmez ya da tüm
@@ -100,6 +153,7 @@
  * @property {() => Object<string, number>} [read]   signal: { [output]: number } döner
  * @property {() => void} [trigger]
  * @property {() => void} [reset]
+ * @property {() => string} [phase]   evre adı (beden efektleri; köprü `phase(id)`)
  * @property {() => ({label: string, value: string}[])} [stats]
  * @property {() => void} dispose           geometri/materyal/texture'ın tümünü bırakır
  */

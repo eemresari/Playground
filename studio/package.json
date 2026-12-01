@@ -17,6 +17,8 @@
     "studio:dev": "node electron/run.mjs --dev",
     "paketle": "node scripts/paketle.mjs",
     "postinstall": "node scripts/postinstall.mjs",
+    "fetch-models": "node scripts/fetch-models.mjs",
+    "copy-wasm": "node scripts/copy-wasm.mjs",
     "test": "vitest run --exclude test/unit/core/perf-core.test.js && npm run test:perf",
     "test:perf": "vitest run test/unit/core/perf-core.test.js",
     "test:watch": "vitest",
@@ -27,6 +29,7 @@
   "dependencies": {
     "@fontsource-variable/manrope": "5.3.0",
     "@fontsource/dm-mono": "5.3.0",
+    "@mediapipe/tasks-vision": "1.2.3",
     "dockview-core": "8.11.0",
     "immer": "11.2.14",
     "realtime-bpm-analyzer": "6.3.1",
