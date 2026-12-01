@@ -4,13 +4,14 @@ Emre'nin TouchDesigner ruhunda **yaratıcı teknoloji stüdyosu**: projeksiyon, 
 işler (beden projeksiyonu, ses reaktif visualizer, el/beden etkileşimli simülasyon, projection mapping). Boş sahneye
 nesne ekle, özellik ver, parametreleri sinyallere bağla, projektöre yansıt, kaydet. Ayrıntı: `docs/VISION.md`.
 
-Şu an çalışan kod `app/` içindeki eski prototip (gommage + 4 efekt). Yeni yapı fazlarla kuruluyor.
+Yeni uygulama `studio/` (F5: graph modeli, render + yüz koruma, operatör sözleşmesi, Electron kabuğu). Eski prototip
+`legacy/app/` (gommage + 4 efekt) salt okunurdur, F8 taşımasının ve regresyon baseline'larının kaynağıdır (ADR-0016).
 
 ## Önce oku
 1. `docs/decisions/README.md`: karar logu indeksi. Bir işe dokunmadan önce ilgili ADR'leri oku.
 2. `docs/ARCHITECTURE.md`: güncel ve hedef mimari, değişmez kurallar tablosu.
 3. `docs/ROADMAP.md`: fazlar. Sıradaki işaretlenmemiş fazdan devam et.
-4. Gerekirse: `app/src/effects/README.md` (eski efekt sözleşmesi), `reference/EFFECT_REFERENCE.md` (gommage görünümü;
+4. Gerekirse: `studio/src/operators/README.md` (operatör sözleşmesi, ADR-0018), `legacy/app/src/effects/README.md` (eski efekt sözleşmesi), `reference/EFFECT_REFERENCE.md` (gommage görünümü;
    görsellere yalnız gerekirse bak), `docs/archive/PLAN-v1.md` (eski plan, ölçümler, teknik notlar).
 
 ## Çalışma biçimi
@@ -27,7 +28,8 @@ nesne ekle, özellik ver, parametreleri sinyallere bağla, projektöre yansıt, 
 ## Değişmez kurallar
 - three.js **0.181.x**, yükseltme yok (ADR-0005). Emin olmadığın API'yi `node_modules` içindeki `.d.ts`'den doğrula.
 - **Yüz koruma** (göz güvenliği) platformdadır, hiçbir operatör kapatamaz. Çıktı zemini **saf siyah** `0x000000` (ADR-0006).
-- Sayılar config'te: platform → `app/src/config.js`, efekt → `app/src/effects/<id>/config.js` (yeni yapıda F5 ADR'si).
+- Sayılar config'te: platform → `studio/src/config.js`, operatör → `studio/src/operators/<id>/config.js`.
+- `legacy/` salt okunur (`.claude/settings.json`). Oradan kod içe aktarılmaz, kopyalanıp uyarlanır (ADR-0016).
 - Çevrimdışı: varlıklar yerelde, çalışma anında CDN yok (ADR-0006).
 - macOS ve Windows ikisi de çalışmalı. Script'ler Node ile, platforma özel kabuk komutu yok (ADR-0009).
 - `WebGPU-clair-obscur-gommage-codrops/` salt okunur (`.claude/settings.json` ile korunuyor).
@@ -49,16 +51,15 @@ nesne ekle, özellik ver, parametreleri sinyallere bağla, projektöre yansıt, 
 `/faz` faz döngüsü · `/adr` karar kaydı · `/tasarim` Claude Design varyasyonları · `/new-operator` yeni operatör · `/port-effect` eski efekt taşıma ·
 `/add-library` kütüphane ekleme · `/test-studio` test tarifi.
 
-## Komutlar (app/, F5'te güncellenecek)
-- `npm install` (postinstall MediaPipe wasm'ı kopyalar ve Electron ikilisini indirir), `npm run fetch-models`
+## Komutlar (`cd studio`)
+- `npm install` (postinstall Electron ikilisini indirir)
 - `npm run studio`: masaüstü uygulaması (Electron, `dist/` eskiyse derler) · `npm run studio:dev`: Electron + Vite dev
 - `npm run paketle`: çift tıkla açılan klasör (`release/`; ADR-0014) · `npm run dev`: tarayıcıda Vite · `npm run build`
 - `npm test`: birim (Vitest) · `npm run test:e2e`: e2e Chromium · `npm run test:e2e:electron`: e2e Electron ·
-  `npm run test:e2e:all`: ikisi (~5 dk, Electron pencereleri ekranda açılır)
-- `npm run test:e2e:update`: baseline yeniden üret (yalnız Chromium, bilinçli davranış değişikliğinde, onayla)
-- `npm run lab`: kütüphane denemeleri (`app/lab/`, yalnız dev; ADR-0012) · `npm run test:lab` ·
-  `npm run fetch-lab-fixtures`: lab fikstürleri (gitignore'lu, bir kez)
-- İlk kurulumda bir kez: `npx playwright install chromium` ve `npm run fetch-models`
+  `npm run test:e2e:all`: ikisi (Electron pencereleri ekranda açılır)
+- İlk kurulumda bir kez: `npx playwright install chromium`
+- Eski uygulama ve kütüphane denemeleri: `cd legacy/app` → aynı komutlar + `npm run fetch-models`, `npm run lab`,
+  `npm run test:lab`, `npm run fetch-lab-fixtures`. F2 baseline'ları orada (`npm run test:e2e:update` yalnız onayla).
 
 ## Ortam
 macOS (geliştirme) ve Windows + NVIDIA RTX 5070 (sahne). Electron 45 (Chromium 156) içinde WebGPU; tarayıcı geliştirme ve test için.

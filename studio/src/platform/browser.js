@@ -1,0 +1,151 @@
+// platform/browser.js — tarayıcı adaptörü (ADR-0016 §3). Otomatik kayıt localStorage'da (tek anahtar, config);
+// Aç = <input type=file>, Kaydet = indirme (Blob); notify konsola.
+// Ortam nesneleri (storage, document, URL, console) parametreyle değiştirilebilir: Vitest'te sahteleriyle sınanır.
+import { config } from '../config.js';
+
+/** Dosya adından görünen ad: `.studyo` uzantısı atılır. */
+export function nameFromFile(fileName, ext) {
+  const suffix = `.${ext}`;
+  return fileName.toLowerCase().endsWith(suffix) ? fileName.slice(0, -suffix.length) : fileName;
+}
+
+/** İndirme adı: yol ayırıcıları ve yasak karakterler boşluk; boşsa varsayılan; uzantı eklenir. */
+export function downloadName(name, { defaultName, extension, nameMaxLength }) {
+  // eslint-disable-next-line no-control-regex
+  let s = String(name ?? '').replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, ' ').replace(/\s+/g, ' ').trim();
+  s = s.replace(/^[. ]+/, '').replace(/[. ]+$/, '');
+  s = [...s].slice(0, nameMaxLength).join('').trim() || defaultName;
+  return `${s}.${extension}`;
+}
+
+/**
+ * @param {object} [env]
+ * @param {Storage} [env.storage] localStorage
+ * @param {Document} [env.document]
+ * @param {typeof URL} [env.url] createObjectURL/revokeObjectURL
+ * @param {Console} [env.console]
+ * @param {object} [env.target] pagehide / visibilitychange dinleyicilerinin bağlandığı pencere
+ * @param {object} [env.cfg] config (varsayılan src/config.js)
+ */
+export function createBrowserPlatform({
+  storage = globalThis.localStorage,
+  document: doc = globalThis.document,
+  url = globalThis.URL,
+  console: out = globalThis.console,
+  target = globalThis.window,
+  cfg = config,
+} = {}) {
+  const key = cfg.autosave.storageKey;
+  const corruptKey = `${key}.bozuk`;
+  const { extension: ext, maxBytes } = cfg.project;
+
+  const autosave = {
+    async read() {
+      return storage.getItem(key);
+    },
+    async write(text) {
+      try {
+        storage.setItem(key, text);
+      } catch (e) {
+        throw new Error(`Otomatik kayıt yazılamadı (tarayıcı depolaması dolu olabilir): ${e.message}`);
+      }
+    },
+    /** Eşzamanlı (sayfa kapanırken). Hata yutulur, konsola yazılır. */
+    flush(text) {
+      try {
+        storage.setItem(key, text);
+      } catch (e) {
+        out.error('[studio] otomatik kayıt boşaltılamadı:', e);
+      }
+    },
+    /**
+     * Bozuk metin ayrı anahtara taşınır (yalnız sonuncusu; depolama sınırı); otomatik kayıt yuvası boşalır
+     * (Electron'daki rename ile aynı sonuç: sonraki açılış bozuk kaydı yeniden denemez).
+     */
+    async keepCorrupt(text) {
+      try {
+        storage.setItem(corruptKey, text);
+        if (storage.getItem(key) === text) storage.removeItem(key);
+        out.warn(`[studio] bozuk otomatik kayıt "${corruptKey}" anahtarına taşındı`);
+      } catch (e) {
+        out.warn('[studio] bozuk otomatik kayıt saklanamadı:', e);
+      }
+    },
+  };
+
+  const project = {
+    /**
+     * Dosya seçici. Kullanıcı jesti içinde çağrılmalı (kısayol/menü). İptal → null. Büyük dosya → hata.
+     * @returns {Promise<{ name: string, text: string } | null>}
+     */
+    open() {
+      return new Promise((resolve, reject) => {
+        const input = doc.createElement('input');
+        input.type = 'file';
+        input.accept = `.${ext}`;
+        input.addEventListener(
+          'change',
+          async () => {
+            const file = input.files?.[0];
+            if (!file) return resolve(null);
+            if (file.size > maxBytes) return reject(new Error(`Dosya çok büyük (sınır ${maxBytes} bayt).`));
+            try {
+              resolve({ name: nameFromFile(file.name, ext), text: await file.text() });
+            } catch (e) {
+              reject(new Error(`Dosya okunamadı: ${e.message}`));
+            }
+          },
+          { once: true },
+        );
+        input.addEventListener('cancel', () => resolve(null), { once: true });
+        input.click();
+      });
+    },
+    /**
+     * İndirme. Tarayıcı son adı bildirmez: dönen ad önerilen addır. `as` tarayıcıda farksız (her kayıt indirme).
+     * @returns {Promise<{ name: string } | null>}
+     */
+    async save(text, { suggestedName } = {}) {
+      const fileName = downloadName(suggestedName, cfg.project);
+      const blob = new Blob([text], { type: 'application/json' });
+      const href = url.createObjectURL(blob);
+      const a = doc.createElement('a');
+      a.href = href;
+      a.download = fileName;
+      a.rel = 'noopener';
+      a.click();
+      setTimeout(() => url.revokeObjectURL(href));
+      return { name: nameFromFile(fileName, ext) };
+    },
+    /** Yeni proje: tarayıcıda tutulan dosya yolu yok. */
+    async reset() {},
+    /** Açılan proje yüklendi: tarayıcıda tutulan dosya yolu yok. */
+    async opened() {},
+  };
+
+  return {
+    kind: 'browser',
+    autosave,
+    project,
+    notify(level, message) {
+      const fn = level === 'error' ? out.error : level === 'warn' ? out.warn : out.info;
+      fn.call(out, `[studio] ${message}`);
+    },
+    /**
+     * Sayfa kapanırken/gizlenirken çağrılacak işlev (otomatik kayıt boşaltma). Dönüş: aboneliği kaldırır.
+     * @param {() => void} fn
+     */
+    onBeforeClose(fn) {
+      const onHide = () => fn();
+      const onVis = () => {
+        if (doc.visibilityState === 'hidden') fn();
+      };
+      target?.addEventListener('pagehide', onHide);
+      doc?.addEventListener('visibilitychange', onVis);
+      return () => {
+        target?.removeEventListener('pagehide', onHide);
+        doc?.removeEventListener('visibilitychange', onVis);
+      };
+    },
+  };
+}

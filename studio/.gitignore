@@ -1,0 +1,15 @@
+node_modules
+.cache
+.parcel-cache
+package-lock.json
+dist
+.vite
+.DS_Store
+
+# Test çıktıları
+test-results/
+playwright-report/
+test/fixtures/generated/
+
+# Paketleme çıktısı (`npm run paketle`)
+release/

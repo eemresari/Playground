@@ -1,0 +1,262 @@
+// core/render: WebGPURenderer, program sahnesi, güvenlik bileşimi (yüz koruma), projektör bağlantısı, kare döngüsü.
+// Graph → render köprüsü ayrı modülde (bridge.js); main.js ikisini bağlar:
+//
+//   const r = await createRenderer({ canvas, config, test });
+//   const bridge = createBridge({ store, registry, scene: r.scene, context: r.context, config });
+//   r.start((frame) => bridge.update(frame));
+//   r.projector.open();
+//
+// Çizim düzeni (tek renderer, iki CanvasTarget; legacy engine.js'ten sadeleştirildi):
+//   0) clearColor 0x000000 yeniden uygulanır (ADR-0006): kare başında, update'ten sonra ve güvenlik bileşiminden
+//      önce (frame.js runFrame; operatör zemini değiştirse bile bileşim siyah zeminle çizilir)
+//   1) kare güncellemesi (köprü: sinyaller → nesne update)
+//   2) program sahnesi → program hedefi (projektör çözünürlüğü; projektör yokken config'teki sanal boyut)
+//   3) güvenlik bileşimi (yüz kısması) → projektör canvas'ı (bağlıysa)
+//   4) güvenlik bileşimi → önizleme canvas'ı ("contain"; pencere gizliyse atlanır)
+// Operatör yalnız 1)–2)'yi bilir; 3)–4)'e, canvas'lara ve clearColor'a erişemez (ADR-0018 §4).
+// Döngü projektör bağlıyken onun requestAnimationFrame'iyle döner (kontrol penceresi örtülse de çıktı donmasın).
+
+import { CanvasTarget } from 'three/webgpu';
+import { createWebGPURenderer } from './renderer.js';
+import { runFrame } from './frame.js';
+import { createProgram, drawingSize } from './program.js';
+import { createSafetyComposite, createTestFaceSource } from './safety.js';
+import { createProjector } from './output.js';
+
+export { createBridge } from './bridge.js';
+export { clampFaceDim, faceDimFor, faceFactorAt, isEllipse } from './safety.js';
+
+/**
+ * @param {object} o
+ * @param {HTMLCanvasElement} o.canvas önizleme canvas'ı (kontrol penceresi)
+ * @param {object} o.config platform config (src/config.js)
+ * @param {boolean} [o.test] test kancaları (yalnız `?test=1` ve paketsiz; karar main.js'te)
+ */
+export async function createRenderer({ canvas, config, test = false }) {
+  const renderer = await createWebGPURenderer(canvas, config);
+  const previewTarget = renderer.getCanvasTarget();
+  const program = createProgram(config);
+  const safety = createSafetyComposite({ source: program.target.texture, faceConfig: config.safety.face });
+
+  let outTarget = null;
+  let outKey = '';
+  let previewKey = '';
+  let update = null;
+  let running = false;
+  let lastT = 0;
+  let frames = 0;
+  /** @type {{which: string, resolve: Function, reject: Function}[]} */
+  let reads = [];
+
+  function setLoopContext(ctx) {
+    const a = renderer._animation; // three Animation.setContext (resmi API; alan adı alt çizgili, legacy ile aynı)
+    if (!a || a.getContext() === ctx) return;
+    try {
+      a.stop();
+    } catch {
+      /* kapanmış pencere */
+    }
+    a.setContext(ctx);
+    if (running) a.start();
+  }
+
+  const projector = createProjector({
+    config,
+    onConnect(win, c) {
+      outTarget = new CanvasTarget(c);
+      outKey = '';
+      setLoopContext(win);
+    },
+    onDisconnect() {
+      outTarget = null;
+      setLoopContext(window);
+    },
+  });
+
+  const context = Object.freeze({
+    renderer,
+    space: Object.freeze({ outAspect: () => program.outAspect }),
+    assets: Object.freeze({}), // F6: texture, gltf, video, font yükleyicileri (yerel)
+    face: safety.faceUniforms,
+  });
+
+  function syncProgramSize() {
+    const s = projector.size();
+    const d = s
+      ? drawingSize(s.w, s.h, s.dpr)
+      : { w: config.output.virtualWidth, h: config.output.virtualHeight };
+    program.setSize(d.w, d.h);
+  }
+
+  function syncOutTarget() {
+    const s = projector.size();
+    const key = `${s.w}x${s.h}@${s.dpr}`;
+    if (key === outKey) return;
+    outKey = key;
+    outTarget.setPixelRatio(s.dpr);
+    outTarget.setSize(s.w, s.h, false);
+  }
+
+  function syncPreviewSize() {
+    const cw = Math.max(1, canvas.clientWidth);
+    const ch = Math.max(1, canvas.clientHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, config.render.maxPixelRatio);
+    const key = `${cw}x${ch}@${dpr}`;
+    if (key !== previewKey) {
+      previewKey = key;
+      previewTarget.setPixelRatio(dpr);
+      previewTarget.setSize(cw, ch, false);
+    }
+    return cw / ch;
+  }
+
+  function serviceReads(which, source) {
+    if (!reads.length) return;
+    const mine = reads.filter((r) => r.which === which);
+    if (!mine.length) return;
+    reads = reads.filter((r) => r.which !== which);
+    let result;
+    try {
+      result = readCanvas(source);
+    } catch (err) {
+      for (const r of mine) r.reject(err);
+      return;
+    }
+    for (const r of mine) r.resolve(result);
+  }
+
+  function frame() {
+    const now = performance.now();
+    const raw = lastT ? (now - lastT) / 1000 : 0;
+    const dt = Number.isFinite(config.render.maxDt) ? Math.min(raw, config.render.maxDt) : raw;
+    lastT = now;
+    frames++;
+
+    syncProgramSize();
+    const outAspect = program.outAspect;
+    runFrame({
+      renderer,
+      config,
+      update: update && (() => update({ dt, now, outAspect })),
+      drawProgram() {
+        // 2) program → hedef
+        renderer.setRenderTarget(program.target);
+        renderer.render(program.scene, program.camera);
+        renderer.setRenderTarget(null);
+      },
+      composite: () => composite(outAspect),
+    });
+  }
+
+  /** 3)–4) güvenlik bileşimi → projektör ve önizleme. */
+  function composite(outAspect) {
+    // 3) güvenlik bileşimi → projektör
+    safety.update(outAspect);
+    if (outTarget && projector.connected) {
+      renderer.setCanvasTarget(outTarget);
+      syncOutTarget();
+      safety.render(renderer, outAspect, outAspect);
+      serviceReads('projector', projector.canvas);
+    } else if (reads.some((r) => r.which === 'projector')) {
+      for (const r of reads.filter((x) => x.which === 'projector')) r.reject(new Error('Projektör bağlı değil.'));
+      reads = reads.filter((r) => r.which !== 'projector');
+    }
+
+    // 4) güvenlik bileşimi → önizleme
+    renderer.setCanvasTarget(previewTarget);
+    if (!document.hidden && canvas.clientWidth > 0) {
+      const a = syncPreviewSize();
+      safety.render(renderer, a, outAspect);
+      serviceReads('preview', canvas);
+    }
+  }
+
+  const api = {
+    renderer,
+    backend: 'webgpu',
+    /** Program sahnesi: köprü düğüm gruplarını buraya ekler. */
+    scene: program.scene,
+    /** Operatör bağlamının ortak kısmı (ADR-0018 §3); `opacity` düğüm başına köprüden eklenir. */
+    context,
+    projector: {
+      open: () => projector.open(),
+      close: () => projector.close(),
+      get connected() {
+        return projector.connected;
+      },
+      get message() {
+        return projector.message;
+      },
+    },
+    get outAspect() {
+      return program.outAspect;
+    },
+    /** Çizilen kare sayısı (e2e: "≤ 3 kare içinde"). */
+    get frames() {
+      return frames;
+    },
+
+    /** Döngüyü başlatır; `fn(frame)` program render'ından önce her karede (köprü update). */
+    start(fn) {
+      update = fn ?? null;
+      running = true;
+      lastT = 0;
+      renderer.setAnimationLoop(frame);
+    },
+    stop() {
+      running = false;
+      renderer.setAnimationLoop(null);
+    },
+    dispose() {
+      api.stop();
+      projector.dispose();
+      for (const r of reads) r.reject(new Error('Renderer kapatıldı.'));
+      reads = [];
+      safety.dispose();
+      program.dispose();
+      renderer.dispose();
+    },
+  };
+
+  if (test) {
+    const testFace = createTestFaceSource();
+    safety.setFaceSource(testFace);
+    api.test = Object.freeze({
+      /**
+       * Sentetik yüz elipsi GİRDİSİ (projektör uzayı, dünya birimi: { cx, cy, rx, ry }); null → yüz yok.
+       * Kısmayı kapatmanın yolu değildir: elips verildiğinde kısma config'teki dim (≥ dimMin).
+       */
+      setFace: (e) => testFace.set(e),
+      /** O karede uygulanan kısma (0 = yüz yok). */
+      faceDim: () => safety.dim,
+      /**
+       * Bileşim sonrası 8 bit pikseller, canvas'ın kendisinden (sRGB kodlu, çizildiği karede okunur).
+       * @param {'projector'|'preview'} [which]
+       * @returns {Promise<{ width:number, height:number, data:Uint8ClampedArray }>}
+       */
+      readOutput: (which = 'projector') =>
+        new Promise((resolve, reject) => {
+          if (which !== 'projector' && which !== 'preview') {
+            reject(new TypeError(`Bilinmeyen çıktı: ${which}`));
+            return;
+          }
+          reads.push({ which, resolve, reject });
+        }),
+    });
+  }
+
+  return api;
+}
+
+/** WebGPU canvas'ını çizildiği görevde 2B canvas'a kopyalayıp okur. */
+function readCanvas(source) {
+  const w = source.width;
+  const h = source.height;
+  const doc = source.ownerDocument ?? document;
+  const c = doc.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(source, 0, 0);
+  return { width: w, height: h, data: g.getImageData(0, 0, w, h).data };
+}

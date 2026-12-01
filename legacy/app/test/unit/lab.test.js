@@ -223,7 +223,7 @@ describe('lisans (U-LIC, K21)', () => {
 });
 
 describe('CATALOG kaydı (U-LAB-CAT, K22)', () => {
-  const catalog = readFileSync(resolve(root, '../docs/libraries/CATALOG.md'), 'utf8');
+  const catalog = readFileSync(resolve(root, '../../docs/libraries/CATALOG.md'), 'utf8');
   const rows = catalog.split('\n').filter((l) => l.trimStart().startsWith('|'));
 
   it('K22 U-LAB-CAT-1 seçilen deneme paketlerinin her biri için CATALOG satırı: ad + kurulu sürüm + lisans', () => {

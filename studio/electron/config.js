@@ -1,0 +1,161 @@
+// electron/config.js — masaüstü kabuğunun tüm sayıları ve sabitleri (ADR-0006 madde 5, ADR-0016).
+// legacy/app/electron/config.js'ten evrildi: kumanda (remote) ve model denetimi yok; projektör açma DOM seçicisi
+// yerine window.studio API'si; dosya/otomatik kayıt (files) eklendi.
+// electron/** src/'den yalnız src/config.js'i okur (ADR-0016 §2): pencere/sayfa adları ve proje sınırları tek kaynak.
+import { config as appConfig } from '../src/config.js';
+
+export const shell = {
+  appName: 'Projeksiyon Stüdyosu',
+
+  // Kontrol penceresi
+  window: {
+    width: 1440,
+    height: 900,
+    minWidth: 960,
+    minHeight: 600,
+    backgroundColor: '#000000',
+  },
+
+  // Kontrol penceresinin preload'u (electron/ köküne göre). Yalnız contextBridge + ipcRenderer; window.studioHost.
+  preload: 'preload.cjs',
+
+  // Projektör penceresi (uygulamanın window.open'ı ile açılır; ekran seçimi kabukta)
+  projector: {
+    windowName: appConfig.output.windowName, // 'studio-projector'
+    page: appConfig.output.page.replace(/^\.\//, ''), // 'projector.html'
+    windowed: { ...appConfig.output.windowed }, // tek ekran / ana ekran / menüden açılış boyutu
+    // Projektör ekranında pencere: 'borderless' (çerçevesiz, ekran sınırlarında; varsayılan) | 'fullscreen'
+    // (gerçek tam ekran; macOS'ta ayrı Space açar, o yüzden varsayılan değil).
+    mode: 'borderless',
+    preferredDisplayId: null, // null: ana olmayan ilk ekran. Menüden seçim çalışma süresince bunu geçer.
+    // İkinci ekran varsa uygulama hazır olunca projektör penceresi açılır (--smoke'ta açılmaz).
+    autoOpen: true,
+    backgroundColor: '#000000', // ADR-0006: saf siyah zemin
+    title: 'Projektör',
+    // Çerçeve değişimi için kapatıp yeniden açarken: pencere görünene dek en çok `attempts` kez, `intervalMs` arayla dene
+    reopen: { attempts: 20, intervalMs: 150 },
+  },
+
+  // Kabuk → uygulama: menü öğeleri sayfadaki window.studio API'sini çağırır (ADR-0016 §3; DOM seçicisi yok).
+  // Değerler window.studio altındaki yol (yalnız harf ve nokta). T7 API'si değişirse yalnız bu tablo değişir.
+  studioApi: {
+    newProject: 'commands.newProject',
+    openProject: 'commands.openProject',
+    saveProject: 'commands.saveProject',
+    saveProjectAs: 'commands.saveProjectAs',
+    undo: 'commands.undo',
+    redo: 'commands.redo',
+    projectorOpen: 'projector.open',
+    projectorClose: 'projector.close',
+  },
+
+  // IPC (preload ↔ ana süreç). Kanal listesi sabit; işleyiciler gönderen çerçeveyi (kontrol penceresinin ana çerçevesi,
+  // uygulama origin'i) ve metin boyutunu denetler. Renderer hiçbir zaman dosya yolu göndermez.
+  ipc: {
+    channels: {
+      autosaveRead: 'studio:autosave-read', // invoke → string|null
+      autosaveWrite: 'studio:autosave-write', // invoke(text)
+      autosaveFlush: 'studio:autosave-flush', // sendSync(text): kapanışta eşzamanlı yazım
+      autosaveKeepCorrupt: 'studio:autosave-keep-corrupt', // invoke(text)
+      projectOpen: 'studio:project-open', // invoke → { name, text, token } | null (native diyalog; yol henüz "mevcut" değil)
+      projectOpened: 'studio:project-opened', // invoke(token): renderer yüklemeyi onayladı → açılan yol mevcut proje olur
+      projectSave: 'studio:project-save', // invoke(text, { as, suggestedName }) → { name } | null
+      projectReset: 'studio:project-reset', // invoke: yeni proje, son kaydedilen yol unutulur
+      notify: 'studio:notify', // invoke(level, message)
+      command: 'studio:command', // ana → renderer: { id, name }
+      commandDone: 'studio:command-done', // renderer → ana: id
+    },
+    maxBytes: appConfig.project.maxBytes, // metin boyutu sınırı (UTF-8 bayt)
+    maxMessageLength: 2000, // notify mesajı kesilir
+    levels: ['info', 'warn', 'error'],
+  },
+
+  // Dosyalar: userData/<dir>/<autosave>. Atomik yazım (geçici dosya + rename).
+  files: {
+    dir: 'projeler',
+    autosaveName: appConfig.autosave.fileName, // 'otomatik-kayit.studyo'
+    extension: appConfig.project.extension, // 'studyo'
+    filterName: 'Stüdyo projesi',
+    defaultName: appConfig.project.defaultName, // 'Adsız'
+    nameMaxLength: appConfig.project.nameMaxLength,
+    // Windows: rename üstüne yazarken antivirüs/indeksleyici EPERM/EBUSY verebilir → sınırlı yeniden deneme
+    renameRetry: { attempts: 3, delayMs: 50, codes: ['EPERM', 'EACCES', 'EBUSY'] },
+  },
+
+  // Kapanış: ana süreç pencereyi kapatmadan önce renderer'dan otomatik kaydı boşaltmasını ister ('flush' komutu) ve
+  // en çok bu kadar bekler (R8).
+  close: { flushCommand: 'flush', flushTimeoutMs: 1500 },
+
+  // Test: STUDIO_E2E=1 iken bu değişkendeki JSON ekran listesi gerçek ekranların yerine geçer
+  // ([{ id, bounds: { x, y, width, height }, label?, primary? }]; hiçbiri primary değilse ilki ana ekran).
+  fakeDisplaysEnv: 'STUDIO_FAKE_DISPLAYS',
+
+  // Yalnız geliştirme/test (app.isPackaged değilken) dikkate alınan ortam değişkenleri. Paketli sürümde hepsi yok
+  // sayılır; tek geçerli başlangıç origin'i studio://app.
+  devEnv: ['STUDIO_URL', 'STUDIO_E2E', 'STUDIO_E2E_SWITCHES', 'STUDIO_USER_DATA', 'STUDIO_FAKE_DISPLAYS'],
+
+  // Üretim modu: dist/ özel protokolle sunulur. Origin sabit (studio://app) → localStorage açılışlar arasında kalır.
+  protocol: {
+    scheme: 'studio',
+    host: 'app',
+    index: 'index.html',
+    distDir: 'dist', // studio/ köküne göre
+    // Uzantı → MIME. Listede olmayan: application/octet-stream.
+    mime: {
+      '.html': 'text/html; charset=utf-8',
+      '.js': 'text/javascript; charset=utf-8',
+      '.mjs': 'text/javascript; charset=utf-8',
+      '.css': 'text/css; charset=utf-8',
+      '.json': 'application/json; charset=utf-8',
+      '.wasm': 'application/wasm',
+      '.svg': 'image/svg+xml',
+      '.png': 'image/png',
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.webp': 'image/webp',
+      '.ico': 'image/x-icon',
+      '.woff': 'font/woff',
+      '.woff2': 'font/woff2',
+      '.ttf': 'font/ttf',
+      '.otf': 'font/otf',
+      '.glb': 'model/gltf-binary',
+      '.gltf': 'model/gltf+json',
+      '.mp4': 'video/mp4',
+      '.webm': 'video/webm',
+      '.txt': 'text/plain; charset=utf-8',
+    },
+  },
+
+  // Güvenlik tabanı (F3 K19)
+  security: {
+    // Uygulama origin'i dışında yalnız yerel geri döngü (Vite dev server) http origin'leri.
+    loopbackHosts: ['localhost', '127.0.0.1', '[::1]'],
+    // İzin işleyicisi: yalnız bunlar. Kamera (media, yalnız video) F8'de gerekince eklenir.
+    allowPermissions: ['fullscreen', 'window-management'],
+  },
+
+  // studio:dev: Vite dev server (eski uygulamanın 5180'i ve e2e'nin 5299'u ile çakışmasın). Port sabit → origin sabit.
+  dev: {
+    host: 'localhost',
+    port: 5280,
+  },
+
+  // Hazır olma (dataset.studioReady / dataset.studioError) yoklaması ve --smoke
+  ready: {
+    pollMs: 100,
+    timeoutMs: 30_000, // K26: --smoke 30 s içinde 0 ile çıkmalı
+  },
+
+  // Chromium anahtarları (app.commandLine.appendSwitch, app 'ready' öncesi). [ad, değer?]
+  switches: [
+    // Kontrol penceresi örtülünce/küçülünce motorun rAF'ı durmasın (projektör donmasın; F3 R4)
+    ['disable-renderer-backgrounding'],
+    ['disable-backgrounding-occluded-windows'],
+    ['disable-background-timer-throttling'],
+  ],
+  // Ek anahtarlar (test/spike): STUDIO_E2E_SWITCHES = JSON dizi ya da boşlukla ayrık "--ad=değer" listesi.
+  switchesEnv: 'STUDIO_E2E_SWITCHES',
+
+  // run.mjs: dist/ bu girdilerden eskiyse yeniden derlenir (studio/ köküne göre)
+  buildInputs: ['src', 'public', 'index.html', 'projector.html', 'vite.config.js'],
+};

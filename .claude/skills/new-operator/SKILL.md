@@ -5,32 +5,35 @@ description: Stüdyoya yeni bir operatör (nesne, davranış, sinyal, görüntü
 
 # /new-operator
 
-> **Durum:** Operatör sözleşmesi F5'te bir ADR ile kesinleşecek. O zamana kadar mevcut efekt sözleşmesi geçerli:
-> `app/src/effects/README.md`, `app/src/effects/types.js`, iskelet `app/src/effects/_template/`.
-> F5 sonrası bu dosya yeni sözleşmeye göre güncellenir (`/adr` etki kontrolü).
+> Sözleşme: **ADR-0018** ve `studio/src/operators/README.md` (manifest, `params` belirtimi, `ctx`, örnek yaşam döngüsü).
+> Tipler `studio/src/operators/types.js`, iskelet `studio/src/operators/_template/`, gerçek örnek `shape/`.
+> Eski efekt taşıması için `/port-effect` (kaynak `legacy/app/src/effects/`, köprü `operators/_legacy/`).
 
 ## Adımlar
-1. **Tanım:** Operatör ne yapar, girdileri (maske, ses, el, başka operatör), çıktısı (ışık, nesne, sinyal, doku).
-   Kullanıcının tarifini tek paragrafla yeniden yaz. Belirsizse sor.
+1. **Tanım:** Operatör ne yapar; `kind` (`object` sahnede çizilen, `signal` sayı üreten), girdileri (`needs`: body,
+   camera, audio, hand, pose), çıktısı (nesne, ışık, sinyal çıkışları). Tarifi tek paragrafla yeniden yaz. Belirsizse sor.
 2. **Kaynak:** Dışarıdan kod/shader kullanılıyorsa (Shadertoy, ISF, GitHub) lisansı ve kaynağı not et.
    WebGL kodu ise: TSL'e port mu, HTML Kaynak yolu mu (ADR-0002)?
-3. **İskelet:** `_template/`'i `effects/<id>/` olarak kopyala, `id` = klasör adı (sonradan değiştirme, sahne kaydının anahtarı).
-4. **Config:** Tüm sayılar `effects/<id>/config.js`'te. `defaults()` her çağrıda yeni kopya döner.
-5. **Panel:** 5–8 anlaşılır **Temel** ayar, gerisi **Gelişmiş**. Etiketler Türkçe.
-   Sinyale bağlanması anlamlı parametreleri (yoğunluk, hız, renk, boyut) `range` olarak sun.
-6. **Kod:** `operator-author` agent'ına delege et (küçükse kendin yaz).
-7. **Thumbnail:** `thumb.svg` (200×96 viewBox).
+3. **İskelet:** `_template/`'i `studio/src/operators/<id>/` olarak kopyala; `id` = klasör adı (sonradan değişmez,
+   proje dosyaları buna bağlı). Registry kendiliğinden bulur.
+4. **Config:** Belirtimdeki tüm sayılar `operators/<id>/config.js`'te.
+5. **Parametreler (`params`, tek kaynak):** 5–8 anlaşılır `group: 'temel'`, gerisi `'gelismis'`; etiketler Türkçe.
+   Sinyale bağlanması anlamlı sayılar `bindable` (varsayılan açık). `opacity` tanımlama, platform ekler.
+6. **Kod:** `operator-author` agent'ına delege et (küçükse kendin yaz). `setParams(params, changed)` yalnız değişeni uygular.
+7. **Thumbnail:** `thumb.svg` (200×96 viewBox), `?raw` ile.
 
 ## Güvenlik kontrol listesi (hepsi ✓ olmadan bitmez)
-- [ ] Yüz koruma: kendi nesnelerinin opaklığı yüz elipsiyle kısılıyor, spawn yüzden uzak (`ctx.faceU`, `ctx.faceContains`)
-- [ ] Opaklık: tüm materyaller `ctx.layerOpacity` ile çarpılıyor
-- [ ] Siyah zemin: zemine ışık yok, `clearColor`'a dokunulmuyor
+- [ ] Yüz koruma platformda (son bileşim geçişi); operatör ona dokunamaz. Spawn yüzden uzak (`ctx.face`), gerekirse ek kısma
+- [ ] Opaklık: tüm materyaller `ctx.opacity` ile çarpılıyor
+- [ ] Siyah zemin: zemine ışık yok, `clearColor`/çıktı hedeflerine dokunulmuyor (`ctx.renderer` yalnız kaynak/compute)
 - [ ] Sayılar config'te
 - [ ] Varlıklar `public/` altında, CDN yok
 - [ ] Instanced nesnede ≤8 vertex buffer
-- [ ] Dış kaynak varsa THIRD_PARTY.md + CATALOG.md
+- [ ] `dispose()` tüm kaynakları bırakıyor
+- [ ] Dış kaynak varsa `studio/THIRD_PARTY.md` + CATALOG.md
 
 ## Doğrulama
-- Build geçiyor.
-- `e2e-verifier`: operatör eklenince konsol hatası yok, çıktıda görünür, siyah zemin ve yüz koruma testleri geçiyor.
-- Kullanıcıya: nasıl deneneceği (hangi tuş/ayar) ve görsel beğeni kontrolü.
+- `npm test` (`validateManifest` her operatörü denetler) ve `npm run build` geçiyor (`cd studio`).
+- `e2e-verifier`: düğüm eklenince konsol hatası yok, çıktıda görünür, opacity 0 → piksel 0, siyah zemin ve yüz koruma
+  testleri geçiyor.
+- Kullanıcıya: nasıl deneneceği ve görsel beğeni kontrolü.

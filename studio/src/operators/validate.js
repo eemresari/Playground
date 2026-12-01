@@ -1,0 +1,143 @@
+// validate.js: manifest denetimi (ADR-0018 §1). Saf JS (three/DOM yok), Node'da çalışır.
+// Tek kaynak: manifestin `params` belirtimi. Sayılar operatörün config.js'inden gelir; burada sayı yok
+// (varsayılan anahtar deseni ve ayrılmış anahtarlar registry.js'ten, config.js'ten, verilir).
+
+export const KINDS = ['object', 'signal', 'operator'];
+export const NEEDS = ['body', 'camera', 'audio', 'hand', 'pose'];
+export const GROUPS = ['temel', 'gelismis'];
+const PARAM_TYPES = ['number', 'bool', 'color', 'enum', 'text'];
+const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+const FALLBACK_KEY_PATTERN = '^[a-z][A-Za-z0-9_.]*$';
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const isStr = (v) => typeof v === 'string' && v.length > 0;
+
+/**
+ * @param {unknown} spec
+ * @param {string} where  hata iletisi öneki
+ * @returns {string[]}
+ */
+function validateParam(spec, where) {
+  const errs = [];
+  if (!isObj(spec)) return [`${where}: belirtim nesne değil`];
+  if (!PARAM_TYPES.includes(spec.type)) return [`${where}: geçersiz type (${String(spec.type)})`];
+  if (!isStr(spec.label)) errs.push(`${where}: label (dize) gerekli`);
+  if (spec.group !== undefined && !GROUPS.includes(spec.group)) errs.push(`${where}: group temel|gelismis olmalı`);
+  switch (spec.type) {
+    case 'number':
+      if (!isNum(spec.min) || !isNum(spec.max)) errs.push(`${where}: min ve max sayı olmalı`);
+      else if (!(spec.min < spec.max)) errs.push(`${where}: min < max olmalı`);
+      if (!isNum(spec.default)) errs.push(`${where}: default sayı olmalı`);
+      else if (isNum(spec.min) && isNum(spec.max) && (spec.default < spec.min || spec.default > spec.max))
+        errs.push(`${where}: default [${spec.min}, ${spec.max}] aralığında değil`);
+      if (spec.step !== undefined && !(isNum(spec.step) && spec.step > 0)) errs.push(`${where}: step > 0 olmalı`);
+      if (spec.unit !== undefined && typeof spec.unit !== 'string') errs.push(`${where}: unit dize olmalı`);
+      if (spec.bindable !== undefined && typeof spec.bindable !== 'boolean') errs.push(`${where}: bindable boolean olmalı`);
+      break;
+    case 'bool':
+      if (typeof spec.default !== 'boolean') errs.push(`${where}: default boolean olmalı`);
+      break;
+    case 'color':
+      if (typeof spec.default !== 'string' || !COLOR_RE.test(spec.default)) errs.push(`${where}: default #rrggbb olmalı`);
+      break;
+    case 'enum': {
+      const opts = spec.options;
+      if (!Array.isArray(opts) || opts.length === 0) {
+        errs.push(`${where}: options boş olmayan dizi olmalı`);
+        break;
+      }
+      const values = [];
+      for (const o of opts) {
+        if (!isObj(o) || !isStr(o.label) || !(typeof o.value === 'string' || isNum(o.value))) {
+          errs.push(`${where}: her seçenek { value, label } olmalı`);
+          break;
+        }
+        values.push(o.value);
+      }
+      if (new Set(values).size !== values.length) errs.push(`${where}: seçenek değerleri tekil olmalı`);
+      if (!values.includes(spec.default)) errs.push(`${where}: default seçeneklerden biri olmalı`);
+      break;
+    }
+    case 'text':
+      if (!(Number.isInteger(spec.maxLength) && spec.maxLength > 0)) errs.push(`${where}: maxLength pozitif tamsayı olmalı`);
+      if (typeof spec.default !== 'string') errs.push(`${where}: default dize olmalı`);
+      else if (Number.isInteger(spec.maxLength) && spec.default.length > spec.maxLength)
+        errs.push(`${where}: default maxLength'ten uzun`);
+      break;
+  }
+  return errs;
+}
+
+/**
+ * Manifesti denetler; hata iletilerini döner (boş dizi = geçerli). Fırlatmaz.
+ * @param {unknown} manifest
+ * @param {{ folder?: string, reservedKeys?: string[], keyPattern?: string }} [opts]
+ *   folder: klasör adı (id ile aynı olmalı); reservedKeys: platform parametreleri (ör. 'opacity'),
+ *   operatör bunları tanımlayamaz; keyPattern: anahtar deseni (varsayılan ADR-0018 §1).
+ * @returns {string[]}
+ */
+export function validateManifest(manifest, opts = {}) {
+  if (!isObj(manifest)) return ['manifest nesne değil'];
+  const { folder, reservedKeys = [], keyPattern = FALLBACK_KEY_PATTERN } = opts;
+  const errs = [];
+  const id = manifest.id;
+  if (!isStr(id)) errs.push('id (dize) gerekli');
+  else {
+    if (folder !== undefined && id !== folder) errs.push(`id (${id}) klasör adıyla (${folder}) aynı olmalı`);
+    if (id.startsWith('_')) errs.push('id "_" ile başlayamaz');
+  }
+  if (!KINDS.includes(manifest.kind)) errs.push(`kind ${KINDS.join('|')} olmalı`);
+  if (!isStr(manifest.name)) errs.push('name (dize) gerekli');
+  if (!isStr(manifest.description)) errs.push('description (dize) gerekli');
+  if (manifest.tags !== undefined && !(Array.isArray(manifest.tags) && manifest.tags.every((t) => typeof t === 'string')))
+    errs.push('tags dize dizisi olmalı');
+  if (manifest.order !== undefined && !isNum(manifest.order)) errs.push('order sayı olmalı');
+  if (manifest.thumbnail !== undefined && typeof manifest.thumbnail !== 'string') errs.push('thumbnail dize olmalı');
+  if (typeof manifest.create !== 'function') errs.push('create fonksiyon olmalı');
+  if (manifest.needs !== undefined) {
+    if (!Array.isArray(manifest.needs) || manifest.needs.some((n) => !NEEDS.includes(n)))
+      errs.push(`needs ${NEEDS.join('|')} dizisi olmalı`);
+  }
+
+  const keyRe = new RegExp(keyPattern);
+  if (!isObj(manifest.params)) errs.push('params nesne olmalı');
+  else {
+    for (const key of Object.keys(manifest.params)) {
+      if (!keyRe.test(key)) errs.push(`params.${key}: anahtar ${keyPattern} desenine uymuyor`);
+      else if (reservedKeys.includes(key)) errs.push(`params.${key}: platform parametresi, operatör tanımlayamaz`);
+      errs.push(...validateParam(manifest.params[key], `params.${key}`));
+    }
+  }
+
+  if (manifest.kind === 'signal') {
+    if (!isObj(manifest.outputs) || Object.keys(manifest.outputs).length === 0) errs.push('signal için outputs gerekli');
+    else {
+      for (const [key, o] of Object.entries(manifest.outputs)) {
+        if (!keyRe.test(key)) errs.push(`outputs.${key}: anahtar ${keyPattern} desenine uymuyor`);
+        if (!isObj(o) || !isStr(o.label) || !isNum(o.min) || !isNum(o.max) || !(o.min < o.max))
+          errs.push(`outputs.${key}: { label, min < max } gerekli`);
+      }
+    }
+  } else if (manifest.outputs !== undefined) errs.push('outputs yalnız signal içindir');
+
+  return errs;
+}
+
+/** validateManifest'in fırlatan sürümü. */
+export function assertManifest(manifest, opts) {
+  const errs = validateManifest(manifest, opts);
+  if (errs.length) throw new Error(`Geçersiz operatör manifesti (${manifest?.id ?? '?'}): ${errs.join('; ')}`);
+  return manifest;
+}
+
+/**
+ * Manifestin varsayılan parametre değerleri (düz nesne, her çağrıda yeni).
+ * @param {{ params: Object<string, {default: any}> }} manifest
+ * @returns {Object<string, number|boolean|string>}
+ */
+export function paramDefaults(manifest) {
+  const out = {};
+  for (const [key, spec] of Object.entries(manifest.params)) out[key] = spec.default;
+  return out;
+}

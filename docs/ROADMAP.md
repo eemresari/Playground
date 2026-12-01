@@ -98,10 +98,23 @@ Kod yazılmaz. Tasarımı kullanıcı seçer. Süreç: `/tasarim` skill'i.
 
 ## F5: Yeni iskelet + graph veri modeli
 
-- [ ] ADR'ler: klasör yapısı, graph modeli, proje dosyası formatı, operatör sözleşmesi
-- [ ] Çekirdek / ui / platform adaptörü / electron. Undo/redo, otomatik kayıt. Projektör penceresi, saf siyah çıktı.
-- [ ] `app/` → `legacy/app/` (salt okunur)
+- [x] ADR'ler: klasör yapısı, graph modeli, proje dosyası formatı, operatör sözleşmesi
+- [x] Çekirdek / ui / platform adaptörü / electron. Undo/redo, otomatik kayıt. Projektör penceresi, saf siyah çıktı.
+- [x] `app/` → `legacy/app/` (salt okunur)
 - **Kabul:** Graph birim testleri, kaydet→aç eşitliği, boş sahne çıktısı saf siyah.
+- **Plan:** `docs/phases/F5-plan.md`, rapor `docs/phases/F5-rapor.md` (görevler T0–T12, kabul kriterleri K1–K27, test kimlikleri U-GRAPH-*/U-FILE-*/E36–E44).
+  Kararlar (Kabul, gece özerk yetkiyle; sabah teyit): ADR-0016 klasör yapısı + platform
+  adaptörü (`legacy/app/` + yeni `studio/`, iki bağımsız paket, kullanıcı `cd studio` → `npm run studio`), ADR-0017
+  graph modeli + proje dosyası (komut tabanlı immer store, tek doğrulayıcı, `.studyo` JSON, sürüm taşıma, otomatik
+  kayıt), ADR-0018 operatör sözleşmesi (düz parametre belirtimi tek kaynak, yüz koruma son bileşimde, eski efekt köprüsü F8).
+  - T1 taşıma (`studio-dev`) → T10 legacy regresyonu bir kez (`e2e-verifier`); T1 → T2 `studio/` iskeleti (`studio-dev`)
+  - T2 → paralel: T3 graph + proje (`studio-dev` opus) ∥ T4 render + güvenlik + projektör + köprü (`studio-dev` opus)
+    ∥ T5 operatör sözleşmesi + `shape` (`operator-author`) ∥ T6 platform + Electron kabuğu (`studio-dev` opus)
+    ∥ T8 birim (`test-engineer`) ∥ T9a e2e altyapısı (`e2e-verifier`)
+  - → T7 entegrasyon (`studio-dev`) → T9b e2e senaryoları → T11 inceleme (`reviewer`) → T12 belgeler (ana oturum)
+  - Ek kriterler (F4'ten): prototip anahtarı güvenliği, her komut dosya şemasının aynı doğrulayıcısından, değişmez
+    alanlar, sinyal döngüsü ve çift bağlama yasağı, autoFreeze çağıranı dondurmaz. Yüz koruma son bileşimde, kapatılamaz.
+  - F5'te tasarlanmış ekran yok: kontrol penceresi tasarımsız teknik kabuk, F6'da Sahne görünümü A gelir.
 
 ## F6: Sahne görünümü (MVP)
 
@@ -163,3 +176,14 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
   (AGPL), lygia (ticari kısıt), troika (WebGPU yok), NDI/Syphon/Spout (Electron 45 ikilisi yok). ADR-0015 Arayüz yığını
   Kabul (gece). Açık: gsap lisansı (kullanıcı kararı), MediaPipe test görsellerinin kökeni, Cinzel atlasında Türkçe yok,
   lab/proje-durum'da prototip anahtarı ve işlem doğrulaması bulguları F5'e kriter olarak taşındı.
+- _F5 (2026-12-01, gece özerk yetkiyle onaylandı, sabah teyit):_ `app/` → `legacy/app/` (git mv; legacy birim 268/268,
+  e2e 82/82 yeni yerinde). Yeni `studio/`: birim 279/279, e2e 41/41 (Chromium + Electron, 3 kasıtlı atlanan, 2,0 dk).
+  Graph: 1200 düğümde komut p95 ≤ 0,30 ms, geri al 0,17 ms; 1000 tohumlu komutta undo/redo birebir; 50 graph'ta
+  kaydet→aç eşit ve bayt aynı; 19,5 MB dosya 49 ms (tek geçişli döngü denetimi, maxNodes 5000 / maxConnections 10000).
+  Boş sahne projektör + önizleme tüm pikseller 0; shape komuttan 1 kare sonra görünür; yüz/gövde oranı 0,15; güvenlik
+  bileşimi 1080p ~1,2 ms/kare. Electron: `studioReady` ~330 ms, `--smoke` 0,55 s, 120 fps (120 Hz ekran), otomatik
+  kayıt atomik + kapanış flush. Düzeltilenler (2 tur): açılamayan dosyanın yolu tutulmaz (belirteçli onay), O(V+E)
+  döngü denetimi, siyah zemin kare içinde 3 kez + config derin donmuş, otomatik kayıt sıra numarası, BOM, kararlı
+  bağlantı sırası, paketlide loopback origin kapalı, üretimde CSP, kapanış hatasında pencere kapanır; E42 anahtar
+  listesi. ADR'den sapmalar F5-rapor'da. Açık: test kancası kodu üretim paketinde (çalışma anında kapalı) → F6;
+  kaydedilmemiş değişiklik onayı → F6; yüz kaynağı F5'te sentetik, canlı yüz F8'de.
