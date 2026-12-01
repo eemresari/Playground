@@ -1,0 +1,52 @@
+@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap");
+
+/* Stüdyo bileşen stilleri. Tüm değerler tokens.css değişkenlerinden. */
+.st-root { background: var(--bg); color: var(--text); font: 400 14px/20px var(--font-ui); padding: var(--space-3);
+  display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.st-col { flex-direction: column; align-items: stretch; }
+
+.st-btn { height: var(--control-h); padding: 0 var(--space-3); border-radius: var(--radius-pill); border: 1px solid var(--line-2);
+  background: var(--raised); color: var(--text); font: 500 14px var(--font-ui); display: inline-flex; align-items: center;
+  gap: var(--space-1); cursor: pointer; }
+.st-btn:hover { border-color: var(--muted); }
+.st-btn:focus-visible, .st-seg button:focus-visible, .st-bind:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.st-btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.st-btn.danger { background: transparent; color: var(--danger); border-color: var(--danger); }
+.st-kbd { font: 500 11px/1 var(--font-mono); padding: 3px 6px; border-radius: var(--radius-sm); border: 1px solid currentColor; opacity: .75; }
+
+.st-seg { display: inline-flex; padding: 4px; gap: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-pill); }
+.st-seg button { height: calc(var(--control-h) - 8px); padding: 0 14px; border: 0; border-radius: var(--radius-pill); background: transparent;
+  color: var(--muted); font: 500 13px var(--font-ui); cursor: pointer; }
+.st-seg button[aria-pressed="true"] { background: var(--raised); color: var(--strong); box-shadow: inset 0 0 0 1px var(--line-2); }
+
+.st-chip { --c: var(--sig-audio); display: inline-flex; align-items: center; gap: var(--space-1); height: var(--control-h-sm); padding: 0 12px;
+  border-radius: var(--radius-pill); border: 1px solid var(--c); color: var(--c); background: var(--panel);
+  font: 500 12px var(--font-mono); white-space: nowrap; }
+.st-chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+.st-chip.hand { --c: var(--sig-hand); } .st-chip.pose { --c: var(--sig-pose); } .st-chip.phone { --c: var(--sig-phone); } .st-chip.lfo { --c: var(--sig-lfo); }
+
+.st-status { display: inline-flex; align-items: center; gap: 8px; font: 500 13px var(--font-ui); color: var(--text); }
+.st-led { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--ok); }
+.st-led.warn { background: var(--warn); box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--warn); }
+.st-led.danger { background: var(--danger); box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--danger); }
+.st-led.off { background: var(--line-2); box-shadow: none; }
+.st-status b { font: 500 12px var(--font-mono); color: var(--strong); font-variant-numeric: tabular-nums; }
+
+.st-panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; width: 100%; max-width: 380px; }
+.st-panel-h { display: flex; justify-content: space-between; align-items: baseline; padding: 12px var(--space-3); border-bottom: 1px solid var(--line); }
+.st-panel-h strong { font: 700 16px var(--font-ui); color: var(--strong); }
+.st-panel-h small { font: 400 12px var(--font-mono); color: var(--muted); }
+.st-param { --c: var(--accent); display: grid; grid-template-columns: 1fr auto; gap: 8px var(--space-2); padding: 12px var(--space-3); border-bottom: 1px solid var(--line); }
+.st-param:last-child { border-bottom: 0; }
+.st-param .lab { font: 500 13px var(--font-ui); color: var(--text); }
+.st-param .val { font: 500 13px var(--font-mono); color: var(--strong); font-variant-numeric: tabular-nums; }
+.st-track { grid-column: 1 / -1; position: relative; height: 8px; border-radius: var(--radius-pill); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2); }
+.st-track .fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--c); }
+.st-track .knob { position: absolute; top: 50%; width: var(--knob); height: var(--knob); margin: calc(var(--knob) / -2) 0 0 calc(var(--knob) / -2);
+  border-radius: 50%; background: var(--strong); box-shadow: 0 0 0 3px var(--panel); }
+.st-bindline { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); font: 400 12px var(--font-mono); color: var(--muted); }
+.st-meter { flex: 1 1 60px; max-width: 110px; height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
+.st-meter i { display: block; height: 100%; background: var(--c); }
+.st-bind { height: var(--control-h-sm); padding: 0 12px; border-radius: var(--radius-pill); border: 1px dashed var(--line-2); background: transparent;
+  color: var(--muted); font: 500 12px var(--font-mono); cursor: pointer; }
+.st-bind:hover { color: var(--accent); border-color: var(--accent); }

@@ -7,35 +7,10 @@
   <title>Playground</title>
   <link rel="icon" href="data:," />
   <style>
-    /* F5: tasarımsız teknik kabuk (ADR-0011; src/ui/shell.js). F6 Sahne görünümü A ile değişir. Zemin siyah. */
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #ccc;
-      font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
-    #app { position: fixed; inset: 0; display: grid; grid-template: auto 1fr / 1fr 280px; }
-    .bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 6px 8px;
-      border-bottom: 1px solid #222; }
-    .bar .group { display: flex; gap: 4px; }
-    .status { margin-left: auto; color: #999; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .status[data-level="warn"] { color: #db5; }
-    .status[data-level="error"] { color: #e66; }
-    button, input, select { font: inherit; color: #ddd; background: #111; border: 1px solid #333; border-radius: 3px; }
-    button { padding: 3px 8px; cursor: pointer; }
-    button:hover:not(:disabled) { border-color: #666; }
-    button:disabled { opacity: 0.4; cursor: default; }
-    .stage { position: relative; min-width: 0; min-height: 0; background: #000; }
-    #preview { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: #000; }
-    .side { min-height: 0; overflow: auto; border-left: 1px solid #222; padding: 8px; }
-    .side h2, .side h3 { font-size: 12px; font-weight: 600; color: #888; margin: 4px 0 6px; text-transform: uppercase; }
-    .side h3 { text-transform: none; color: #bbb; margin-top: 14px; }
-    .nodes { list-style: none; margin: 0; padding: 0; }
-    .nodes li { display: flex; gap: 4px; margin-bottom: 2px; }
-    .nodes .name { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; }
-    .nodes li.sel .name { border-color: #888; color: #fff; }
-    .nodes li.off .name, .nodes li.missing .name { color: #777; }
-    .row { display: grid; grid-template-columns: 1fr 120px; align-items: center; gap: 6px; margin: 3px 0; }
-    .row input[type="number"], .row input[type="text"], .row select { width: 100%; box-sizing: border-box; }
-    .row input[type="checkbox"] { justify-self: start; }
-    .hint { color: #777; }
-    .boot-error { position: fixed; inset: auto 0 0 0; margin: 0; padding: 12px; color: #e66; background: #000; }
+    /* Stil src/ui/styles/ (main.js içe aktarır). Burada yalnız CSS yüklenmeden önceki ilk kare: koyu zemin, #app tam
+       pencere (ADR-0011, Sahne görünümü A). Çıktı zemini (önizleme canvas'ı) renderer'da saf siyahtır (ADR-0006). */
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d10; }
+    #app { position: fixed; inset: 0; }
   </style>
 </head>
 

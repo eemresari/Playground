@@ -1,0 +1,78 @@
+// panels/viewport.js: Önizleme paneli (F6 T2; dockview kimliği `onizleme`, `renderer: 'always'`).
+// Önizleme canvas'ını barındırır: canvas main.js'te kurulur ve renderer'a verilir, burada yalnız panele eklenir
+// (panel taşınınca/kayan gruba alınınca aynı canvas DOM'da yaşar; T0 spike B). Arka tampon boyutunu renderer her
+// karede canvas'ın CSS kutusundan alır (core/render/index.js syncPreviewSize): burada boyut yazılmaz.
+// Başlık "Önizleme · Çıktı" + meta `W×H · fps · ms` (DM Mono). "Yüz koruma açık" rozeti bilgi amaçlıdır: tıklanamaz,
+// hiçbir durumu değiştirmez; yüz koruma platformdadır ve kapatılamaz (ADR-0006).
+//
+// Config: `config.ui.viewport.statsMs` (meta güncelleme aralığı, ms), `config.output.virtualWidth/virtualHeight`.
+import { el, setText } from '../dom.js';
+
+/**
+ * Kare sayacı örneklerinden fps ve kare süresi (ms). Saf.
+ * @param {number} framesDelta
+ * @param {number} ms geçen süre
+ * @returns {{ fps: number, frameMs: number } | null}
+ */
+export function frameRate(framesDelta, ms) {
+  if (!(ms > 0) || !(framesDelta > 0)) return null;
+  const fps = (framesDelta * 1000) / ms;
+  return { fps, frameMs: ms / framesDelta };
+}
+
+/** Meta metni: `1920×1080 · 60 fps · 16.4 ms` (kare yoksa `—`). */
+export function viewportMeta(size, rate) {
+  const res = size ? `${size.w}×${size.h}` : '—';
+  if (!rate) return `${res} · — fps · — ms`;
+  return `${res} · ${Math.round(rate.fps)} fps · ${rate.frameMs.toFixed(1)} ms`;
+}
+
+/**
+ * @param {object} deps panel sözleşmesi (F6-plan §1) + T2 ekleri
+ * @param {HTMLCanvasElement} deps.canvas önizleme canvas'ı (main.js)
+ * @param {{ readonly frames: number }} [deps.render] renderer (kare sayacı)
+ * @param {(() => object|null) | { connected: boolean, size?(): { w: number, h: number } | null } | null} [deps.projector]
+ *   projektör yüzü ya da onu döndüren işlev
+ * @param {object} deps.config platform config
+ * @param {{ tick(fn: (now: number) => void): () => void }} deps.ui tek UI saati
+ * @returns {{ element: HTMLElement, dispose(): void }}
+ */
+export function createViewportPanel({ canvas, render = null, projector = null, config, ui }) {
+  const statsMs = config.ui.viewport.statsMs;
+  const virtual = { w: config.output.virtualWidth, h: config.output.virtualHeight };
+  const getProjector = typeof projector === 'function' ? projector : () => projector;
+
+  const meta = el('span', { className: 'vp-meta' }, '—');
+  const head = el('div', { className: 'vp-head' }, el('strong', { className: 'vp-title', textContent: 'Önizleme · Çıktı' }), meta);
+  const badge = el('span', { className: 'vp-badge', textContent: 'Yüz koruma açık', title: 'Yüz koruma her zaman açıktır' });
+  // Düzen için en az satır içi stil: canvas sahneyi doldurur, sahne paneli doldurur (renderer CSS kutusunu okur).
+  const stage = el('div', { className: 'vp-stage', style: 'position:relative;flex:1 1 auto;min-height:0;overflow:hidden' }, canvas, badge);
+  canvas.style.position = 'absolute';
+  canvas.style.inset = '0';
+  canvas.style.width = '100%';
+  canvas.style.height = '100%';
+  canvas.style.display = 'block';
+  const element = el('section', { className: 'vp', 'aria-label': 'Önizleme', style: 'display:flex;flex-direction:column;height:100%;min-height:0' }, head, stage);
+
+  let lastT = 0;
+  let lastFrames = 0;
+  const stop = ui.tick((now) => {
+    if (lastT && now - lastT < statsMs) return;
+    const frames = render?.frames ?? 0;
+    const rate = lastT ? frameRate(frames - lastFrames, now - lastT) : null;
+    lastT = now;
+    lastFrames = frames;
+    const p = getProjector();
+    const size = (p?.connected && p.size?.()) || virtual;
+    setText(meta, viewportMeta(size, rate));
+  });
+
+  return {
+    element,
+    dispose() {
+      stop();
+      // Canvas main.js'e aittir: panel kapanınca DOM'dan çıkarılır ama yok edilmez (sıfırlamada yeni panele eklenir).
+      if (canvas.parentNode === stage) canvas.remove();
+    },
+  };
+}

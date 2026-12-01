@@ -8,6 +8,7 @@
 //   ready     false → studioReady beklenmez (altyapı denemesi; T7 öncesi). Varsayılan true
 //   projector true → açılışta projektörü window.studio.projector.open() ile aç, bağlanmasını bekle
 //   autosave  önceden yazılacak otomatik kayıt metni: chromium → localStorage (yalnız ilk yükleme), electron → userData dosyası
+//   viewport  { width, height }: kontrol sayfası/penceresi içerik boyutu (varsayılan e2e.viewport 1280×720; arayüz e2e'si 1440×900)
 //   electron  yalnız Electron: { mode: 'dev'|'devAuto'|'production', env, displays: 'two'|'one'|[...], userData, dialogs, switches: ['--ad=değer'] }
 //             dev (varsayılan): STUDIO_URL=about:blank, fixture Vite 5299'a gider (kabuk projektörü kendisi açmaz)
 //             devAuto: STUDIO_URL=Vite adresi, kabuk kendisi açar (ikinci ekranda otomatik projektör, K25)
@@ -61,7 +62,7 @@ export const test = base.extend({
       /**
        * @param {{query?:string, ready?:boolean, projector?:boolean, settleMs?:number, autosave?:string, electron?:object}} [opts]
        */
-      async open({ query = e2e.testQuery, ready = true, projector = false, settleMs = e2e.waits.settleMs, autosave, electron: eo = {} } = {}) {
+      async open({ query = e2e.testQuery, ready = true, projector = false, settleMs = e2e.waits.settleMs, autosave, viewport, electron: eo = {} } = {}) {
         const url = `/${query ? `?${query}` : ''}`;
         let context, page, browserVersion, el = null;
         if (isElectron) {
@@ -76,7 +77,7 @@ export const test = base.extend({
           context = el.app.context();
           if (eo.dialogs !== false) await mockDialogs(el.app); // gerçek Belgeler klasörüne yazılmasın
         } else {
-          context = await studioBrowser.newContext({ viewport: e2e.viewport, baseURL: origin });
+          context = await studioBrowser.newContext({ viewport: viewport ?? e2e.viewport, baseURL: origin });
         }
         const errors = collectConsole(context);
         const external = collectExternalRequests(context);
@@ -84,7 +85,7 @@ export const test = base.extend({
         if (autosave !== undefined && !isElectron) await presetAutosave(context, autosave);
         if (isElectron) {
           page = await el.app.firstWindow();
-          await sizeControlWindow(el.app);
+          await sizeControlWindow(el.app, viewport);
           const v = await versions(el.app);
           browserVersion = `Chromium ${v.chrome} (Electron ${v.electron})`;
           const mode = eo.mode ?? 'dev';

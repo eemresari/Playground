@@ -1,0 +1,65 @@
+/* Tasarım dili belirteçleri (design tokens). KAYNAK: docs/design/kaynak/dil/tokens.json (ADR-0011).
+   Bu dosyadaki renk, boşluk, köşe ve boyut değerleri tokens.json ile birebir aynıdır; elle değiştirilmez.
+   Hex renk YALNIZ bu dosyada yazılır (K11 token dışı renk taraması); diğer stil dosyaları var(--...) kullanır. */
+:root {
+  color-scheme: dark;
+
+  /* Renk */
+  --bg: #0b0d10;
+  --panel: #11141a;
+  --raised: #171b22;
+  --line: #222731;
+  --line-2: #2e3440;
+  --text: #cdd3dc;
+  --strong: #eef2f7;
+  --muted: #8590a0;
+  --accent: #6b8cff;
+  --accent-ink: #0b1030;
+  --accent-soft: #19213d;
+  --ok: #4fc08d;
+  --warn: #e0b341;
+  --danger: #ff5d5d;
+  --sig-audio: #ffb347;
+  --sig-hand: #39c5cf;
+  --sig-pose: #b48cff;
+  --sig-phone: #7bd88f;
+  --sig-lfo: #f2e05e;
+
+  /* Boşluk (6'nın katları) */
+  --space-1: 6px;
+  --space-2: 12px;
+  --space-3: 18px;
+  --space-4: 24px;
+  --space-5: 32px;
+
+  /* Köşe */
+  --radius-sm: 8px;
+  --radius-md: 16px;
+  --radius-pill: 999px;
+
+  /* Boyut */
+  --control-h: 40px;
+  --control-h-sm: 28px;
+  --knob: 20px;
+
+  /* Yazı ailesi. Manrope paketi (@fontsource-variable) aileyi 'Manrope Variable' adıyla kaydeder; düz 'Manrope' kurulu
+     sistem fontu için yedek. tokens.json ailesi: Manrope, "Segoe UI", system-ui, sans-serif */
+  --font-ui: 'Manrope Variable', Manrope, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, Consolas, monospace;
+
+  /* Yazı stilleri: font kısayolu (ağırlık boyut/satır-yüksekliği aile). Kullanım: font: var(--type-label); */
+  --type-display: 700 28px/32px var(--font-ui);
+  --type-title: 700 18px/24px var(--font-ui);
+  --type-heading: 600 15px/20px var(--font-ui);
+  --type-body: 400 14px/20px var(--font-ui);
+  --type-label: 500 13px/18px var(--font-ui);
+  --type-value: 500 13px/18px var(--font-mono);
+  --type-meta: 400 12px/16px var(--font-mono);
+  --type-display-tracking: -0.01em;
+
+  /* Türetilmiş (tokens.json'da yok; tasarım kaynaklarındaki sabit değerlerin adlandırılmış hali) */
+  --out-black: #000000; /* projektör çıktısı ve önizleme sahnesi: saf siyah (ADR-0006) */
+  --sig-ink: var(--bg); /* sinyal rengi dolgusu üzerindeki metin */
+  --shadow-pop: 0 16px 40px #00000080; /* açılır diyalog gölgesi */
+  --focus-ring: 2px solid var(--accent);
+}

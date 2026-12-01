@@ -1,0 +1,434 @@
+// panels/inspector.js: sağ panel Inspector (Sahne görünümü A; tasarım dili Param, SignalChip, Segmented, Button).
+// Başlık (ad + operatör adı), "Görünür" anahtarı (node.setEnabled), Temel grubu (önce opacity), "Gelişmiş" açılır
+// grup; sinyal düğümünde çıkışların canlı çubukları, `audio` düğümünde Kaynak segmenti (Kapalı / Mikrofon / Dosya…)
+// ve durum. Bağlanabilir sayı parametresinde "+ Bağla" (bind/menu.js); bağlı satırda dolgu sinyal renginde, değer
+// çözülmüş (signals.resolved), altında bağ satırı: kaynak çipi (tıkla → düzenle) + canlı seviye + eşleme özeti.
+//
+// Sözleşme (F6-plan §1 "Paneller arası sözleşme"): createInspectorPanel({ store, registry, selection, signals,
+// commands, config, platform, ui, inputs }) → { element, dispose(), onShow() }.
+//   selection: { get(), set(id|null), subscribe(fn) } · signals: { resolved(id), outputs(id) } (köprünün salt okunur
+//   görünümü) · ui.tick(fn) → bırakma işlevi: tek UI saati (config ui.liveHz); panel kendi rAF'ini kurmaz ·
+//   inputs.audio: ses sağlayıcısı (core/inputs/audio.js: useMic, useFile, stop, status, source, error, subscribe).
+// Graph'a yalnız store.dispatch ile yazar (geri al): kaydırıcı sürüklemesi ve metin düzenleme oturumu tek adım
+// (coalesceKey `param:<id>:<anahtar>:<oturum>`). Stil T1'de (src/ui/styles); burada yalnız sınıf adı + ARIA.
+import { el } from '../dom.js';
+import { createControl, createSegmented, createToggle } from '../controls/index.js';
+import { createBindMenu } from '../bind/menu.js';
+import { chipLabel, connectionFor, describeMap, isBindable, outputLevel, signalColorOf, sourceLabel } from '../bind/model.js';
+import { formatValue, uiSettings } from '../params.js';
+
+const own = (obj, key) => (obj != null && typeof key === 'string' && Object.hasOwn(obj, key) ? obj[key] : undefined);
+
+const AUDIO_SOURCES = [
+  { value: 'none', label: 'Kapalı' },
+  { value: 'mic', label: 'Mikrofon' },
+  { value: 'file', label: 'Dosya…' },
+];
+const AUDIO_STATUS = { off: 'kapalı', starting: 'başlıyor…', running: 'çalışıyor', denied: 'izin verilmedi', error: 'hata' };
+const AUDIO_SOURCE_NAME = { none: 'kaynak yok', mic: 'Mikrofon', file: 'Dosya' };
+
+/**
+ * @param {object} o
+ * @param {object} o.store ADR-0017 store
+ * @param {object} [o.registry] kullanılmaz (store.registry esas; sözleşme uyumu için kabul edilir)
+ * @param {{ get(): string|null, subscribe(fn: Function): (() => void) }} o.selection
+ * @param {{ resolved(id: string): object|null, outputs(id: string): object|null }} [o.signals]
+ * @param {object} o.config platform config
+ * @param {{ notify?(level: string, msg: string): void }} [o.platform]
+ * @param {{ tick(fn: Function): (() => void) | void }} [o.ui] T2 UI saati
+ * @param {{ audio?: object }} [o.inputs]
+ */
+export function createInspectorPanel({ store, selection, signals = null, config, platform = null, ui = null, inputs = {} }) {
+  const registry = store.registry;
+  const settings = uiSettings(config);
+  const audio = inputs?.audio ?? null;
+  const disposers = [];
+  const element = el('section', { className: 'st-inspector', role: 'region', 'aria-label': 'Inspector' });
+
+  /** Kurulu görünüm (seçili düğüm) ya da null. */
+  let view = null;
+  /** Açık bağlama menüsü ya da null. */
+  let menu = null;
+  /** Menüyü panel kapatıyorsa (seçim değişti, yeniden kurulum) odak satıra geri taşınmaz. */
+  let quietClose = false;
+
+  function report(r, what) {
+    if (r?.ok) return;
+    const msg = `${what}: ${r?.error?.message ?? 'bilinmeyen hata'}`;
+    if (platform?.notify) platform.notify('warn', msg);
+    else console.warn(`[inspector] ${msg}`);
+  }
+
+  const dispatch = (cmd, what, coalesceKey) => {
+    const r = store.dispatch(cmd, coalesceKey ? { coalesceKey } : undefined);
+    report(r, what);
+    return r;
+  };
+
+  // --- kurulum ----------------------------------------------------------------------------------------------------
+
+  function emptyState() {
+    return el(
+      'div',
+      { className: 'st-empty' },
+      el('strong', { textContent: 'Nesne seçilmedi' }),
+      el('p', { textContent: 'Sahneden bir nesne seç ya da Kütüphane\'den ekle.' }),
+    );
+  }
+
+  /** Parametre anahtarları gruplara: temel (önce opacity, sonra manifest sırası) ve gelişmiş. */
+  function groupKeys(entry) {
+    const keys = [...entry.keys];
+    const i = keys.indexOf('opacity');
+    if (i > 0) keys.unshift(...keys.splice(i, 1));
+    const basic = [];
+    const advanced = [];
+    for (const k of keys) (entry.specs[k].group === 'gelismis' ? advanced : basic).push(k);
+    return { basic, advanced };
+  }
+
+  function buildParamRow(node, key, spec) {
+    const label = spec.label ?? key;
+    const control = createControl(spec, {
+      nodeId: node.id,
+      key,
+      label,
+      value: node.params[key],
+      settings,
+      onCommit: (value, coalesceKey) => dispatch({ type: 'node.setParam', id: node.id, key, value }, `${label} değiştirilemedi`, coalesceKey),
+    });
+    if (!control) return null;
+    if (spec.type === 'number') {
+      const row = { key, spec, label, control, element: control.element, bindline: control.bindline, bindSig: null, conn: null, meter: null, meterW: '' };
+      return row;
+    }
+    const element = el(
+      'div',
+      { className: 'st-param', dataset: { param: key, kind: spec.type } },
+      el('span', { className: 'lab', textContent: label }),
+      el('div', { className: 'st-param-control' }, control.element),
+    );
+    return { key, spec, label, control, element, bindline: null, bindSig: null, conn: null, meter: null, meterW: '' };
+  }
+
+  /** Bağ satırı imzası: değişmedikçe satır yeniden kurulmaz. */
+  function bindSignature(state, node, row) {
+    const c = connectionFor(state, node.id, row.key);
+    if (!c) return { sig: '', conn: null };
+    const src = state.nodes[c.from.node];
+    return { sig: JSON.stringify([c.id, c.from, c.map, src?.type, sourceLabel(state, registry, c.from.node)]), conn: c };
+  }
+
+  function renderBindline(state, node, row) {
+    if (!row.bindline || !isBindable(row.spec)) return;
+    const { sig, conn } = bindSignature(state, node, row);
+    if (sig === row.bindSig) return;
+    const hadFocus = row.bindline.contains(document.activeElement);
+    row.bindSig = sig;
+    row.conn = conn;
+    row.meter = null;
+    row.meterW = '';
+    if (!conn) {
+      row.control.setBound(null);
+      row.control.setLive(null);
+      row.bindline.replaceChildren(
+        el('button', {
+          type: 'button',
+          className: 'st-bind',
+          textContent: '+ Bağla',
+          'aria-label': `${row.label} için bağla`,
+          'aria-haspopup': 'dialog',
+          onclick: () => openMenu(row.key),
+        }),
+      );
+    } else {
+      const src = state.nodes[conn.from.node];
+      const out = registry.entry(src?.type)?.outputs?.[conn.from.output];
+      const token = signalColorOf(src?.type, settings);
+      row.control.setBound(token ?? 'accent');
+      const text = chipLabel(sourceLabel(state, registry, conn.from.node), out?.label ?? conn.from.output);
+      const chip = el('button', {
+        type: 'button',
+        className: `st-chip${src ? ` ${src.type}` : ''}`,
+        textContent: text,
+        title: 'Bağı düzenle',
+        'aria-label': `${text}, ${row.label} bağını düzenle`,
+        'aria-haspopup': 'dialog',
+        onclick: () => openMenu(row.key),
+      });
+      if (token) chip.style.setProperty('--c', `var(--${token})`);
+      const bar = el('i');
+      row.meter = { bar, out: out ?? { min: 0, max: 1 } };
+      row.bindline.replaceChildren(
+        chip,
+        el('span', { className: 'st-meter', 'aria-hidden': 'true' }, bar),
+        el('span', { className: 'st-bind-desc', textContent: describeMap(conn.map, row.spec, config, settings) }),
+      );
+    }
+    if (hadFocus) focusBindControl(row.key);
+  }
+
+  function buildSignalOutputs(node, entry) {
+    const token = signalColorOf(node.type, settings);
+    const items = [];
+    const list = el('div', { className: 'st-outputs', role: 'list', 'aria-label': 'Çıkışlar' });
+    for (const [key, out] of Object.entries(entry.outputs)) {
+      const value = el('span', { className: 'val', textContent: '—' });
+      const bar = el('i');
+      const item = el(
+        'div',
+        { className: 'st-output', role: 'listitem', dataset: { output: key } },
+        el('span', { className: 'lab', textContent: out.label ?? key }),
+        value,
+        el('span', { className: 'st-meter', 'aria-hidden': 'true' }, bar),
+      );
+      if (token) item.style.setProperty('--c', `var(--${token})`);
+      list.append(item);
+      items.push({ key, out, value, bar, text: '', width: '' });
+    }
+    return { element: el('div', { className: 'st-group' }, el('div', { className: 'st-group-h', textContent: 'Çıkışlar' }), list), items };
+  }
+
+  function buildAudioSource() {
+    if (!audio) return null;
+    const fileInput = el('input', { type: 'file', accept: 'audio/*', hidden: true, className: 'st-file' });
+    const status = el('span', { className: 'st-audio-status', role: 'status' });
+    let message = '';
+    const run = (p) =>
+      Promise.resolve(p).then((r) => {
+        message = r && !r.ok && !r.canceled && r.error?.message ? r.error.message : '';
+        sync();
+      });
+    const seg = createSegmented({
+      label: 'Ses kaynağı',
+      options: AUDIO_SOURCES,
+      value: audio.source,
+      onCommit: (v) => {
+        if (v === 'mic') run(audio.useMic());
+        else if (v === 'file') fileInput.click();
+        else run(audio.stop());
+      },
+    });
+    fileInput.addEventListener('change', () => {
+      const f = fileInput.files?.[0];
+      fileInput.value = '';
+      if (f) run(audio.useFile(f));
+    });
+    function sync() {
+      seg.set(audio.status === 'off' ? 'none' : audio.source);
+      const st = audio.status;
+      let text = st === 'off' ? 'Ses kapalı' : `${AUDIO_SOURCE_NAME[audio.source] ?? audio.source} · ${AUDIO_STATUS[st] ?? st}`;
+      const err = message || ((st === 'error' || st === 'denied') && audio.error?.message) || '';
+      if (err) text += ` · ${err}`;
+      if (status.textContent !== text) status.textContent = text;
+      status.dataset.status = st;
+    }
+    const unsub = typeof audio.subscribe === 'function' ? audio.subscribe(sync) : null;
+    sync();
+    const element = el(
+      'div',
+      { className: 'st-param st-audio-source', dataset: { param: '$source' } },
+      el('span', { className: 'lab', textContent: 'Kaynak' }),
+      el('div', { className: 'st-param-control' }, seg.element, fileInput),
+      status,
+    );
+    return { element, sync, dispose: () => unsub?.() };
+  }
+
+  function build(state) {
+    closeMenu();
+    view?.dispose();
+    view = null;
+    const id = selection.get();
+    const node = id ? own(state.nodes, id) : undefined;
+    if (!node) {
+      element.replaceChildren(emptyState());
+      element.dataset.node = '';
+      return;
+    }
+    element.dataset.node = node.id;
+    const entry = registry.entry(node.type);
+    const name = el('strong', { className: 'st-inspector-name', textContent: node.name });
+    const header = el(
+      'div',
+      { className: 'st-panel-h' },
+      name,
+      el('small', { textContent: entry ? entry.name.toLocaleLowerCase('tr') : node.type }),
+    );
+    const enabled = createToggle({
+      label: 'Görünür',
+      value: node.enabled,
+      onCommit: (v) => dispatch({ type: 'node.setEnabled', id: node.id, enabled: v }, 'Görünürlük değiştirilemedi'),
+    });
+    const enabledRow = el(
+      'div',
+      { className: 'st-param st-param-inline', dataset: { param: '$enabled' } },
+      el('span', { className: 'lab', textContent: 'Görünür' }),
+      enabled.element,
+    );
+    const body = el('div', { className: 'st-inspector-body' }, enabledRow);
+    const rows = new Map();
+    const parts = { outputs: null, audio: null };
+
+    if (!entry) {
+      body.append(el('p', { className: 'st-hint', textContent: `"${node.type}" operatörü yüklü değil; düğüm korunuyor, düzenlenemez.` }));
+    } else {
+      if (node.kind === 'signal' && Object.keys(entry.outputs).length) {
+        if (node.type === 'audio') {
+          parts.audio = buildAudioSource();
+          if (parts.audio) body.append(parts.audio.element);
+        }
+        parts.outputs = buildSignalOutputs(node, entry);
+        body.append(parts.outputs.element);
+      }
+      const { basic, advanced } = groupKeys(entry);
+      const section = (keys) =>
+        keys.map((k) => {
+          const row = buildParamRow(node, k, entry.specs[k]);
+          if (row) rows.set(k, row);
+          return row?.element ?? null;
+        });
+      if (basic.length) body.append(el('div', { className: 'st-group' }, el('div', { className: 'st-group-h', textContent: 'Temel' }), ...section(basic)));
+      if (advanced.length) {
+        body.append(el('details', { className: 'st-group st-group-adv' }, el('summary', { className: 'st-group-h', textContent: 'Gelişmiş' }), ...section(advanced)));
+      }
+    }
+    element.replaceChildren(header, body);
+    view = {
+      id: node.id,
+      type: node.type,
+      name,
+      enabled,
+      rows,
+      parts,
+      dispose() {
+        for (const r of rows.values()) r.control.dispose();
+        enabled.dispose();
+        parts.audio?.dispose();
+      },
+    };
+    for (const row of rows.values()) renderBindline(state, node, row);
+    tick();
+  }
+
+  // --- eşitleme ---------------------------------------------------------------------------------------------------
+
+  function sync(state, force = false) {
+    const id = selection.get();
+    const node = id ? own(state.nodes, id) : undefined;
+    if (force || !view !== !node || (node && (view.id !== node.id || view.type !== node.type))) {
+      build(state);
+      return;
+    }
+    if (!node) return;
+    if (view.name.textContent !== node.name) view.name.textContent = node.name;
+    view.enabled.set(node.enabled);
+    for (const row of view.rows.values()) {
+      row.control.set(node.params[row.key]);
+      renderBindline(state, node, row);
+    }
+    menu?.refresh(state);
+  }
+
+  /** UI saati: bağlı satırların çözülmüş değeri ve seviye çubukları, sinyal çıkışları. */
+  function tick() {
+    if (!view || !signals) return;
+    let resolved = null;
+    let resolvedRead = false;
+    for (const row of view.rows.values()) {
+      if (!row.conn) continue;
+      if (!resolvedRead) {
+        resolved = signals.resolved(view.id);
+        resolvedRead = true;
+      }
+      row.control.setLive(resolved ? resolved[row.key] : null);
+      if (row.meter) {
+        const outs = signals.outputs(row.conn.from.node);
+        const w = `${(outputLevel(outs ? outs[row.conn.from.output] : NaN, row.meter.out) * 100).toFixed(1)}%`;
+        if (w !== row.meterW) row.meter.bar.style.width = row.meterW = w;
+      }
+    }
+    const outputs = view.parts.outputs;
+    if (outputs) {
+      const outs = signals.outputs(view.id);
+      for (const it of outputs.items) {
+        const v = outs ? outs[it.key] : NaN;
+        const text = typeof v === 'number' && Number.isFinite(v) ? formatValue({ type: 'number', min: it.out.min, max: it.out.max }, v, settings) : '—';
+        if (text !== it.text) it.value.textContent = it.text = text;
+        const w = `${(outputLevel(v, it.out) * 100).toFixed(1)}%`;
+        if (w !== it.width) it.bar.style.width = it.width = w;
+      }
+    }
+  }
+
+  // --- bağlama menüsü ---------------------------------------------------------------------------------------------
+
+  function focusBindControl(key) {
+    const row = view?.rows.get(key);
+    const target = row?.bindline?.querySelector('button');
+    target?.focus();
+  }
+
+  function closeMenu() {
+    if (!menu) return;
+    const m = menu;
+    menu = null;
+    quietClose = true;
+    try {
+      m.close('cancel');
+    } finally {
+      quietClose = false;
+    }
+  }
+
+  function openMenu(key) {
+    if (!view) return;
+    const row = view.rows.get(key);
+    if (!row) return;
+    closeMenu();
+    const nodeId = view.id;
+    const m = createBindMenu({
+      store,
+      nodeId,
+      param: key,
+      spec: row.spec,
+      label: row.label,
+      config,
+      settings,
+      onClose: () => {
+        if (menu === m) menu = null;
+        if (!quietClose && view?.id === nodeId) focusBindControl(key);
+      },
+    });
+    menu = m;
+    row.element.after(m.element);
+    m.focus();
+  }
+
+  // --- abonelikler ------------------------------------------------------------------------------------------------
+
+  disposers.push(store.subscribe(({ state, origin }) => sync(state, origin === 'load')));
+  const unsel = selection.subscribe(() => sync(store.state));
+  if (typeof unsel === 'function') disposers.push(unsel);
+  if (ui && typeof ui.tick === 'function') {
+    const untick = ui.tick(tick);
+    if (typeof untick === 'function') disposers.push(untick);
+  }
+  build(store.state);
+
+  return {
+    element,
+    /** Panel görünür oldu (dockview): durumu yeniden eşitler. */
+    onShow() {
+      sync(store.state);
+      tick();
+    },
+    dispose() {
+      for (const d of disposers.splice(0)) d();
+      closeMenu();
+      view?.dispose();
+      view = null;
+      element.replaceChildren();
+    },
+  };
+}

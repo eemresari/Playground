@@ -45,7 +45,9 @@ describe('scripts (platform bağımsızlığı)', () => {
   });
 
   it('U-SCR-1b zorunlu komutlar tanımlı: test, test:e2e, test:e2e:electron, test:e2e:all (ADR-0016 §4)', () => {
-    expect(pkg.scripts.test).toBe('vitest run');
+    // Vitest (ADR-0016 §4); süre ölçen K12 testi paralel koşudan çıkarılıp sonra tek başına koşar (F6)
+    expect(pkg.scripts.test).toMatch(/^vitest run --exclude test\/unit\/core\/perf-core\.test\.js && npm run test:perf$/);
+    expect(pkg.scripts['test:perf']).toBe('vitest run test/unit/core/perf-core.test.js');
     for (const n of ['test:e2e', 'test:e2e:electron', 'test:e2e:all', 'dev', 'build', 'studio', 'studio:dev', 'paketle']) {
       expect(pkg.scripts[n], n).toBeTruthy();
     }

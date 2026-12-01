@@ -118,12 +118,28 @@ Kod yazılmaz. Tasarımı kullanıcı seçer. Süreç: `/tasarim` skill'i.
 
 ## F6: Sahne görünümü (MVP)
 
+> **F6a tamam (2026-12-01, onaylandı; rapor `docs/phases/F6-rapor.md`).** F6b'ye başlarken önce oku:
+> `docs/phases/F6b-devir.md`.
+
 > **Durum (2026-12-01 sabah): başlayabilir.** Gece tasarım bağlantıları okunamamıştı; sabah oturumunda üç tasarım
 > (Sahne görünümü, Stüdyo · Ekranlar, tasarım dili) okunabildi. Bu arada F7'nin UI'sız çekirdeği öne alınmıştı (teyitli).
 
-- [ ] Yerleştirilebilir paneller, Outliner, Viewport, Inspector
-- [ ] Temel nesneler: çizgi, şekil, metin, görsel, video, 3D model
+- [x] Yerleştirilebilir paneller, Outliner, Viewport, Inspector (F6a)
+- [x] Temel nesneler: çizgi, şekil, metin (F6a)
+- [ ] Temel nesneler: görsel, video, 3D model (F6b, ADR-0020)
 - **Kabul:** e2e: nesne ekle → çıktıda piksel olarak görünür, Inspector değişikliği çıktıyı değiştirir, undo geri alır.
+- **Plan:** `docs/phases/F6-plan.md` (görevler T0–T10 + F6b T11–T15, kabul kriterleri K1–K20, test kimlikleri
+  U-UI/U-LAYOUT/U-BIND-UI/U-DIRTY/U-OBJ/U-FONT/U-HOOK, E56–E71; F6b E72–E78). Aynı faz iki kapı:
+  - **F6a:** dockview paneller (Sahne/Kütüphane · Önizleme + sinyal şeridi · projektör kartı + Inspector), "+ Bağla"
+    menüsü, `line` + `text` (Türkçe MSDF atlasları, yerel fontlar), kaydedilmemiş değişiklik onayı (Yeni/Aç), test
+    kancaları paketten çıkar. Tasarım: Sahne A + Önizleme 1 + Kütüphane 1 (en küçük alt küme).
+  - T0 kurulum + 2 spike (`studio-dev`) ∥ T0b fontlar/tweakpane (`lib-scout`) → dalga 1 paralel: T1 CSS/fontlar/dock
+    teması (`designer`) → T1b tweakpane denemesi · T2 çerçeve + Viewport + düzen (`studio-dev` opus) · T3a Outliner +
+    Kütüphane + şerit (`studio-dev`) · T3b Inspector + "+ Bağla" (`studio-dev` opus) · T4 line + text + atlaslar
+    (`operator-author`) · T5 platform/Electron/derleme (`studio-dev`) · T8a e2e altyapısı → T6 entegrasyon →
+    T7 birim ∥ T8b e2e → kapı → T9 inceleme → T10 belgeler.
+  - **F6b (ADR-0020 Varlıklar Kabul; sıradaki):** görsel, video, 3D model, varlık
+    deposu, `asset` parametre türü, proje dosyası v2.
 
 ## F7: Sinyaller ve bağlama (MVP)
 
@@ -210,3 +226,11 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
   kaynakları arası yarış, dosya boyut/süre/tür sınırı, operatöre salt okunur ses cephesi, sayı olmayan hedef savunması,
   kaynak kaybı izleme, boş aralık reddi. Açık: düzeltme turunda ses e2e'leri bir kez 8 testte boş girdiyle düştü,
   tekrarında ve kapıda geçti (eşzamanlı oturum/ses aygıtı şüphesi, doğrulanmadı); F7b el/poz; tasarımlı bağlama F6.
+- _F6a (2026-12-01, onaylandı):_ Birim 605/605 + perf 1/1, e2e tam koşu 97/98 (Chromium + Electron, 5 kasıtlı
+  atlanan, 7,8 dk); düşen E59 Electron (test yardımcısı menü geri al IPC'sini beklemiyordu) düzeltildi, ilgili dosyalar
+  Electron'da 16/16. Ekle → görünür şekil/çizgi/metin 1 kare (font ön ısıtması; önce metin 3–4 kare); Konum X +0,5 →
+  projektör +270,00 px; önizleme FPS 60/60 (Chromium), 120/120 (Electron); UI saati p95 0,40/0,30 ms (20 nesne + 10
+  bağ, sınır 1,5); panel yeniden boyut FPS oranı 1,00; şerit sapması 0,011/0,021, 30 Hz; LFO → x 2,00 Hz; yüz/gövde
+  0,149–0,150; Playground.app 281 MB, test kancası dizgeleri 0. tweakpane ret (yerel renk girdisi). `npm test` =
+  `vitest --exclude perf-core` + `test:perf` (perf testi paralel koşuda gürültülü; eşik aynı). Açık: karartma ve
+  kapanışta kaydetme onayı sonraki faza; Windows DPR/klavye ve gerçek projektör okunurluğu kullanıcı kontrolünde.

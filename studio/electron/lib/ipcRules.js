@@ -92,3 +92,32 @@ export function notifyArgs(level, message, { levels, maxMessageLength }) {
     message: String(message ?? '').slice(0, maxMessageLength),
   };
 }
+
+/**
+ * Kaydedilmemiş değişiklik diyaloğunun seçenekleri (dialog.showMessageBox). Proje adı kontrol karakterlerinden arınır,
+ * uzunsa kesilir; boşsa varsayılan ad.
+ * @param {unknown} name
+ * @param {object} cfg shell.ipc.confirmUnsaved
+ * @param {string} defaultName shell.files.defaultName
+ */
+export function confirmOptions(name, cfg, defaultName) {
+  // eslint-disable-next-line no-control-regex
+  let n = (typeof name === 'string' ? name : '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  n = [...n].slice(0, cfg.nameMaxLength).join('').trim() || defaultName;
+  return {
+    type: 'warning',
+    title: cfg.title,
+    message: cfg.message.replace('{name}', () => n),
+    detail: cfg.detail,
+    buttons: cfg.buttons.map((b) => b.label),
+    defaultId: cfg.defaultId,
+    cancelId: cfg.cancelId,
+    noLink: true,
+  };
+}
+
+/** Diyaloğun yanıt indeksi → 'save' | 'discard' | 'cancel'. Geçersiz indeks → 'cancel' (belirsizlikte çalışma kaybedilmez). */
+export function confirmChoice(response, cfg) {
+  const b = Number.isInteger(response) ? cfg.buttons[response] : undefined;
+  return b ? b.id : 'cancel';
+}

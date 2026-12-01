@@ -1,6 +1,9 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { shell } from './electron/config.js';
+import { buildKind } from './electron/lib/freshness.js';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 
@@ -36,9 +39,34 @@ export function cspPlugin(policy = CSP) {
   };
 }
 
-export default defineConfig({
+/**
+ * Derleme kipi damgası (F6 T5): dist/ hangi kipte derlendi → { mode: 'production' | 'paket' }. run.mjs, e2e global-setup
+ * ve paketle kip uyuşmazsa yeniden derler (paket derlemesi test kancasızdır; e2e ona girerse kancasız düşer).
+ */
+export function stampPlugin() {
+  let outDir = null;
+  let kind = null;
+  return {
+    name: 'studio-build-stamp',
+    apply: 'build',
+    configResolved(cfg) {
+      outDir = resolve(cfg.root, cfg.build.outDir);
+      kind = buildKind(cfg.mode, shell.build.packMode);
+    },
+    closeBundle() {
+      mkdirSync(outDir, { recursive: true });
+      writeFileSync(resolve(outDir, shell.build.stampFile), `${JSON.stringify({ mode: kind })}\n`);
+    },
+  };
+}
+
+// `vite build --mode paket` (scripts/paketle.mjs): test kancası kodu derlemeden çıkar (ADR-0016 §3 "paketli sürümde hiç").
+// `__STUDIO_TEST_HOOKS__` sabittir; main.js `if (__STUDIO_TEST_HOOKS__ && ...)` ağaç sallamayla dalı ve dinamik içe
+// aktarmayı düşürür. Dev, Vitest ve varsayılan derleme (e2e) için true.
+export default defineConfig(({ mode }) => ({
+  define: { __STUDIO_TEST_HOOKS__: JSON.stringify(buildKind(mode, shell.build.packMode) !== shell.build.packMode) },
   base: './',
-  plugins: [cspPlugin()],
+  plugins: [cspPlugin(), stampPlugin()],
   server: {
     port: 5280, // eski uygulamadan ayrı (ADR-0016 §4); e2e portu 5299 playwright.config.js'te
     strictPort: true,
@@ -56,4 +84,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

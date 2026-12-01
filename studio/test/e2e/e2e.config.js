@@ -33,10 +33,13 @@ export const e2e = {
       openProject: 'commands.openProject',
       saveProject: 'commands.saveProject',
       saveProjectAs: 'commands.saveProjectAs',
+      resetLayout: 'commands.resetLayout', // F6a T6: "Düzeni sıfırla"
     },
     projector: { open: 'projector.open', close: 'projector.close', connected: 'projector.connected' },
     platform: 'platform', // 'browser' | 'electron'
     test: { setFace: 'test.setFace', faceDim: 'test.faceDim', readOutput: 'test.readOutput' },
+    // F6a T6 test kancası eki (yalnız ?test=1): seçim, UI saati p95 ms, düzen (E56-E71)
+    uiTest: { selection: 'test.ui.selection', stats: 'test.ui.stats', layout: 'test.ui.layout' },
   },
 
   paths: {
@@ -145,6 +148,88 @@ export const e2e = {
 
   tolerances: {
     color: 2, // /255
+  },
+
+  // F6a sahne görünümü e2e'si (docs/phases/F6-plan.md §2 K1-K19, E56-E71). Seçici sözleşmesi: plan §1 "Seçici sözleşmesi".
+  // Metin etiketleri (Türkçe arayüz) ve eşikler buradadır; arayüz metni değişirse yalnız burası değişir.
+  ui: {
+    // Panel kimlikleri (dockview) ve DOM seçicileri. Panel kutusu için `panel(id)` seçicisi T2 ile teyit edilir (plan
+    // yalnız kimlikleri sabitler): iki alternatif: `[data-panel="<id>"]`, `[data-testid="panel-<id>"]`.
+    panels: ['sahne', 'onizleme', 'sinyaller', 'projektor', 'inspector'],
+    selectors: {
+      panel: (id) => [`[data-panel="${id}"]`, `[data-testid="panel-${id}"]`], // alternatif seçiciler (virgülle birleştirilir)
+      canvasPreview: '#preview', // önizleme canvas'ı
+      hideOverlayCss: '.vp-badge { visibility: hidden !important; }', // sunum ekran görüntüsünde rozeti gizle
+      sash: '.dv-sash', // dockview ayraç yakalama alanı (8.11.0); T2 farklı sınıf kullanırsa burası
+      outliner: { role: 'listbox', name: 'Sahne nesneleri' },
+      libraryTab: { role: 'tab', name: 'Kütüphane' },
+      sceneTab: { role: 'tab', name: 'Sahne' },
+      librarySearch: { role: 'searchbox', name: 'Kütüphanede ara' },
+      addButton: { role: 'button', name: /Sahneye ekle/ },
+      inspector: { role: 'region', name: 'Inspector' },
+      bindDialog: { role: 'dialog' },
+      strip: { role: 'list', name: 'Sinyaller' },
+      bindLabel: (label) => `${label} için bağla`, // "+ Bağla" düğmesi aria-label
+    },
+    // Bağla diyaloğu içi etiketler (tasarım: Aralık, Yumuşatma, Eğri, Ters çevir, Vazgeç/Bağla, Bağı kaldır). T3b ile teyit.
+    bindText: {
+      rangeMin: 'Aralık en az', rangeMax: 'Aralık en çok', smooth: 'Yumuşatma', curve: 'Eğri', invert: 'Ters çevir',
+      cancel: 'Vazgeç', confirm: 'Bağla', remove: 'Bağı kaldır',
+      noSignal: 'Sahnede sinyal yok', addAudio: 'Ses ekle', addLfo: 'LFO ekle',
+    },
+    curves: { linear: 'Doğrusal', 'ease-in': 'Yavaş başla', 'ease-out': 'Yavaş bit', 'ease-in-out': 'Yumuşak' }, // anahtar = config.connection.curves
+    // Kısayollar: Chromium'da klavye, Electron'da menü (plan R5)
+    menuIds: { undo: 'edit-undo', redo: 'edit-redo' },
+    // Electron menü tıklaması renderer'a IPC ile eşzamansız ulaşır: geçmiş değişene kadar yokla (K6'da değişmemesi
+    // beklenen durumda süre dolunca sessizce döner; doğrulamayı test yapar).
+    menuSettle: { timeoutMs: 1_000, pollMs: 20 },
+    // K1: ekle → ≤ 2 karede görünür; bbox içi lit piksel (luma > litLuma) oranları
+    frames: { visible: 2 },
+    lit: { luma: 32, shape: 0.9, line: 0.6, text: 0.02, glyphMinPixels: 1, cornerMax: 0 },
+    // K2: Konum X ArrowRight ×50 (step 0,01) → +0,5 dünya birimi → sanal 1920×1080'de +270 ± 3 px
+    position: { key: 'ArrowRight', presses: 50, step: 0.01, deltaWorld: 0.5, virtual: { w: 1920, h: 1080 }, expectPx: 270, tolPx: 3 },
+    color: { hex: '#ff0000', rMin: 250, gMax: 5, bMax: 5 },
+    text: { input: 'İĞŞ' }, // K2: yazınca lit piksel sayısı değişir
+    // K3: geri al → önceki kareyle piksel başı fark ≤ 2/255
+    undo: { pixelMax: 2 },
+    // K4: sürükleme 30 pointermove → tek geçmiş adımı
+    drag: { moves: 30 },
+    // K7: LFO 2 Hz → çözülmüş x serisi 2,00 ± 0,10 Hz; bağlı satır dolgusu --sig-lfo
+    bind: { hz: 2, hzTol: 0.1, lfoColor: 'rgb(242, 224, 94)', smoothMs: 200, smoothExpect: 0.2, unbindFrames: 1, sourceLabel: 'LFO' },
+    // K9: şerit çubuğu ±%5; ses dosyasıyla Bas 5 s'de ≥ 8 kez %50'yi geçer
+    strip: { barTol: 0.05, bassPeaksMin: 8, bassThreshold: 0.5, windowMs: 5_000, liveHzMax: 30 },
+    // K10: düzen
+    layout: {
+      viewport: { width: 1440, height: 900 },
+      leftPx: 280, rightPx: 360, panelTolPx: 2,
+      dragPx: 120, persistTolPx: 1, canvasTolPx: 1, resizeFpsRatioMin: 0.9,
+      storageKeyFallback: 'playground.layout', // src/config.js ui.layout.storageKey varsa o kullanılır (T6)
+      badSamples: ['{', '{"version":999,"panels":[]}', '{"version":1,"panels":["bilinmeyen"]}', '[]'], // bozuk kayıt → varsayılan
+      resizeMs: 3_000,
+    },
+    // K11: tasarım uyumu (hesaplanmış stil)
+    design: {
+      controlHeightPx: 40, chipHeightPx: 28, knobPx: 20, panelRadiusPx: 16,
+      panelBg: 'rgb(17, 20, 26)', appBg: 'rgb(11, 13, 16)', // #11141a, #0b0d10
+      labelFont: 'Manrope', valueFont: 'DM Mono',
+      fontChecks: ['500 13px Manrope', '500 13px "DM Mono"'],
+    },
+    // K15: yüz koruma tam arayüzle
+    face: { ratioMax: 0.2 },
+    // K16: bütçe
+    budget: { uiP95Ms: 1.5, frameRatioMin: 0.9, refreshRatioMin: 0.9, nodes: 20, connections: 10, boundRows: 6, sampleMs: 3_000 },
+    // K12: çevrimdışı akış sonunda dış ağ isteği 0 (localHosts/localSchemes yukarıda)
+    offlineMaxExternal: 0,
+    // K14: onay diyaloğu
+    confirm: { save: 'save', discard: 'discard', cancel: 'cancel' },
+  },
+  // Nesne operatörleri (line, text) beklentileri. Varsayılanlar src/operators/<id>/config.js ile aynı olmak zorunda
+  // değildir: testler ekledikten sonra store'daki parametreleri okur, bölgeyi onlardan kurar (ui.js ribbonRegion).
+  objects: {
+    names: { shape: 'Şekil', line: 'Çizgi', text: 'Metin' }, // Kütüphane/Outliner görünen adları
+    turkishGlyphs: 'ĞÜŞİÖÇ ğüşıöç', // K13: 12 glif hücresi
+    turkishGlyphCount: 12,
+    missingChar: '\u{1F600}', // atlasta olmayan karakter → tek warn, hata yok
   },
 
   // Test ses fikstürü (scripts/make-test-audio.mjs, F7 T3): 60 Hz bas darbesi, 2 Hz = 120 BPM. Çıktı gitignore'lu

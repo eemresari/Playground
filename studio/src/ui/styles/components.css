@@ -1,0 +1,246 @@
+/* Bileşen stilleri. Kaynak: docs/design/kaynak/dil/components/bundle.css (Button, Segmented, Param, SignalChip,
+   StatusLight) + Sahne görünümü A'daki liste satırı, hap sekme, bağla diyaloğu. Renk YALNIZ var(--token) (K11).
+   Önek: `st-`. Anlamsal durumlar ARIA ile (aria-pressed, aria-selected, aria-checked, aria-disabled), sınıf değil. */
+
+/* --- Ortak ---------------------------------------------------------------------------------------------------- */
+.st-root { color: var(--text); font: var(--type-body); }
+.st-mono { font: var(--type-value); font-variant-numeric: tabular-nums; }
+.st-meta { font: var(--type-meta); color: var(--muted); font-variant-numeric: tabular-nums; }
+.st-muted { color: var(--muted); }
+.st-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+/* Odak halkası: klavye ile gezinmede her etkileşimli öğede görünür (accent). */
+.st-btn:focus-visible, .btn:focus-visible, .tabs .tab:focus-visible, .signal-chip:focus-visible, .st-param-input:focus-visible, .st-seg button:focus-visible, .st-bind:focus-visible, .st-tabs [role="tab"]:focus-visible,
+.st-add:focus-visible, .st-chip-btn:focus-visible, .st-input:focus-visible, .st-select:focus-visible,
+.st-check:focus-visible, .st-color-btn:focus-visible, .st-lib-add:focus-visible, .st-linkbtn:focus-visible,
+[role="slider"]:focus-visible, [role="option"]:focus-visible, [role="listbox"]:focus-visible,
+.st-range:focus-visible, .st-switch:focus-visible, .st-toggle:focus-visible, .st-text:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+[role="option"]:focus-visible { outline-offset: -2px; }
+
+/* --- Button --------------------------------------------------------------------------------------------------- */
+.st-btn, .btn { height: var(--control-h); padding: 0 var(--space-3); border-radius: var(--radius-pill); border: 1px solid var(--line-2);
+  background: var(--raised); color: var(--text); font: 500 14px/20px var(--font-ui); display: inline-flex; align-items: center;
+  justify-content: center; gap: var(--space-1); cursor: pointer; white-space: nowrap; }
+.st-btn:hover:not(:disabled):not([aria-disabled="true"]), .btn:hover:not(:disabled):not([aria-disabled="true"]) { border-color: var(--muted); }
+.st-btn:disabled, .st-btn[aria-disabled="true"], .btn:disabled, .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
+.st-btn.primary, .btn-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.st-btn.danger, .btn-danger { background: transparent; color: var(--danger); border-color: var(--danger); }
+.st-btn.sm { height: var(--control-h-sm); padding: 0 var(--space-2); font: 500 12px/16px var(--font-mono); }
+.st-btn.block, .btn-block { width: 100%; }
+.st-btn.dashed, .btn-dashed { background: transparent; border-style: dashed; }
+.st-kbd { font: 500 11px/1 var(--font-mono); padding: 3px 6px; border-radius: var(--radius-sm); border: 1px solid currentColor; opacity: .75; }
+
+/* Metin düğmesi (Bağı kaldır, Düzeni sıfırla gibi ikincil eylem) */
+.st-linkbtn { border: 0; background: transparent; color: var(--muted); font: 500 12px/16px var(--font-mono); padding: 6px var(--space-1);
+  border-radius: var(--radius-sm); cursor: pointer; }
+.st-linkbtn:hover { color: var(--accent); }
+.st-linkbtn.danger:hover { color: var(--danger); }
+
+/* --- Segmented ------------------------------------------------------------------------------------------------ */
+.st-seg { display: inline-flex; padding: 4px; gap: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-pill); }
+.st-seg button { height: calc(var(--control-h) - 8px); padding: 0 14px; border: 0; border-radius: var(--radius-pill); background: transparent;
+  color: var(--muted); font: var(--type-label); cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-1); }
+.st-seg button:hover { color: var(--text); }
+.st-seg button[aria-pressed="true"] { background: var(--raised); color: var(--strong); box-shadow: inset 0 0 0 1px var(--line-2); }
+.st-seg .st-kbd { border: 0; padding: 0; opacity: 1; color: var(--muted); }
+
+/* Hap sekmeler: Sahne / Kütüphane (role=tablist > role=tab) */
+.st-tabs { display: flex; gap: 4px; padding: var(--space-2); border-bottom: 1px solid var(--line); }
+.st-tabs [role="tab"] { flex: 1; height: calc(var(--control-h) - 8px); border: 0; border-radius: var(--radius-pill); background: transparent;
+  color: var(--muted); font: var(--type-label); cursor: pointer; }
+.st-tabs [role="tab"]:hover { color: var(--text); }
+.st-tabs [role="tab"][aria-selected="true"] { background: var(--raised); color: var(--strong); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line-2); }
+
+/* --- SignalChip ----------------------------------------------------------------------------------------------- */
+.st-chip { --c: var(--sig-audio); display: inline-flex; align-items: center; gap: var(--space-1); height: var(--control-h-sm); padding: 0 var(--space-2);
+  border-radius: var(--radius-pill); border: 1px solid var(--c); color: var(--c); background: var(--panel);
+  font: 500 12px/16px var(--font-mono); white-space: nowrap; }
+.st-chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+.st-chip.audio { --c: var(--sig-audio); } .st-chip.hand { --c: var(--sig-hand); } .st-chip.pose { --c: var(--sig-pose); }
+.st-chip.phone { --c: var(--sig-phone); } .st-chip.lfo { --c: var(--sig-lfo); }
+/* Sinyal rengi sınıfları (çip, nokta, dolgu, çubuk için ortak `--c`): öğeye ekle. */
+.sig-audio { --c: var(--sig-audio); } .sig-hand { --c: var(--sig-hand); } .sig-pose { --c: var(--sig-pose); }
+.sig-phone { --c: var(--sig-phone); } .sig-lfo { --c: var(--sig-lfo); }
+
+/* --- StatusLight ---------------------------------------------------------------------------------------------- */
+.st-status { display: inline-flex; align-items: center; gap: 8px; font: var(--type-label); color: var(--text); white-space: nowrap; }
+.st-led { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); flex: none; box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--ok); }
+.st-led.ok { background: var(--ok); box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--ok); }
+.st-led.warn { background: var(--warn); box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--warn); }
+.st-led.danger { background: var(--danger); box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--danger); }
+.st-led.off { background: var(--line-2); box-shadow: none; }
+.st-status b { font: var(--type-value); font-size: 12px; color: var(--strong); font-variant-numeric: tabular-nums; }
+
+/* --- Panel iskeleti (dock paneli içeriği) --------------------------------------------------------------------- */
+.st-pane { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--panel); color: var(--text); font: var(--type-body); }
+.st-pane-h { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); padding: 14px var(--space-3);
+  border-bottom: 1px solid var(--line); flex: none; }
+.st-pane-h strong, .st-pane-h h2 { margin: 0; font: var(--type-title); color: var(--strong); }
+.st-pane-h small { font: var(--type-meta); color: var(--muted); }
+.st-pane-h.compact strong, .st-pane-h.compact h2 { font: var(--type-heading); }
+.st-pane-body { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+.st-pane-f { flex: none; margin-top: auto; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--line); display: grid; gap: var(--space-1);
+  font: var(--type-meta); color: var(--muted); }
+.st-pane-f span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-group-h { margin: 0; padding: var(--space-2) var(--space-3) 4px; font: var(--type-heading); color: var(--strong); }
+.st-empty { padding: var(--space-5) var(--space-3); text-align: center; color: var(--muted); font: var(--type-body); }
+.st-empty strong { display: block; margin-bottom: var(--space-1); font: var(--type-heading); color: var(--text); }
+.st-empty .st-btn { margin-top: var(--space-2); }
+
+/* --- Outliner (role=listbox > role=option) -------------------------------------------------------------------- */
+.st-list { list-style: none; margin: 0; padding: var(--space-2); display: flex; flex-direction: column; gap: 2px; }
+.st-list-h { font: var(--type-meta); color: var(--muted); padding: 4px 8px; }
+.st-row { display: flex; align-items: center; gap: 10px; height: var(--control-h); padding: 0 var(--space-2); border: 0; border-radius: 12px;
+  background: transparent; color: var(--text); font: 500 14px/20px var(--font-ui); text-align: left; cursor: pointer; width: 100%;
+  position: relative; user-select: none; box-sizing: border-box; }
+.st-row:hover { background: var(--raised); }
+.st-row svg, .st-row-icon { flex: none; width: 16px; height: 16px; stroke: var(--muted); fill: none; stroke-width: 1.6; }
+.st-row-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-row-dot { --c: var(--muted); flex: none; margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.st-row-meta { flex: none; margin-left: auto; font: 400 11px/16px var(--font-mono); color: var(--muted); }
+.st-row[aria-selected="true"] { background: var(--accent-soft); color: var(--strong); font-weight: 600; }
+.st-row[aria-selected="true"]:hover { background: var(--accent-soft); }
+.st-row[aria-selected="true"] svg, .st-row[aria-selected="true"] .st-row-icon { stroke: var(--accent); }
+.st-row.is-hidden { color: var(--muted); }
+.st-row-input { flex: 1; min-width: 0; height: calc(var(--control-h) - 10px); padding: 0 var(--space-1); border-radius: var(--radius-sm);
+  border: 1px solid var(--accent); background: var(--bg); color: var(--strong); font: inherit; }
+/* Sürükle-bırak: dragging satırı soluk, bırakma yeri çizgisi accent */
+.st-row.dragging { opacity: .45; }
+.st-row.drop-before::before, .st-row.drop-after::after { content: ""; position: absolute; left: var(--space-2); right: var(--space-2); height: 2px;
+  border-radius: 1px; background: var(--accent); }
+.st-row.drop-before::before { top: -2px; } .st-row.drop-after::after { bottom: -2px; }
+.st-add { margin: 8px var(--space-2) var(--space-2); width: calc(100% - 2 * var(--space-2)); height: var(--control-h); border-radius: var(--radius-pill);
+  border: 1px dashed var(--line-2); background: transparent; color: var(--text); font: 500 14px/20px var(--font-ui); cursor: pointer; }
+.st-add:hover { border-color: var(--accent); color: var(--accent); }
+
+/* --- Kütüphane ------------------------------------------------------------------------------------------------ */
+.st-search { padding: var(--space-2); }
+.st-input, .st-select { box-sizing: border-box; height: var(--control-h); width: 100%; padding: 0 var(--space-2); border-radius: var(--radius-pill);
+  border: 1px solid var(--line-2); background: var(--bg); color: var(--strong); font: 500 14px/20px var(--font-ui); }
+.st-input::placeholder { color: var(--muted); opacity: 1; }
+.st-input:hover, .st-select:hover { border-color: var(--muted); }
+.st-input:focus, .st-select:focus { border-color: var(--accent); }
+.st-input.mono, .st-select.mono { font: var(--type-value); }
+.st-select { appearance: none; padding-right: var(--space-4); cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+.st-select option { background: var(--raised); color: var(--text); }
+textarea.st-input { height: auto; min-height: calc(var(--control-h) * 2); padding: var(--space-1) var(--space-2); border-radius: 12px; resize: vertical; line-height: 20px; }
+.st-lib-item { display: flex; align-items: center; gap: 10px; min-height: var(--control-h); padding: 4px var(--space-2); border-radius: 12px; color: var(--text); }
+.st-lib-item:hover { background: var(--raised); }
+.st-lib-item[aria-selected="true"] { background: var(--accent-soft); color: var(--strong); }
+.st-lib-item svg { flex: none; width: 16px; height: 16px; stroke: var(--muted); fill: none; stroke-width: 1.6; }
+.st-lib-item .name { flex: 1; min-width: 0; font: 500 14px/20px var(--font-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-lib-item .desc { display: block; font: var(--type-meta); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-lib-add { flex: none; height: var(--control-h-sm); padding: 0 var(--space-2); border-radius: var(--radius-pill); border: 1px solid var(--accent);
+  background: transparent; color: var(--accent); font: 500 12px/16px var(--font-mono); cursor: pointer; }
+.st-lib-add:hover { background: var(--accent); color: var(--accent-ink); }
+
+/* --- Sinyal şeridi (role=list > role=listitem) ---------------------------------------------------------------- */
+.st-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px var(--space-3); margin: 0; padding: var(--space-2) var(--space-3); list-style: none; }
+.st-strip-h { font: 600 13px/18px var(--font-ui); color: var(--strong); margin-right: 4px; }
+.st-sig { --c: var(--sig-audio); display: inline-flex; align-items: center; gap: 8px; font: 500 12px/16px var(--font-mono); color: var(--c); white-space: nowrap; }
+.st-sig .bar { display: block; width: 64px; height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; position: relative; }
+.st-sig .bar > i { display: block; height: 100%; width: var(--v, 0%); background: var(--c); }
+.st-sig .beat { display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); opacity: .25; }
+.st-sig .beat.on { opacity: 1; }
+.st-sig b { font-weight: 500; color: var(--muted); }
+
+/* --- Param (Inspector satırı) --------------------------------------------------------------------------------- */
+.st-param { --c: var(--accent); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px var(--space-2); padding: 10px var(--space-3);
+  border-bottom: 1px solid var(--line); align-items: center; }
+.st-param:last-child { border-bottom: 0; }
+.st-param .lab { font: var(--type-label); color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+.st-param .val { font: var(--type-value); color: var(--strong); font-variant-numeric: tabular-nums; }
+.st-param.is-active { background: var(--accent-soft); }
+.st-param.is-active .lab { font-weight: 600; color: var(--strong); }
+.st-param.is-bound { --c: var(--sig-audio); }
+.st-param > .wide { grid-column: 1 / -1; min-width: 0; }
+.st-param .st-numin { width: 72px; height: var(--control-h-sm); padding: 0 var(--space-1); text-align: right; border-radius: var(--radius-sm);
+  border: 1px solid transparent; background: transparent; color: var(--strong); font: var(--type-value); font-variant-numeric: tabular-nums; }
+.st-param .st-numin:hover { border-color: var(--line-2); }
+.st-param .st-numin:focus { border-color: var(--accent); background: var(--bg); outline: none; }
+.st-hint { grid-column: 1 / -1; font: var(--type-meta); color: var(--muted); }
+
+/* Kaydırıcı: <div class="st-track" role="slider" tabindex="0"> (.fill, .knob) ya da yerel <input type=range class="st-range"> */
+.st-track { grid-column: 1 / -1; position: relative; height: 8px; margin: calc((var(--knob) - 8px) / 2) 0; border-radius: var(--radius-pill);
+  background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2); cursor: pointer; touch-action: none; outline-offset: 8px; }
+.st-track .fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--c); }
+.st-track .knob { position: absolute; top: 50%; width: var(--knob); height: var(--knob); margin: calc(var(--knob) / -2) 0 0 calc(var(--knob) / -2);
+  border-radius: 50%; background: var(--strong); box-shadow: 0 0 0 3px var(--panel); }
+.st-param.is-active .st-track .knob { box-shadow: 0 0 0 3px var(--accent-soft); }
+.st-track:hover .knob { box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px var(--line-2); }
+.st-track:focus-visible .knob { box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
+.st-track[aria-disabled="true"], .st-range:disabled { opacity: .45; cursor: default; }
+.st-range { grid-column: 1 / -1; width: 100%; height: var(--knob); margin: 0; accent-color: var(--c); background: transparent; }
+
+/* Onay kutusu / anahtar: <input type=checkbox class="st-check"> ya da <button role=switch class="st-switch"> */
+.st-check { appearance: none; width: 22px; height: 22px; margin: 0; border-radius: 6px; border: 1px solid var(--line-2); background: var(--raised);
+  display: inline-grid; place-content: center; cursor: pointer; }
+.st-check:hover { border-color: var(--muted); }
+.st-check:checked { background: var(--accent); border-color: var(--accent); }
+.st-check:checked::after { content: ""; width: 6px; height: 11px; margin-top: -2px; border: solid var(--accent-ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.st-switch, .st-toggle { position: relative; width: 44px; height: 24px; padding: 0; border-radius: var(--radius-pill); border: 1px solid var(--line-2); background: var(--raised); cursor: pointer; }
+.st-switch::after, .st-toggle-knob { content: ""; display: block; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); }
+.st-switch[aria-checked="true"], .st-toggle[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+.st-switch[aria-checked="true"]::after, .st-toggle[aria-checked="true"] .st-toggle-knob { left: 23px; background: var(--accent-ink); }
+
+/* Metin alanı (textarea.st-text) tabanı .st-input ile aynı */
+.st-text { box-sizing: border-box; width: 100%; padding: var(--space-1) var(--space-2); border: 1px solid var(--line-2); background: var(--bg); color: var(--strong);
+  font: 500 14px/20px var(--font-ui); }
+.st-text { border-radius: 12px; resize: vertical; line-height: 20px; min-height: 0; }
+.st-text:hover { border-color: var(--muted); }
+.st-text:focus { border-color: var(--accent); }
+.st-color-field { display: inline-flex; align-items: center; gap: var(--space-2); }
+
+/* Renk kutusu: 8 px köşeli (radius-sm); yerel <input type=color class="st-color"> ya da düğme .st-color-btn */
+.st-color, .st-color-btn { box-sizing: border-box; width: 56px; height: var(--control-h-sm); padding: 0; border-radius: var(--radius-sm);
+  border: 1px solid var(--line-2); background: var(--raised); cursor: pointer; }
+.st-color::-webkit-color-swatch-wrapper { padding: 3px; }
+.st-color::-webkit-color-swatch { border: 0; border-radius: 5px; }
+.st-color:hover, .st-color-btn:hover { border-color: var(--muted); }
+.st-color:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+
+/* Bağ satırı + Bağla düğmesi */
+.st-bindline { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); font: var(--type-meta); color: var(--muted); }
+.st-meter { flex: 1 1 60px; max-width: 110px; height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
+.st-meter i { display: block; height: 100%; background: var(--c); }
+.st-bind { grid-column: 1 / -1; justify-self: start; height: var(--control-h-sm); padding: 0 var(--space-2); border-radius: var(--radius-pill);
+  border: 1px dashed var(--line-2); background: transparent; color: var(--muted); font: 500 12px/16px var(--font-mono); cursor: pointer; }
+.st-bind:hover { color: var(--accent); border-color: var(--accent); }
+.st-param.is-active .st-bind { border-style: solid; border-color: var(--accent); color: var(--accent); }
+
+/* --- Bağla diyaloğu (role=dialog) ----------------------------------------------------------------------------- */
+.st-dialog { margin: 0 var(--space-2) var(--space-2); background: var(--raised); border: 1px solid var(--line-2); border-radius: var(--radius-md);
+  padding: 14px; display: flex; flex-direction: column; gap: var(--space-2); box-shadow: var(--shadow-pop); color: var(--text); }
+.st-dialog-h { font: 600 13px/18px var(--font-ui); color: var(--strong); margin: 0; }
+.st-dialog-grp { display: grid; gap: 8px; }
+.st-dialog-lab { font: 400 11px/16px var(--font-mono); color: var(--muted); }
+.st-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.st-chip-btn { --c: var(--sig-audio); height: var(--control-h-sm); padding: 0 var(--space-2); border-radius: var(--radius-pill); border: 1px solid var(--line-2);
+  background: transparent; color: var(--c); font: 500 12px/16px var(--font-mono); cursor: pointer; }
+.st-chip-btn:hover:not(:disabled) { border-color: var(--c); }
+.st-chip-btn[aria-pressed="true"], .st-chip-btn[aria-checked="true"], .st-chip-btn.is-selected { background: var(--c); border-color: var(--c); color: var(--sig-ink); }
+.st-chip-btn:disabled, .st-chip-btn[aria-disabled="true"] { opacity: .4; cursor: default; }
+.st-dialog-rows { display: grid; grid-template-columns: 1fr auto; gap: 8px var(--space-2); align-items: center; font: var(--type-label);
+  border-top: 1px solid var(--line-2); padding-top: var(--space-2); }
+.st-dialog-rows .st-input, .st-dialog-rows .st-select { width: 120px; height: var(--control-h-sm); font: 500 12px/16px var(--font-mono); }
+.st-dialog-rows .st-select { padding-right: var(--space-3); }
+.st-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.st-dialog-actions .st-btn:first-child:not(.primary) { background: var(--panel); }
+
+/* --- Küçük rozet / durum satırı ------------------------------------------------------------------------------- */
+.st-badge { display: inline-flex; align-items: center; padding: 4px 8px; border-radius: var(--radius-sm); background: var(--bg); color: var(--muted);
+  font: 500 11px/16px var(--font-mono); }
+.st-kv { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1) var(--space-2); font: var(--type-label); }
+.st-kv > :nth-child(odd) { color: var(--muted); }
+.st-kv > :nth-child(even) { font: var(--type-value); font-size: 12px; color: var(--strong); text-align: right; }
+
+/* Uyarı / durum çubuğu iletisi */
+.st-note { padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--bg); border: 1px solid var(--line-2); font: var(--type-meta); color: var(--text); }
+.st-note[data-level="warn"] { border-color: var(--warn); color: var(--warn); }
+.st-note[data-level="error"] { border-color: var(--danger); color: var(--danger); }
+
+@media (prefers-reduced-motion: reduce) {
+  .st-root *, .st-pane *, .st-dialog * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}

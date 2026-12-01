@@ -1,0 +1,19 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-11-30T19:52:00Z" },
+  "title": "Stüdyo · Sahne Görünümü",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": { "x": 0, "y": 0, "w": 1440, "h": 900, "title": "A · Üç panel (bağla menüsü)", "expand": "fill" },
+    "Raf.dc.html": { "x": 1520, "y": 0, "w": 1440, "h": 900, "title": "B · Sinyal rafı (sürükle bırak)", "expand": "fill" },
+    "Odak.dc.html": { "x": 3040, "y": 0, "w": 1440, "h": 900, "title": "C · Sahne odaklı (öğrenme modu)", "expand": "fill" }
+  },
+  "order": ["Main.dc.html", "Raf.dc.html", "Odak.dc.html"],
+  "notes": {
+    "baslik": { "x": 0, "y": -300, "text": "Sahne görünümü: üç düzen, üç bağlama akışı", "kind": "title1", "maxW": 4480 }
+  },
+  "designSystems": [
+    { "title": "Stüdyo", "namespace": "studyo", "artifact": "https://claude.ai/artifact/JvM5f1YH1rwdsZZ6v9jq8Q", "version": "1796067655-77fc", "copiedAt": "2026-11-30T19:52:00Z" }
+  ]
+}

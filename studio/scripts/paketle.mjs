@@ -1,11 +1,12 @@
 // paketle.mjs — `npm run paketle`: çift tıkla açılan uygulama (ADR-0014). Yalnız Node, kabuk komutu yok.
 // legacy/app/scripts/paketle.mjs'ten kopyalandı; model/MediaPipe denetimleri F5'te yok.
-// 1) vite build (her zaman taze)  2) electron-builder (dir hedefi, bu platform için).
+// 1) vite build --mode paket (her zaman taze; test kancası kodu derlemeden çıkar, ADR-0016 §3, K18)  2) electron-builder (dir hedefi, bu platform için).
 // Çıktı: studio/release/ (gitignore'da). Çapraz paketleme yok: Windows paketi Windows'ta, macOS paketi macOS'ta.
 import { existsSync, lstatSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shell } from '../electron/config.js';
+import { findWords } from '../electron/lib/distScan.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const say = (m) => console.log(`[paketle] ${m}`);
@@ -14,12 +15,17 @@ const die = (m) => {
   process.exit(1);
 };
 
-say('vite build…');
+say(`vite build (--mode ${shell.build.packMode})…`);
 const t0 = performance.now();
 const { build: viteBuild } = await import('vite');
-await viteBuild({ root, logLevel: 'warn' });
+await viteBuild({ root, mode: shell.build.packMode, logLevel: 'warn' });
 for (const page of [shell.protocol.index, shell.projector.page]) {
   if (!existsSync(resolve(root, shell.protocol.distDir, page))) die(`dist/ içinde sayfa yok: ${page}`);
+}
+// K18: paket derlemesinde test kancası dizgesi 0 olmalı; yoksa paketlenmez (kancalar pakete sızmasın).
+const leaks = findWords(resolve(root, shell.protocol.distDir), shell.build.hookStrings);
+if (leaks.length) {
+  die(`paket derlemesinde test kancası dizgesi kaldı: ${leaks.map((l) => `${l.word} (${l.file})`).join(', ')}`);
 }
 
 say(`electron-builder (${process.platform}, dir)…`);

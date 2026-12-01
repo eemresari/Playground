@@ -1,4 +1,6 @@
 // perf-core.test.js: K12 (Node, 1000 düğüm, 500 bağlantı). Sonuç konsola; eşikler fixtures.js `perf`'te.
+// Süre ölçen test: `npm test` bunu diğer dosyalar bittikten sonra tek başına koşar (`test:perf`), çünkü 40 dosyalık
+// paralel koşuda CPU paylaşımı p95 ölçümünü bozuyordu (F6, 2026-12-01: tek başına node.add p95 0,33 ms, paralelde 2-2,9 ms).
 import { describe, it, expect } from 'vitest';
 import { performance } from 'node:perf_hooks';
 import { createStore } from '../../../src/core/graph/index.js';

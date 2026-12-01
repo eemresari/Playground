@@ -1,7 +1,9 @@
 // platform/index.js — platform adaptörü seçimi (ADR-0016 §3). main.js çağırır ve çekirdeğe enjekte eder; çekirdek
 // (core/**) bu klasörü içe aktarmaz.
 // Arayüz: { kind, autosave: { read, write, flush, keepCorrupt }, project: { open, save, reset, opened }, notify,
-// onBeforeClose } (ADR yüzüne ek: project.reset — yeni projede Electron'un tuttuğu son yolu unutturur;
+// onBeforeClose, settings: { get, set }, confirmUnsaved({ name }) → 'save'|'discard'|'cancel', setDirty(bool) }
+// (F6 T5 eki: settings kullanıcı ayarı, proje dosyası değil; confirmUnsaved yalnız Yeni/Aç'ta sorulur; setDirty macOS
+// belge noktası. ADR yüzüne ek: project.reset — yeni projede Electron'un tuttuğu son yolu unutturur;
 // project.opened — açılan dosya yüklenince onu mevcut proje yapar (yüklenemezse çağrılmaz); onBeforeClose —
 // kapanışta otomatik kayıt boşaltması için tek kanca.)
 import { createBrowserPlatform } from './browser.js';

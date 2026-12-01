@@ -1,6 +1,8 @@
 // platform/electron.js — Electron adaptörü (ADR-0016 §3). Native yetenekler preload'un açtığı window.studioHost
 // üzerinden ana süreçtedir: otomatik kayıt userData/projeler/ altında atomik yazım, aç/kaydet native diyalog.
 // Renderer dosya yolu görmez/göndermez. studioHost yanıtları { ok, value } | { ok: false, error } → burada açılır.
+// Kullanıcı ayarları renderer'ın localStorage'ıdır (studio://app origin'i kalıcı), ana sürece gitmez.
+import { createSettings } from './settings.js';
 
 /** Ana sürecin kapanışta gönderdiği komut (electron/config.js close.flushCommand ile aynı). */
 export const FLUSH_COMMAND = 'flush';
@@ -16,8 +18,12 @@ export function unwrap(res) {
  * @param {object} [env]
  * @param {Console} [env.console]
  * @param {object} [env.target] pagehide dinleyicisinin bağlandığı pencere (yeniden yükleme)
+ * @param {Storage} [env.storage] ayarlar için localStorage
  */
-export function createElectronPlatform(host, { console: out = globalThis.console, target = globalThis.window } = {}) {
+export function createElectronPlatform(
+  host,
+  { console: out = globalThis.console, target = globalThis.window, storage = globalThis.localStorage } = {},
+) {
   const closeHandlers = new Set();
   const runClose = () => {
     for (const fn of closeHandlers) {
@@ -80,6 +86,26 @@ export function createElectronPlatform(host, { console: out = globalThis.console
       const fn = level === 'error' ? out.error : level === 'warn' ? out.warn : out.info;
       fn.call(out, `[studio] ${message}`);
       Promise.resolve(host.notify(level, message)).catch(() => {});
+    },
+    /** Kullanıcı ayarları (localStorage, JSON). Proje dosyası değil. */
+    settings: createSettings({ storage, console: out }),
+    /**
+     * Kaydedilmemiş değişiklik onayı: ana süreçte yerel diyalog (Kaydet / Kaydetme / Vazgeç). Hata → 'cancel'
+     * (belirsizlikte çalışma kaybedilmez).
+     * @returns {Promise<'save'|'discard'|'cancel'>}
+     */
+    async confirmUnsaved({ name } = {}) {
+      try {
+        const v = unwrap(await host.confirmUnsaved(String(name ?? '')));
+        return v === 'save' || v === 'discard' ? v : 'cancel';
+      } catch (e) {
+        out.error('[studio] onay diyaloğu açılamadı:', e);
+        return 'cancel';
+      }
+    },
+    /** Belge "değişti" işareti (macOS pencere noktası). Hata yutulur. */
+    setDirty(dirty) {
+      Promise.resolve(host.setDocumentEdited?.(Boolean(dirty))).catch(() => {});
     },
     /**
      * Pencere kapanırken (ana süreç 'flush' komutu) ya da sayfa yeniden yüklenirken (pagehide) çağrılır.

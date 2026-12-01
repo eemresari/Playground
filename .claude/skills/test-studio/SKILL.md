@@ -13,6 +13,7 @@ description: Stüdyo projesinin test tarifi - birim (Vitest) ve e2e (Playwright,
 |---|---|---|
 | Build | `npm run build` | |
 | Birim testleri | `npm test` (Vitest 5, `test/unit/**/*.test.js`, Node ortamı) | ~0,5 s |
+| Perf testi | `npm run test:perf` (`npm test` sonunda ayrı koşar: `perf-core` paralel koşuda gürültülü, eşik aynı; tek başına tekrar için bunu kullan) | |
 | E2E Chromium | `npm run test:e2e` (Playwright 1.65, `--project=chromium`) | ~1,2 dk |
 | Baseline güncelle | `npm run test:e2e:update` (`--update-snapshots=all`) | |
 | Tek test tekrar | `npx playwright test -g "E3" --repeat-each=10` | |

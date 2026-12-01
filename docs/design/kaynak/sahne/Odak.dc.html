@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Sahne görünümü · C</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;family=DM+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#0b0d10}
+a{color:#6b8cff}a:hover{color:#9db1ff}
+</style>
+</helmet>
+<div style="min-height: 900px; background: #0b0d10; color: #cdd3dc; font-family: Manrope, 'Segoe UI', system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; gap: 12px; padding: 12px; box-sizing: border-box;">
+
+  <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 8px 8px 8px 18px; background: #11141a; border: 1px solid #222731; border-radius: 999px;">
+    <span style="font-weight: 700; font-size: 16px; color: #eef2f7;">Stüdyo</span>
+    <span style="font: 400 12px 'DM Mono', monospace; color: #8590a0;">Gece Provası · Sahne 1</span>
+    <div style="flex: 1;"></div>
+    <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px;"><i style="width: 9px; height: 9px; border-radius: 50%; background: #4fc08d;"></i>Kamera</span>
+    <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px;"><i style="width: 9px; height: 9px; border-radius: 50%; background: #4fc08d;"></i>Projektör</span>
+    <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px;"><i style="width: 9px; height: 9px; border-radius: 50%; background: #e0b341;"></i>Maske 16 fps</span>
+    <div role="group" aria-label="Önizleme görünümü" style="display: inline-flex; padding: 4px; gap: 2px; background: #0b0d10; border: 1px solid #222731; border-radius: 999px;">
+      <button style="height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: #171b22; color: #eef2f7; font: 500 13px Manrope, sans-serif;">Simülasyon</button>
+      <button style="height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: #8590a0; font: 500 13px Manrope, sans-serif;">Maske</button>
+      <button style="height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: #8590a0; font: 500 13px Manrope, sans-serif;">Çıktı</button>
+    </div>
+    <button style="height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid #6b8cff; background: #6b8cff; color: #0b1030; font: 600 14px Manrope, sans-serif;">Tetikle · Space</button>
+    <button style="height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid #ff5d5d; background: transparent; color: #ff5d5d; font: 500 14px Manrope, sans-serif;">Karart · B</button>
+  </header>
+
+  <div style="flex: 1 1 auto; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start;">
+    <section style="flex: 999 1 620px; min-width: 0; position: relative; background: #000000; border: 1px solid #222731; border-radius: 16px; overflow: hidden; aspect-ratio: 16 / 9; max-width: 100%;">
+      <svg viewBox="0 0 1600 900" width="100%" height="100%" aria-hidden="true" style="display: block;">
+        <rect width="1600" height="900" fill="#000000"/>
+        <g fill="none" stroke="#b48cff" stroke-opacity="0.55" stroke-width="6"><circle cx="800" cy="250" r="70"/><path d="M690 780 V470 a110 110 0 0 1 220 0 V780"/></g>
+        <path d="M80 520 C 200 420, 280 620, 400 520 S 600 380, 720 520 S 920 660, 1040 520 S 1240 400, 1360 520 S 1480 600, 1520 540" fill="none" stroke="#ffb347" stroke-width="10" stroke-linecap="round"/>
+        <rect x="64" y="400" width="1472" height="240" rx="16" fill="none" stroke="#6b8cff" stroke-width="3" stroke-dasharray="14 10"/>
+        <g fill="#39c5cf"><circle cx="940" cy="330" r="6"/><circle cx="990" cy="290" r="4"/><circle cx="1030" cy="360" r="5"/><circle cx="660" cy="300" r="4"/></g>
+        <g fill="none" stroke="#39c5cf" stroke-width="4"><circle cx="1180" cy="230" r="34"/><path d="M1160 230 h40 M1180 210 v40"/></g>
+      </svg>
+      <span style="position: absolute; left: 4.5%; top: 41%; font: 600 12px 'DM Mono', monospace; color: #0b1030; background: #6b8cff; padding: 4px 10px; border-radius: 999px;">Ses Çizgisi</span>
+      <span style="position: absolute; right: 18px; top: 18px; font: 500 11px 'DM Mono', monospace; color: #8590a0; background: #0b0d10; padding: 4px 10px; border-radius: 999px;">Yüz koruma açık</span>
+    </section>
+
+    <aside style="flex: 1 1 340px; max-width: 380px; display: flex; flex-direction: column; gap: 12px;">
+      <div style="background: #11141a; border: 1px solid #222731; border-radius: 16px; overflow: hidden;">
+        <div style="padding: 14px 18px; border-bottom: 1px solid #222731; display: flex; justify-content: space-between; align-items: baseline;"><strong style="font-size: 18px; color: #eef2f7;">Ses Çizgisi</strong><span style="font: 400 12px 'DM Mono', monospace; color: #8590a0;">çizgi</span></div>
+        <div style="display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; padding: 12px 18px; border-bottom: 1px solid #222731;">
+          <span style="font-weight: 500; font-size: 13px;">Kalınlık</span><span style="font: 500 12px 'DM Mono', monospace; color: #ffb347;">Ses · Bas</span>
+          <div style="grid-column: 1 / -1; position: relative; height: 8px; border-radius: 999px; background: #171b22;"><i style="position: absolute; left: 0; top: 0; bottom: 0; width: 72%; border-radius: 999px; background: #ffb347;"></i></div>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; padding: 12px 18px; border-bottom: 1px solid #222731;">
+          <span style="font-weight: 500; font-size: 13px;">Hız</span><span style="font: 500 12px 'DM Mono', monospace; color: #39c5cf;">El · Y</span>
+          <div style="grid-column: 1 / -1; position: relative; height: 8px; border-radius: 999px; background: #171b22;"><i style="position: absolute; left: 0; top: 0; bottom: 0; width: 58%; border-radius: 999px; background: #39c5cf;"></i></div>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; padding: 12px 18px; background: #19213d;">
+          <span style="font-weight: 600; font-size: 13px; color: #eef2f7;">Uzunluk</span><span style="font: 500 12px 'DM Mono', monospace; color: #6b8cff;">öğreniyor…</span>
+          <div style="grid-column: 1 / -1; position: relative; height: 8px; border-radius: 999px; background: #171b22;"><i style="position: absolute; left: 0; top: 0; bottom: 0; width: 68%; border-radius: 999px; background: #6b8cff;"></i></div>
+        </div>
+      </div>
+
+      <div role="dialog" aria-label="Uzunluk için sinyal öğren" style="background: #171b22; border: 1px solid #6b8cff; border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px;">
+        <div style="display: flex; align-items: center; gap: 10px;"><i style="width: 10px; height: 10px; border-radius: 50%; background: #6b8cff; box-shadow: 0 0 0 4px #19213d;"></i><strong style="font-size: 15px; color: #eef2f7;">Öğrenme modu</strong></div>
+        <p style="margin: 0; font-size: 13px; line-height: 20px;">Uzunluğu neyle sürmek istiyorsan onu oynat: elini aç-kapa, bir ses çal ya da telefondaki bir fader'ı kaydır. En çok hareket eden sinyal öne geçer.</p>
+        <div style="display: grid; gap: 8px;">
+          <div style="display: grid; grid-template-columns: 120px 1fr 44px; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: #0f2a2d; border: 1px solid #39c5cf;">
+            <span style="font: 500 12px 'DM Mono', monospace; color: #39c5cf;">El · Kıstırma</span><i style="display: block; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #39c5cf 92%, #11141a 92%);"></i><span style="font: 500 12px 'DM Mono', monospace; color: #eef2f7; text-align: right;">92%</span>
+          </div>
+          <div style="display: grid; grid-template-columns: 120px 1fr 44px; align-items: center; gap: 10px; padding: 8px 10px;">
+            <span style="font: 500 12px 'DM Mono', monospace; color: #ffb347;">Ses · Tiz</span><i style="display: block; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #ffb347 31%, #11141a 31%);"></i><span style="font: 500 12px 'DM Mono', monospace; color: #8590a0; text-align: right;">31%</span>
+          </div>
+          <div style="display: grid; grid-template-columns: 120px 1fr 44px; align-items: center; gap: 10px; padding: 8px 10px;">
+            <span style="font: 500 12px 'DM Mono', monospace; color: #b48cff;">Beden · Hareket</span><i style="display: block; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #b48cff 12%, #11141a 12%);"></i><span style="font: 500 12px 'DM Mono', monospace; color: #8590a0; text-align: right;">12%</span>
+          </div>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px;">
+          <button style="height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid #2e3440; background: #11141a; color: #cdd3dc; font: 500 14px Manrope, sans-serif;">Listeden seç</button>
+          <button style="height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid #2e3440; background: #11141a; color: #cdd3dc; font: 500 14px Manrope, sans-serif;">Vazgeç · Esc</button>
+          <button style="height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid #6b8cff; background: #6b8cff; color: #0b1030; font: 600 14px Manrope, sans-serif;">El · Kıstırma'yı bağla</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <section aria-label="Katmanlar" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; background: #11141a; border: 1px solid #222731; border-radius: 16px; padding: 10px;">
+    <button style="flex: 0 1 200px; display: grid; gap: 6px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid #6b8cff; background: #19213d; color: #eef2f7; font: 600 13px Manrope, sans-serif;">Ses Çizgisi<span style="font: 400 11px 'DM Mono', monospace; color: #8590a0;">2 bağ · opaklık 100%</span><i style="display: block; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #ffb347 50%, #39c5cf 50%);"></i></button>
+    <button style="flex: 0 1 200px; display: grid; gap: 6px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid #2e3440; background: #171b22; color: #cdd3dc; font: 600 13px Manrope, sans-serif;">Silüet Işığı<span style="font: 400 11px 'DM Mono', monospace; color: #8590a0;">1 bağ · opaklık 60%</span><i style="display: block; height: 4px; border-radius: 2px; background: #b48cff;"></i></button>
+    <button style="flex: 0 1 200px; display: grid; gap: 6px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid #2e3440; background: #171b22; color: #cdd3dc; font: 600 13px Manrope, sans-serif;">Parçacık Bulutu<span style="font: 400 11px 'DM Mono', monospace; color: #8590a0;">1 bağ · opaklık 80%</span><i style="display: block; height: 4px; border-radius: 2px; background: #39c5cf;"></i></button>
+    <button style="flex: 0 1 200px; display: grid; gap: 6px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid #2e3440; background: #171b22; color: #8590a0; font: 600 13px Manrope, sans-serif;">duvar_dongu.mp4<span style="font: 400 11px 'DM Mono', monospace;">gizli</span><i style="display: block; height: 4px; border-radius: 2px; background: #2e3440;"></i></button>
+    <button style="flex: 0 0 auto; padding: 0 18px; border-radius: 12px; border: 1px dashed #2e3440; background: transparent; color: #cdd3dc; font: 500 14px Manrope, sans-serif;">+ Nesne</button>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

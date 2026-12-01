@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { existsSync, mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { keepCorruptSync, readText, readTextSync, writeAtomic, writeAtomicSync } from './files.js';
-import { checkText, displayName, notifyArgs, openedToken, sanitizeFileName, saveOptions, savePath, senderAllowed } from './ipcRules.js';
+import { checkText, confirmChoice, confirmOptions, displayName, notifyArgs, openedToken, sanitizeFileName, saveOptions, savePath, senderAllowed } from './ipcRules.js';
 
 /**
  * @param {object} deps
@@ -171,6 +171,20 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
   handle(C.projectReset, (event) => {
     lastPath.delete(event.sender.id);
     pendingOpen.delete(event.sender.id);
+    return ok();
+  });
+
+  // Kaydedilmemiş değişiklik: yerel diyalog (Kaydet / Kaydetme / Vazgeç). Çağrı anında dialog'dan okunur (e2e taklidi).
+  handle(C.confirmUnsaved, async (_e, name) => {
+    const cfg = shell.ipc.confirmUnsaved;
+    const res = await withWindow('showMessageBox', confirmOptions(name, cfg, shell.files.defaultName));
+    return ok(confirmChoice(res?.response, cfg));
+  });
+
+  // macOS: pencere başlığındaki "belge değişti" noktası (diğer platformlarda setDocumentEdited işlemsizdir)
+  handle(C.documentEdited, (_e, dirty) => {
+    const w = controlWindow();
+    if (typeof w?.setDocumentEdited === 'function') w.setDocumentEdited(dirty === true); // @platform darwin
     return ok();
   });
 

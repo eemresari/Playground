@@ -8,8 +8,9 @@ import { e2e } from '../e2e.config.js';
 
 const P = e2e.electron.projector;
 const D = e2e.electron.fakeDisplays;
-// preload.cjs'in açtığı TAM liste (ADR-0016 §3); yenisi eklenirse bilinçli güncellenir
-const STUDIO_HOST_KEYS = ['autosaveFlush', 'autosaveKeepCorrupt', 'autosaveRead', 'autosaveWrite', 'notify', 'onCommand', 'projectOpen', 'projectOpened', 'projectReset', 'projectSave'].sort();
+// preload.cjs'in açtığı TAM liste (ADR-0016 §3); yenisi eklenirse bilinçli güncellenir.
+// F6a K14 (T5/T6) iki anahtar ekledi: confirmUnsaved (yerel "kaydedilmemiş değişiklik" diyaloğu), setDocumentEdited (macOS başlık noktası).
+const STUDIO_HOST_KEYS = ['autosaveFlush', 'autosaveKeepCorrupt', 'autosaveRead', 'autosaveWrite', 'confirmUnsaved', 'notify', 'onCommand', 'projectOpen', 'projectOpened', 'projectReset', 'projectSave', 'setDocumentEdited'].sort();
 
 test.describe('E42 Electron projektör', () => {
   test('E42 iki ekran: ekran 2\'de çerçevesiz, ≤ 2 s bağlı, çıktı siyah', async ({ studio }) => {

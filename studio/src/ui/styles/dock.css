@@ -1,0 +1,119 @@
+/* dockview teması "Playground" (dockview-core 8.11.0). Renk YALNIZ var(--token) (K11).
+   Kullanım (src/ui/app.js): createDockview(el, { theme: { name: 'playground', className: 'dockview-theme-playground',
+   colorScheme: 'dark', gap: 12 }, ... }). `gap` gruplar arası 12 px'i dockview'a bırakır (düzen hesabında sayılır);
+   ayraç (sash) bu boşlukta durur. Paneller 16 px köşeli kartlar: panel zemini, line kenar, başlık şeridi 44 px.
+   dockview'ın kendi CSS'i yalnız UMD girişindeki <style> enjeksiyonuyla gelir (R1); bu dosya onu geçersiz kılar, bu yüzden
+   seçiciler `.dockview-theme-playground` önekiyle (özgüllük) yazılır. */
+
+.dockview-theme-playground {
+  color-scheme: dark;
+
+  /* Zemin ve yüzeyler */
+  --dv-group-view-background-color: var(--panel);
+  --dv-tabs-and-actions-container-background-color: var(--panel);
+  --dv-activegroup-visiblepanel-tab-background-color: transparent;
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-visiblepanel-tab-background-color: transparent;
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-tab-divider-color: transparent;
+  --dv-activegroup-visiblepanel-tab-color: var(--strong);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--strong);
+  --dv-activegroup-hiddenpanel-tab-color: var(--muted);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--muted);
+  --dv-separator-border: transparent;
+  --dv-paneview-header-border-color: var(--line);
+  --dv-paneview-active-outline-color: var(--accent);
+
+  /* Ölçüler */
+  --dv-tabs-and-actions-container-height: 44px;
+  --dv-tabs-and-actions-container-font-size: 15px;
+  --dv-tab-font-size: 15px;
+  --dv-border-radius: var(--radius-md);
+  --dv-tab-border-radius: var(--radius-pill);
+  --dv-tab-margin: 0;
+  --dv-spacing-padding: 0px;
+  --dv-sash-border-radius: var(--radius-pill);
+  --dv-dropdown-border-radius: var(--radius-sm);
+
+  /* Ayraç: boşlukta görünmez, üzerine gelince/sürüklerken accent (yakalama alanı aşağıda ≥ 8 px) */
+  --dv-sash-color: transparent;
+  --dv-active-sash-color: var(--accent);
+  --dv-active-sash-transition-duration: 0.12s;
+  --dv-active-sash-transition-delay: 0s;
+
+  /* Sürükle-bırak ipucu: accent-soft zemin + accent çerçeve */
+  --dv-drag-over-background-color: color-mix(in srgb, var(--accent-soft) 78%, transparent);
+  --dv-drag-over-border-color: var(--accent);
+  --dv-drag-over-border: 1px solid var(--accent);
+  --dv-edge-dock-indicator-color: var(--accent);
+  --dv-dnd-compass-color: var(--accent);
+  --dv-dnd-compass-cell-color: color-mix(in srgb, var(--accent-soft) 70%, transparent);
+  --dv-dnd-compass-edge-cell-color: color-mix(in srgb, var(--accent-soft) 50%, transparent);
+  --dv-dnd-compass-active-cell-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  --dv-smart-guides-color: var(--accent);
+  --dv-smart-guides-preview-color: color-mix(in srgb, var(--accent-soft) 70%, transparent);
+
+  /* Kayan grup, menü, kaydırma çubuğu */
+  --dv-floating-border: 1px solid var(--line-2);
+  --dv-floating-group-border: 1px solid var(--line-2);
+  --dv-floating-box-shadow: var(--shadow-pop);
+  --dv-floating-titlebar-background-color: var(--raised);
+  --dv-floating-titlebar-border-bottom: 1px solid var(--line);
+  --dv-icon-hover-background-color: var(--raised);
+  --dv-context-menu-background-color: var(--raised);
+  --dv-context-menu-color: var(--text);
+  --dv-tabs-container-scrollbar-color: var(--line-2);
+  --dv-scrollbar-background-color: var(--line-2);
+
+  box-sizing: border-box;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+}
+.dockview-theme-playground .dv-dockview { background-color: var(--bg); }
+
+/* Panel kartı: groupview 16 px köşe, line kenar, panel zemini (renderer:'always' kaplaması da aynı köşeyi izler) */
+.dockview-theme-playground .dv-groupview { border: 1px solid var(--line); border-radius: var(--radius-md); box-sizing: border-box;
+  background-color: var(--panel); }
+.dockview-theme-playground .dv-groupview.dv-active-group { border-color: var(--line-2); }
+.dockview-theme-playground .dv-groupview > .dv-content-container { background-color: var(--panel); border-bottom-left-radius: var(--radius-md);
+  border-bottom-right-radius: var(--radius-md); }
+.dockview-theme-playground .dv-render-overlay { border-bottom-left-radius: var(--radius-md); border-bottom-right-radius: var(--radius-md); }
+.dockview-theme-playground .dv-resize-container { border-radius: var(--radius-md) !important; border: 0; }
+.dockview-theme-playground .dv-drop-target-anchor { border-radius: var(--radius-md); }
+
+/* Başlık şeridi: panel başlığı gibi (title stili), altta line ayırıcı */
+.dockview-theme-playground .dv-groupview .dv-tabs-and-actions-container { padding: 0 var(--space-2) 0 var(--space-3); border-bottom: 1px solid var(--line);
+  border-top-left-radius: var(--radius-md); border-top-right-radius: var(--radius-md); align-items: center; }
+.dockview-theme-playground .dv-tabs-overflow-container, .dockview-theme-playground .dv-tabs-overflow-dropdown-default { height: unset !important; }
+.dockview-theme-playground .dv-tab { height: calc(var(--dv-tabs-and-actions-container-height) - 12px); margin: 6px 0; padding: 0 var(--space-2);
+  display: flex; align-items: center; border-radius: var(--radius-pill); font: 500 15px/20px var(--font-ui); color: var(--muted); }
+.dockview-theme-playground .dv-tab:first-child { margin-left: calc(var(--space-2) * -1); }
+.dockview-theme-playground .dv-tab:hover { color: var(--text); }
+.dockview-theme-playground .dv-tab.dv-active-tab { color: var(--strong); font-weight: 700; }
+.dockview-theme-playground .dv-tab.dv-active-tab, .dockview-theme-playground .dv-tab.dv-inactive-tab { background: transparent; }
+/* Birden çok sekme: etkin sekme raised hap */
+.dockview-theme-playground .dv-tabs-and-actions-container:not(.dv-single-tab) .dv-tab.dv-active-tab { background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line-2); }
+.dockview-theme-playground .dv-tab:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.dockview-theme-playground .dv-tab:focus-visible::after, .dockview-theme-playground .dv-tab:has(:focus-visible)::after { outline: 0 !important; }
+.dockview-theme-playground .dv-tab .dv-default-tab-action { color: var(--muted); border-radius: var(--radius-sm); }
+.dockview-theme-playground .dv-tab .dv-default-tab-action:hover { color: var(--strong); }
+.dockview-theme-playground .dv-tab .dv-svg { height: 8px; width: 8px; }
+.dockview-theme-playground .dv-void-container { min-width: 0; }
+.dockview-theme-playground .dv-watermark { color: var(--muted); }
+
+/* Ayraç: ≥ 8 px yakalama alanı (gap 12 px içinde ortalı); çizgi yalnız hover/sürüklemede */
+.dockview-theme-playground .dv-split-view-container.dv-horizontal > .dv-sash-container > .dv-sash { width: 8px; margin-left: -2px; }
+.dockview-theme-playground .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash { height: 8px; margin-top: -2px; }
+.dockview-theme-playground .dv-sash { border-radius: var(--radius-pill); }
+.dockview-theme-playground .dv-sash:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+
+/* Bağlam menüsü */
+.dockview-theme-playground .dv-context-menu-container, .dockview-theme-playground .dv-tabs-overflow-dropdown-root {
+  background: var(--raised); color: var(--text); border: 1px solid var(--line-2); border-radius: var(--radius-sm); box-shadow: var(--shadow-pop); }
+
+@media (prefers-reduced-motion: reduce) {
+  .dockview-theme-playground *, .dockview-theme-playground *::before, .dockview-theme-playground *::after {
+    transition-duration: 0s !important; transition-delay: 0s !important; animation: none !important; }
+}

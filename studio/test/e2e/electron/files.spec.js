@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect, waitReady } from '../helpers/studio.js';
-import { queueSave, queueOpen, dialogCalls, closeControlWindow, clickMenu } from '../helpers/electron.js';
+import { queueSave, queueOpen, queueMessage, dialogCalls, closeControlWindow, clickMenu } from '../helpers/electron.js';
 import { config } from '../../../src/config.js';
 import { e2e } from '../e2e.config.js';
 
@@ -105,11 +105,13 @@ test.describe('E41 Electron dosya', () => {
     const s = await studio.open();
     await buildGraph(s.api);
     const before = await s.api.state();
-    const o = await s.api.openProject(); // kuyruk boş → iptal
+    // F6 K14: proje kirli (buildGraph) → Aç önce "kaydedilmemiş değişiklik" sorar; "Kaydetme" (1) → devam, açma diyaloğu iptal
+    await queueMessage(s.electron.app, 1);
+    const o = await s.api.openProject(); // açma kuyruğu boş → iptal
     expect(o).toMatchObject({ ok: false, canceled: true });
     expect(await s.api.state()).toEqual(before);
     const calls = await dialogCalls(s.electron.app);
-    expect(calls.map((c) => c.type)).toEqual(['open']);
+    expect(calls.map((c) => c.type), 'önce onay, sonra açma diyaloğu').toEqual(['message', 'open']);
   });
 
   test('E41 bozuk proje dosyası açılmaz: hata bildirilir, durum değişmez', async ({ studio }) => {
@@ -121,6 +123,7 @@ test.describe('E41 Electron dosya', () => {
       const bad = join(dir, 'bozuk.studyo');
       writeFileSync(bad, '{"format":"yanlis"');
       await queueOpen(s.electron.app, bad);
+      await queueMessage(s.electron.app, 1); // F6 K14: kirli proje → "Kaydetme" (discard) ile devam
       const r = await s.api.openProject();
       expect(r.ok, 'bozuk dosya reddedilmeli').toBe(false);
       expect(r.error?.message ?? '', 'Türkçe hata iletisi').toMatch(/açılamadı/i);
