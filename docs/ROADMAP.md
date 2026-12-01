@@ -118,6 +118,11 @@ Kod yazılmaz. Tasarımı kullanıcı seçer. Süreç: `/tasarim` skill'i.
 
 ## F6: Sahne görünümü (MVP)
 
+> **Durum (2026-12-01 06:25): bekliyor.** Seçilen tasarımlar (Claude Design artifact'leri, `docs/design/README.md`
+> bağlantıları) bu hesapta okunamadı ("not found"). ADR-0011 gereği arayüz tahminle yazılmadı. Kullanıcı tasarım
+> bağlantısını yeniden paylaşınca ya da ekran görüntüsü/token dosyası verince başlar. Bu arada F7'nin UI'sız çekirdeği
+> (bağlama motoru, LFO, ses sinyali) öne alındı.
+
 - [ ] Yerleştirilebilir paneller, Outliner, Viewport, Inspector
 - [ ] Temel nesneler: çizgi, şekil, metin, görsel, video, 3D model
 - **Kabul:** e2e: nesne ekle → çıktıda piksel olarak görünür, Inspector değişikliği çıktıyı değiştirir, undo geri alır.
