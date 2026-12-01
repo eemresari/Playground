@@ -3,7 +3,8 @@
 //   Cmd/Ctrl+Z geri al · Shift+Cmd/Ctrl+Z ya da Ctrl+Y (Mac dışı) yinele · Cmd/Ctrl+N yeni · Cmd/Ctrl+O aç ·
 //   Cmd/Ctrl+S kaydet · Shift+Cmd/Ctrl+S farklı kaydet · Delete/Backspace seçili düğümü sil · F2 yeniden adlandır ·
 //   Esc seçimi kapat · `1`-`4` önizleme görünümü (Simülasyon, Maske, Hizalama, Çıktı) · `M` ayna · Shift+`1`-`6` katman aç/kapa
-//   (Kamera…El; fiziksel `Digit1..6`, klavye düzeninden bağımsız; F8b1). `V` bağlanmaz.
+//   (Kamera…El; fiziksel `Digit1..6`, klavye düzeninden bağımsız; F8b1). `V` bağlanmaz. `Space` seçili düğümü tetikler, `R`
+//   sıfırlar (F8b2; değiştiricisiz, odak yalnız gövde/canvas: odaktaki düğmeyi Space tıklatır, Cmd+R yenileme geçer).
 // Electron'da menü hızlandırıcıları MENU_SHORTCUTS'u çağırır; sayfa onları bağlamaz (çift tetiklenme olmasın). Delete,
 // F2 ve Esc menüye bağlanmaz (Delete metin alanını çalardı; F6-plan T6): her iki platformda sayfa dinler.
 // Odak düzenlenebilir alandaysa EDIT_SHORTCUTS çalışmaz (metin alanının kendi geri alı/silmesi kalır). Bir panel olayı
@@ -17,8 +18,11 @@ export const VIEW_SHORTCUTS = Object.freeze(['viewSimulation', 'viewMask', 'view
 export const LAYER_SHORTCUTS = Object.freeze(['toggleLayer1', 'toggleLayer2', 'toggleLayer3', 'toggleLayer4', 'toggleLayer5', 'toggleLayer6']);
 export const PREVIEW_SHORTCUTS = Object.freeze([...VIEW_SHORTCUTS, 'toggleMirror', ...LAYER_SHORTCUTS]);
 
+/** Seçili düğümün Tetikle/Sıfırla kısayolları (F8b2): `Space`, `R`; değiştirici yok, tekrar yok, odak gövde/canvas. */
+export const ACTION_SHORTCUTS = Object.freeze(['triggerSelection', 'resetSelection']);
+
 /** Odak düzenlenebilir alandayken atlanan kısayollar (graph, seçim ve önizleme eylemleri). */
-export const EDIT_SHORTCUTS = Object.freeze(['undo', 'redo', 'deleteSelection', 'renameSelection', 'clearSelection', ...PREVIEW_SHORTCUTS]);
+export const EDIT_SHORTCUTS = Object.freeze(['undo', 'redo', 'deleteSelection', 'renameSelection', 'clearSelection', ...ACTION_SHORTCUTS, ...PREVIEW_SHORTCUTS]);
 
 /** Electron'da menü hızlandırıcısı olan kısayollar (electron/main.js Dosya/Düzen menüleri). */
 export const MENU_SHORTCUTS = Object.freeze(['undo', 'redo', 'newProject', 'openProject', 'saveProject', 'saveProjectAs']);
@@ -33,7 +37,7 @@ const REPEATABLE = new Set(['undo', 'redo']);
 const DELETE_SCOPE_TAGS = ['BODY', 'HTML', 'CANVAS'];
 
 /** Seçim kısayollarının diyalog açıkken çalışmadığı ad kümesi. */
-const SELECTION_SHORTCUTS = ['deleteSelection', 'renameSelection', 'clearSelection', ...PREVIEW_SHORTCUTS];
+const SELECTION_SHORTCUTS = ['deleteSelection', 'renameSelection', 'clearSelection', ...ACTION_SHORTCUTS, ...PREVIEW_SHORTCUTS];
 
 const NON_TEXT_INPUTS = ['button', 'checkbox', 'radio', 'range', 'color', 'file', 'submit', 'reset', 'image'];
 
@@ -57,7 +61,7 @@ function digitOf(e) {
  * @param {{ key?: string, code?: string, metaKey?: boolean, ctrlKey?: boolean, shiftKey?: boolean, altKey?: boolean }} e
  * @param {{ isMac: boolean }} opts
  * @returns {'undo'|'redo'|'newProject'|'saveProject'|'saveProjectAs'|'openProject'|'deleteSelection'|
- *   'renameSelection'|'clearSelection'|'viewSimulation'|'viewMask'|'viewAlign'|'viewOutput'|'toggleMirror'|'toggleLayer1'..'toggleLayer6'|null}
+ *   'renameSelection'|'clearSelection'|'triggerSelection'|'resetSelection'|'viewSimulation'|'viewMask'|'viewAlign'|'viewOutput'|'toggleMirror'|'toggleLayer1'..'toggleLayer6'|null}
  */
 export function shortcutFor(e, { isMac }) {
   if (e.altKey) return null;
@@ -70,6 +74,8 @@ export function shortcutFor(e, { isMac }) {
     }
     if (e.shiftKey) return null;
     if (letterOf(e) === 'm') return 'toggleMirror';
+    if (letterOf(e) === 'r') return 'resetSelection';
+    if (e.key === ' ' || e.code === 'Space') return 'triggerSelection';
     if (e.key === 'Delete' || e.key === 'Backspace') return 'deleteSelection';
     if (e.key === 'F2') return 'renameSelection';
     if (e.key === 'Escape') return 'clearSelection';
@@ -131,7 +137,7 @@ export function bindShortcuts({
     if (!name || skip.includes(name)) return;
     if (EDIT_SHORTCUTS.includes(name) && isEditable(activeElement())) return;
     if (SELECTION_SHORTCUTS.includes(name) && dialogOpen()) return;
-    if (name === 'deleteSelection' && !inDeleteScope(activeElement())) return;
+    if ((name === 'deleteSelection' || ACTION_SHORTCUTS.includes(name)) && !inDeleteScope(activeElement())) return;
     const fn = commands[name];
     if (typeof fn !== 'function') return;
     e.preventDefault();

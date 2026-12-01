@@ -24,6 +24,9 @@ const CH = {
   assetImportEnd: 'studio:asset-import-end',
   assetImportAbort: 'studio:asset-import-abort',
   assetHas: 'studio:asset-has',
+  displaysList: 'studio:displays-list',
+  projectorDisplaySet: 'studio:projector-display-set',
+  displaysChanged: 'studio:displays-changed',
 };
 const MAX_BYTES = 20000000; // = src/config.js project.maxBytes (ana süreç de denetler)
 const ASSET_CHUNK_BYTES = 8388608; // = src/config.js assets.chunkBytes (ana süreç de denetler)
@@ -68,6 +71,24 @@ ipcRenderer.on(CH.command, async (_e, msg) => {
   }
 });
 
+// Ekran listesi değişti (ana → renderer, yük yok): abone geri çağrısı yükü görmez, listeyi displaysList ile yeniden okur.
+const displayListeners = new Set();
+ipcRenderer.on(CH.displaysChanged, () => {
+  for (const fn of [...displayListeners]) {
+    try {
+      fn();
+    } catch (e) {
+      console.error('[studioHost] ekran dinleyicisi:', e);
+    }
+  }
+});
+
+/** Ekran kimliği: sonlu tam sayı (ana süreç ayrıca listeyle doğrular). */
+function displayId(id) {
+  if (typeof id !== 'number' || !Number.isInteger(id)) throw new TypeError('studioHost: ekran kimliği tam sayı olmalı');
+  return id;
+}
+
 // Söz döndüren işlevler async: metin denetimi hatası reddedilen söz olur (autosaveFlush eşzamanlı, fırlatır).
 contextBridge.exposeInMainWorld('studioHost', {
   autosaveRead: () => ipcRenderer.invoke(CH.autosaveRead),
@@ -96,6 +117,14 @@ contextBridge.exposeInMainWorld('studioHost', {
   assetImportEnd: async (session) => ipcRenderer.invoke(CH.assetImportEnd, String(session)),
   assetImportAbort: async (session) => ipcRenderer.invoke(CH.assetImportAbort, String(session)),
   assetHas: async (ids) => ipcRenderer.invoke(CH.assetHas, assetIds(ids)),
+  // Projektör ekranı (F8b2 T25b)
+  displaysList: () => ipcRenderer.invoke(CH.displaysList),
+  projectorDisplaySet: async (id) => ipcRenderer.invoke(CH.projectorDisplaySet, displayId(id)),
+  onDisplaysChanged: (cb) => {
+    if (typeof cb !== 'function') return () => {};
+    displayListeners.add(cb);
+    return () => displayListeners.delete(cb);
+  },
   onCommand: (cb) => {
     commandHandler = typeof cb === 'function' ? cb : null;
   },

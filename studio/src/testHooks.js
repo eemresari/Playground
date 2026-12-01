@@ -135,10 +135,13 @@ export function maskStats(mask, threshold) {
  * @param {{ view: Function, setView?: Function, mirror: Function }} [deps.preview]  F8b1: `test.preview` (view() → 'simulation'|'mask'|'align'|'output',
  *   mirror() → boolean; T20 gerekirse piksel/teşhis alanları ekler)
  * @param {{ stats: Function }} [deps.overlay]  F8b1: `test.overlay.stats()` → { view, frames, draws: {katman: çizilen öğe}, drawMs }
+ * @param {{ open: Function, close: Function, isOpen: Function, step: Function, setStep: Function, state: Function }} [deps.setup]  F8b2:
+ *   `test.setup` (open(), close(), isOpen(), step() → adım kimliği, setStep(kimlik|sıra), state() → { open, step, stepIndex, mode, complete,
+ *   patternActive, busy })
  * @param {{ verify: Function }} [deps.operators]  F8: `test.operators.verify(nodeId)` (gommage verifyNoise; yoksa null)
  * @returns {Readonly<object> | null} renderer test kancası yoksa null
  */
-export function installTestHooks({ store, renderer, bridge, audio, ui, vision, operators, preview, overlay }) {
+export function installTestHooks({ store, renderer, bridge, audio, ui, vision, operators, preview, overlay, setup }) {
   const t = renderer.test;
   if (!t) return null;
   const hooks = {
@@ -187,6 +190,7 @@ export function installTestHooks({ store, renderer, bridge, audio, ui, vision, o
   }
   if (preview) hooks.preview = Object.freeze({ ...preview });
   if (overlay) hooks.overlay = Object.freeze({ ...overlay });
+  if (setup) hooks.setup = Object.freeze({ ...setup });
   if (operators) {
     hooks.operators = Object.freeze({
       /** Düğümün GPU/CPU doğrulaması (gommage verifyNoise sonucu); düğüm yok/hazır değil/doğrulama yok → null. */

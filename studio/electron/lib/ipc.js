@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { existsSync, mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { keepCorruptSync, readText, readTextSync, writeAtomic, writeAtomicSync } from './files.js';
-import { assetDecl, assetErrorResponse, assetIds, checkText, confirmChoice, confirmOptions, displayName, notifyArgs, openedToken, sanitizeFileName, saveOptions, savePath, senderAllowed } from './ipcRules.js';
+import { assetDecl, assetErrorResponse, assetIds, checkText, confirmChoice, confirmOptions, displayChoice, displayList, displayName, notifyArgs, openedToken, sanitizeFileName, saveOptions, savePath, senderAllowed } from './ipcRules.js';
 
 /**
  * @param {object} deps
@@ -25,8 +25,10 @@ import { assetDecl, assetErrorResponse, assetIds, checkText, confirmChoice, conf
  * @param {ReturnType<import('./assets.js').createAssetStore>} [deps.assets] varlık deposu (verilmezse varlık kanalları
  *   kurulmaz; eski testler ve depo olmadan çalışan kabuk)
  * @param {{ idPattern: string, maxHasIds: number }} [deps.assetRules]
+ * @param {{ read: () => { displays: object[], primaryId: number, activeId: number|null }, select: (id: number) => void }} [deps.displays]
+ *   projektör ekranı (verilmezse displaysList/projectorDisplaySet kurulmaz; F8b2 T25b)
  */
-export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, originRules, log, fail, assets = null, assetRules = null }) {
+export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, originRules, log, fail, assets = null, assetRules = null, displays = null }) {
   const C = shell.ipc.channels;
   const { maxBytes } = shell.ipc;
   const { extension: ext, renameRetry: retry } = shell.files;
@@ -259,5 +261,30 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
     assets?.abortAll(webContentsId).catch((e) => fail(`varlık oturumları iptal edilemedi: ${e.message}`));
   }
 
-  return { sendCommand, forget, autosaveFile };
+  // --- Projektör ekranı (F8b2 T25b): liste yalnız { id, label, width, height, primary, active }; seçimde kimlik listeyle doğrulanır
+  if (displays) {
+    handle(C.displaysList, () => {
+      const { displays: list, primaryId, activeId } = displays.read();
+      return ok(displayList(list, primaryId, activeId));
+    });
+    handle(C.projectorDisplaySet, (_e, id) => {
+      const picked = displayChoice(id, displays.read().displays);
+      if (picked === null) return err('Ekran bulunamadı.');
+      displays.select(picked);
+      return ok();
+    });
+  }
+
+  /** Ekran listesi/etkin ekran değişti: kontrol penceresine bildirir (yük yok; renderer displaysList ile yeniden okur). */
+  function notifyDisplaysChanged() {
+    const win = controlWindow();
+    if (!win) return;
+    try {
+      win.webContents.send(C.displaysChanged);
+    } catch (err) {
+      console.warn('[ipc] displaysChanged gönderilemedi:', err?.message ?? err); // rebuildMenu düşmesin
+    }
+  }
+
+  return { sendCommand, forget, autosaveFile, notifyDisplaysChanged };
 }

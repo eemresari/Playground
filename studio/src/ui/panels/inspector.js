@@ -42,9 +42,11 @@ const AUDIO_SOURCE_NAME = { none: 'kaynak yok', mic: 'Mikrofon', file: 'Dosya' }
  * @param {{ audio?: object }} [o.inputs]
  * @param {{ status(nodeId: string): object|null, readonly revision: number }} [o.assetsView]
  * @param {object} [o.importer] createImportController sonucu
+ * @param {{ trigger?(id: string): unknown, reset?(id: string): unknown, canTrigger?(id: string): boolean, canReset?(id: string): boolean }} [o.commands]
+ *   F8b2: Tetikle/Sıfırla düğmeleri (canTrigger/canReset desteği ve durumu söyler; tıklama history'ye yazmaz)
  * @param {object} [o.visionModel] F8b1: katman seçiliyken düğüm yerine katman ayarı gösterilir (vision-inspector.js)
  */
-export function createInspectorPanel({ store, selection, signals = null, config, platform = null, ui = null, inputs = {}, assetsView = null, importer = null, visionModel = null }) {
+export function createInspectorPanel({ store, selection, signals = null, config, platform = null, ui = null, inputs = {}, assetsView = null, importer = null, visionModel = null, commands = null }) {
   const registry = store.registry;
   const settings = uiSettings(config);
   const audio = inputs?.audio ?? null;
@@ -245,6 +247,43 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     return { element, sync, dispose: () => unsub?.() };
   }
 
+  /**
+   * Tetikle/Sıfırla düğmeleri (F8b2): `commands.supports(id)` operatörün desteklediği eylemler için, parametre listesinin
+   * üstünde; destek yoksa (ya da örnek henüz hazır değilse) hiç kurulmaz. `disabled` durumu `commands.canTrigger/canReset`
+   * ile UI saatinde eşitlenir (hazır değil / devre dışı → disabled). Graph'a yazmaz (history değişmez).
+   */
+  function buildActions(node) {
+    const sup = commands?.supports?.(node.id);
+    if (!sup) return null;
+    const defs = [
+      sup.trigger && { action: 'trigger', label: 'Tetikle', can: commands.canTrigger, run: commands.trigger },
+      sup.reset && { action: 'reset', label: 'Sıfırla', can: commands.canReset, run: commands.reset },
+    ].filter((d) => d && typeof d.can === 'function' && typeof d.run === 'function');
+    if (!defs.length) return null;
+    const items = defs.map((d) => {
+      const button = el('button', {
+        type: 'button',
+        className: 'st-btn sm',
+        textContent: d.label,
+        dataset: { action: d.action },
+        onclick: () => {
+          if (d.can(node.id)) void d.run(node.id);
+        },
+      });
+      return { ...d, button, disabled: null };
+    });
+    const element = el('div', { className: 'st-inspector-actions', role: 'group', 'aria-label': 'Eylemler' }, ...items.map((i) => i.button));
+    return {
+      element,
+      sync() {
+        for (const it of items) {
+          const off = !it.can(node.id);
+          if (off !== it.disabled) it.button.disabled = it.disabled = off;
+        }
+      },
+    };
+  }
+
   function build(state) {
     closeMenu();
     view?.dispose();
@@ -279,6 +318,8 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     const body = el('div', { className: 'st-inspector-body' }, enabledRow);
     const rows = new Map();
     const parts = { outputs: null, audio: null };
+    const actions = buildActions(node);
+    if (actions) body.append(actions.element);
 
     if (!entry) {
       body.append(el('p', { className: 'st-hint', textContent: `"${node.type}" operatörü yüklü değil; düğüm korunuyor, düzenlenemez.` }));
@@ -311,6 +352,8 @@ export function createInspectorPanel({ store, selection, signals = null, config,
       enabled,
       rows,
       parts,
+      actions,
+      enabledRow,
       assetRev: '',
       dispose() {
         for (const r of rows.values()) r.control.dispose();
@@ -390,6 +433,16 @@ export function createInspectorPanel({ store, selection, signals = null, config,
   /** UI saati: bağlı satırların çözülmüş değeri ve seviye çubukları, sinyal çıkışları. */
   function tick() {
     if (!view) return;
+    if (!view.actions && commands?.supports) {
+      // Örnek sonradan hazır olduysa (varlık yüklendi) düğmeler geç kurulur
+      const node = own(store.state.nodes, view.id);
+      const late = node ? buildActions(node) : null;
+      if (late) {
+        view.actions = late;
+        view.enabledRow.after(late.element);
+      }
+    }
+    view.actions?.sync();
     syncAssets(store.state);
     if (!signals) return;
     let resolved = null;

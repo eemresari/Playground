@@ -173,6 +173,26 @@ export function createElectronPlatform(
     /** Kullanıcı ayarları (localStorage, JSON). Proje dosyası değil. */
     settings: createSettings({ storage, console: out }),
     /**
+     * Projektör ekranı (F8b2 T25b): list() → [{ id, label, width, height, primary, active }] · select(id) → { ok }
+     * (kimlik listede yoksa ya da hata → { ok: false }; fırlatmaz) · onChange(fn) → aboneliği kaldırır (ekran
+     * eklendi/çıkarıldı/etkin ekran değişti; fn listeyi list() ile yeniden okur).
+     */
+    displays: {
+      list: async () => {
+        const v = unwrap(await host.displaysList());
+        return Array.isArray(v) ? v : [];
+      },
+      select: async (id) => {
+        try {
+          unwrap(await host.projectorDisplaySet(id));
+          return { ok: true };
+        } catch {
+          return { ok: false };
+        }
+      },
+      onChange: (fn) => (typeof host.onDisplaysChanged === 'function' ? host.onDisplaysChanged(fn) : () => {}),
+    },
+    /**
      * Kaydedilmemiş değişiklik onayı: ana süreçte yerel diyalog (Kaydet / Kaydetme / Vazgeç). Hata → 'cancel'
      * (belirsizlikte çalışma kaybedilmez).
      * @returns {Promise<'save'|'discard'|'cancel'>}

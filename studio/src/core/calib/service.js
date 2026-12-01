@@ -50,6 +50,7 @@ export function createCalibrationService({
   let progress = null;
   let last = null; // son çalıştırma sonucu özeti { kind, ok, code?, message? }
   let warnedSetup = false;
+  let dotShown = false; // showDot ile açılan desen (clearDot yalnız bunu kapatır)
 
   const emit = () => {
     for (const fn of listeners) {
@@ -186,16 +187,27 @@ export function createCalibrationService({
      * @param {number[][]} cam kamera uv noktaları
      * @param {{ w: number, h: number }} [camSize] kamera piksel boyutu (yoksa kameranın, o da yoksa config boyutu)
      */
-    setPoints(proj, cam, camSize) {
+    setPoints(proj, cam, camSize, { maxErrorPx } = {}) {
       const s = camSize ?? (camera?.size?.w > 0 ? camera.size : { w: config.inputs.camera.width, h: config.inputs.camera.height });
       const n = calibration.nudge;
+      const prev = calibration.valid ? calibration.toJSON(calibration.date) : null; // reddedilirse yalnız bellekte geri dönülür, kayıt yok
       try {
         calibration.fromJSON({ proj, cam, nudge: { x: n.x, y: n.y, scale: n.scale }, camSize: s, method: 'manuel', date: nowIso() });
       } catch (err) {
         return { ok: false, code: 'invalid', message: err.message };
       }
+      // fromJSON errorPx'i hesaplamaz (dosyadakini okur): ortalama yeniden izdüşüm hatası noktalardan çözülür.
+      // Not: tam 4 nokta çiftinde homografi tam oturur, hata ~0; sınır >4 noktada anlam taşır.
+      calibration.solve(s, 'manuel');
+      const errorPx = calibration.errorPx;
+      if (Number.isFinite(maxErrorPx) && !(errorPx <= maxErrorPx)) {
+        if (prev) calibration.fromJSON(prev);
+        else calibration.reset();
+        emit();
+        return { ok: false, code: 'rejected', errorPx, message: `hata ${errorPx} px > ${maxErrorPx} px` };
+      }
       emit();
-      return { ok: true, errorPx: calibration.errorPx };
+      return { ok: true, errorPx };
     },
 
     /**
@@ -261,6 +273,33 @@ export function createCalibrationService({
     /** Sürmekte olan çalıştırmayı iptal eder (Esc / İptal düğmesi). Yoksa etkisiz. */
     cancel() {
       guard.cancel();
+    },
+
+    /**
+     * Projektörde tek nokta gösterir (manuel kalibrasyon yardımı; F8b2 T25a). Yalnız çalıştırma yokken (`!busy`); runner'ın desen yolu
+     * (`pattern.black()` zemin + `pattern.dot`). (u, v) projektör uv'si, yarıçap piksel (varsayılan `calibration.auto.dotRadius`).
+     * @returns {{ ok: true } | { ok: false, code: 'busy' | 'invalid', message: string }}
+     */
+    showDot(u, v, radiusPx = config.calibration.auto.dotRadius) {
+      if (guard.busy) return { ok: false, code: 'busy', message: 'başka bir ölçüm sürüyor' };
+      if (![u, v, radiusPx].every(Number.isFinite) || radiusPx <= 0) return { ok: false, code: 'invalid', message: 'nokta konumu ya da yarıçapı geçersiz' };
+      pattern.black();
+      pattern.dot(u, v, radiusPx);
+      dotShown = true;
+      return { ok: true };
+    },
+
+    /** `showDot` ile açılan deseni kapatır (program içeriği geri gelir). Çalıştırma sürerken ya da nokta yokken etkisiz (runner kendi desenini yönetir). */
+    clearDot() {
+      if (!dotShown || guard.busy) return;
+      dotShown = false;
+      pattern.off();
+    },
+
+    /** Servisi bırakır: gösterilen nokta kapanır. */
+    dispose() {
+      listeners.clear();
+      this.clearDot();
     },
 
     /** Kurulumun dışa aktarma metni (JSON; kalibrasyon ve gecikme dahil). */

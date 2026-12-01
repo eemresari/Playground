@@ -301,6 +301,7 @@ export const e2e = {
     glowOffsets: [-0.03, -0.006, 0.005, 0.015, 0.03, 0.15], glowRowsHalf: 4,
     faceRatioFallbackMax: 0.3, // K5: yedek elips, yüz bölgesi / gövde
     calibBboxLevel: 120, // K11: gövde dolgusu (bodyLight 1 ≈ 200/255); parçacık/toz bunun altında kalır
+    calibEdgeLevel: 180, // T28: gövde kenarı eşiği. Gövde dışı hale ~100-135 rampası; 120 eşiği hale rampasına denk gelip ölçümü kaydırıyordu (x0 +2 px). 180 = hale ile dolgu (~237) arası
     calibPx: 2, // K11: kalibre gövde kenarı ±px
     mainVisionP95MaxMs: 1.5, // K17 (ADR-0024 sonrası): ana iş parçacığı vision maliyeti p95 (vekil: rAF aralığı p95 farkı)
     // K6 (kullanıcı kararı): aynı ortamda legacy 2,6e-4, studio 2,45e-4 ölçüldü (legacy'nin 9,8e-5'i başka koşulda); legacy eşdeğeri 3e-4
@@ -457,5 +458,17 @@ export const e2e = {
       oversizeImageBytes: 65_000_000, // K29: görsel sınırını (64 MB) aşan sentetik PNG başlıklı File
       ok: { timeoutMs: 3000 }, // K23/K37: `ok` durumuna ulaşma üst sınırı
     },
+  },
+  // F8b2 (T33): Kurulum sihirbazı ve Tetikle/Sıfırla e2e (E105, E108, E109 F8b2 kısmı). Sayılar uygulama sözleşmesi değil, test beklentisi.
+  setup: {
+    steps: ['kamera', 'projektor', 'kalibrasyon'], // K45: tam 3 adım, bu sırada
+    forbiddenText: [/Ses girişi/i, /İnce ayar/i, /Gecikme/i, /içe aktar/i, /dışa aktar/i], // K45: DOM'da yok
+    cameraRunningMs: 5_000, // K46
+    scale: 0.5, offset: 0.25, // K48 bilinen dönüşüm (E96 ile aynı)
+    bodyTolPx: 3, // K48 gövde ±3 px
+    previewLitMin: 1, // K46: önizleme canvas'ında en az bu kadar yanık piksel
+    phaseMs: 3_000, // K53/K54 evre değişimi bekleme
+    sampleMs: 3_000, // K56
+    storageKey: 'studyo.kurulum',
   },
 };

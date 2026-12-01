@@ -16,7 +16,8 @@
 //     inputs.vision: { status, stats() },                                                  // salt okunur (ADR-0021 §2, ADR-0024)
 //     calibration: { status (değer), load, save, reset, setPoints(proj, cam, camSize?), nudge(dx, dy, ds, big),
 //               runAuto, measureLatency (Promise), cancel, export() → metin, import(metin) → sonuç },   // ADR-0023
-//     commands.trigger(nodeId) / reset(nodeId): Promise<boolean> (beden efektleri; köprü trigger/reset)
+//     commands.trigger(nodeId) / reset(nodeId): Promise<boolean> (beden efektleri; köprü trigger/reset);
+//       commands.canTrigger(nodeId) / canReset(nodeId): boolean (eşzamanlı, F8b2)
 //     assets: { import(file, { accept?, onProgress? }) → Promise<{ id, kind, name, mime, bytes }> (ret: AssetError
 //               { code, message }); yalnız depoya alır, graph'a yazmaz (çağıran asset.register + setParam gönderir),
 //               status(nodeId) → { state, id, code?, message? } | null },              // ADR-0020, F6b §0.3/4, S5
@@ -50,10 +51,10 @@ import { createDistance } from './core/inputs/distance.js';
 import { faceEllipseFromLandmarks } from './core/inputs/face.js';
 import { createCalibration } from './core/calib/calibration.js';
 import { createCalibrationService } from './core/calib/service.js';
+import { readSetup } from './core/calib/setup.js';
 import { createVisionFaceSource } from './core/render/faceSource.js';
 import { createDirtyTracker, contentFingerprint } from './core/project/dirty.js';
 import { mountApp } from './ui/app.js';
-import { mountTechShell } from './ui/shell.js';
 import { createScenePanel } from './ui/panels/scene.js';
 import { createSignalsPanel } from './ui/panels/signals.js';
 import { createInspectorPanel } from './ui/panels/inspector.js';
@@ -62,6 +63,8 @@ import { createImportController } from './ui/import.js';
 import { bindShortcuts, MENU_SHORTCUTS } from './ui/shortcuts.js';
 import { createVisionModel } from './ui/vision-model.js';
 import { createOverlay } from './ui/overlay/overlay.js';
+import { createSetupModel } from './ui/setup-model.js';
+import { createSetupWizard } from './ui/setup/wizard.js';
 
 const html = document.documentElement;
 
@@ -215,6 +218,17 @@ async function boot() {
     },
     async reset(nodeId) {
       return bridge?.reset(nodeId) ?? false;
+    },
+    /** Saf erişimci (Inspector düğme durumu, F8b2): düğüm hazır + açık + operatörde var mı. Eşzamanlı. */
+    canTrigger(nodeId) {
+      return bridge?.canTrigger(nodeId) ?? false;
+    },
+    canReset(nodeId) {
+      return bridge?.canReset(nodeId) ?? false;
+    },
+    /** Operatör yeteneği `{ trigger, reset }` (düğme var/yok; açık/kapalı fark etmez). */
+    supports(nodeId) {
+      return bridge?.supports(nodeId) ?? { trigger: false, reset: false };
     },
     saveProject: () => save(false),
     saveProjectAs: () => save(true),
@@ -452,6 +466,66 @@ async function boot() {
     video: () => (camera.status === 'running' ? camera.video : null),
   });
 
+  // Kurulum sihirbazı (F8b2 T25a; plan kararı 1): üst çubuktaki "Kurulum" düğmesi açar, kendiliğinden açılmaz. Kaynaklar `deps` ile verilir
+  // (ui/setup/** three/platform içe aktarmaz). `ui.tick` UI saatinden tembel bağlanır (sihirbaz yalnız `mountApp` sonrası açılır).
+  // `displays`: platform.displays (T25b; yoksa null → tarayıcıda ekran seçimi yok).
+  const setupCamera = Object.freeze({
+    start: (deviceId) => camera.start(deviceId),
+    stop: () => camera.stop(),
+    devices: () => camera.listDevices(),
+    subscribe: (fn) => camera.subscribe(fn),
+    get status() {
+      return camera.status;
+    },
+    get error() {
+      return camera.error;
+    },
+    get deviceId() {
+      return camera.deviceId;
+    },
+    get video() {
+      return camera.video;
+    },
+    get size() {
+      return camera.size;
+    },
+  });
+  const setupProjector = Object.freeze({
+    open: () => r.projector.open(),
+    close: () => r.projector.close(),
+    size: () => (typeof r.projector.size === 'function' ? r.projector.size() : null),
+    get connected() {
+      return r.projector.connected;
+    },
+    get message() {
+      return r.projector.message;
+    },
+  });
+  const setupDisplays = platform.displays ?? null;
+  // Kayıtlı projektör ekranı açılışta uygulanır (sihirbaz açılmasa da). Listede yoksa dokunulmaz; sihirbaz Projektör adımı uyarır.
+  if (setupDisplays && settings) {
+    const savedDisplayId = readSetup(settings.get(config.setup.settingsKey) ?? null, config).setup.projector?.displayId;
+    if (Number.isInteger(savedDisplayId)) {
+      setupDisplays
+        .list()
+        // Etkin olsa da seçilir: tercih kayıtlı ekrana sabitlenir.
+        .then((list) => (list.some((d) => d.id === savedDisplayId) ? setupDisplays.select(savedDisplayId) : null))
+        .catch((err) => console.warn('[kurulum] kayıtlı projektör ekranı uygulanamadı:', err));
+    }
+  }
+  const setupModel = createSetupModel({ config, camera: setupCamera, calibration: calibrationService, projector: setupProjector, displays: setupDisplays, settings });
+  const setupWizard = createSetupWizard({
+    model: setupModel,
+    deps: {
+      camera: setupCamera,
+      calibration: calibrationService,
+      projector: setupProjector,
+      displays: setupDisplays,
+      ui: Object.freeze({ tick: (fn) => app.ui.tick(fn) }),
+      config,
+    },
+  });
+
   // Arayüz (Sahne görünümü A; ADR-0015). signals: köprünün salt okunur görünümü (paneller; test kancası değil).
   app = mountApp({
     root: document.getElementById('app'),
@@ -468,6 +542,7 @@ async function boot() {
     visionModel,
     overlay,
     visionStats: () => vision.stats(),
+    setupWizard,
     panels: {
       sahne: (d) => createScenePanel({ ...d, assetsView, importer }),
       sinyaller: createSignalsPanel,
@@ -475,16 +550,7 @@ async function boot() {
     },
   });
   window.addEventListener('pagehide', () => importer.dispose());
-
-  // Teknik kabuk düğmeleri (geçici; F8b'de kalkar): Kamera aç/kapat, Kalibrasyon: otomatik, Tetikle, Sıfırla
-  const techShell = mountTechShell({
-    camera,
-    calibration: calibrationService,
-    commands: { trigger: (id) => commands.trigger(id), reset: (id) => commands.reset(id) },
-    selection,
-    status: (msg, level) => status(msg, level),
-  });
-  window.addEventListener('pagehide', () => techShell.dispose());
+  window.addEventListener('pagehide', () => calibrationService.dispose()); // gösterilen kalibrasyon noktası kapanır
 
   // Kaydedilmemiş değişiklik (K14): temel boş proje (otomatik kayıttan dönen, hiç kaydedilmemiş iş kirli sayılır);
   // Kaydet/Aç/Yeni temeli günceller. Bayrak üst çubukta "•" ve macOS pencere noktası.
@@ -519,6 +585,18 @@ async function boot() {
       },
       clearSelection() {
         if (selection.get() !== null) selection.set(null);
+      },
+      triggerSelection() {
+        const id = selection.get();
+        if (!id || !store.state.nodes[id]) return status('Önce bir düğüm seçin', 'warn');
+        if (!commands.canTrigger(id)) return status('Bu düğüm şu an tetiklenemez', 'warn');
+        void commands.trigger(id);
+      },
+      resetSelection() {
+        const id = selection.get();
+        if (!id || !store.state.nodes[id]) return status('Önce bir düğüm seçin', 'warn');
+        if (!commands.canReset(id)) return status('Bu düğüm şu an sıfırlanamaz', 'warn');
+        void commands.reset(id);
       },
     },
   });
@@ -595,7 +673,7 @@ async function boot() {
       load: () => calibrationService.load(),
       save: () => calibrationService.save(),
       reset: () => calibrationService.reset(),
-      setPoints: (proj, cam, camSize) => calibrationService.setPoints(proj, cam, camSize),
+      setPoints: (proj, cam, camSize, opts) => calibrationService.setPoints(proj, cam, camSize, opts),
       nudge: (dx, dy, ds, big) => calibrationService.nudge(dx, dy, ds, big),
       runAuto: () => calibrationService.runAuto(),
       measureLatency: () => calibrationService.measureLatency(),
@@ -658,6 +736,22 @@ async function boot() {
       operators: operators_,
       preview: preview_,
       overlay: { stats: () => overlay.stats() },
+      setup: {
+        open: () => setupWizard.open(),
+        close: () => setupWizard.close(),
+        isOpen: () => setupWizard.isOpen(),
+        step: () => setupModel.step(),
+        setStep: (s) => setupModel.setStep(s),
+        state: () => ({
+          open: setupWizard.isOpen(),
+          step: setupModel.step(),
+          stepIndex: setupModel.index(),
+          mode: setupModel.mode(),
+          complete: Object.fromEntries(setupModel.steps().map((st) => [st.id, setupModel.complete(st.id)])),
+          patternActive: r.pattern.active, // render/pattern.js: desen (nokta/dolgu) açık mı (K51)
+          busy: calibrationService.busy,
+        }),
+      },
     });
     if (hooks) studio.test = hooks;
   }

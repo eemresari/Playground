@@ -7,6 +7,8 @@
 // ör. eski uygulamadan, bilinmeyen alan olarak atılır). Eksik bölüm varsayılana düşer; bozuk bölüm ya da sürüm → yok sayılır
 // (`readSetup`: varsayılan + uyarı metni). Doğrulama: noktalar sonlu ve [0,1] içinde, ≥ minPairs, çözüm tekil değil,
 // otomatikte errorPx ≤ `calibration.auto.maxErrorPx`.
+// İsteğe bağlı `projector: { displayId }` (F8b2 T25a; sihirbazın seçtiği projektör ekranı, tam sayı kimlik): sürüm 1 kalır; yoksa varsayılan
+// kurulumda ALAN YOKTUR, bozuksa yok sayılır (diğer bölümler korunur); varsa yazma/dışa aktarmada korunur.
 
 import * as v from 'valibot';
 import { runSchema } from '../graph/schema.js';
@@ -59,6 +61,7 @@ export function createSetupSchema(config) {
     v.check((s) => s.maskLo < s.maskHi, 'maskLo, maskHi\'den küçük olmalı'),
   );
 
+  const projector = v.object({ displayId: v.pipe(v.number(), v.integer(), v.minValue(0)) });
   const points = v.array(v.tuple([unit, unit]));
   const calibration = v.pipe(
     v.object({
@@ -89,6 +92,7 @@ export function createSetupSchema(config) {
       segmentation: v.optional(segmentation, () => defaults().segmentation),
       calibration: v.optional(v.nullable(calibration), null),
       latencyMs: v.optional(v.nullable(nonneg), null),
+      projector: v.fallback(v.optional(projector), undefined), // bozuk bölüm yok sayılır
     }),
     v.transform((s) => ({
       format: config.setup.format,
@@ -97,6 +101,7 @@ export function createSetupSchema(config) {
       segmentation: s.segmentation,
       calibration: s.calibration,
       latencyMs: s.latencyMs,
+      ...(s.projector ? { projector: { displayId: s.projector.displayId } } : {}),
     })),
   );
 }
@@ -155,6 +160,7 @@ export function exportSetupText(setup, config) {
     segmentation: setup.segmentation,
     calibration: setup.calibration ?? null,
     latencyMs: setup.latencyMs ?? null,
+    ...(setup.projector ? { projector: setup.projector } : {}),
   };
   return `${JSON.stringify(o, null, 2)}\n`;
 }

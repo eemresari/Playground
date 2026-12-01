@@ -246,6 +246,7 @@ export const config = deepFreeze({
       maxStray: 0.5, // leke dışındaki parlaklaşan piksel / leke içi oranı üst sınırı (hareket reddi)
       maxErrorPx: 3, // ortalama hata bunu aşarsa kalibrasyon kabul edilmez (kamera px)
     },
+    acceptPx: 3, // F8b2: kurulum sihirbazı manuel kalibrasyonda "kabul" üst sınırı (px); acceptPx ≤ auto.maxErrorPx
   },
 
   // Gecikme ölçümü (core/calib/latency.js; legacy birebir): tam ekran beyaz flaş → kameranın parlak kareyi teslim etmesine kadar
@@ -374,6 +375,18 @@ export const config = deepFreeze({
       gap: 12, // px; gruplar arası boşluk (tasarım: 12 px)
       pinMaxTries: 3, // sabit boyut uygulama döngüsü: en çok deneme (sınırda grup hedefe ulaşamayabilir)
       pinTolerancePx: 0.5, // sabit boyut uygulama döngüsü: hedefe yakınlık toleransı (px)
+    },
+    // Kurulum sihirbazı (F8b2; ui/setup-model.js + ui/setup/**). Kullanıcı ayarı değil: yalnız adım sırası ve etkileşim sabitleri.
+    setup: {
+      steps: [
+        { id: 'kamera', label: 'Kamera' },
+        { id: 'projektor', label: 'Projektör' },
+        { id: 'kalibrasyon', label: 'Kalibrasyon' },
+      ],
+      previewHz: 15, // kamera önizleme canvas'ı en çok bu sıklıkta çizilir (Hz; ui.tick içinde)
+      handleStep: 0.005, // manuel kalibrasyon tutamacı ok tuşu adımı (uv)
+      handleBigStep: 0.025, // Shift + ok tuşu adımı (uv)
+      defaultMode: 'manuel', // 'manuel' | 'otomatik'
     },
     viewport: { statsMs: 500 }, // Önizleme başlığı meta (W×H · fps · ms) güncelleme aralığı
     // Önizleme görünümleri (F8b1; core/render/preview.js + ui/panels/viewport.js). Yalnız önizleme canvas'ını etkiler (projektör aynı kalır).

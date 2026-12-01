@@ -6,6 +6,8 @@
 // belge noktası. ADR yüzüne ek: project.reset — yeni projede Electron'un tuttuğu son yolu unutturur;
 // project.opened — açılan dosya yüklenince onu mevcut proje yapar (yüklenemezse çağrılmaz); onBeforeClose —
 // kapanışta otomatik kayıt boşaltması için tek kanca.)
+// F8b2 T25b: displays: { list() → [{ id, label, width, height, primary, active }], select(id) → { ok }, onChange(fn) →
+// unsubscribe } | null (tarayıcıda null; projektör ekranı seçimi yalnız Electron).
 // F6b (ADR-0020 §2): assets: { import(file, { accept, onProgress? }) → { id, kind, name, mime, bytes } (ret:
 // AssetError { code, message }), has(ids) → string[], url(id) → string|null, release(id), releaseAll() }. Tarayıcı
 // IndexedDB + blob:, Electron parçalı IPC + varlik://depo/<id>. Görsel boyutu iki adaptörde de import'tan önce ölçülür.
