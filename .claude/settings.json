@@ -1,7 +1,9 @@
 {
   "permissions": {
     "deny": [
-      "Edit(WebGPU-clair-obscur-gommage-codrops/**)"
+      "Edit(WebGPU-clair-obscur-gommage-codrops/**)",
+      "Edit(legacy/**)",
+      "Write(legacy/**)"
     ]
   }
 }

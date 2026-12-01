@@ -32,3 +32,6 @@ Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
 | [0013](0013-test-altyapisi.md) | Test altyapısı: Vitest + Playwright, baseline'lar repoda JSON imzası | Kabul | 2026-11-30 |
 | [0014](0014-masaustu-paketleme.md) | Masaüstü paketleme: çift tıkla açılan uygulama | Kabul | 2026-12-01 |
 | [0015](0015-arayuz-yigini.md) | Arayüz yığını: çatısız vanilla ESM + dockview-core + tasarıma göre kontroller | Kabul | 2026-12-01 |
+| [0016](0016-klasor-yapisi-ve-platform-siniri.md) | Klasör yapısı, katman sınırları ve platform adaptörü | Kabul | 2026-12-01 |
+| [0017](0017-graph-modeli-ve-proje-dosyasi.md) | Graph modeli, undo/redo ve proje dosyası | Kabul | 2026-12-01 |
+| [0018](0018-operator-sozlesmesi.md) | Operatör sözleşmesi ve graph → render köprüsü | Kabul | 2026-12-01 |

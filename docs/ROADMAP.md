@@ -102,6 +102,19 @@ Kod yazılmaz. Tasarımı kullanıcı seçer. Süreç: `/tasarim` skill'i.
 - [ ] Çekirdek / ui / platform adaptörü / electron. Undo/redo, otomatik kayıt. Projektör penceresi, saf siyah çıktı.
 - [ ] `app/` → `legacy/app/` (salt okunur)
 - **Kabul:** Graph birim testleri, kaydet→aç eşitliği, boş sahne çıktısı saf siyah.
+- **Plan:** `docs/phases/F5-plan.md` (görevler T0–T12, kabul kriterleri K1–K27, test kimlikleri U-GRAPH-*/U-FILE-*/E36–E44).
+  Kararlar (Önerildi, kullanıcı onayı gerekli; kod görevleri bunlara bloklu): ADR-0016 klasör yapısı + platform
+  adaptörü (`legacy/app/` + yeni `studio/`, iki bağımsız paket, kullanıcı `cd studio` → `npm run studio`), ADR-0017
+  graph modeli + proje dosyası (komut tabanlı immer store, tek doğrulayıcı, `.studyo` JSON, sürüm taşıma, otomatik
+  kayıt), ADR-0018 operatör sözleşmesi (düz parametre belirtimi tek kaynak, yüz koruma son bileşimde, eski efekt köprüsü F8).
+  - T1 taşıma (`studio-dev`) → T10 legacy regresyonu bir kez (`e2e-verifier`); T1 → T2 `studio/` iskeleti (`studio-dev`)
+  - T2 → paralel: T3 graph + proje (`studio-dev` opus) ∥ T4 render + güvenlik + projektör + köprü (`studio-dev` opus)
+    ∥ T5 operatör sözleşmesi + `shape` (`operator-author`) ∥ T6 platform + Electron kabuğu (`studio-dev` opus)
+    ∥ T8 birim (`test-engineer`) ∥ T9a e2e altyapısı (`e2e-verifier`)
+  - → T7 entegrasyon (`studio-dev`) → T9b e2e senaryoları → T11 inceleme (`reviewer`) → T12 belgeler (ana oturum)
+  - Ek kriterler (F4'ten): prototip anahtarı güvenliği, her komut dosya şemasının aynı doğrulayıcısından, değişmez
+    alanlar, sinyal döngüsü ve çift bağlama yasağı, autoFreeze çağıranı dondurmaz. Yüz koruma son bileşimde, kapatılamaz.
+  - F5'te tasarlanmış ekran yok: kontrol penceresi tasarımsız teknik kabuk, F6'da Sahne görünümü A gelir.
 
 ## F6: Sahne görünümü (MVP)
 
