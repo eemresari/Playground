@@ -12,7 +12,11 @@ Doğrulama `lib-scout` agent'ıyla yapılır: sürüm, lisans, WebGPU/Electron u
 | three | ^0.181.0 (0.181.2) | MIT | Render, TSL | ADR-0005, yükseltme yok |
 | @mediapipe/tasks-vision | ^1.2.2 (kurulu ve `latest` 1.2.3, 2026-11-11) | Apache-2.0 (`package.json`) [3m1] | Segmentasyon, poz | wasm yerelde (`copy-wasm`). Modeller (`fetch-models`: `selfie_segmenter`, `selfie_multiclass_256x256`, `pose_landmarker_lite/full/heavy`): Hugging Face model kartları `apache-2.0` yazıyor ("üst akım Google model-card PDF'inde Apache 2.0" diyor) [3m2][3m3]; PDF'in kendisi okunamadı, kart üçüncü taraf (litert-community) aynası: doğrulanmadı |
 | gsap | ^3.14.2 (kurulu 3.15.1) | **GSAP Standard "no charge" License** (Webflow; tescilli, OSI lisansı değil; yürürlük 2025-04-30) [3k1][3k2] | Animasyon zamanlaması | Ticari kullanım ücretsiz. **Yasak kullanım:** "kodsuz görsel animasyon oluşturma araçlarında" Webflow'un görsel animasyon özelliklerine rakip çözüme yardım edecek biçimde kullanmak (yazılı izin gerekir). Kullanıcıya görsel animasyon/timeline düzenleme sunan F6+ özelliklerde gri alan: gsap'ı yalnız efekt içi zamanlamada tut, kullanıcıya açık animasyon aracı gsap'a dayanmasın ya da Webflow'a sor. İzin listesinde değil, K21 gerekçeli istisna (LS3, 2026-12-01) |
-| three-msdf-text-utils | 1.2.1 (npm `latest` 1.5.0, 2026-03-12) | ISC (yalnız `package.json`; depoda LICENSE dosyası yok, GitHub lisansı `null`) [3d1][3d2] | MSDF metin | 1.5.0 build kırıyor (PLAN-v1 Faz 0; LS3 yeniden üretmedi) ve `comlink` bağımlılığı ekliyor. `MSDFTextNodeMaterial` (WebGPU) 1.2.1'de var; kurulu `src/` okundu |
+| three-msdf-text-utils | 1.2.1 (npm `latest` 1.5.0, 2026-03-12; studio/ F6) | ISC (yalnız `package.json`; depoda LICENSE dosyası yok, GitHub lisansı `null`) [3d1][3d2] | MSDF metin | 1.5.0 build kırıyor (PLAN-v1 Faz 0; LS3 yeniden üretmedi) ve `comlink` bağımlılığı ekliyor. `MSDFTextNodeMaterial` (WebGPU) 1.2.1'de var; kurulu `src/` okundu |
+| dockview-core | 8.11.0 | MIT | Yerleştirilebilir paneller (studio/, F6) | ADR-0015. CSS yalnız UMD girişinde (`dist/dockview-core.js`); Vite + Electron CSP altında doğrulandı (F6 T0). Panel boyutu sabitleme kendi gözlemcimizle (dockview yeniden boyutlandırması kapalı) |
+| @fontsource-variable/manrope | 5.3.0 | OFL-1.1 | Arayüz fontu (aile adı `Manrope Variable`), studio/ F6 | `index.css` ile içe aktarılır; alt küme dosyaları (`latin-400.css`) `unicode-range` içermez, tek tek içe aktarma Türkçeyi bozar. 6 woff2 ~75 KB |
+| @fontsource/dm-mono | 5.3.0 | OFL-1.1 | Arayüz değer fontu 400/500, studio/ F6 | `400.css`, `500.css` |
+| msdf-bmfont-xml | 2.8.0 | MIT | MSDF atlas üretimi (dev, `scripts/make-font-atlas.mjs`) | opentype.js 1.3.4 değişken font desteklemez → statik TTF (Manrope Bold, DM Mono Regular). Atlaslar repoda, ğĞşŞıİçÇöÖüÜ tam; DM Mono'da `₺` yok |
 | vite | ^7.3.1 | MIT | Build | dev |
 | vitest | 5.1.2 | MIT | Birim testleri | dev, tam sürüm; Node ^22.12 / ^24 / >=26 (F2, ADR-0013) |
 | @playwright/test | 1.65.1 | Apache-2.0 | E2E (headless Chromium, WebGPU, sahte kamera) | dev, tam sürüm; Chromium 159 (F2, ADR-0013) |
@@ -495,5 +499,9 @@ Dipnotlar:
 - Seçilenler kullanıldıkları fazda `devDependencies`'ten `dependencies`'e taşınır (F5: immer, valibot; F6: dockview-core,
   msdf-bmfont-xml dev kalır; F7: realtime-bpm-analyzer, web-audio-beat-detector).
 - meyda yalnız lab karşılaştırması için dev bağımlılığı olarak kalır; ürüne girmez.
-- Denenmedi (gece kararıyla kullanılacakları faza kaldı): tweakpane (F6 Inspector), butterchurn (F7 visualizer),
-  1€ filtresi / bezier (F7, sıfırdan; yedek bezier-easing).
+- Denenmedi (gece kararıyla kullanılacakları faza kaldı): butterchurn (F7 visualizer), 1€ filtresi / bezier (F7,
+  sıfırdan; yedek bezier-easing).
+- **tweakpane 4.0.5 · ret (F6 T1b, 2026-12-01):** `--tp-*` ile tokenlara temalanıyor, çevrimdışı, Electron 45'te
+  açılıyor; ama renk seçici mutlak konumlu açılır panel Inspector'ın `overflow:auto` gövdesinde kırpılıyor, RGB
+  alanları dar, tek kontrol için ~150 KB ve geri al birleştirmesiyle ayrıca entegrasyon gerekiyor. Yerel
+  `<input type=color>` kaldı. Deneme kodu silindi.

@@ -118,11 +118,14 @@ describe('U-BOUND (K3) katman sınırları', () => {
     expect(v).toEqual([]);
   });
 
-  it('K3 U-BOUND-6 operators/<id>/ ve _template yalnız three, three/tsl, three/webgpu, kendi klasörü (ve types.js) içe aktarır', () => {
+  it('K3 U-BOUND-6 operators/<id>/ ve _template yalnız three, three/tsl, three/webgpu, three-msdf-text-utils/src/ alt modülleri, kendi klasörü (ve types.js) içe aktarır', () => {
     const files = inDir('src/operators').filter((f) => /^src\/operators\/[^/]+\/.+/.test(relStudio(f)));
     expect(files.map(relStudio)).toEqual(expect.arrayContaining(['src/operators/shape/index.js', 'src/operators/_template/index.js']));
     const v = violations(files, ({ file, spec, resolved }) => {
       if (spec === null) return 'değişken belirteç';
+      // F6a K19: metin glif yerleşimi için three-msdf-text-utils yalnız `src/` ESM alt modülleriyle (ana giriş
+      // paketlenmiş ikinci three kopyası getirir; ana giriş ve build/ yasak)
+      if (resolved === null && /^three-msdf-text-utils\/src\/[\w/.-]+\.js$/.test(spec)) return null;
       if (resolved === null) return ['three', 'three/tsl', 'three/webgpu'].includes(spec) ? null : 'izinli olmayan paket';
       const own = file.split('/').slice(0, 3).join('/');
       if (isUnder(resolved, own) || resolved === 'src/operators/types.js') return null;
@@ -274,5 +277,90 @@ describe('U-STR (F7, K18) sinyal katmanları', () => {
     for (const m of code.matchAll(/[^\n]*\.(useMic|useFile)\s*\([^\n]*/g)) {
       expect(m[0], 'kendiliğinden başlatma').toMatch(/=>\s*audio\.(useMic|useFile)\(/);
     }
+  });
+});
+
+describe('U-HOOK-1 (K18) test kancası kodu yalnız testHooks.js ve korumalı dallarda', () => {
+  const HOOK_WORDS = ['readOutput', 'setFace', 'audioFrame', 'installTestHooks'];
+  const wordRe = (w) => new RegExp(`(?<![\\w$])${w}(?![\\w$])`, 'g');
+  /** `start` konumundaki ilk `{`'ten eşleşen `}`'ye kadar (bare metinde; dize/yorum içi brace yok sayılır). */
+  const blockRange = (bare, start) => {
+    const open = bare.indexOf('{', start);
+    let depth = 0;
+    for (let i = open; i < bare.length; i++) {
+      if (bare[i] === '{') depth++;
+      else if (bare[i] === '}' && --depth === 0) return [open, i];
+    }
+    return null;
+  };
+
+  it('kanca sözcükleri src/**: yalnız testHooks.js, main.js ve core/render/index.js; son ikisinde yalnız `if (__STUDIO_TEST_HOOKS__ && ...)` bloğunun içinde', () => {
+    const outside = [];
+    const seen = new Set();
+    for (const f of inDir('src')) {
+      const rel = relStudio(f);
+      const { bare } = strip(read(f));
+      for (const w of HOOK_WORDS) {
+        const hits = [...bare.matchAll(wordRe(w))].map((m) => m.index);
+        if (!hits.length) continue;
+        seen.add(rel);
+        if (rel === 'src/testHooks.js') continue;
+        if (rel !== 'src/main.js' && rel !== 'src/core/render/index.js') {
+          outside.push(`${rel}: ${w} (izinli olmayan dosya)`);
+          continue;
+        }
+        const guard = [...bare.matchAll(/\bif\s*\(\s*__STUDIO_TEST_HOOKS__\s*&&/g)].map((m) => blockRange(bare, m.index)).filter(Boolean);
+        for (const at of hits) if (!guard.some(([a, b]) => at > a && at < b)) outside.push(`${rel}: ${w} @${at} (koruma bloğu dışında)`);
+      }
+    }
+    expect([...seen].sort()).toEqual(['src/core/render/index.js', 'src/main.js', 'src/testHooks.js']); // tarama boşa geçmesin
+    expect(outside).toEqual([]);
+  });
+
+  it('`window.studio.test` atanması yalnız main.js\'te, `__STUDIO_TEST_HOOKS__` korumalı dalda; ui/ kancaya dokunmaz', () => {
+    const files = inDir('src').filter((f) => /\bstudio\.test\s*=[^=]/.test(strip(read(f)).bare));
+    expect(files.map(relStudio)).toEqual(['src/main.js']);
+    const { bare } = strip(read(join(studioRoot, 'src/main.js')));
+    const range = blockRange(bare, bare.search(/\bif\s*\(\s*__STUDIO_TEST_HOOKS__\s*&&/));
+    const at = bare.search(/\bstudio\.test\s*=[^=]/);
+    expect(at > range[0] && at < range[1]).toBe(true);
+    for (const f of inDir('src/ui')) expect(strip(read(f)).bare, relStudio(f)).not.toMatch(/\b__STUDIO_TEST_HOOKS__\b|\bstudio\.test\b/);
+  });
+
+  it('`__STUDIO_TEST_HOOKS__` yalnız main.js ve core/render/index.js\'te kullanılır (başka dal bu sabitle sızmaz)', () => {
+    const files = inDir('src').filter((f) => /\b__STUDIO_TEST_HOOKS__\b/.test(strip(read(f)).bare)).map(relStudio);
+    expect(files.sort()).toEqual(['src/core/render/index.js', 'src/main.js']);
+  });
+});
+
+describe('U-STR-4..6 (F6 K19) dockview-core ve metin kütüphanesi sınırları', () => {
+  const spec = (files) => files.flatMap((f) => importSpecifiers(read(f)).map((x) => ({ file: relStudio(f), spec: x.spec })));
+
+  it('F6 U-STR-4 dockview-core yalnız src/ui/**\'da içe aktarılır (src dışı ve src/core, operators, platform dahil hiçbirinde yok)', () => {
+    const all = [...inDir('src'), ...inDir('electron'), ...inDir('scripts')];
+    const users = spec(all).filter((x) => x.spec === 'dockview-core' || (x.spec ?? '').startsWith('dockview-core/'));
+    expect(users.length).toBeGreaterThan(0);
+    expect(users.filter((x) => !x.file.startsWith('src/ui/'))).toEqual([]);
+  });
+
+  it('F6 U-STR-5 operatörler ui/, platform/, legacy/ ve three-msdf-text-utils ana girişini içe aktarmaz (yalnız src/ alt modülleri)', () => {
+    const v = violations(inDir('src/operators'), ({ spec: s, resolved }) => {
+      if (s === null) return 'değişken belirteç';
+      if (resolved && (isUnder(resolved, 'src/ui') || isUnder(resolved, 'src/platform'))) return `${resolved} yasak`;
+      if (/legacy/.test(s)) return 'legacy yasak';
+      if (s === 'three-msdf-text-utils' || /^three-msdf-text-utils\/(build|dist)/.test(s)) return 'ana giriş / paketlenmiş yapı yasak';
+      return null;
+    });
+    expect(v).toEqual([]);
+    const msdf = spec(inDir('src/operators')).filter((x) => (x.spec ?? '').startsWith('three-msdf-text-utils'));
+    expect(msdf.length).toBeGreaterThan(0); // metin operatörü gerçekten kullanıyor; tarama boşa geçmiyor
+    for (const x of msdf) expect(x.spec).toMatch(/^three-msdf-text-utils\/src\//);
+  });
+
+  it('F6 U-STR-6 core/** src/ui\'yi içe aktarmaz; msdf-bmfont-xml yalnız scripts/ altında (çalışma zamanı kodunda yok)', () => {
+    const v = violations(inDir('src/core'), ({ resolved }) => (resolved && isUnder(resolved, 'src/ui') ? `${resolved} yasak` : null));
+    expect(v).toEqual([]);
+    const users = spec([...inDir('src'), ...inDir('electron')]).filter((x) => (x.spec ?? '').startsWith('msdf-bmfont-xml') || (x.spec ?? '').startsWith('tweakpane'));
+    expect(users).toEqual([]);
   });
 });

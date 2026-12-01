@@ -43,7 +43,8 @@ if (dev) {
   url = server.resolvedUrls?.local?.[0] ?? `http://${shell.dev.host}:${shell.dev.port}/`;
   say(`dev server: ${url}`);
 } else {
-  const st = distStatus(appRoot, { distDir: shell.protocol.distDir, index: shell.protocol.index, inputs: shell.buildInputs });
+  // mode 'any': `npm run studio` hem paket (test kancasız) hem varsayılan derlemeyle çalışır; yalnız eskiyse derler
+  const st = distStatus(appRoot, { distDir: shell.protocol.distDir, index: shell.protocol.index, inputs: shell.buildInputs, mode: 'any' });
   if (st.stale) {
     say(`derleniyor (${st.reason})…`);
     const { build } = await import('vite');

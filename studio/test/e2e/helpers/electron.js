@@ -75,8 +75,8 @@ export async function launchElectron({ env = {}, args = [], userData: given, swi
 }
 
 /** Kontrol penceresinin içerik boyutunu ayarlar (Chromium projesinin viewport'uyla aynı: 1280×720). */
-export async function sizeControlWindow(app) {
-  const { width, height } = e2e.electron.contentSize;
+export async function sizeControlWindow(app, size = null) {
+  const { width, height } = size ?? e2e.electron.contentSize;
   await app.evaluate((_electron, [w, h]) => globalThis.studioShell.controlWindow.setContentSize(w, h), [width, height]);
 }
 
@@ -130,7 +130,7 @@ export async function waitForProjector(app, timeoutMs, exclude = null) {
 export async function mockDialogs(app) {
   await app.evaluate(({ dialog }) => {
     const g = globalThis;
-    g.__e2eDialog = { save: [], open: [], calls: [] };
+    g.__e2eDialog = { save: [], open: [], message: [], calls: [] };
     const take = (q) => (q.length ? q.shift() : null);
     dialog.showSaveDialog = async (...a) => {
       const opts = a[a.length - 1];
@@ -146,13 +146,16 @@ export async function mockDialogs(app) {
     };
     dialog.showMessageBox = async (...a) => {
       const opts = a[a.length - 1];
-      g.__e2eDialog.calls.push({ type: 'message', message: opts?.message ?? null });
-      return { response: 0, checkboxChecked: false };
+      g.__e2eDialog.calls.push({ type: 'message', message: opts?.message ?? null, buttons: opts?.buttons ?? null });
+      // Kuyruk boşsa 0 (eski davranış: ilk düğme). Kaydedilmemiş değişiklik diyaloğunda 0 = Kaydet, 1 = Kaydetme, 2 = Vazgeç.
+      return { response: g.__e2eDialog.message.length ? g.__e2eDialog.message.shift() : 0, checkboxChecked: false };
     };
   });
 }
 export const queueSave = (app, path) => app.evaluate((_e, p) => globalThis.__e2eDialog.save.push(p), path);
 export const queueOpen = (app, path) => app.evaluate((_e, p) => globalThis.__e2eDialog.open.push(p), path);
+/** Sonraki showMessageBox yanıtı (düğme indeksi). K14: 0 Kaydet, 1 Kaydetme (discard), 2 Vazgeç (cancel). */
+export const queueMessage = (app, index) => app.evaluate((_e, i) => globalThis.__e2eDialog.message.push(i), index);
 export const dialogCalls = (app) => app.evaluate(() => globalThis.__e2eDialog.calls);
 
 /**

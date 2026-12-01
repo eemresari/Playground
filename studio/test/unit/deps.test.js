@@ -113,3 +113,28 @@ describe('F7 ses bağımlılığı ve mikrofon izni (K15, K18)', () => {
   });
 });
 
+
+describe('F6a bağımlılıkları (K19, U-DEP-11)', () => {
+  it('K19 U-DEP-11 dependencies: dockview-core 8.11.0, three-msdf-text-utils 1.2.1, UI fontları tam sürüm; kurulu sürümler eşleşir', () => {
+    expect(pkg.dependencies['dockview-core']).toBe('8.11.0');
+    expect(pkg.dependencies['three-msdf-text-utils']).toBe('1.2.1');
+    for (const n of ['@fontsource-variable/manrope', '@fontsource/dm-mono']) {
+      expect(pkg.dependencies[n], n).toMatch(EXACT);
+      expect(pkg.devDependencies?.[n], n).toBeUndefined();
+    }
+    for (const n of ['dockview-core', 'three-msdf-text-utils', '@fontsource-variable/manrope', '@fontsource/dm-mono']) {
+      expect(readJson(`node_modules/${n}/package.json`).version, n).toBe(pkg.dependencies[n]);
+    }
+  });
+
+  it('K19 U-DEP-11 msdf-bmfont-xml devDependencies\'te (atlas üretimi, çalışma zamanında yok) tam sürüm 2.8.0; tweakpane dependencies\'te değil', () => {
+    expect(pkg.devDependencies['msdf-bmfont-xml']).toBe('2.8.0');
+    expect(pkg.dependencies['msdf-bmfont-xml']).toBeUndefined();
+    expect(pkg.dependencies.tweakpane).toBeUndefined();
+  });
+
+  it('K19 three tek kopya kalır: three-msdf-text-utils kendi iç içe three kopyası getirmez', () => {
+    expect(threeCopies().length).toBe(1);
+    expect(existsSync(resolve(root, 'node_modules/three-msdf-text-utils/node_modules/three'))).toBe(false);
+  });
+});

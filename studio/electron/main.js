@@ -448,6 +448,9 @@ function buildMenuTemplate() {
   ];
 
   const view = [
+    // Düzeni sıfırla: kabuk yalnız sayfadaki komutu çağırır (varsayılan dock yerleşimi); kısayolu yok
+    { id: 'reset-layout', label: 'Düzeni sıfırla', click: () => callStudio('resetLayout') },
+    { type: 'separator' },
     { id: 'fullscreen', label: 'Tam ekran', role: 'togglefullscreen' },
     ...(isDev
       ? [

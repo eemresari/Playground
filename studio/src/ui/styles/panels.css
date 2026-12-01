@@ -1,0 +1,139 @@
+/* Panel içi sınıflar: T2 (viewport `vp-*`, projektör `pj-*`), T3a (Outliner `outliner-*`, Kütüphane `library-*`, şerit `signal-*`,
+   `tabs`/`tab`, `panel*`), T3b (Param `st-param`/`st-track`). Renk YALNIZ var(--token) (K11).
+   Genel yapı taşları (st-btn, st-led, st-chip, st-param...) components.css'te. */
+
+/* --- Panel kabuğu (T3a) --------------------------------------------------------------------------------------- */
+.panel { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: var(--panel); color: var(--text); font: var(--type-body); }
+.panel-left { overflow: hidden; }
+.tabpanel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: auto; }
+.tabpanel[hidden] { display: none; }
+.panel-foot { flex: none; margin-top: auto; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--line); display: grid; gap: var(--space-1);
+  font: var(--type-meta); color: var(--muted); }
+.panel-foot-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Hap sekmeler (.tabs > .tab[role=tab]) */
+.tabs { display: flex; gap: 4px; padding: var(--space-2); border-bottom: 1px solid var(--line); flex: none; }
+.tabs .tab { flex: 1; height: calc(var(--control-h) - 8px); border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--muted);
+  font: var(--type-label); cursor: pointer; }
+.tabs .tab:hover { color: var(--text); }
+.tabs .tab[aria-selected="true"] { background: var(--raised); color: var(--strong); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line-2); }
+
+/* --- Outliner (T3a) ------------------------------------------------------------------------------------------- */
+.outliner { padding: var(--space-2); gap: 2px; }
+.outliner-meta { font: var(--type-meta); color: var(--muted); padding: 4px 8px; }
+.outliner-list { display: flex; flex-direction: column; gap: 2px; border-radius: 12px; }
+.outliner-list:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.outliner-empty { margin: 0; padding: var(--space-4) var(--space-2); text-align: center; color: var(--muted); font: var(--type-body); }
+.outliner-empty[hidden] { display: none; }
+.outliner-row { display: flex; align-items: center; gap: 10px; height: var(--control-h); padding: 0 var(--space-2); border-radius: 12px; position: relative;
+  color: var(--text); font: 500 14px/20px var(--font-ui); cursor: pointer; user-select: none; }
+.outliner-row:hover { background: var(--raised); }
+.outliner-icon { display: inline-flex; flex: none; color: var(--muted); }
+.outliner-icon svg { display: block; width: 16px; height: 16px; }
+.outliner-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.outliner-row-meta { flex: none; display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.outliner-dot { --signal: var(--muted); display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--signal); }
+.outliner-hidden-tag { font: 400 11px/16px var(--font-mono); color: var(--muted); }
+.outliner-row.is-selected, .outliner-row[aria-selected="true"] { background: var(--accent-soft); color: var(--strong); font-weight: 600; }
+.outliner-row.is-selected .outliner-icon, .outliner-row[aria-selected="true"] .outliner-icon { color: var(--accent); }
+.outliner-row.is-hidden { color: var(--muted); }
+.outliner-row.is-missing { color: var(--danger); }
+.outliner-row.is-missing .outliner-icon { color: var(--danger); }
+.outliner-row.is-dragging { opacity: .45; }
+.outliner-row.drop-above::before, .outliner-row.drop-below::after { content: ""; position: absolute; left: var(--space-2); right: var(--space-2); height: 2px;
+  border-radius: 1px; background: var(--accent); pointer-events: none; }
+.outliner-row.drop-above::before { top: -2px; }
+.outliner-row.drop-below::after { bottom: -2px; }
+.outliner-rename { flex: 1; min-width: 0; height: calc(var(--control-h) - 10px); padding: 0 var(--space-1); border-radius: var(--radius-sm); border: 1px solid var(--accent);
+  background: var(--bg); color: var(--strong); font: inherit; outline: none; }
+.outliner-add { margin-top: 8px; width: 100%; color: var(--text); }
+.outliner-add:hover { border-color: var(--accent); color: var(--accent); }
+
+/* --- Kütüphane (T3a) ------------------------------------------------------------------------------------------ */
+.library-panel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.library-search { flex: none; padding: var(--space-2); }
+.library-search-input { box-sizing: border-box; width: 100%; height: var(--control-h); padding: 0 var(--space-2); border-radius: var(--radius-pill);
+  border: 1px solid var(--line-2); background: var(--bg); color: var(--strong); font: 500 14px/20px var(--font-ui); }
+.library-search-input::placeholder { color: var(--muted); opacity: 1; }
+.library-search-input:hover { border-color: var(--muted); }
+.library-search-input:focus { border-color: var(--accent); outline: none; }
+.library-search-input:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.library-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 var(--space-2) var(--space-2); }
+.library-list:focus-visible { outline: var(--focus-ring); outline-offset: -2px; border-radius: 12px; }
+.library-empty { margin: 0; padding: var(--space-4) var(--space-2); text-align: center; color: var(--muted); }
+.library-empty[hidden] { display: none; }
+.library-group { display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--space-2); }
+.library-group-head { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 8px; }
+.library-group-title { font: var(--type-heading); color: var(--strong); }
+.library-group-count { font: var(--type-meta); color: var(--muted); }
+.library-item { display: flex; align-items: center; gap: 10px; min-height: var(--control-h); padding: 4px var(--space-2); border-radius: 12px; color: var(--text); cursor: pointer; user-select: none; }
+.library-item:hover { background: var(--raised); }
+.library-item.is-selected, .library-item[aria-selected="true"] { background: var(--accent-soft); color: var(--strong); }
+.library-thumb { flex: none; display: inline-flex; width: 28px; height: 28px; border-radius: var(--radius-sm); background: var(--bg); border: 1px solid var(--line-2);
+  color: var(--muted); align-items: center; justify-content: center; overflow: hidden; }
+.library-thumb svg { display: block; width: 100%; height: 100%; }
+.library-item.is-selected .library-thumb { color: var(--accent); }
+.library-item-text { display: flex; flex-direction: column; min-width: 0; }
+.library-item-name { font: 500 14px/20px var(--font-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.library-item.is-selected .library-item-name { font-weight: 600; }
+.library-item-tags { font: var(--type-meta); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.library-detail { flex: none; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3) var(--space-3); border-top: 1px solid var(--line); }
+.library-detail[hidden] { display: none; }
+.library-detail-name { font: var(--type-heading); color: var(--strong); }
+.library-detail-desc { margin: 0; font: var(--type-body); color: var(--text); }
+.library-detail-stats { margin: 0; font: var(--type-meta); color: var(--muted); }
+.library-detail-desc:empty, .library-detail-stats:empty { display: none; }
+.library-add { margin-top: var(--space-1); width: 100%; }
+.library-kbd { font: 500 11px/1 var(--font-mono); padding: 3px 6px; border-radius: var(--radius-sm); border: 1px solid currentColor; opacity: .75; }
+
+/* --- Sinyal şeridi (T3a): .signal-strip[role=list] > .signal-chip-item[role=listitem] > button.signal-chip ---------------- */
+.signal-strip-panel { flex-direction: row; flex-wrap: nowrap; align-items: flex-start; gap: 10px var(--space-3); padding: var(--space-2) var(--space-3); height: 100%; overflow: auto; }
+.signal-strip-title { flex: none; font: 600 13px/28px var(--font-ui); color: var(--strong); margin-right: 4px; }
+.signal-strip { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.signal-strip-empty { font: var(--type-meta); color: var(--muted); }
+.signal-strip-empty[hidden] { display: none; }
+.signal-chip-item { display: inline-flex; }
+.signal-chip { --signal: var(--sig-audio); display: inline-flex; align-items: center; gap: 8px; height: var(--control-h-sm); padding: 0 10px; border-radius: var(--radius-pill);
+  border: 1px solid transparent; background: transparent; color: var(--signal); font: 500 12px/16px var(--font-mono); white-space: nowrap; cursor: pointer; }
+.signal-chip:hover { border-color: var(--line-2); }
+.signal-chip[aria-pressed="true"] { border-color: var(--signal); background: var(--panel); }
+.signal-chip[data-state="idle"] { opacity: .65; }
+.signal-chip-label { color: inherit; }
+.signal-bar { display: block; position: relative; width: 64px; height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
+.signal-fill { display: block; height: 100%; width: 0; background: var(--signal); }
+.signal-bar-beat { width: 10px; height: 10px; border-radius: 50%; background: transparent; overflow: visible; }
+.signal-dot { position: absolute; inset: 0; display: block; border-radius: 50%; background: var(--signal); opacity: .25; }
+.signal-bpm { color: var(--muted); font: 500 12px/16px var(--font-mono); }
+
+/* --- Viewport (T2) -------------------------------------------------------------------------------------------- */
+.vp { background: var(--panel); }
+.vp-head { flex: none; display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); padding: 12px var(--space-3); border-bottom: 1px solid var(--line); }
+.vp-head { justify-content: flex-end; }
+/* Dock sekmesi zaten "Önizleme" yazıyor: başlık yalnız ekran okuyucuya (çift başlık olmasın). */
+.vp-title { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.vp-meta { font: var(--type-meta); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vp-stage { background: var(--out-black); }
+.vp-stage canvas { background: var(--out-black); }
+.vp-badge { position: absolute; left: var(--space-2); top: var(--space-2); display: inline-flex; padding: 4px 8px; border-radius: var(--radius-sm); background: var(--bg);
+  color: var(--muted); font: 500 11px/16px var(--font-mono); pointer-events: none; user-select: none; }
+
+/* --- Projektör kartı (T2) ------------------------------------------------------------------------------------- */
+.pj { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3) var(--space-3); background: var(--panel); color: var(--text); height: 100%; overflow: auto; }
+.pj-head { display: flex; align-items: center; gap: 10px; }
+.pj-title { font: 700 16px/22px var(--font-ui); color: var(--strong); }
+.pj-state { margin-left: auto; font: var(--type-meta); color: var(--muted); }
+.pj-rows { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1) var(--space-2); margin: 0; font: var(--type-label); }
+.pj-rows dt { color: var(--muted); }
+.pj-rows dd { margin: 0; text-align: right; }
+.pj-value { font: 500 12px/16px var(--font-mono); color: var(--strong); font-variant-numeric: tabular-nums; }
+.pj-message { margin: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--warn); color: var(--warn); font: var(--type-meta); }
+.pj-message[hidden] { display: none; }
+.pj-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pj-action { flex: 1 1 auto; }
+
+/* --- Param ek durumları (T3b) --------------------------------------------------------------------------------- */
+.st-param[data-bound] .lab { color: var(--text); }
+.st-param.is-dragging .st-track .knob { box-shadow: 0 0 0 3px var(--panel), 0 0 0 6px var(--c); }
+.st-param.is-dragging .val { color: var(--c); }
+.st-param-input { width: 72px; height: var(--control-h-sm); padding: 0 var(--space-1); text-align: right; border-radius: var(--radius-sm); border: 1px solid var(--accent);
+  background: var(--bg); color: var(--strong); font: var(--type-value); font-variant-numeric: tabular-nums; outline: none; }

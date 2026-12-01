@@ -1,0 +1,255 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-11-30T20:05:00Z"
+  },
+  "title": "Stüdyo · Ekranlar",
+  "launch": {
+    "view": "canvas",
+    "page": "telefon"
+  },
+  "pages": [
+    {
+      "id": "onizleme",
+      "name": "Önizleme ve çıktı"
+    },
+    {
+      "id": "vision",
+      "name": "Vision paneli"
+    },
+    {
+      "id": "kurulum",
+      "name": "Kurulum / kalibrasyon"
+    },
+    {
+      "id": "kutuphane",
+      "name": "Kütüphane / içe aktarma"
+    },
+    {
+      "id": "telefon",
+      "name": "Telefon kumandası"
+    }
+  ],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "1 · Tek monitör + projektör kartı",
+      "expand": "fill",
+      "page": "onizleme"
+    },
+    "Program.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "2 · Program / Preview",
+      "expand": "fill",
+      "page": "onizleme"
+    },
+    "Izgara.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "3 · Monitör ızgarası",
+      "expand": "fill",
+      "page": "onizleme"
+    },
+    "VisionKatman.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "A · Katman listesi",
+      "expand": "fill",
+      "page": "vision"
+    },
+    "VisionHat.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1000,
+      "title": "B · İşlem hattı",
+      "expand": "fill",
+      "page": "vision"
+    },
+    "VisionMozaik.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "C · Katman mozaiği",
+      "expand": "fill",
+      "page": "vision"
+    },
+    "VisionKarisik.dc.html": {
+      "x": 0,
+      "y": 1120,
+      "w": 1440,
+      "h": 900,
+      "title": "D · Karışık (liste + bütçe)",
+      "expand": "fill",
+      "page": "vision"
+    },
+    "VisionAyar.dc.html": {
+      "x": 1520,
+      "y": 1120,
+      "w": 720,
+      "h": 560,
+      "title": "Ayar: Vision paneli düzeni",
+      "page": "vision"
+    },
+    "KurulumSihirbaz.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 960,
+      "title": "1 · Sihirbaz (adım adım)",
+      "expand": "fill",
+      "page": "kurulum"
+    },
+    "KurulumKartlar.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 960,
+      "title": "2 · Cihaz kartları (tek sayfa)",
+      "expand": "fill",
+      "page": "kurulum"
+    },
+    "KurulumYanyana.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 960,
+      "title": "3 · Yan yana kalibrasyon",
+      "expand": "fill",
+      "page": "kurulum"
+    },
+    "KutuphanePanel.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 960,
+      "title": "1 · Panel sekmesi",
+      "expand": "fill",
+      "page": "kutuphane"
+    },
+    "KutuphaneTarayici.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 960,
+      "title": "2 · Tarayıcı + içe aktarma raporu",
+      "expand": "fill",
+      "page": "kutuphane"
+    },
+    "KutuphanePalet.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 960,
+      "title": "3 · Hızlı ekle (Tab / ⌘K)",
+      "expand": "fill",
+      "page": "kutuphane"
+    },
+    "TelefonListe.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "A · Kontrol listesi",
+      "page": "telefon"
+    },
+    "TelefonPad.dc.html": {
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "B · Performans pad'i",
+      "page": "telefon"
+    },
+    "TelefonSensor.dc.html": {
+      "x": 940,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "C · Sensör modu",
+      "page": "telefon"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Program.dc.html",
+    "Izgara.dc.html",
+    "VisionKatman.dc.html",
+    "VisionHat.dc.html",
+    "VisionMozaik.dc.html",
+    "VisionKarisik.dc.html",
+    "VisionAyar.dc.html",
+    "KurulumSihirbaz.dc.html",
+    "KurulumKartlar.dc.html",
+    "KurulumYanyana.dc.html",
+    "KutuphanePanel.dc.html",
+    "KutuphaneTarayici.dc.html",
+    "KutuphanePalet.dc.html",
+    "TelefonListe.dc.html",
+    "TelefonPad.dc.html",
+    "TelefonSensor.dc.html"
+  ],
+  "notes": {
+    "onizleme-baslik": {
+      "x": 0,
+      "y": -300,
+      "text": "Önizleme ve çıktı: üç düzen (Sahne görünümü A'nın orta alanı)",
+      "kind": "title1",
+      "maxW": 4480,
+      "page": "onizleme"
+    },
+    "vision-baslik": {
+      "x": 0,
+      "y": -300,
+      "text": "Vision paneli: dört düzen, ayarlardan seçilir",
+      "kind": "title1",
+      "maxW": 4480,
+      "page": "vision"
+    },
+    "kurulum-baslik": {
+      "x": 0,
+      "y": -300,
+      "text": "Kurulum / kalibrasyon: üç akış",
+      "kind": "title1",
+      "maxW": 4480,
+      "page": "kurulum"
+    },
+    "kutuphane-baslik": {
+      "x": 0,
+      "y": -300,
+      "text": "Kütüphane / içe aktarma: üç düzen",
+      "kind": "title1",
+      "maxW": 4480,
+      "page": "kutuphane"
+    },
+    "telefon-baslik": {
+      "x": 0,
+      "y": -300,
+      "text": "Telefon kumandası: üç yön",
+      "kind": "title1",
+      "maxW": 1330,
+      "page": "telefon"
+    }
+  },
+  "designSystems": [
+    {
+      "title": "Stüdyo",
+      "namespace": "studyo",
+      "artifact": "https://claude.ai/artifact/JvM5f1YH1rwdsZZ6v9jq8Q",
+      "version": "1796067655-77fc",
+      "copiedAt": "2026-11-30T20:05:00Z"
+    }
+  ]
+}

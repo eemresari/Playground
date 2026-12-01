@@ -47,6 +47,7 @@ export const shell = {
     redo: 'commands.redo',
     projectorOpen: 'projector.open',
     projectorClose: 'projector.close',
+    resetLayout: 'commands.resetLayout', // Görünüm › Düzeni sıfırla (F6)
   },
 
   // IPC (preload ↔ ana süreç). Kanal listesi sabit; işleyiciler gönderen çerçeveyi (kontrol penceresinin ana çerçevesi,
@@ -61,6 +62,8 @@ export const shell = {
       projectOpened: 'studio:project-opened', // invoke(token): renderer yüklemeyi onayladı → açılan yol mevcut proje olur
       projectSave: 'studio:project-save', // invoke(text, { as, suggestedName }) → { name } | null
       projectReset: 'studio:project-reset', // invoke: yeni proje, son kaydedilen yol unutulur
+      confirmUnsaved: 'studio:confirm-unsaved', // invoke(name) → 'save'|'discard'|'cancel' (yerel diyalog; yalnız Yeni/Aç'ta)
+      documentEdited: 'studio:document-edited', // invoke(bool): macOS pencere "değişti" noktası
       notify: 'studio:notify', // invoke(level, message)
       command: 'studio:command', // ana → renderer: { id, name }
       commandDone: 'studio:command-done', // renderer → ana: id
@@ -68,6 +71,21 @@ export const shell = {
     maxBytes: appConfig.project.maxBytes, // metin boyutu sınırı (UTF-8 bayt)
     maxMessageLength: 2000, // notify mesajı kesilir
     levels: ['info', 'warn', 'error'],
+    // Kaydedilmemiş değişiklik diyaloğu (dialog.showMessageBox). Düğme sırası = `buttons`; yanıt indeksi bu listeyle
+    // 'save'|'discard'|'cancel'e çevrilir. `{name}` proje adı (nameMaxLength'e kesilir).
+    confirmUnsaved: {
+      title: 'Kaydedilmemiş değişiklikler',
+      message: '"{name}" projesinde kaydedilmemiş değişiklikler var.',
+      detail: 'Devam etmeden önce kaydedilsin mi?',
+      buttons: [
+        { id: 'save', label: 'Kaydet' },
+        { id: 'discard', label: 'Kaydetme' },
+        { id: 'cancel', label: 'Vazgeç' },
+      ],
+      defaultId: 0, // Kaydet
+      cancelId: 2, // Vazgeç (Esc)
+      nameMaxLength: 80,
+    },
   },
 
   // Dosyalar: userData/<dir>/<autosave>. Atomik yazım (geçici dosya + rename).
@@ -156,6 +174,16 @@ export const shell = {
   ],
   // Ek anahtarlar (test/spike): STUDIO_E2E_SWITCHES = JSON dizi ya da boşlukla ayrık "--ad=değer" listesi.
   switchesEnv: 'STUDIO_E2E_SWITCHES',
+
+  // Derleme kipi (F6 T5, ADR-0016 §3 "paketli sürümde test kancası hiç"): `vite build --mode paket` test kancası
+  // kodunu derlemeden çıkarır (vite.config.js `define.__STUDIO_TEST_HOOKS__ = false`). dist/ içine bir damga yazılır;
+  // run.mjs/e2e global-setup/paketle kip uyuşmazsa yeniden derler. Kipler: 'production' (varsayılan, kancalar açık) | 'paket'.
+  build: {
+    packMode: 'paket',
+    stampFile: '.studio-build.json', // dist/ içinde: { mode }
+    // Paket derlemesinde dist/**/*.js içinde bulunmaması gereken dizgeler (K18, kelime sınırıyla aranır)
+    hookStrings: ['readOutput', 'setFace', 'audioFrame', 'installTestHooks'],
+  },
 
   // run.mjs: dist/ bu girdilerden eskiyse yeniden derlenir (studio/ köküne göre)
   buildInputs: ['src', 'public', 'index.html', 'projector.html', 'vite.config.js'],

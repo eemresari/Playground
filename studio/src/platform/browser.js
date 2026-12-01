@@ -2,6 +2,7 @@
 // Aç = <input type=file>, Kaydet = indirme (Blob); notify konsola.
 // Ortam nesneleri (storage, document, URL, console) parametreyle değiştirilebilir: Vitest'te sahteleriyle sınanır.
 import { config } from '../config.js';
+import { createSettings } from './settings.js';
 
 /** Dosya adından görünen ad: `.studyo` uzantısı atılır. */
 export function nameFromFile(fileName, ext) {
@@ -26,6 +27,7 @@ export function downloadName(name, { defaultName, extension, nameMaxLength }) {
  * @param {Console} [env.console]
  * @param {object} [env.target] pagehide / visibilitychange dinleyicilerinin bağlandığı pencere
  * @param {object} [env.cfg] config (varsayılan src/config.js)
+ * @param {(message: string) => boolean} [env.confirm] window.confirm (kaydedilmemiş değişiklik onayı)
  */
 export function createBrowserPlatform({
   storage = globalThis.localStorage,
@@ -34,6 +36,7 @@ export function createBrowserPlatform({
   console: out = globalThis.console,
   target = globalThis.window,
   cfg = config,
+  confirm = globalThis.confirm?.bind(globalThis),
 } = {}) {
   const key = cfg.autosave.storageKey;
   const corruptKey = `${key}.bozuk`;
@@ -131,6 +134,20 @@ export function createBrowserPlatform({
       const fn = level === 'error' ? out.error : level === 'warn' ? out.warn : out.info;
       fn.call(out, `[studio] ${message}`);
     },
+    /** Kullanıcı ayarları (localStorage, JSON). Proje dosyası değil. */
+    settings: createSettings({ storage, console: out }),
+    /**
+     * Kaydedilmemiş değişiklik onayı. Tarayıcıda yalnız Tamam/İptal var (Kaydet seçeneği yok): Tamam = 'discard',
+     * İptal = 'cancel'. confirm yoksa (kullanılamıyorsa) güvenli yol: 'cancel'.
+     * @returns {Promise<'save'|'discard'|'cancel'>}
+     */
+    async confirmUnsaved({ name } = {}) {
+      if (typeof confirm !== 'function') return 'cancel';
+      const label = String(name ?? '').trim() || cfg.project.defaultName;
+      return confirm(`"${label}" projesinde kaydedilmemiş değişiklikler var. Değişiklikler atılsın mı?`) ? 'discard' : 'cancel';
+    },
+    /** Belge "değişti" işareti: tarayıcıda yok (başlığı arayüz gösterir). */
+    setDirty() {},
     /**
      * Sayfa kapanırken/gizlenirken çağrılacak işlev (otomatik kayıt boşaltma). Dönüş: aboneliği kaldırır.
      * @param {() => void} fn

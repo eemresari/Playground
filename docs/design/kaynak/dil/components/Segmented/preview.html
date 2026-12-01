@@ -1,0 +1,12 @@
+<!-- @dsCard group="Seçim" height=88 subtitle="Önizleme görünümü" -->
+<div class="st-root">
+  <div class="st-seg" role="group" aria-label="Önizleme görünümü">
+    <button aria-pressed="true">Simülasyon</button><button aria-pressed="false">Maske</button><button aria-pressed="false">Hizalama</button><button aria-pressed="false">Çıktı</button>
+  </div>
+</div>
+<script>
+document.querySelector('.st-seg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+});
+</script>

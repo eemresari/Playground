@@ -1,0 +1,106 @@
+// E67 (Electron yolu) · kaydedilmemiş değişiklik onayı (F6a K14): yerel diyalog (dialog.showMessageBox taklit, helpers/electron.js
+// queueMessage) — kirliyken Yeni/Aç önce sorar; Vazgeç durumu ve geçmişi korur; Kaydetme boş proje açar; Kaydet önce kaydeder;
+// temizken ve kaydedilmiş duruma geri alınınca sorulmaz. Tarayıcı yolu (`confirm`) test/e2e/ui.spec.js E67'de.
+// Yalnız Electron (electron/ klasörü chromium projesinde koşmaz).
+import { mkdtempSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, expect } from '../helpers/studio.js';
+import { e2e } from '../e2e.config.js';
+import { clickMenu, dialogCalls, queueMessage, queueOpen, queueSave } from '../helpers/electron.js';
+import { openUi, uiOf } from '../helpers/ui-flows.js';
+import { shell } from '../../../electron/config.js';
+
+const O = e2e.objects;
+const C = e2e.ui.confirm;
+const IDX = Object.fromEntries(shell.ipc.confirmUnsaved.buttons.map((b, i) => [b.id, i])); // save 0, discard 1, cancel 2
+
+test.describe('E67 Electron kaydedilmemiş değişiklik', () => {
+  test.setTimeout(e2e.timeouts.electronTest);
+
+  test('E67 yerel onay: Vazgeç korur, Kaydetme boş proje, Kaydet önce kaydeder, temizken sorulmaz; Aç için de aynısı', async ({ studio }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'studio-e2e-dirty-'));
+    try {
+      const s = await openUi(studio, { projector: false });
+      const app = s.electron.app;
+      const ui = uiOf(s);
+      const calls = () => dialogCalls(app);
+      const dirty = async () => ((await s.page.locator('.app-dirty').isVisible()) ? '1' : '0');
+      expect([IDX.save, IDX.discard, IDX.cancel], 'düğme sırası config ile uyumlu').toEqual([0, 1, 2]);
+      expect([C.save, C.discard, C.cancel]).toEqual(['save', 'discard', 'cancel']);
+
+      // temiz proje: sorulmaz
+      expect((await s.api.newProject()).ok).toBe(true);
+      expect(await calls(), 'temizken Yeni onay sormaz').toHaveLength(0);
+
+      // kirli: Vazgeç → durum ve geçmiş aynı
+      await ui.addFromLibrary(O.names.shape);
+      await expect.poll(dirty, { message: 'değişiklik sonrası kirli (•)', timeout: 5_000 }).toBe('1');
+      const state = JSON.stringify(await s.api.state());
+      const history = await ui.history();
+      await queueMessage(app, IDX.cancel);
+      expect(await s.api.newProject(), 'Vazgeç → iptal').toMatchObject({ ok: false, canceled: true });
+      let c = await calls();
+      expect(c.map((x) => x.type), 'yalnız onay sorusu, başka diyalog yok').toEqual(['message']);
+      expect(c[0].message, 'onay metni proje adını içerir').toContain((await s.api.state()).meta.name);
+      expect(c[0].buttons, 'düğmeler Kaydet / Kaydetme / Vazgeç').toEqual(shell.ipc.confirmUnsaved.buttons.map((b) => b.label));
+      expect(JSON.stringify(await s.api.state()), 'Vazgeç: durum aynı').toBe(state);
+      expect(await ui.history(), 'Vazgeç: geçmiş aynı').toEqual(history);
+
+      // menüden Yeni (aynı yol): Vazgeç
+      await queueMessage(app, IDX.cancel);
+      expect(await clickMenu(app, 'file-new')).toBe(true);
+      await expect.poll(async () => (await calls()).length, { message: 'menü Yeni de sorar' }).toBe(2);
+      expect(JSON.stringify(await s.api.state())).toBe(state);
+
+      // Aç: Vazgeç → açma diyaloğu hiç açılmaz
+      await queueMessage(app, IDX.cancel);
+      expect(await s.api.openProject()).toMatchObject({ ok: false, canceled: true });
+      c = await calls();
+      expect(c.map((x) => x.type), 'Aç: yalnız onay').toEqual(['message', 'message', 'message']);
+
+      // Kaydet: önce kaydedilir, sonra boş proje
+      const file = join(dir, 'onay.studyo');
+      await queueMessage(app, IDX.save);
+      await queueSave(app, file);
+      expect((await s.api.newProject()).ok, 'Kaydet → sonra boş proje').toBe(true);
+      expect(existsSync(file), 'Kaydet dosyayı yazdı').toBe(true);
+      expect(JSON.parse(readFileSync(file, 'utf8')).format).toBeTruthy();
+      expect(Object.keys((await s.api.state()).nodes), 'boş proje').toHaveLength(0);
+      await expect.poll(dirty, { message: 'boş proje temiz' }).toBe('0');
+
+      // Kaydet seçilip kaydetme diyaloğu iptal edilirse: iptal, durum aynı (iş kaybolmaz)
+      await ui.addFromLibrary(O.names.shape);
+      const s2 = JSON.stringify(await s.api.state());
+      await queueMessage(app, IDX.save); // kaydetme diyaloğu kuyruğu boş → iptal
+      expect(await s.api.newProject(), 'kaydetme iptal → Yeni iptal').toMatchObject({ ok: false, canceled: true });
+      expect(JSON.stringify(await s.api.state()), 'iş kaybolmadı').toBe(s2);
+
+      // Kaydetme (discard) → boş proje; sonra Aç: temizken sorulmaz
+      await queueMessage(app, IDX.discard);
+      expect((await s.api.newProject()).ok, 'Kaydetme → boş proje').toBe(true);
+      expect(Object.keys((await s.api.state()).nodes)).toHaveLength(0);
+      const n0 = (await calls()).filter((x) => x.type === 'message').length;
+      await queueOpen(app, file);
+      expect((await s.api.openProject()).ok, 'temizken Aç doğrudan açılır').toBe(true);
+      expect((await calls()).filter((x) => x.type === 'message').length, 'temizken Aç onay sormaz').toBe(n0);
+      expect(Object.keys((await s.api.state()).nodes), 'dosya açıldı').toHaveLength(1);
+
+      // Aç + kirli: Kaydetme → açma diyaloğu çalışır
+      await ui.addFromLibrary(O.names.line);
+      await queueMessage(app, IDX.discard);
+      await queueOpen(app, file);
+      expect((await s.api.openProject()).ok, 'kirliyken Aç: Kaydetme ile devam').toBe(true);
+      expect(Object.keys((await s.api.state()).nodes), 'açılan dosya geri geldi').toHaveLength(1);
+
+      // değişiklik → geri al (kaydedilmiş duruma dönüş): sorulmaz
+      await ui.addFromLibrary(O.names.shape);
+      await ui.undo();
+      const n1 = (await calls()).filter((x) => x.type === 'message').length;
+      expect((await s.api.newProject()).ok, 'geri alınca temiz → Yeni onaysız').toBe(true);
+      expect((await calls()).filter((x) => x.type === 'message').length, 'kaydedilmiş duruma geri alınca onay sorulmaz').toBe(n1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    }
+  });
+});

@@ -22,6 +22,7 @@ import { runFrame } from './frame.js';
 import { createProgram, drawingSize } from './program.js';
 import { createSafetyComposite, createTestFaceSource } from './safety.js';
 import { createProjector } from './output.js';
+import { createAssets } from './assets.js';
 
 export { createBridge } from './bridge.js';
 export { clampFaceDim, faceDimFor, faceFactorAt, isEllipse } from './safety.js';
@@ -30,7 +31,7 @@ export { clampFaceDim, faceDimFor, faceFactorAt, isEllipse } from './safety.js';
  * @param {object} o
  * @param {HTMLCanvasElement} o.canvas önizleme canvas'ı (kontrol penceresi)
  * @param {object} o.config platform config (src/config.js)
- * @param {boolean} [o.test] test kancaları (yalnız `?test=1` ve paketsiz; karar main.js'te)
+ * @param {boolean} [o.test] test kancaları (yalnız `?test=1` ve paketsiz; karar main.js'te, ayrıca derleme sabiti)
  */
 export async function createRenderer({ canvas, config, test = false }) {
   const renderer = await createWebGPURenderer(canvas, config);
@@ -73,10 +74,15 @@ export async function createRenderer({ canvas, config, test = false }) {
     },
   });
 
+  const assets = createAssets({ config: config.assets });
+  // Ön ısıtma: atlaslar beklemeden yüklenir (hata yalnız uyarı; operatör kendi yüklemesinde yine dener)
+  for (const id of config.assets.preloadFonts ?? []) {
+    assets.font(id).catch((e) => console.warn(`[assets] ön yükleme başarısız: ${id}`, e));
+  }
   const context = Object.freeze({
     renderer,
     space: Object.freeze({ outAspect: () => program.outAspect }),
-    assets: Object.freeze({}), // F6: texture, gltf, video, font yükleyicileri (yerel)
+    assets: Object.freeze({ font: assets.font }), // yerel yükleyiciler (assets.js): F6a font; dispose operatöre açık değil
     face: safety.faceUniforms,
   });
 
@@ -188,6 +194,20 @@ export async function createRenderer({ canvas, config, test = false }) {
       get message() {
         return projector.message;
       },
+      /**
+       * Projektör penceresinin boyutu (bağlı değilse null): CSS piksel `w×h`, piksel oranı ve tam ekran mı
+       * (belge tam ekranı ya da pencere ekranı kaplıyor: Electron'da çerçevesiz ekran 2 penceresi).
+       * @returns {{ w: number, h: number, dpr: number, fullscreen: boolean } | null}
+       */
+      size() {
+        const s = projector.size();
+        if (!s) return null;
+        const win = projector.window;
+        const scr = win?.screen;
+        const fullscreen = Boolean(win?.document?.fullscreenElement) ||
+          Boolean(scr && s.w >= scr.width && s.h >= scr.height);
+        return { w: s.w, h: s.h, dpr: s.dpr, fullscreen };
+      },
     },
     get outAspect() {
       return program.outAspect;
@@ -213,13 +233,16 @@ export async function createRenderer({ canvas, config, test = false }) {
       projector.dispose();
       for (const r of reads) r.reject(new Error('Renderer kapatıldı.'));
       reads = [];
+      assets.dispose();
       safety.dispose();
       program.dispose();
       renderer.dispose();
     },
   };
 
-  if (test) {
+  // Test dalı: `__STUDIO_TEST_HOOKS__` derleme sabiti (vite.config.js define); `--mode paket` derlemesinde false →
+  // dal ve içindeki adlar (setFace, readOutput…) ağaç sallamayla düşer (K18, ADR-0016 §3).
+  if (__STUDIO_TEST_HOOKS__ && test) {
     const testFace = createTestFaceSource();
     safety.setFaceSource(testFace);
     api.test = Object.freeze({

@@ -270,11 +270,13 @@ describe('platform seçimi (ADR-0016 §3)', () => {
     });
   });
 
-  it('arayüz: iki adaptör de aynı yüzü sunar (kind, autosave{read,write,flush,keepCorrupt}, project{open,save,reset,opened}, notify, onBeforeClose)', () => {
+  it('arayüz: iki adaptör de aynı yüzü sunar (kind, autosave{read,write,flush,keepCorrupt}, project{open,save,reset,opened}, notify, onBeforeClose, settings{get,set}, confirmUnsaved, setDirty)', () => {
     const e = selectPlatform({ studioHost: hostOf() });
     const b = withStubs(() => selectPlatform({}));
     for (const p of [e, b]) {
-      expect(Object.keys(p).sort()).toEqual(['autosave', 'kind', 'notify', 'onBeforeClose', 'project'].sort());
+      expect(Object.keys(p).sort()).toEqual(['autosave', 'confirmUnsaved', 'kind', 'notify', 'onBeforeClose', 'project', 'setDirty', 'settings'].sort());
+      expect(Object.keys(p.settings).sort()).toEqual(['get', 'set']);
+      for (const f of [p.confirmUnsaved, p.setDirty, p.settings.get, p.settings.set]) expect(typeof f).toBe('function');
       expect(Object.keys(p.autosave).sort()).toEqual(['flush', 'keepCorrupt', 'read', 'write']);
       expect(Object.keys(p.project).sort()).toEqual(['open', 'opened', 'reset', 'save']);
       for (const f of [p.notify, p.onBeforeClose, ...Object.values(p.autosave), ...Object.values(p.project)]) expect(typeof f).toBe('function');

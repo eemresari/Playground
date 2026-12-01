@@ -1,0 +1,9 @@
+/* Stil girişi (tek). Bağlama: src/main.js içinde `import './ui/styles/index.css';` (T6).
+   Sıra önemli: @import'lar dosyanın başında olmalı; belirteçler önce, dockview geçersiz kılmaları en son. */
+@import './fonts.css';
+@import './tokens.css';
+@import './app.css';
+@import './components.css';
+@import './dock.css';
+@import './panels.css';
+@import './inspector.css';

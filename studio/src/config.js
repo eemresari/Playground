@@ -107,14 +107,51 @@ export const config = deepFreeze({
   // Kimlik üretimi (core/graph/ids.js): önek + `length` rastgele karakter; çakışmada en çok `maxAttempts` deneme
   ids: { nodePrefix: 'n_', connectionPrefix: 'c_', length: 8, maxAttempts: 32 },
 
-  // Kontrol penceresi (F5 tasarımsız teknik kabuk, ui/shell.js; F6 Sahne görünümüyle değişir)
+  // Yerel varlıklar (core/render/assets.js; ADR-0006: çalışma anında CDN yok)
+  assets: {
+    fontDir: 'fonts/msdf', // BASE_URL'e göreli: <fontDir>/<id>.json + <id>.png
+    fontIdPattern: '^[a-z0-9][a-z0-9-]*$', // font kimliği biçimi (yol kaçışına karşı)
+    // Açılışta arka planda önceden yüklenen atlaslar: ilk Metin eklemesi ≤ 2 karede görünsün (K1, E56)
+    preloadFonts: ['manrope-700', 'dmmono-400'],
+  },
+
+  // Kontrol penceresi: Sahne görünümü A · Üç panel + Önizleme 1 (F6; docs/design/README.md, src/ui/)
   ui: {
     appTitle: 'Playground', // pencere başlığı: `<proje adı> · <appTitle>`
     titleSeparator: ' · ',
-    addOperator: 'shape', // "Şekil ekle" düğmesinin operatörü
-    addLfoOperator: 'lfo', // "LFO ekle" (teknik kabuk, F6'ya dek)
-    addAudioOperator: 'audio', // "Ses ekle"
-    statusMs: 4000, // durum satırı iletisinin görünme süresi
+    statusMs: 4000, // üst çubuk durum iletisinin görünme süresi
+    liveHz: 30, // tek UI saati (ui.tick): canlı panel güncellemeleri en çok bu sıklıkta (Hz)
+    statsWindow: 240, // UI saati süre ölçümü penceresi (tur; test.ui.stats p95, K16)
+    // Dock düzeni (ui/layout.js, dockview-core). Kullanıcı ayarı (platform.settings), proje dosyası değil.
+    layout: {
+      storageKey: 'playground.layout',
+      version: 1, // kayıt biçimi sürümü; farklıysa varsayılan düzen
+      leftWidth: 280, // px; sol `sahne`
+      rightWidth: 360, // px; sağ `projektor` + `inspector`
+      minLeft: 240,
+      minRight: 320,
+      signalsHeight: 96, // px; orta alt `sinyaller` şeridi
+      projectorHeight: 260, // px; sağ üst projektör kartı
+      saveDelayMs: 300, // düzen değişince kayıt gecikmesi
+      gap: 12, // px; gruplar arası boşluk (tasarım: 12 px)
+      pinMaxTries: 3, // sabit boyut uygulama döngüsü: en çok deneme (sınırda grup hedefe ulaşamayabilir)
+      pinTolerancePx: 0.5, // sabit boyut uygulama döngüsü: hedefe yakınlık toleransı (px)
+    },
+    viewport: { statsMs: 500 }, // Önizleme başlığı meta (W×H · fps · ms) güncelleme aralığı
+    outliner: { maxDots: 3, dropTiePx: 1 }, // satır başı en çok sinyal noktası; sürükle-bırak eşitlik payı (px)
+    // Sinyal düğümü türü → renk token'ı (tokens.css `--<ad>`): şerit çubuğu, bağlı satır dolgusu, nokta
+    signalColors: { audio: 'sig-audio', lfo: 'sig-lfo' },
+    library: { returnToScene: true }, // Kütüphane'den ekleyince Sahne sekmesine dön
+    // Sinyal şeridi: tür → birincil çıkış; beat çıkışı yanında BPM ve vuruş noktası (en düşük opaklık)
+    strip: {
+      primary: { audio: 'level', lfo: 'value' },
+      beat: { type: 'audio', output: 'beat', bpm: 'bpm', dotMin: 0.2 },
+    },
+    // Kaydırıcı: Shift adım çarpanı; `step` yoksa aralık bölüm sayısı; gösterilen en çok ondalık; art arda ok tuşu
+    // basışlarının tek geri al adımında birleştiği en uzun ara (ms)
+    slider: { shiftMultiplier: 10, defaultSteps: 100, maxDecimals: 4, keySessionMs: 1000 },
+    inspector: { segmentedMax: 4, textRows: 3 }, // bu sayıya kadar seçenekli enum segment, fazlası açılır liste
+    bind: { msStep: 10 }, // bağlama menüsü yumuşatma kutusunun adımı (ms)
   },
 
   // Test kancaları yalnız `?test=1` ve paketsiz sürümde açılır

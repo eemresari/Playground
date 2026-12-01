@@ -1,0 +1,30 @@
+<!-- @dsCard group="Inspector" height=330 subtitle="Bağlı ve bağlı olmayan parametre" -->
+<div class="st-root st-col">
+  <div class="st-panel">
+    <div class="st-panel-h"><strong>Ses Çizgisi</strong><small>çizgi</small></div>
+    <div class="st-param" style="--c:var(--sig-audio)">
+      <span class="lab">Kalınlık</span><span class="val" data-s="audio">0.40</span>
+      <div class="st-track"><i class="fill" data-s="audio"></i><i class="knob" data-s="audio"></i></div>
+      <div class="st-bindline"><span class="st-chip">Ses · Bas</span><span class="st-meter"><i data-s="audio"></i></span><span>0.1–0.9 · yumuşat 80 ms</span></div>
+    </div>
+    <div class="st-param" style="--c:var(--sig-hand)">
+      <span class="lab">Hız</span><span class="val" data-s="hand">0.55</span>
+      <div class="st-track"><i class="fill" data-s="hand"></i><i class="knob" data-s="hand"></i></div>
+      <div class="st-bindline"><span class="st-chip hand">El · Y</span><span class="st-meter"><i data-s="hand"></i></span><span>ters</span></div>
+    </div>
+    <div class="st-param">
+      <span class="lab">Uzunluk</span><span class="val">0.68</span>
+      <div class="st-track"><i class="fill" style="width:68%"></i><i class="knob" style="left:68%"></i></div>
+      <div class="st-bindline"><button class="st-bind">+ Bağla</button></div>
+    </div>
+  </div>
+</div>
+<script>
+const q = s => document.querySelectorAll('[data-s="' + s + '"]');
+const f = { audio: t => 0.1 + 0.8 * (0.15 + 0.85 * Math.pow(Math.max(0, Math.sin(t * Math.PI * 4)), 6)),
+            hand: t => 0.3 + 0.45 * (0.5 + 0.5 * Math.sin(t * 0.9)) };
+function paint(t) { for (const k in f) { const v = f[k](t), p = (v * 100).toFixed(1) + '%';
+  q(k).forEach(el => el.classList.contains('val') ? el.textContent = v.toFixed(2) : el.classList.contains('knob') ? el.style.left = p : el.style.width = p); } }
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) paint(0.12);
+else (function loop(ts) { paint(ts / 1000); requestAnimationFrame(loop); })(0);
+</script>

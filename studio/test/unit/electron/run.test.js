@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { distStatus, newestMtime } from '../../../electron/lib/freshness.js';
 import { shell } from '../../../electron/config.js';
 
-const OPTS = { distDir: 'dist', index: 'index.html', inputs: ['src', 'public', 'index.html', 'projector.html', 'vite.config.js'] };
+const OPTS = { distDir: 'dist', index: 'index.html', inputs: ['src', 'public', 'index.html', 'projector.html', 'vite.config.js'], mode: 'any' };
 let root;
 const put = (rel, sec) => {
   const f = join(root, rel);

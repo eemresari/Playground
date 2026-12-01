@@ -1,0 +1,83 @@
+/* Inspector (T3b) ve bağlama menüsü: `st-inspector*`, `st-group*`, `st-param-*`, `st-output*`, `st-audio-*`, `st-bindmenu*`.
+   Genel parçalar (st-param, st-track, st-chip, st-btn, st-seg, st-input...) components.css'te. Renk YALNIZ var(--token) (K11).
+   Bağ rengi satıra inline `--c: var(--sig-...)` ile gelir. */
+
+.st-inspector { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: var(--panel); color: var(--text); font: var(--type-body); }
+.st-inspector > .st-empty { margin: auto; }
+.st-panel-h { flex: none; display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); padding: 14px var(--space-3); border-bottom: 1px solid var(--line); }
+.st-inspector-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-title); color: var(--strong); }
+.st-panel-h small { flex: none; font: var(--type-meta); color: var(--muted); }
+.st-inspector-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding-bottom: var(--space-2); scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+
+/* Gruplar: Temel / Çıkışlar / Gelişmiş (details) */
+.st-group { display: block; }
+.st-group-h { display: block; margin: 0; padding: var(--space-2) var(--space-3) 4px; font: var(--type-heading); color: var(--strong); }
+.st-group-adv > summary.st-group-h { cursor: pointer; list-style: none; display: flex; align-items: center; gap: var(--space-1); border-radius: var(--radius-sm); }
+.st-group-adv > summary::-webkit-details-marker { display: none; }
+.st-group-adv > summary::before { content: ""; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .12s; }
+.st-group-adv[open] > summary::before { transform: rotate(45deg); }
+.st-group-adv > summary:hover { color: var(--accent); }
+.st-group-adv > summary:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.st-group + .st-group { margin-top: var(--space-1); }
+
+/* Param kontrolü (sayı dışı türler): etiket solda, kontrol sağda; metin ve ses kaynağı tam genişlik */
+.st-param-control { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-1); min-width: 0; }
+.st-param-control .st-select, .st-param-control .st-input { width: 160px; max-width: 100%; }
+.st-param-control .st-seg { max-width: 100%; }
+.st-param:has(> .st-param-control > .st-text) > .st-param-control,
+.st-param.st-audio-source > .st-param-control { grid-column: 1 / -1; justify-content: stretch; }
+.st-param:has(> .st-param-control > .st-text) > .st-param-control > .st-text { width: 100%; }
+.st-param.st-audio-source > .st-param-control .st-seg { width: 100%; }
+.st-param.st-audio-source > .st-param-control .st-seg button { flex: 1; justify-content: center; padding: 0 var(--space-1); }
+.st-param.st-param-inline { min-height: var(--control-h); }
+.st-param.st-param-inline > .st-toggle { justify-self: end; }
+.st-param > .st-audio-status, .st-audio-status { grid-column: 1 / -1; font: var(--type-meta); color: var(--muted); overflow-wrap: anywhere; }
+.st-audio-status[data-status="running"] { color: var(--ok); }
+.st-audio-status[data-status="starting"] { color: var(--warn); }
+.st-audio-status[data-status="denied"], .st-audio-status[data-status="error"] { color: var(--danger); }
+.st-file { display: none; }
+.st-hint { margin: 0; padding: var(--space-2) var(--space-3); }
+.st-bind-desc { font: var(--type-meta); color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.st-bindline .st-chip { font-family: var(--font-mono); cursor: pointer; }
+button.st-chip:hover { background: var(--raised); }
+button.st-chip:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+
+/* Çıkışlar (sinyal düğümü): etiket + değer + seviye çubuğu */
+.st-outputs { display: block; }
+.st-output { --c: var(--accent); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px var(--space-2); padding: 10px var(--space-3); border-bottom: 1px solid var(--line); align-items: center; }
+.st-output:last-child { border-bottom: 0; }
+.st-output .lab { font: var(--type-label); color: var(--text); }
+.st-output .val { font: var(--type-value); color: var(--strong); font-variant-numeric: tabular-nums; }
+.st-output .st-meter { grid-column: 1 / -1; max-width: none; height: 6px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--line-2); }
+.st-output .st-meter i { width: 0; }
+.st-bindline .st-meter i { width: 0; }
+
+/* Bağlama menüsü (role=dialog) */
+.st-bindmenu { margin: var(--space-2); background: var(--raised); border: 1px solid var(--line-2); border-radius: var(--radius-md); padding: 14px;
+  display: flex; flex-direction: column; gap: var(--space-2); box-shadow: var(--shadow-pop); color: var(--text); }
+.st-bindmenu-h { font: 600 13px/18px var(--font-ui); color: var(--strong); }
+.st-bindmenu-sources { display: grid; gap: 8px; }
+.st-bindmenu-src { font: 400 11px/16px var(--font-mono); color: var(--muted); }
+.st-bindmenu-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.st-bindmenu-empty { margin: 0; font: var(--type-label); color: var(--muted); }
+.st-bindmenu-add { display: flex; flex-wrap: wrap; gap: 8px; }
+.st-bindmenu-map { display: grid; grid-template-columns: 1fr auto; gap: 8px var(--space-2); align-items: center; font: var(--type-label);
+  border-top: 1px solid var(--line-2); padding-top: var(--space-2); }
+.st-bindmenu-map > :nth-child(even) { justify-self: end; }
+.st-bindmenu-range, .st-bindmenu-ms { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted); font: var(--type-meta); }
+.st-bindmenu-map .st-input, .st-bindmenu-map .st-select { width: 72px; height: var(--control-h-sm); padding: 0 var(--space-2); font: var(--type-value); text-align: right; }
+.st-bindmenu-map .st-select { width: 132px; text-align: left; padding-right: var(--space-3); }
+.st-bindmenu-map .st-input[aria-invalid="true"] { border-color: var(--danger); }
+.st-bindmenu-map .st-check { justify-self: end; }
+.st-bindmenu-error { margin: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--danger); color: var(--danger); font: var(--type-meta); }
+.st-bindmenu-error[hidden] { display: none; }
+.st-bindmenu-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.st-bindmenu-actions .st-btn { height: var(--control-h); }
+.st-bindmenu-actions .st-btn.danger { margin-right: auto; }
+.st-bindmenu-actions .st-btn:not(.primary):not(.danger) { background: var(--panel); }
+
+/* Bağ menüsündeki sinyal çipleri (button.st-chip.st-chip-btn.<tür>): menü pili, seçili = dolu */
+.st-chip.st-chip-btn { border-color: var(--line-2); background: transparent; cursor: pointer; }
+.st-chip.st-chip-btn::before { display: none; }
+.st-chip.st-chip-btn:hover { border-color: var(--c); }
+.st-chip.st-chip-btn[aria-pressed="true"] { background: var(--c); border-color: var(--c); color: var(--sig-ink); }

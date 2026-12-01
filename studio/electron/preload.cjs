@@ -14,6 +14,8 @@ const CH = {
   projectOpened: 'studio:project-opened',
   projectSave: 'studio:project-save',
   projectReset: 'studio:project-reset',
+  confirmUnsaved: 'studio:confirm-unsaved',
+  documentEdited: 'studio:document-edited',
   notify: 'studio:notify',
   command: 'studio:command',
   commandDone: 'studio:command-done',
@@ -55,6 +57,8 @@ contextBridge.exposeInMainWorld('studioHost', {
       suggestedName: String((opts && opts.suggestedName) || ''),
     }),
   projectReset: () => ipcRenderer.invoke(CH.projectReset),
+  confirmUnsaved: (name) => ipcRenderer.invoke(CH.confirmUnsaved, String(name)),
+  setDocumentEdited: (dirty) => ipcRenderer.invoke(CH.documentEdited, Boolean(dirty)),
   notify: (level, message) => ipcRenderer.invoke(CH.notify, String(level), String(message)),
   onCommand: (cb) => {
     commandHandler = typeof cb === 'function' ? cb : null;

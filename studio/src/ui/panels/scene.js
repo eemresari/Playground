@@ -1,0 +1,379 @@
+// scene.js: sol panel (dock kimliği `sahne`), Sahne A tasarımı (docs/design/kaynak/sahne/Main.dc.html). İki hap sekme:
+// Sahne (Outliner) ve Kütüphane (library.js gömülü). Outliner `object` düğümlerini üstteki önce listeler; seç, yeniden
+// adlandır (node.rename), sürükle-bırak sırala (node.move), Delete ile sil (node.remove). Tüm yazımlar graph komutu
+// (ADR-0017; geri al'a girer); seçim arayüz durumudur (graph'ta değil). Canlı güncelleme T2'nin UI saatinden (ui.tick).
+// Stil T1'in: yalnız sınıf + ARIA. Saf mantık: ../outliner-model.js.
+//
+// Seçici sözleşmesi: listbox "Sahne nesneleri", öğe role=option + aria-selected + data-node-id; sekmeler role=tab
+// "Sahne" / "Kütüphane".
+//
+// Beklenen config (T6 src/config.js `ui` bölümüne taşır):
+//   ui.outliner { maxDots, dropTiePx }, ui.signalColors { <operatör>: '<token adı>' }, ui.library { returnToScene }
+import { el } from '../dom.js';
+import { createLibraryPanel } from './library.js';
+import {
+  outlinerRows, sceneTitle, displayIds, moveIndexFor, gapFromPointer, dropIndicator, sanitizeName, uniqueName,
+  stepSelection, audioFooterText, outputFooterText,
+} from '../outliner-model.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+// Operatör ikonları (16×16, çizgi). Bilinmeyen tür → genel kare. Tasarımdaki çizgi dili (stroke 1.6).
+const ICON_PATHS = {
+  shape: ['M2 3h12v10H2z'],
+  line: ['M1 9c2-5 3-5 5 0s3 5 5 0 3-5 4-2'],
+  text: ['M3 3h10', 'M8 3v10', 'M6 13h4'],
+  _: ['M3 3h10v10H3z', 'M6 6h4v4H6z'],
+};
+
+function icon(type) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('width', '16');
+  svg.setAttribute('height', '16');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.6');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of ICON_PATHS[type] ?? ICON_PATHS._) {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+
+/**
+ * @param {object} deps
+ * @param {object} deps.store ADR-0017 store (state, dispatch, subscribe, registry)
+ * @param {object} deps.registry operatör kaydı
+ * @param {{ get(): string|null, set(id: string|null): void, subscribe(fn: Function): () => void }} deps.selection
+ * @param {object} deps.signals köprü görünümü (burada kullanılmaz; sözleşme uyumu)
+ * @param {object} deps.commands
+ * @param {object} deps.config platform config
+ * @param {{ notify?: (level: string, message: string) => void }} [deps.platform]
+ * @param {{ tick(fn: Function): (() => void) | void }} [deps.ui] T2 UI saati (config ui.liveHz)
+ * @param {{ source: string, status: string }} [deps.audio] ses durumu; verilmezse `globalThis.studio.inputs.audio`
+ * @param {{ size(): { width: number, height: number } }} [deps.output] çıktı çözünürlüğü; verilmezse config.output sanal boyutu
+ * @returns {{ element: HTMLElement, dispose(): void, onShow(): void, startRename(id?: string): void, showLibrary(focus?: boolean): void, showScene(): void }}
+ */
+export function createScenePanel({ store, registry, selection, config, platform, ui, audio, output }) {
+  const C = config.ui;
+  const cfg = {
+    maxDots: C.outliner.maxDots,
+    dropTiePx: C.outliner.dropTiePx,
+    signalColors: C.signalColors,
+    returnToScene: C.library.returnToScene,
+    nameMax: config.project.nameMaxLength,
+  };
+  const reg = typeof registry?.entry === 'function' ? registry : store.registry;
+  const notify = (level, msg) => platform?.notify?.(level, msg);
+  const disposers = [];
+  let disposed = false;
+
+  // --- iskelet ---------------------------------------------------------------------------------------------------------
+  const tabScene = el('button', { type: 'button', className: 'tab', role: 'tab', id: 'sol-tab-sahne', 'aria-controls': 'sol-panel-sahne' }, 'Sahne');
+  const tabLib = el('button', { type: 'button', className: 'tab', role: 'tab', id: 'sol-tab-kutuphane', 'aria-controls': 'sol-panel-kutuphane' }, 'Kütüphane');
+  const tablist = el('div', { className: 'tabs', role: 'tablist', 'aria-label': 'Sol panel' }, tabScene, tabLib);
+
+  const meta = el('span', { className: 'outliner-meta' });
+  const listbox = el('div', { className: 'outliner-list', role: 'listbox', tabindex: '0', 'aria-label': 'Sahne nesneleri' });
+  const emptyHint = el('p', { className: 'outliner-empty', hidden: true }, 'Sahne boş. Kütüphane’den nesne ekle.');
+  const addBtn = el('button', { type: 'button', className: 'btn btn-dashed outliner-add' }, '+ Nesne ekle');
+  const scenePane = el('div', { className: 'tabpanel outliner', role: 'tabpanel', id: 'sol-panel-sahne', 'aria-labelledby': 'sol-tab-sahne' },
+    meta, listbox, emptyHint, addBtn);
+
+  const library = createLibraryPanel({
+    store, registry: reg, selection, platform,
+    onAdded: () => {
+      if (cfg.returnToScene) setTab('scene');
+    },
+  });
+  const libPane = el('div', { className: 'tabpanel', role: 'tabpanel', id: 'sol-panel-kutuphane', 'aria-labelledby': 'sol-tab-kutuphane', hidden: true }, library.element);
+
+  const footAudio = el('span', { className: 'panel-foot-line', dataset: { line: 'audio' } });
+  const footOut = el('span', { className: 'panel-foot-line', dataset: { line: 'output' } });
+  const foot = el('div', { className: 'panel-foot' }, footAudio, footOut);
+
+  const element = el('aside', { className: 'panel panel-left' }, tablist, scenePane, libPane, foot);
+
+  // --- sekmeler --------------------------------------------------------------------------------------------------------
+  let tab = 'scene';
+  function setTab(name, { focusSearch = false } = {}) {
+    tab = name;
+    const isScene = name === 'scene';
+    tabScene.setAttribute('aria-selected', String(isScene));
+    tabLib.setAttribute('aria-selected', String(!isScene));
+    tabScene.tabIndex = isScene ? 0 : -1;
+    tabLib.tabIndex = isScene ? -1 : 0;
+    scenePane.hidden = !isScene;
+    libPane.hidden = isScene;
+    if (!isScene) {
+      library.onShow();
+      if (focusSearch) library.focusSearch();
+    }
+  }
+  tabScene.addEventListener('click', () => setTab('scene'));
+  tabLib.addEventListener('click', () => setTab('library'));
+  tablist.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const next = tab === 'scene' ? 'library' : 'scene';
+    setTab(next);
+    (next === 'scene' ? tabScene : tabLib).focus();
+    e.preventDefault();
+  });
+  addBtn.addEventListener('click', () => setTab('library', { focusSearch: true }));
+
+  // --- Outliner satırları ----------------------------------------------------------------------------------------------
+  /** id → { row, nameEl, metaEl, sig } */
+  const rows = new Map();
+  let renamingId = null;
+
+  function dotEl(token) {
+    const d = el('span', { className: 'outliner-dot', dataset: { signal: token } });
+    d.style.setProperty('--signal', `var(--${token})`);
+    return d;
+  }
+
+  function createRow(r) {
+    const nameEl = el('span', { className: 'outliner-name' });
+    const metaEl = el('span', { className: 'outliner-row-meta' });
+    const row = el('div', {
+      className: 'outliner-row',
+      role: 'option',
+      id: `outliner-opt-${r.id}`,
+      draggable: true,
+      'aria-selected': 'false',
+      dataset: { nodeId: r.id },
+    }, el('span', { className: 'outliner-icon' }, icon(r.type)), nameEl, metaEl);
+    row.addEventListener('click', () => selection.set(r.id));
+    row.addEventListener('dblclick', () => beginRename(r.id));
+    row.addEventListener('dragstart', (e) => {
+      drag = { id: r.id };
+      row.classList.add('is-dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', r.id);
+      }
+    });
+    row.addEventListener('dragend', endDrag);
+    return { row, nameEl, metaEl, sig: '' };
+  }
+
+  function updateRow(item, r) {
+    const sig = JSON.stringify([r.name, r.type, r.enabled, r.missing, r.dots]);
+    if (sig === item.sig) return;
+    item.sig = sig;
+    if (renamingId !== r.id) item.nameEl.textContent = r.missing ? `${r.name} (operatör yok)` : r.name;
+    item.row.title = r.type;
+    item.row.classList.toggle('is-hidden', !r.enabled);
+    item.row.classList.toggle('is-missing', r.missing);
+    if (!r.enabled) {
+      item.metaEl.replaceChildren(el('span', { className: 'outliner-hidden-tag' }, 'gizli'));
+    } else {
+      item.metaEl.replaceChildren(...r.dots.map(dotEl));
+    }
+  }
+
+  function render(state = store.state) {
+    if (disposed) return;
+    const models = outlinerRows(state, {
+      hasOperator: (type) => reg.has?.(type) ?? Boolean(reg.entry(type)),
+      signalColors: cfg.signalColors,
+      maxDots: cfg.maxDots,
+    });
+    const title = sceneTitle(state);
+    if (meta.textContent !== title) meta.textContent = title;
+    emptyHint.hidden = models.length > 0;
+    const seen = new Set();
+    const created = new Set(); // bu turda eklenen satırlar: seçiliyse görünüre kaydırılır
+    models.forEach((r, i) => {
+      let item = rows.get(r.id);
+      if (!item) {
+        item = createRow(r);
+        rows.set(r.id, item);
+        created.add(r.id);
+      }
+      updateRow(item, r);
+      seen.add(r.id);
+      const at = listbox.children[i] ?? null;
+      if (at !== item.row) listbox.insertBefore(item.row, at);
+    });
+    for (const [id, item] of rows) {
+      if (seen.has(id)) continue;
+      if (renamingId === id) renamingId = null;
+      item.row.remove();
+      rows.delete(id);
+    }
+    syncSelection(created);
+  }
+
+  /** @param {boolean | Set<string>} scroll true: seçim değişti (kaydır) · küme: yalnız bu satırlar yeniyse kaydır · aksi: kaydırma */
+  function syncSelection(scroll = true) {
+    const cur = selection.get();
+    for (const [id, item] of rows) {
+      const on = id === cur;
+      if (item.row.getAttribute('aria-selected') !== String(on)) item.row.setAttribute('aria-selected', String(on));
+      item.row.classList.toggle('is-selected', on);
+    }
+    const sel = cur ? rows.get(cur) : null;
+    if (sel) {
+      listbox.setAttribute('aria-activedescendant', sel.row.id);
+      // Store değişiminde (kaydırıcı sürükleme vb.) liste atlamasın: yalnız seçim değişince ya da satır yeni eklenince
+      if (scroll === true || (scroll instanceof Set && scroll.has(cur))) sel.row.scrollIntoView?.({ block: 'nearest' });
+    } else listbox.removeAttribute('aria-activedescendant');
+  }
+
+  // --- yeniden adlandırma ----------------------------------------------------------------------------------------------
+  function beginRename(id = selection.get()) {
+    const item = id ? rows.get(id) : null;
+    const node = id ? store.state.nodes[id] : null;
+    if (!item || !node || renamingId) return;
+    setTab('scene');
+    renamingId = id;
+    item.row.draggable = false;
+    const input = el('input', { type: 'text', className: 'outliner-rename', value: node.name, 'aria-label': 'Nesne adı', maxLength: cfg.nameMax });
+    let done = false;
+    const finish = (commit) => {
+      if (done) return;
+      done = true;
+      renamingId = null;
+      item.row.draggable = true;
+      const current = store.state.nodes[id];
+      if (commit && current) {
+        const name = sanitizeName(input.value, cfg.nameMax);
+        if (name && name !== current.name) {
+          const others = Object.values(store.state.nodes).filter((n) => n.id !== id).map((n) => n.name);
+          const r = store.dispatch({ type: 'node.rename', id, name: uniqueName(name, others) });
+          if (!r.ok) notify('warn', `Yeniden adlandırılamadı: ${r.error.message}`);
+        }
+      }
+      item.sig = ''; // adı yeniden yaz
+      input.remove();
+      item.nameEl.hidden = false;
+      render();
+      listbox.focus();
+    };
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') finish(true);
+      else if (e.key === 'Escape') finish(false);
+    });
+    input.addEventListener('blur', () => finish(true));
+    input.addEventListener('click', (e) => e.stopPropagation());
+    input.addEventListener('dblclick', (e) => e.stopPropagation());
+    item.nameEl.hidden = true;
+    item.nameEl.after(input);
+    input.focus();
+    input.select();
+  }
+
+  // --- klavye (liste odaktayken) ---------------------------------------------------------------------------------------
+  listbox.addEventListener('keydown', (e) => {
+    if (e.target !== listbox) return;
+    const ids = displayIds(store.state);
+    const cur = selection.get();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const next = stepSelection(ids, cur, e.key === 'ArrowDown' ? 1 : -1);
+      if (next) selection.set(next);
+    } else if (e.key === 'Home' || e.key === 'End') {
+      const next = e.key === 'Home' ? ids[0] : ids[ids.length - 1];
+      if (next) selection.set(next);
+    } else if (e.key === 'F2') {
+      beginRename(cur);
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (cur && store.state.nodes[cur]) {
+        const r = store.dispatch({ type: 'node.remove', id: cur });
+        if (!r.ok) notify('warn', `Silinemedi: ${r.error.message}`);
+      }
+    } else return;
+    // Liste odaktayken işlenen tuş: genel kısayol dinleyicisi (shortcuts.js) tekrar işlemesin
+    e.preventDefault();
+    e.stopPropagation();
+  });
+
+  // --- sürükle-bırak (node.move) ---------------------------------------------------------------------------------------
+  let drag = null; // { id }
+  let gap = null;
+
+  function clearIndicator() {
+    for (const { row } of rows.values()) row.classList.remove('drop-above', 'drop-below');
+  }
+  function endDrag() {
+    drag = null;
+    gap = null;
+    clearIndicator();
+    for (const { row } of rows.values()) row.classList.remove('is-dragging');
+  }
+  function currentGap(clientY) {
+    const display = displayIds(store.state);
+    const mids = display.map((id) => {
+      const rect = rows.get(id).row.getBoundingClientRect();
+      return rect.top + rect.height / 2;
+    });
+    return { display, gap: gapFromPointer(mids, clientY, { from: display.indexOf(drag.id), tie: cfg.dropTiePx }) };
+  }
+  listbox.addEventListener('dragover', (e) => {
+    if (!drag || !store.state.nodes[drag.id]) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    const cg = currentGap(e.clientY);
+    gap = cg.gap;
+    clearIndicator();
+    if (moveIndexFor({ order: store.state.order, display: cg.display, id: drag.id, gap }) === null) return;
+    const ind = dropIndicator(gap, cg.display.length);
+    const target = ind && rows.get(cg.display[ind.row]);
+    if (target) target.row.classList.add(ind.edge === 'above' ? 'drop-above' : 'drop-below');
+  });
+  listbox.addEventListener('dragleave', (e) => {
+    if (!listbox.contains(e.relatedTarget)) clearIndicator();
+  });
+  listbox.addEventListener('drop', (e) => {
+    if (!drag) return;
+    e.preventDefault();
+    const cg = currentGap(e.clientY);
+    const index = moveIndexFor({ order: store.state.order, display: cg.display, id: drag.id, gap: cg.gap });
+    const id = drag.id;
+    endDrag();
+    if (index === null) return;
+    const r = store.dispatch({ type: 'node.move', id, index });
+    if (!r.ok) notify('warn', `Taşınamadı: ${r.error.message}`);
+  });
+
+  // --- alt bilgi (canlı; UI saati) -------------------------------------------------------------------------------------
+  function syncFooter() {
+    if (disposed) return;
+    const a = audio ?? globalThis.studio?.inputs?.audio ?? null;
+    const size = output?.size?.() ?? { width: config.output.virtualWidth, height: config.output.virtualHeight };
+    const t1 = audioFooterText(a);
+    const t2 = outputFooterText(size);
+    if (footAudio.textContent !== t1) footAudio.textContent = t1;
+    if (footOut.textContent !== t2) footOut.textContent = t2;
+  }
+
+  // --- bağlantılar -----------------------------------------------------------------------------------------------------
+  disposers.push(store.subscribe(({ state }) => render(state)));
+  disposers.push(selection.subscribe(() => syncSelection()));
+  const untick = ui?.tick?.(syncFooter);
+  if (typeof untick === 'function') disposers.push(untick);
+  setTab('scene');
+  render();
+  syncFooter();
+
+  return {
+    element,
+    onShow() {
+      render();
+      syncFooter();
+    },
+    startRename: (id) => beginRename(id),
+    showLibrary: (focus = true) => setTab('library', { focusSearch: focus }),
+    showScene: () => setTab('scene'),
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (const d of disposers) d();
+      library.dispose();
+      element.replaceChildren();
+    },
+  };
+}

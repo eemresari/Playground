@@ -1,0 +1,9 @@
+/* UI fontları, yerelden (çevrimdışı; ADR-0006, T0b). Google Fonts bağlantısı YOK.
+   Paketlerin index/400/500 girişleri tüm alt kümeleri (latin, latin-ext, ...) unicode-range ile tanımlar: Türkçe harfler
+   (ğ ş ı İ) latin-ext dosyasından gelir. Alt küme dosyalarını (latin-400.css vb.) tek tek içe aktarma: unicode-range
+   olmadan Türkçe harfleri bozar.
+   Manrope: değişken font, 200-800 ağırlık, aile adı 'Manrope Variable' (tokens.css --font-ui).
+   DM Mono: 400 ve 500 statik. */
+@import '@fontsource-variable/manrope/index.css';
+@import '@fontsource/dm-mono/400.css';
+@import '@fontsource/dm-mono/500.css';

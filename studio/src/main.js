@@ -1,17 +1,18 @@
-// main.js: kontrol penceresinin girişi (F5 T7). Sıra:
-//   platform → store (operatör kaydı) → otomatik kayıt geri yükleme → kabuk (canvas) → renderer + köprü + güvenlik
-//   → kısayollar (yalnız tarayıcı) → window.studio → dataset.studioReady = '1', studioBackend.
-// Hata olursa dataset.studioError (Electron --smoke ve e2e bunu okur), kabukta ve platform.notify ile bildirim.
+// main.js: kontrol penceresinin girişi (F5 T7, F6 T6). Sıra:
+//   stil → platform → store (operatör kaydı) → otomatik kayıt geri yükleme → canvas → renderer + köprü + ses
+//   → mountApp (dock, paneller, seçim, UI saati) → kirli durum takibi → kısayollar → window.studio
+//   → test kancaları (yalnız `?test=1` ve paketsiz derleme) → dataset.studioReady = '1', studioBackend.
+// Hata olursa dataset.studioError (Electron --smoke ve e2e bunu okur), #app'te ve konsolda bildirim.
 //
 // window.studio (ADR-0016 §3; kabuk menüsü electron/config.js `studioApi`, e2e test/e2e/e2e.config.js `studioApi`):
 //   { version, platform: 'browser'|'electron',
 //     store: { state, canUndo, canRedo, history, registry, dispatch, undo, redo, load, subscribe, emptyState },
-//     commands: { undo, redo, newProject, openProject, saveProject, saveProjectAs },   // Promise döner
+//     commands: { undo, redo, newProject, openProject, saveProject, saveProjectAs, resetLayout },  // Promise döner
 //     projector: { open, close, connected (değer), message (değer) },
 //     inputs: { audio: { useMic, useFile(ArrayBuffer|Blob|File), stop (Promise döner),
 //               status, source, bpm, bpmStatus, error (değer) } },                    // ADR-0019 §3
-//     test?: { dispatch, state (değer), readOutput, setFace, faceDim, node, frames,
-//              resolved(id), outputs(id), signalStats(), audioFrame(), audioUpdateMs() } } // yalnız ?test=1
+//     test?: src/testHooks.js (yalnız ?test=1 ve paketsiz derleme; `ui: { selection, stats, layout }` dahil) }
+import './ui/styles/index.css';
 import { version } from '../package.json';
 import { config } from './config.js';
 import { selectPlatform } from './platform/index.js';
@@ -21,16 +22,20 @@ import { createAutosave } from './core/project/autosave.js';
 import { serialize, parse } from './core/project/file.js';
 import { createRenderer, createBridge } from './core/render/index.js';
 import { createAudioInput, audioView } from './core/inputs/audio.js';
-import { createShell } from './ui/shell.js';
-import { bindShortcuts } from './ui/shortcuts.js';
+import { createDirtyTracker, contentFingerprint } from './core/project/dirty.js';
+import { mountApp } from './ui/app.js';
+import { createScenePanel } from './ui/panels/scene.js';
+import { createSignalsPanel } from './ui/panels/signals.js';
+import { createInspectorPanel } from './ui/panels/inspector.js';
+import { bindShortcuts, MENU_SHORTCUTS } from './ui/shortcuts.js';
 
 const html = document.documentElement;
 
 /**
- * Test kancaları: `?test=1`. Paketli sürümde başlangıç adresi sabit `studio://app/index.html` (sorgusuz) ve kabuk
- * gezinmeyi uygulama origin'iyle sınırlar; bu yüzden paketli sürüme sorgu ulaşmaz (ADR-0016 §3).
+ * Test kancaları: `?test=1` VE derleme sabiti `__STUDIO_TEST_HOOKS__` (vite.config.js; `--mode paket`'te false → kanca
+ * kodu derlemeye hiç girmez, K18). Paketli sürümde başlangıç adresi de sabit `studio://app/index.html` (sorgusuz).
  */
-const testHooks = new URLSearchParams(location.search).get(config.test.query) === '1';
+const testHooks = __STUDIO_TEST_HOOKS__ && new URLSearchParams(location.search).get(config.test.query) === '1';
 
 async function boot() {
   const platform = selectPlatform();
@@ -43,16 +48,38 @@ async function boot() {
   platform.onBeforeClose(() => autosave.flush());
 
   let r = null; // renderer (hazır olunca)
+  let app = null; // arayüz çerçevesi (mountApp; hazır olunca)
+  let tracker = null; // kaydedilmemiş değişiklik takibi (hazır olunca)
   const projectorView = () => r?.projector ?? null;
+  const status = (msg, level) => app?.status(msg, level);
 
   const notifyError = (prefix, err) => {
     const msg = `${prefix}: ${err?.message ?? err}`;
-    shell.status(msg, 'error');
+    status(msg, 'error');
     platform.notify('error', msg);
     return { ok: false, error: { message: msg } };
   };
 
-  // Kullanıcı komutları: menü (Electron), kısayol (tarayıcı), kabuk düğmeleri ve e2e aynı yolu kullanır.
+  /**
+   * Yeni/Aç öncesi kaydedilmemiş değişiklik onayı (K14). Temizse sorulmaz. save → kaydedilir (başarısız/iptal → dur),
+   * discard → devam, cancel → dur.
+   * @returns {Promise<boolean>} devam edilsin mi
+   */
+  async function confirmDiscard() {
+    if (!tracker?.check()) return true;
+    let choice;
+    try {
+      choice = await platform.confirmUnsaved({ name: store.state.meta.name });
+    } catch (err) {
+      notifyError('Onay sorulamadı', err);
+      return false;
+    }
+    if (choice === 'discard') return true;
+    if (choice === 'save') return (await save(false)).ok === true;
+    return false;
+  }
+
+  // Kullanıcı komutları: menü (Electron), kısayol, panel düğmeleri ve e2e aynı yolu kullanır.
   const commands = {
     async undo() {
       return store.undo();
@@ -61,16 +88,19 @@ async function boot() {
       return store.redo();
     },
     async newProject() {
+      if (!(await confirmDiscard())) return { ok: false, canceled: true };
       try {
         await platform.project.reset?.();
         store.load(store.emptyState());
-        shell.status('Yeni proje');
+        tracker?.markClean();
+        status('Yeni proje');
         return { ok: true };
       } catch (err) {
         return notifyError('Yeni proje açılamadı', err);
       }
     },
     async openProject() {
+      if (!(await confirmDiscard())) return { ok: false, canceled: true };
       let picked;
       try {
         picked = await platform.project.open();
@@ -82,6 +112,7 @@ async function boot() {
       if (!p.ok) return notifyError('Proje açılamadı', p.error);
       const loaded = store.load(p.state);
       if (!loaded.ok) return notifyError('Proje açılamadı', loaded.error);
+      tracker?.markClean();
       // Yalnız yükleme başarılıysa dosya "mevcut proje" olur; yoksa sonraki Kaydet önceki dosyaya/diyaloğa gider.
       try {
         await platform.project.opened?.(picked);
@@ -90,20 +121,26 @@ async function boot() {
       }
       if (p.warnings.length) {
         platform.notify('warn', `Proje ${p.warnings.length} uyarıyla açıldı: ${p.warnings[0].message}`);
-        shell.status(`Açıldı (${p.warnings.length} uyarı): ${picked.name}`, 'warn');
-      } else shell.status(`Açıldı: ${picked.name}`);
+        status(`Açıldı (${p.warnings.length} uyarı): ${picked.name}`, 'warn');
+      } else status(`Açıldı: ${picked.name}`);
       return { ok: true, name: picked.name, warnings: p.warnings.length };
     },
     saveProject: () => save(false),
     saveProjectAs: () => save(true),
+    /** Görünüm › Düzeni sıfırla (Electron menüsü): varsayılan dock düzeni. */
+    async resetLayout() {
+      return app ? app.resetLayout() : { ok: false };
+    },
   };
 
   async function save(as) {
     try {
-      const text = serialize(store.state, fileOpts);
-      const res = await platform.project.save(text, { as, suggestedName: store.state.meta.name });
+      const state = store.state;
+      const text = serialize(state, fileOpts);
+      const res = await platform.project.save(text, { as, suggestedName: state.meta.name });
       if (!res) return { ok: false, canceled: true };
-      shell.status(`Kaydedildi: ${res.name}`);
+      tracker?.markClean(state);
+      status(`Kaydedildi: ${res.name}`);
       return { ok: true, name: res.name };
     } catch (err) {
       return notifyError('Kaydedilemedi', err);
@@ -115,9 +152,11 @@ async function boot() {
   const audio = createAudioInput({ config, notify: (level, msg) => platform.notify(level, msg), measure: testHooks });
 
   window.addEventListener('pagehide', () => void audio.dispose()); // iz ve AudioContext bırakılır
-  const shell = createShell({ root: document.getElementById('app'), store, config, commands, projector: projectorView, audio });
 
-  r = await createRenderer({ canvas: shell.canvas, config, test: testHooks });
+  // Önizleme canvas'ı: renderer'a verilir, Viewport paneline (onizleme) yerleşir (panel taşınınca aynı canvas yaşar).
+  const canvas = document.createElement('canvas');
+  canvas.id = 'preview';
+  r = await createRenderer({ canvas, config, test: testHooks });
   const bridge = createBridge({
     store,
     registry: store.registry,
@@ -132,10 +171,59 @@ async function boot() {
     audio.update(frame);
     bridge.update(frame);
   });
-  shell.refresh();
 
-  // Electron'da menü hızlandırıcıları aynı komutları çağırır; sayfada da bağlamak çift tetiklerdi.
-  if (platform.kind === 'browser') bindShortcuts({ target: window, commands });
+  // Arayüz (Sahne görünümü A; ADR-0015). signals: köprünün salt okunur görünümü (paneller; test kancası değil).
+  app = mountApp({
+    root: document.getElementById('app'),
+    store,
+    config,
+    commands,
+    platform,
+    signals: Object.freeze({ resolved: (id) => bridge.resolved(id), outputs: (id) => bridge.outputs(id) }),
+    canvas,
+    render: r,
+    projector: projectorView,
+    audio,
+    panels: { sahne: createScenePanel, sinyaller: createSignalsPanel, inspector: createInspectorPanel },
+  });
+
+  // Kaydedilmemiş değişiklik (K14): temel boş proje (otomatik kayıttan dönen, hiç kaydedilmemiş iş kirli sayılır);
+  // Kaydet/Aç/Yeni temeli günceller. Bayrak üst çubukta "•" ve macOS pencere noktası.
+  tracker = createDirtyTracker({
+    store,
+    fingerprint: contentFingerprint((s) => serialize(s, fileOpts)),
+    delayMs: config.autosave.delayMs,
+    baseline: store.emptyState(),
+    onChange: (d) => {
+      app.setDirty(d);
+      platform.setDirty(d);
+    },
+  });
+  tracker.check();
+
+  // Kısayollar: Electron'da Dosya/Düzen menü hızlandırıcıları aynı komutları çağırır (MENU_SHORTCUTS sayfada
+  // bağlanmaz); Delete/F2/Esc menüde yok, her iki platformda sayfa dinler.
+  const selection = app.selection;
+  bindShortcuts({
+    target: window,
+    skip: platform.kind === 'browser' ? [] : MENU_SHORTCUTS,
+    commands: {
+      ...commands,
+      deleteSelection() {
+        const id = selection.get();
+        if (!id || !store.state.nodes[id]) return;
+        const res = store.dispatch({ type: 'node.remove', id });
+        if (!res.ok) platform.notify('warn', `Silinemedi: ${res.error.message}`);
+      },
+      renameSelection() {
+        const id = selection.get();
+        if (id && store.state.nodes[id]) app.panel('sahne')?.startRename?.(id);
+      },
+      clearSelection() {
+        if (selection.get() !== null) selection.set(null);
+      },
+    },
+  });
 
   const storeView = Object.freeze({
     get state() {
@@ -197,34 +285,15 @@ async function boot() {
       },
     }),
   };
-  if (testHooks && r.test) {
-    studio.test = Object.freeze({
-      dispatch: (cmd, opts) => store.dispatch(cmd, opts),
-      get state() {
-        return store.state;
-      },
-      readOutput: (which) => r.test.readOutput(which),
-      setFace: (e) => r.test.setFace(e),
-      faceDim: () => r.test.faceDim(),
-      /** Köprüdeki düğüm durumu (teşhis): { status, error } | null. */
-      node: (id) => {
-        const e = bridge.get(id);
-        return e ? { status: e.status, error: e.error ? String(e.error?.message ?? e.error) : null } : null;
-      },
-      get frames() {
-        return r.frames;
-      },
-      /** Düğümün çözülmüş (bağlama uygulanmış, donmuş) parametreleri ya da null; taban için `state`. */
-      resolved: (id) => bridge.resolved(id),
-      /** Sinyal düğümünün bu kareki çıkışları ya da null. */
-      outputs: (id) => bridge.outputs(id),
-      /** { updateMs, orderBuilds, budgetMs, signalOrder } */
-      signalStats: () => ({ ...bridge.stats(), signalOrder: [...bridge.signalOrder()] }),
-      /** Ses sağlayıcısının son kare öznitelikleri ya da null. */
-      audioFrame: () => audio.frame(),
-      /** Ses sağlayıcısı update() süresi, son config.inputs.audio.statsWindow karenin p95'i (ms). */
-      audioUpdateMs: () => audio.stats().p95Ms,
-    });
+  if (__STUDIO_TEST_HOOKS__ && testHooks) {
+    const { installTestHooks } = await import('./testHooks.js');
+    const ui = {
+      selection: () => app.selection.get(),
+      stats: () => app.stats(),
+      layout: () => app.layout(),
+    };
+    const hooks = installTestHooks({ store, renderer: r, bridge, audio, ui });
+    if (hooks) studio.test = hooks;
   }
   Object.defineProperty(window, 'studio', { value: Object.freeze(studio), enumerable: true });
 

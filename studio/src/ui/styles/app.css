@@ -1,0 +1,71 @@
+/* Uygulama çerçevesi: sıfırlama, üst çubuk, dock alanı, Viewport, projektör kartı. Renk YALNIZ var(--token) (K11).
+   Düzen (Sahne görünümü A · Üç panel, 1440x900): üst çubuk 12 px dolgulu dock'un üstünde; paneller arası ve kenar boşluğu 12 px. */
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: var(--type-body);
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+::selection { background: var(--accent-soft); color: var(--strong); }
+a { color: var(--accent); }
+* { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+
+/* Kök */
+#app, .st-app, .app { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--text); min-width: 0; }
+
+/* Üst çubuk */
+.st-bar, .app-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); padding: 10px var(--space-3);
+  border-bottom: 1px solid var(--line); background: var(--panel); min-width: 0; }
+.st-brand, .app-brand { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.st-brand strong, .app-title { font: var(--type-title); color: var(--strong); }
+.st-project, .app-project { font: var(--type-meta); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 36ch; }
+.st-dirty { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+.app-dirty { color: var(--warn); font: 700 18px/1 var(--font-ui); }
+.st-dirty[hidden], .app-dirty[hidden] { display: none; }
+.st-bar-spacer { flex: 1 1 0; }
+.st-bar-group, .app-lights { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.st-status-msg, .app-message { font: var(--type-meta); color: var(--muted); max-width: 48ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-status-msg[data-level="warn"], .app-message[data-level="warn"] { color: var(--warn); }
+.st-status-msg[data-level="error"], .app-message[data-level="error"] { color: var(--danger); }
+
+/* Dock alanı: dockview kökü (theme sınıfı) tüm alanı kaplar; kenar boşluğu 12 px */
+.st-dock, .app-dock { position: relative; flex: 1 1 auto; min-height: 0; min-width: 0; }
+.st-dock > .dockview-theme-playground, .app-dock > .dockview-theme-playground { position: absolute; inset: 0; padding: var(--space-2); }
+
+/* Viewport paneli: başlık + saf siyah sahne (ADR-0006) */
+.st-view { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--panel); }
+.st-view-stage { position: relative; flex: 1 1 auto; min-height: 0; background: var(--out-black); overflow: hidden;
+  border-bottom-left-radius: var(--radius-md); border-bottom-right-radius: var(--radius-md); }
+.st-view-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: var(--out-black); }
+.st-view-stage .st-badge { position: absolute; left: var(--space-2); top: var(--space-2); pointer-events: none; user-select: none; }
+.st-view-meta { font: var(--type-meta); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Projektör kartı */
+.st-proj { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3) var(--space-3); }
+.st-proj-title { display: flex; align-items: center; gap: 10px; }
+.st-proj-title strong { font: 700 16px/22px var(--font-ui); color: var(--strong); }
+.st-proj-title .st-meta { margin-left: auto; }
+.st-proj-thumb { aspect-ratio: 16 / 9; max-width: 100%; background: var(--out-black); border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; }
+.st-proj-thumb > * { display: block; width: 100%; height: 100%; }
+.st-proj-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.st-proj-actions .st-btn { flex: 1 1 auto; }
+
+/* Inspector */
+.st-inspector-empty { padding: var(--space-5) var(--space-3); color: var(--muted); text-align: center; }
+
+/* Önyükleme hatası */
+.boot-error, .st-boot-error { position: fixed; inset: auto 0 0 0; margin: 0; padding: var(--space-2) var(--space-3); color: var(--danger);
+  background: var(--out-black); font: var(--type-meta); white-space: pre-wrap; }
+
+/* Dar pencere: üst çubuk kıvrılır, yatay taşma yok */
+@media (max-width: 720px) {
+  .st-bar, .app-bar { padding: var(--space-1) var(--space-2); }
+  .st-project, .app-project { max-width: 20ch; }
+}
+
+/* Dock paneli kabı (T2) ve sekme içeriği (özel sekme bileşeni: .pg-tab > .pg-tab-title) */
+.pg-panel { background: var(--panel); color: var(--text); min-width: 0; }
+.pg-panel-error { margin: var(--space-2); padding: var(--space-2); border: 1px solid var(--danger); border-radius: var(--radius-sm); color: var(--danger); font: var(--type-meta); }
+.pg-tab { display: flex; align-items: center; height: 100%; min-width: 0; }
+.pg-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

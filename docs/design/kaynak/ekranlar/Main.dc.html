@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Önizleme · tek monitör</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;family=DM+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#0b0d10}
+a{color:#6b8cff}a:hover{color:#9db1ff}
+</style>
+</helmet>
+<div style="min-height: 900px; background: #0b0d10; color: #cdd3dc; font-family: Manrope, 'Segoe UI', system-ui, sans-serif; font-size: 14px; display: flex; flex-wrap: wrap; gap: 12px; padding: 12px; box-sizing: border-box; align-items: flex-start;">
+
+  <aside style="flex: 0 1 220px; min-height: 860px; background: #11141a; border: 1px solid #222731; border-radius: 16px; padding: 16px; box-sizing: border-box; color: #8590a0; font-size: 13px;">Sahne / Kütüphane</aside>
+
+  <section style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 12px;">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+      <div role="group" aria-label="Önizleme görünümü" style="display: inline-flex; padding: 4px; gap: 2px; background: #11141a; border: 1px solid #222731; border-radius: 999px;">
+        <button style="height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: #171b22; color: #eef2f7; font: 500 13px Manrope, sans-serif; box-shadow: inset 0 0 0 1px #2e3440;">Simülasyon <span style="font: 500 11px 'DM Mono', monospace; color: #8590a0;">1</span></button>
+        <button style="height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: #8590a0; font: 500 13px Manrope, sans-serif;">Maske <span style="font: 500 11px 'DM Mono', monospace;">2</span></button>
+        <button style="height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: #8590a0; font: 500 13px Manrope, sans-serif;">Hizalama <span style="font: 500 11px 'DM Mono', monospace;">3</span></button>
+        <button style="height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: #8590a0; font: 500 13px Manrope, sans-serif;">Çıktı <span style="font: 500 11px 'DM Mono', monospace;">4</span></button>
+      </div>
+      <span style="margin-left: auto; font: 400 12px 'DM Mono', monospace; color: #8590a0;">60 fps · 16.4 ms · seg 5.8 ms</span>
+    </div>
+    <div style="position: relative; background: #000000; border: 1px solid #222731; border-radius: 16px; overflow: hidden; aspect-ratio: 16 / 9; max-width: 100%;">
+      <svg viewBox="0 0 1600 900" width="100%" height="100%" aria-hidden="true" style="display: block;">
+        <rect width="1600" height="900" fill="#1a1c20"/>
+        <rect x="0" y="0" width="1600" height="900" fill="#000000" opacity="0.55"/>
+        <g fill="#2b2e35"><circle cx="800" cy="250" r="70"/><path d="M690 780 V470 a110 110 0 0 1 220 0 V780 Z"/></g>
+        <g fill="none" stroke="#b48cff" stroke-opacity="0.7" stroke-width="6"><circle cx="800" cy="250" r="70"/><path d="M690 780 V470 a110 110 0 0 1 220 0 V780"/></g>
+        <path d="M80 520 C 200 420, 280 620, 400 520 S 600 380, 720 520 S 920 660, 1040 520 S 1240 400, 1360 520 S 1480 600, 1520 540" fill="none" stroke="#ffb347" stroke-width="10" stroke-linecap="round"/>
+      </svg>
+      <span style="position: absolute; left: 14px; top: 14px; font: 500 12px 'DM Mono', monospace; color: #cdd3dc; background: #0b0d10; padding: 5px 10px; border-radius: 999px;">Simülasyon: kamera × projektör ışığı</span>
+    </div>
+  </section>
+
+  <aside style="flex: 1 1 320px; max-width: 360px; display: flex; flex-direction: column; gap: 12px;">
+    <div style="background: #11141a; border: 1px solid #222731; border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px;">
+      <div style="display: flex; align-items: center; gap: 10px;"><i style="width: 10px; height: 10px; border-radius: 50%; background: #4fc08d;"></i><strong style="font-size: 16px; color: #eef2f7;">Projektör</strong><span style="margin-left: auto; font: 400 12px 'DM Mono', monospace; color: #8590a0;">Ekran 2</span></div>
+      <div style="background: #000000; aspect-ratio: 16 / 9; max-width: 100%; border-radius: 12px; border: 1px solid #2e3440; overflow: hidden;">
+        <svg viewBox="0 0 1600 900" width="100%" height="100%" aria-hidden="true" style="display: block;"><rect width="1600" height="900" fill="#000000"/><g fill="none" stroke="#b48cff" stroke-opacity="0.7" stroke-width="10"><circle cx="800" cy="250" r="70"/><path d="M690 780 V470 a110 110 0 0 1 220 0 V780"/></g><path d="M80 520 C 200 420, 280 620, 400 520 S 600 380, 720 520 S 920 660, 1040 520 S 1240 400, 1360 520 S 1480 600, 1520 540" fill="none" stroke="#ffb347" stroke-width="16" stroke-linecap="round"/></svg>
+      </div>
+      <div style="display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-size: 13px;">
+        <span style="color: #8590a0;">Çözünürlük</span><span style="font: 500 12px 'DM Mono', monospace; color: #eef2f7;">1920×1080</span>
+        <span style="color: #8590a0;">Pencere</span><span style="font: 500 12px 'DM Mono', monospace; color: #eef2f7;">tam ekran</span>
+        <span style="color: #8590a0;">Kalibrasyon</span><span style="font: 500 12px 'DM Mono', monospace; color: #4fc08d;">hata 0.6 px</span>
+        <span style="color: #8590a0;">Gecikme</span><span style="font: 500 12px 'DM Mono', monospace; color: #eef2f7;">84 ms</span>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+        <button style="flex: 1 1 auto; height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid #2e3440; background: #171b22; color: #cdd3dc; font: 500 14px Manrope, sans-serif;">Pencereyi taşı</button>
+        <button style="flex: 1 1 auto; height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid #ff5d5d; background: transparent; color: #ff5d5d; font: 500 14px Manrope, sans-serif;">Karart · B</button>
+      </div>
+    </div>
+    <div style="background: #11141a; border: 1px solid #222731; border-radius: 16px; padding: 14px 18px; color: #8590a0; font-size: 13px; min-height: 260px;">Inspector</div>
+  </aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
