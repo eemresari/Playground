@@ -11,7 +11,8 @@ const D = e2e.electron.fakeDisplays;
 // preload.cjs'in açtığı TAM liste (ADR-0016 §3); yenisi eklenirse bilinçli güncellenir.
 // F6a K14 (T5/T6) iki anahtar ekledi: confirmUnsaved (yerel "kaydedilmemiş değişiklik" diyaloğu), setDocumentEdited (macOS başlık noktası).
 // F6b K34 (T11b) beş anahtar ekledi: assetImportBegin/Chunk/End/Abort (parçalı içe aktarma), assetHas (depoda var mı).
-const STUDIO_HOST_KEYS = ['assetHas', 'assetImportAbort', 'assetImportBegin', 'assetImportChunk', 'assetImportEnd', 'autosaveFlush', 'autosaveKeepCorrupt', 'autosaveRead', 'autosaveWrite', 'confirmUnsaved', 'notify', 'onCommand', 'projectOpen', 'projectOpened', 'projectReset', 'projectSave', 'setDocumentEdited'].sort();
+// F8b2 K47 (T25b) üç anahtar ekledi: displaysList, projectorDisplaySet (projektör ekranı seç), onDisplaysChanged (ekran listesi değişti aboneliği).
+const STUDIO_HOST_KEYS = ['assetHas', 'assetImportAbort', 'assetImportBegin', 'assetImportChunk', 'assetImportEnd', 'autosaveFlush', 'autosaveKeepCorrupt', 'autosaveRead', 'autosaveWrite', 'confirmUnsaved', 'displaysList', 'notify', 'onCommand', 'onDisplaysChanged', 'projectOpen', 'projectOpened', 'projectReset', 'projectorDisplaySet', 'projectSave', 'setDocumentEdited'].sort();
 
 test.describe('E42 Electron projektör', () => {
   test('E42 iki ekran: ekran 2\'de çerçevesiz, ≤ 2 s bağlı, çıktı siyah', async ({ studio }) => {

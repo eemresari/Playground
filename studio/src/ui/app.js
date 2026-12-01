@@ -135,6 +135,8 @@ const AUDIO_TEXT = { off: 'kapalı', starting: 'başlıyor', running: 'çalış�
  * @param {object} [o.visionModel] F8b1: ui/vision-model.js örneği (paneller `deps.visionModel`)
  * @param {{ element: HTMLElement, setView: Function, tick: Function, stats: Function }} [o.overlay] F8b1: 2B overlay (viewport `deps.overlay.element`)
  * @param {() => object} [o.visionStats] F8b1: vision.stats() (Vision paneli alt metni; salt okunur)
+ * @param {{ element: HTMLDialogElement, open(opener?: HTMLElement|null): void, close(): void, isOpen(): boolean, dispose(): void }} [o.setupWizard]
+ *   F8b2: kurulum sihirbazı (ui/setup/wizard.js; main.js kurar). Üst çubukta "Kurulum" düğmesi açar; `deps.setupWizard` olarak paneller de görür.
  */
 export function mountApp({
   root,
@@ -152,6 +154,7 @@ export function mountApp({
   visionModel = null,
   overlay = null,
   visionStats = null,
+  setupWizard = null,
 }) {
   const ui = config.ui;
   const L = ui.layout;
@@ -178,12 +181,17 @@ export function mountApp({
   const settingsBtn = settingsDialog
     ? el('button', { type: 'button', className: 'btn app-settings', textContent: 'Ayarlar', 'aria-haspopup': 'dialog', onclick: () => settingsDialog.open(settingsBtn) })
     : null;
+  // Kurulum (F8b2 T25a): sihirbazı açar; kendiliğinden açılmaz
+  const setupBtn = setupWizard
+    ? el('button', { type: 'button', className: 'btn app-setup', textContent: 'Kurulum', 'aria-haspopup': 'dialog', onclick: () => setupWizard.open(setupBtn) })
+    : null;
   const bar = el(
     'header',
     { className: 'app-bar' },
     el('div', { className: 'app-brand' }, el('span', { className: 'app-title', textContent: ui.appTitle }), projectName, dirtyMark),
     el('div', { className: 'app-spacer', style: 'flex:1 1 0' }),
     statusMsg,
+    setupBtn,
     settingsBtn,
     el('div', { className: 'app-lights', role: 'group', 'aria-label': 'Durum' }, projLight.node, audioLightEl.node),
   );
@@ -192,8 +200,9 @@ export function mountApp({
   root.classList.add('app');
   root.style.display = 'flex';
   root.style.flexDirection = 'column';
-  root.replaceChildren(...[bar, dockHost, settingsDialog?.element].filter(Boolean));
+  root.replaceChildren(...[bar, dockHost, settingsDialog?.element, setupWizard?.element].filter(Boolean));
   if (settingsDialog) disposers.push(() => settingsDialog.dispose());
+  if (setupWizard) disposers.push(() => setupWizard.dispose());
 
   let dirty = false;
   function syncTitle(state = store.state) {
@@ -257,6 +266,7 @@ export function mountApp({
     visionModel,
     overlay,
     visionStats,
+    setupWizard,
   });
   /** Kurulu panel örnekleri (kimlik → örnek): kısayollar (F2 → sahne.startRename) için. */
   const instances = new Map();

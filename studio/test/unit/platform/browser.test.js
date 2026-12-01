@@ -274,7 +274,10 @@ describe('platform seçimi (ADR-0016 §3)', () => {
     const e = selectPlatform({ studioHost: hostOf() });
     const b = withStubs(() => selectPlatform({}));
     for (const p of [e, b]) {
-      expect(Object.keys(p).sort()).toEqual(['assets', 'autosave', 'confirmUnsaved', 'kind', 'notify', 'onBeforeClose', 'project', 'setDirty', 'settings'].sort());
+      expect(Object.keys(p).sort()).toEqual(['assets', 'autosave', 'confirmUnsaved', 'displays', 'kind', 'notify', 'onBeforeClose', 'project', 'setDirty', 'settings'].sort());
+      // F8b2 T25b: displays yalnız Electron'da nesne, tarayıcıda null
+      if (p.kind === 'electron') expect(Object.keys(p.displays).sort()).toEqual(['list', 'onChange', 'select']);
+      else expect(p.displays).toBeNull();
       // F6b (ADR-0020 §2): varlık yüzü
       expect(Object.keys(p.assets).sort()).toEqual(['has', 'import', 'release', 'releaseAll', 'url']);
       for (const f of Object.values(p.assets)) expect(typeof f).toBe('function');

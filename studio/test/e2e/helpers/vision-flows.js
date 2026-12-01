@@ -189,26 +189,51 @@ export function visionFlows(test, expect) {
       const cam = config.calibration.defaultPoints;
       const k = 0.5, ox = 0.25, oy = 0.25;
       const proj = cam.map(([u, v]) => [u * k + ox, v * k + oy]);
-      const bboxOf = (img) => {
-        let x0 = img.w, x1 = -1, y0 = img.h, y1 = -1;
-        for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
-          const i = (y * img.w + x) * 4;
-          if (Math.max(img.data[i], img.data[i + 1], img.data[i + 2]) > B.calibBboxLevel) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-        }
+      // Ölçüm (T28 tanısı): eşik 120 gövde dışı hale rampasına (~100-135) denk geliyordu, x0 +2 px kayıyordu (kod H'si doğru).
+      // Gövdenin sert kenarı için eşik calibEdgeLevel (180); torso orta satırı ve orta sütun üzerinde alt-piksel geçiş.
+      const lvl = B.calibEdgeLevel;
+      const val = (img, x, y) => { const i = (y * img.w + x) * 4; return Math.max(img.data[i], img.data[i + 1], img.data[i + 2]); };
+      // 1B profil [v0..vn-1] için ilk ve son eşik geçişi (piksel merkezi = i+0,5; doğrusal ara değer). Uçta yanıyorsa sınır.
+      const crossings = (get, n) => {
+        let first = null, last = null;
+        for (let i = 0; i < n; i++) if (get(i) > lvl) { first = i; break; }
+        for (let i = n - 1; i >= 0; i--) if (get(i) > lvl) { last = i; break; }
+        if (first === null) return null;
+        const lo = first === 0 ? 0 : first + 0.5 - (get(first) - lvl) / (get(first) - get(first - 1));
+        const hi = last === n - 1 ? n : last + 0.5 + (get(last) - lvl) / (get(last) - get(last + 1));
+        return [lo, hi];
+      };
+      const bboxOf = (img, row, col) => {
+        const [x0, x1] = crossings((x) => val(img, x, row), img.w);
+        const [y0, y1] = crossings((y) => val(img, col, y), img.h);
         return { x0, x1, y0, y1 };
       };
-      const before = bboxOf((await lit(s)).img);
+      const rowB = Math.round(T.torsoY * 720), colB = 640;
+      const rowA = Math.round((T.torsoY * k + oy) * 720), colA = Math.round((0.5 * k + ox) * 1280);
+      const round1 = (o) => Object.fromEntries(Object.entries(o).map(([a, b]) => [a, round(b, 1)]));
+      // gövde belirme animasyonu bitene dek bekle (ölçüm kararlı: art arda iki ölçüm 0,5 px içinde)
+      const settle = async (row, col) => {
+        let prev = null, cur = null;
+        for (let n = 0; n < 25; n++) {
+          await s.api.frames(8);
+          cur = bboxOf(await readOut(s), row, col);
+          if (prev && ['x0', 'x1', 'y0', 'y1'].every((a) => Math.abs(cur[a] - prev[a]) <= 0.5)) return cur;
+          prev = cur;
+        }
+        throw new Error(`E96: gövde ölçümü kararlı değil ${JSON.stringify(cur)}`);
+      };
+      await lit(s);
+      const before = await settle(rowB, colB);
       expect(before.x1, 'kalibrasyonsuz gövde görünür').toBeGreaterThan(0);
       const mb0 = await s.page.evaluate(() => window.studio.test.vision.maskStats().bbox);
       console.log(`[e2e] E96 kalibrasyonsuz bbox ${JSON.stringify(before)} maske bbox (px) x ${round(mb0.x0 * 1280)}..${round(mb0.x1 * 1280)} y ${round(mb0.y0 * 720)}..${round(mb0.y1 * 720)}`);
       const r = await s.page.evaluate(({ proj, cam }) => window.studio.calibration.setPoints(proj, cam, { w: 1280, h: 720 }), { proj, cam });
       expect(r.ok, JSON.stringify(r)).toBe(true);
-      await s.api.frames(6);
+      const after = await settle(rowA, colA);
       const img = await readOut(s);
-      const after = bboxOf(img);
-      // beklenen: kalibrasyonsuz ölçülen bbox'ın (aynı eşik) H ile eşlenmişi: proje = uv·k + o (eşik/yumuşak kenar etkisi iptal olur)
+      // beklenen: kalibrasyonsuz ölçümün (aynı satır/sütun/eşik) H ile eşlenmişi: proje = uv·k + o
       const exp = { x0: (before.x0 / img.w * k + ox) * img.w, x1: (before.x1 / img.w * k + ox) * img.w, y0: (before.y0 / img.h * k + oy) * img.h, y1: (before.y1 / img.h * k + oy) * img.h };
-      console.log(`[e2e] E96 önce ${JSON.stringify(before)} sonra ${JSON.stringify(after)} beklenen ${JSON.stringify(Object.fromEntries(Object.entries(exp).map(([a, b]) => [a, round(b, 1)])))}`);
+      console.log(`[e2e] E96 önce ${JSON.stringify(round1(before))} sonra ${JSON.stringify(round1(after))} beklenen ${JSON.stringify(Object.fromEntries(Object.entries(exp).map(([a, b]) => [a, round(b, 1)])))}`);
       recordMetric(`${tag(studio)}.E96`, { after, expected: exp });
       await s.shot('E96-kalibre', 'projector');
       // gövde kenarında efekt hâlesi/yumuşaklık: kenar ±2 px (dış hale yok: gommage bodyLight 1 + density 0), x aralığı ve dikey

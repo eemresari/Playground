@@ -73,6 +73,10 @@ export const shell = {
       assetImportEnd: 'studio:asset-import-end', // invoke(session) → künye
       assetImportAbort: 'studio:asset-import-abort', // invoke(session) → bool
       assetHas: 'studio:asset-has', // invoke(ids) → depoda bulunanlar
+      // Projektör ekranı (F8b2 T25b): renderer yalnız sayı kimlik gönderir; ana süreç kimliği listeyle doğrular
+      displaysList: 'studio:displays-list', // invoke → [{ id, label, width, height, primary, active }]
+      projectorDisplaySet: 'studio:projector-display-set', // invoke(id: sayı) → { ok } (kimlik listede yoksa { ok: false })
+      displaysChanged: 'studio:displays-changed', // ana → renderer: ekran listesi/etkin ekran değişti (yük yok)
     },
     maxBytes: appConfig.project.maxBytes, // metin boyutu sınırı (UTF-8 bayt)
     assetChunkBytes: appConfig.assets.chunkBytes, // varlık parçası en çok (preload ve ana süreç denetler)

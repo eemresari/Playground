@@ -300,6 +300,141 @@ Yeni bağımlılık **yok**. Önizleme kompoziti three `three/webgpu` (`VideoTex
 - **R16 Kırpma verisi:** `vision.cropRect()` yoksa Kırpma satırı "veri yok"; eklenirse worker/vision.js sözleşmesine dokunmaz (yalnız son kırpma kutusu).
 - **R17 Ayarlar diyaloğu:** ayrı Ayarlar ekranı tasarımı yok; tek kart + mevcut diyalog bileşenleri (kullanıcı kontrolü).
 
+## 2.2 F8b2 ayrıntılı plan (2026-12-01, dal `faz/08b2-kurulum`; kapsam ADR-0026 çekirdek kesimi)
+
+**Dayanak:** ADR-0011/0016/0023/0025/0026 (hepsi Kabul; **yeni ADR gerekmez, BLOKLU görev yok**). Tasarım **seçili** (`docs/design/README.md` "Kurulum /
+kalibrasyon" › **1 · Sihirbaz**; yerel kaynak `docs/design/kaynak/ekranlar/KurulumSihirbaz.dc.html`), yeni /tasarim gerekmez. Tasarım 6 adım + içe/dışa aktar
+gösterir; F8b2 yalnız **3 adımı** kurar (Kamera, Projektör, Kalibrasyon). Ses girişi, İnce ayar, Gecikme adımları, içe/dışa aktarma (E106), Inspector grup
+başlıkları ve Karart **kapsam dışı** ("Sonra"); tasarımdan bu sapma "kullanıcı kontrolü"ne yazılır.
+
+**Koddan doğrulanan mevcut durum (tarandı):** (1) Teknik kabuk = `ui/shell.js` `mountTechShell` (Kamera: aç/kapat, Kalibrasyon: otomatik, Tetikle, Sıfırla; sabit
+konumlu `.tech-shell` şeridi); tek bağlayıcı `main.js` (~satır 479-485, `import` satır 56). F5 "teknik kabuk" başka dosya yok, testlerde `tech-shell` başvurusu yok.
+İşler `window.studio.{inputs.camera, calibration, commands}` yüzünde kalır. (2) `calibrationService` (`core/calib/service.js`): `runAuto/cancel/setPoints/nudge/save/reset/
+status/subscribe` var; **projektöre tek nokta gösterme (`pattern.dot`) servis yüzünde yok** (yalnız runner kullanır). (3) Kamera aygıt seçimi var: `camera.devices()`,
+`camera.start(deviceId)`, kayıt `studyo.kurulum.camera.deviceId` (`core/inputs/camera.js`). (4) **Projektör ekran seçimi yalnız Electron yerel menüsünde**
+(`electron/main.js` `projector-display` alt menüsü, `setProjectorDisplay`, `projectorPref` yalnız çalışma süresince); renderer'a ekran listesi/seçimi açan IPC kanalı yok
+(preload `studioHost` anahtar listesi E42'de mühürlü). Kalıcı ekran kimliği `setup.js` şemasında yok (ADR-0023 "kalıcı projektör ekranı seçimi" der). (5) `commands.trigger/reset`
+`bridge.trigger/reset`'e gider (operatörde `trigger?()/reset?()` isteğe bağlı); **düğümün tetiklenebilir olduğunu soran saf erişimci yok** (Inspector düğmeyi koşullu göstermek
+için gerekir). (6) `shortcuts.js`: `shortcutFor` saf, `EDIT_SHORTCUTS`/`SELECTION_SHORTCUTS` tabloları, `Delete` kapsamı `DELETE_SCOPE_TAGS`; Space/R yok.
+
+### Kararlar (plan)
+1. **Sihirbaz = üst çubuktaki "Kurulum" düğmesiyle açılan modal `<dialog>`** (Ayarlar diyaloğu emsali, `ui/settings-dialog.js`: Esc kapatır, odak açana döner, açıkken
+   `hasOpenDialog` kısayolları susturur). Kendiliğinden açılmaz (kamera da kendiliğinden açılmaz, K19). Düzen: solda 3 adım (Kamera · Projektör · Kalibrasyon, `aria-current=step`),
+   ortada etkin adım kartı, altta Geri/Atla/İleri. Durum modeli saf `ui/setup-model.js` (DOM'suz); DOM `ui/setup/**`. Sihirbaz proje dosyasına/`history`'ye yazmaz.
+2. **Kamera adımı:** aygıt listesi (`camera.devices()`), seçim → `camera.start(id)` (kayıt zaten camera.js'te), durum rozeti (off/starting/running/denied/error + Türkçe ileti),
+   canlı önizleme = gizli `camera.video` karesi sihirbaz içindeki bir `<canvas>`'a `ui.tick` ile (en çok `config.ui.setup.previewHz`) çizilir; sihirbaz kapanınca abone kalkar.
+3. **Projektör adımı:** `projectorView` durumu (bağlı/kapalı, çözünürlük), Aç/Kapat (`window.studio.projector`). **Electron'da** ekran listesi ve seçimi için dar köprüye
+   **iki yeni kanal** eklenir (ADR-0016 §3 sabit-liste kuralı içinde, ADR gerekmez; F6a/F6b emsali): `displaysList` (invoke → `[{ id, label, width, height, primary, active }]`),
+   `projectorDisplaySet` (invoke(id: sayı) → `{ ok }`; ana süreçte mevcut `setProjectorDisplay`). Renderer yalnız sayı kimlik gönderir; ana süreç kimliği liste ile doğrular. Tarayıcıda
+   (`platform.displays === null`) liste yok, "Ekran seçimi yalnız masaüstü uygulamada" notu. **Kalıcılık:** `studyo.kurulum.projector = { displayId }` isteğe bağlı alan
+   (sürüm 1 kalır; bozuk/yok → yok sayılır; `makeSetup/readSetup` diğer bölümleri korur); açılışta kayıtlı kimlik listede varsa `select`, yoksa mevcut varsayılan seçim. Kalıcılık
+   **düşme sırasında en sondadır**: kapıya yetişmezse seçim yalnız oturum süresince (rapora yazılır).
+4. **Kalibrasyon adımı:** üstte Otomatik/Manuel seçimi. **Manuel (4 nokta, legacy emsali `legacy/app/src/calib/calibrationUI.js`):** solda kamera görüntüsü (canvas) + 4 kamera
+   tutamacı, sağda projektör çerçevesi (sade 16:9 siyah çerçeve; canlı projektör görüntüsü yok) + 4 projektör tutamacı; tutamaçlar DOM düğmesi (`role=slider`-benzeri değil,
+   `button` + `data-handle`), sürükleme + ok tuşu (Shift büyük adım), başlangıç `config.calibration.defaultPoints`; "Uygula" → `calibration.setPoints(proj, cam, camSize)`;
+   sonuç `errorPx` rozeti: **kabul ≤ `config.calibration.acceptPx` (3)**; "Kaydet" → `calibration.save()`; "Sıfırla" → `calibration.reset()`. **Otomatik:** `runAuto()`, ilerleme
+   "Nokta i/N" (`status.progress`), İptal (`cancel`, Esc de), kamera kapalıysa düğme devre dışı + "önce kamerayı açın"; sonuç satırı found/total + `errorPx`, başarısız/reddedilen
+   çözüm önceki H'yi korur (runner kalite kapısı F8a'da). Servis yüzüne **eklenir** (T25a): `showDot(u, v, radiusPx?)`/`clearDot()` (yalnız `!busy`; sihirbaz kapanınca/dispose'da `clearDot`);
+   manuel akışta nokta gösterimi isteğe bağlı yardım ("Projektörde noktayı göster"), zorunlu değil. 5×4 ızgara ilerleme görseli otomatik kartında **sade ilerleme çubuğu** olarak kurulur.
+5. **Teknik kabuk kalkar:** `ui/shell.js` silinir, `main.js`'ten `mountTechShell` import/çağrısı/`pagehide` satırı çıkarır (T27). Kamera aç/kapat → sihirbaz Kamera adımı;
+   Kalibrasyon otomatik → sihirbaz Kalibrasyon adımı; Tetikle/Sıfırla → Inspector + Space/R. `window.studio` API'si **aynı kalır** (e2e akışları bozulmaz).
+6. **Tetikle/Sıfırla (T27):** `bridge.canTrigger(id)`/`canReset(id)` (saf erişimci, hazır + açık + operatörde `trigger`/`reset` var) → `commands.canTrigger/canReset`.
+   Inspector, seçili düğüm destekliyorsa parametre listesinin üstünde **"Tetikle"** ve **"Sıfırla"** düğmeleri (mevcut `.st-btn`, yeni stil yok), desteklemiyorsa hiç. Kısayol (`shortcuts.js`):
+   `Space` → `triggerSelection`, `R` → `resetSelection` (seçili düğüm). Kurallar: **hiçbir değiştirici tuşla çalışmaz** (Cmd/Ctrl/Alt/Shift; `Cmd+R` yeniden yükleme geçsin),
+   `e.repeat` yok sayılır, odak düzenlenebilirken ve diyalog açıkken etkisiz (`EDIT_SHORTCUTS` + `SELECTION_SHORTCUTS`'a eklenir), **odak yalnız gövde/canvas iken** (Space, odaktaki
+   düğmeyi tıklatır: `DELETE_SCOPE_TAGS` kuralı aynen). Seçim yoksa komut çağrılmaz, durum çubuğunda "Önce bir düğüm seçin".
+7. **E96 (T28): önce tanı, sonra düzeltme; sınır gevşetilmez** (`calibPx` 2 kalır). Kök neden tahmini aşağıda ("E96 kök neden").
+8. Sayılar config'te: `config.ui.setup = { steps:[{id:'kamera'|'projektor'|'kalibrasyon', label}], previewHz, handleStep, handleBigStep, defaultMode:'manuel'|'otomatik' }`,
+   `config.calibration.acceptPx = 3` (yeni; mevcut `maxErrorPx` ile ilişkisi T25a'da doğrulanır: `acceptPx ≤ maxErrorPx`). Renkler `tokens.css`'ten.
+
+### E96 kök neden (tahmin; T28 ilk adımı doğrular)
+Belirti: `x0` ölçülen 567, beklenen 564,5, sınır 2 px; **main'de de aynı sayılar** (deterministik, flaky değil). Test, tüm görüntüdeki parlak piksellerin sınırlayıcı kutusunu
+(`bboxOf`, eşik 120) kalibrasyonsuz ve kalibreli ölçüp "önce"yi H ile eşliyor (`vision-flows.js` `calibration`); kodun H'si (`calibration.setPoints` → `body.js` Heff) doğrusal olduğu
+için doğru uygulanıyorsa fark sıfıra yakın olmalı. Sonuç: **test ölçümü şüpheli (H1, ~%70)**: (a) sınırlayıcı kutu yalnız gövdeye değil **gövde dışı en uç parlak piksele** (parçacık, toz, hale
+kalıntısı; beklenen x0≈169/1920 ≈ 0,088, torso+kafa şeklinin kendi kenarından (≈0,39) çok solda) bağlı, bu piksel ölçekle/yerle H ile aynı eşlenmiyor (parçacıklar yalnız maske uzayında konumlanır
+ve piksel boyutu sabittir); ya da (b) kenar yumuşaklığı/hale **piksel cinsinden sabit** olduğundan eşik geçişi `k·d` yerine `k·C + d` kayar (k=0,5 ölçekte d(1−k) ≈ 2,5 px fark; test yorumundaki
+"yumuşak kenar etkisi iptal olur" varsayımı bozulur). Gerçek **kod** hatası (H2, ~%30): `body.js`'te kamera/proje en-boy ya da aynalama dönüşümünün H ile çift uygulanması (x'te sabit sapma, y'de
+yok); tek eksende (yalnız x0) ve yarım piksel sapma bunu da dışlamaz. T28 sırası: (1) `Maske bbox (px)` log satırı + önce/sonra görüntü kırpımı (artifact) ile x0 pikselinin gövdeye mi parçacığa mı
+ait olduğunu, (2) ölçümü **torso satır bandında** (`torsoY` ±`config.mask.testShape.torsoRy/2`) ve satır profilinde tek eşik geçişi (ya da bbox yerine parlak-piksel ağırlık merkezi + genişlik) yapmaya
+çevirme, sınır 2 px aynen, (3) hâlâ >2 px ise kod hatası: dur, `studio-dev` görevi (T28b) açılır ve rapora yazılır.
+
+### Dosya sahipliği (aynı dosyaya yalnız tek görev dokunur)
+| Görev | Dokunduğu dosyalar |
+|---|---|
+| T25a (hazırlık, önce) | `src/config.js` (yalnız `ui.setup`, `calibration.acceptPx`), `src/ui/setup-model.js` (yeni, saf), `src/ui/setup/{wizard,step-camera,step-projector,step-calibration}.js` (yeni; wizard çerçevesi **tam**, adım dosyaları sözleşmeli **boş iskelet**), `src/core/calib/service.js` (yalnız `showDot/clearDot`), `src/core/calib/setup.js` (yalnız isteğe bağlı `projector.displayId`), `src/main.js` (sihirbaz kurulumu + `deps`; teknik kabuğa **dokunmaz**), `src/testHooks.js` (`test.setup`), `src/ui/app.js` ("Kurulum" düğmesi + `deps.setupWizard`), `src/ui/styles/setup.css` (boş) + `index.css` import satırı |
+| T25b | `electron/{preload.cjs,config.js,main.js}`, `electron/lib/{ipc.js,ipcRules.js}`, `src/platform/{electron.js,browser.js,index.js}` (`platform.displays`) |
+| T25c | `src/ui/setup/step-camera.js`, `src/ui/setup/step-projector.js` |
+| T25d | `src/ui/setup/step-calibration.js` (manuel + otomatik; tek dosya, ~250 satır sınırı aşılırsa `step-calibration-manual.js` yeni dosya) |
+| T26 (designer) | `src/ui/styles/setup.css` (`.su-dialog`, `.su-steps`, `.su-step[aria-current]`, `.su-card`, `.su-nav`, `.su-device`, `.su-badge`, `.su-view`, `.su-handle`, `.su-progress`; adlar T25a'da sabit) |
+| T27 | `src/core/render/bridge.js` (`canTrigger/canReset`), `src/ui/panels/inspector.js` (düğme bölümü), `src/ui/shortcuts.js`, `src/main.js` (**T25a bittikten sonra**: komutlar + `bindShortcuts` + teknik kabuk kaldırma), `src/ui/shell.js` (**silinir**) |
+| T28 (E96) | `test/e2e/helpers/vision-flows.js` (yalnız `calibration` akışı), `test/e2e/e2e.config.js` (yalnız `vision`/`calibBand` ek sabitleri); kod hatası çıkarsa T28b |
+| T32 (test-engineer) | `test/unit/ui/{setup-model,shortcuts-f8b2,setup-structure}.test.js`, `test/unit/calib/{service-dot,setup-projector}.test.js`, `test/unit/electron/displays.test.js`, `test/unit/render/bridge-trigger.test.js`, `test/unit/structure-f8b2.test.js` |
+| T33 (e2e-verifier, Chromium) | `test/e2e/{setup-wizard,trigger}.spec.js`, `test/e2e/helpers/{setup-wizard,trigger}.js`, `e2e.config.js` (yalnız `setup` bölümü) |
+| T34 (e2e-verifier, Electron) | `test/e2e/electron/setup.spec.js`, `test/e2e/electron/projector.spec.js` (yalnız `STUDIO_HOST_KEYS`), `test/e2e/helpers/electron.js` (gerekirse) |
+
+### Görevler ve sıra (her biri ≤ ~40 araç çağrısı; ADR-0025)
+```
+T25a  hazırlık: config + setup-model + wizard çerçevesi + servis showDot + setup.js projector alanı + main/app/testHooks (studio-dev, 40 dk)   [önce]
+T25b  Electron: displaysList/projectorDisplaySet kanalları + platform.displays (studio-dev, 40 dk)                                              [T25a ∥ T25b]
+  ├─ T25c  Kamera + Projektör adımları (studio-dev, 40 dk)          ← T25a (+T25b arayüzü sabit: platform.displays)
+  ├─ T25d  Kalibrasyon adımı manuel + otomatik (studio-dev, 45 dk)  ← T25a
+  ├─ T26   sihirbaz stili (designer, 35 dk)                          ← T25a (sınıf adları sabit)
+  ├─ T27   Tetikle/Sıfırla + Space/R + teknik kabuk kaldırma (studio-dev, 30 dk)   ← T25a (main.js)
+  └─ T28   E96 tanı + düzeltme (e2e-verifier, 30 dk; kod hatasıysa T28b studio-dev)
+(T25c, T25d, T26, T27, T28 paralel: dosya kesişimi yok) → T32 birim (test-engineer, 45 dk) ∥ T33 e2e Chromium (50 dk) → T34 e2e Electron (30 dk) → kapı → reviewer → belgeler
+```
+Toplam ≈ 2,8–3 saat duvar saati (≈ 6 saat ajan emeği); tek kapı, kapıda **Electron projesi bir kez** (T34 + E96 + E42 + smoke), Chromium tam koşu bir kez, sonra yalnız düşen test (ADR-0025).
+
+**T25a API sözleşmesi:** `createSetupModel({ config, camera, calibration, projector, displays, settings }) → { steps(), step(), setStep(i|id), next(), back(), skip(), complete(id) (durumdan türetilir: kamera=`camera.status==='running'`,
+projektör=`projector.connected`, kalibrasyon=`calibration.status.state!=='none'`), mode(), setMode('manuel'|'otomatik'), manual: { points(), setPoint(kind:'cam'|'proj', i, [u,v]), nudge(kind,i,dx,dy,big), canApply(), accept(errorPx) → errorPx<=config.calibration.acceptPx }, subscribe(fn) }`;
+`createSetupWizard({ model, deps:{ camera, calibration, projector, displays, ui, config } }) → { element: HTMLDialogElement, open(opener), close(), isOpen(), dispose() }`; adım modülü `createStep({ model, deps, config }) → { element, onShow(), onHide(), dispose() }`
+(T25c/T25d yalnız kendi dosyalarını doldurur). `platform.displays = { list(): Promise<[...]>, select(id): Promise<{ok}>, onChange(fn)?: () => void } | null`. Servis: `calibration.showDot(u, v, radiusPx?) → { ok } | { ok:false, code:'busy' }`, `clearDot()`.
+
+### Kabul kriterleri (F8b2; K45–K59)
+| # | Kriter (ölçülebilir) | Test |
+|---|---|---|
+| K45 | Sihirbaz çerçevesi: üst çubukta "Kurulum" düğmesi `role=dialog` açar; **tam 3 adım** sırası Kamera, Projektör, Kalibrasyon (`aria-current=step` tek); Geri/Atla/İleri çalışır (ilk adımda Geri, son adımda İleri `disabled`); Esc kapatır ve odak düğmeye döner; açıkken `1`–`4`/Space/R etkisiz; **Ses girişi/İnce ayar/Gecikme adımı ve içe/dışa aktar düğmesi DOM'da yok**; açılış kamera/projektör/desen durumunu değiştirmez | U-SETUP-1..4, E105 |
+| K46 | Kamera adımı: aygıt listesi `camera.devices()` kadar satır; seçim `camera.start(id)` çağırır ve `status` `running` olur ≤ 5 s (sahte kamera); önizleme canvas'ı piksel > 0 (kamera karesi); durum rozeti off/running/denied/error metni; izin reddi → Türkçe ileti, konsol hatası 0; seçilen kimlik `studyo.kurulum.camera.deviceId`'de kalıcı (yenileme sonrası liste seçili); sihirbaz açıldığında kamera `off` kalır (K19) | U-SETUP-5..7, E105, E110 |
+| K47 | Projektör adımı: durum `projectorView` ile aynı (bağlı/kapalı, çözünürlük); Aç/Kapat `window.studio.projector.connected`'ı değiştirir; **Electron:** `displaysList` iki sahte ekran döner, seçim ≤ 2 s içinde `studioShell.projector.displayId`'i değiştirir ve çıktı pikselleri siyah kalır (K15); **tarayıcı:** liste yok + "yalnız masaüstü" notu; kayıt `studyo.kurulum.projector.displayId` (bozuk → yok sayılır, diğer bölümler korunur); kayıtlı kimlik listede yoksa varsayılan seçim, uyarı ≤ 1 | U-SETUP-8..9, U-SET-4..5, U-EL-DISP-1..3, E110 |
+| K48 | **Manuel 4 nokta (kabul ≤ 3 px):** 4 kamera + 4 projektör tutamacı (8 `data-handle`), ok tuşu `config.ui.setup.handleStep` adım (Shift `handleBigStep`), değer [0,1] sınırlı; "Uygula" yalnız 4 nokta tamamken etkin; bilinen ölçek 0,5 + öteleme (0,25) noktaları uygulanınca `calibration.status.errorPx ≤ 3` ve rozet "kabul"; 3 px üstü → "reddedildi" ve önceki kalibrasyon korunur; uygulanan kalibrasyonla sentetik gövde projektör pikselinde **±3 px** (K11 ölçüm yöntemi, E96 düzeltilmiş ölçümü) | U-SETUP-10..13, E105 |
+| K49 | Otomatik kalibrasyon arayüzü: kamera kapalıyken düğme `disabled` + ileti "önce kamerayı açın"; çalışırken ilerleme metni `Nokta i/N` (`status.progress`), İptal/Esc → sonuç `abort`, kalibrasyon ve kayıt değişmez, desen kapanır; sahte kamerada (projektör görüntüsü yok) sonuç `ok:false` + okunur Türkçe ileti, durum `none` kalır; başarılı çözüm iletisinde found/total + `errorPx` (sahte probe birim) | U-SETUP-14..16, E105 |
+| K50 | Kalıcılık ve proje dışılığı: sihirbazdan uygulanıp "Kaydet" ile yazılan kalibrasyon yenilemede `status.state ≠ 'none'`; "Sıfırla" → `none` ve kayıt temizlenir; proje kanonik baytı ve `history` değişmez (sihirbaz işlemleri geri al geçmişine yazmaz); kaydet çıktısında `calibration/kalibrasyon/homography` yok | E105, U-STR-F8B2-3 |
+| K51 | Desen güvenliği: sihirbaz kapanınca (Tamam, Esc, X, adım değiştirme) `pattern` kapalı ve `clearDot` çağrılmış (`test.setup.state().patternActive===false` — **doğrulanacak**: mevcut `test.render` kancası yoksa T25a ekler); `showDot` busy iken `{ ok:false, code:'busy' }`; yüz koruma yolu değişmez (`config.safety` donuk, K4 testleri aynen) | U-CAL-9, E105, U-SAFE-1..5 (mevcut) |
+| K52 | **Teknik kabuk kalktı:** DOM'da `.tech-shell` ve `[data-tech-shell]` yok; `ui/shell.js` yok; `main.js` `mountTechShell` içermez; `window.studio.inputs.camera`, `calibration`, `commands` anahtar listeleri **aynı** (kasıtlı değişiklik yok); `commands.canTrigger/canReset` ekleri listelenir | U-STR-F8B2-1..2, E105 |
+| K53 | Tetikle/Sıfırla düğmeleri: gommage seçiliyken Inspector'da "Tetikle" ve "Sıfırla" var, `shape` seçiliyken yok; "Tetikle" tıklaması `phase()` değerini değiştirir, "Sıfırla" başa döndürür (K23 kontratı); hazır olmayan/devre dışı düğümde düğmeler `disabled`; düğme tıklaması `history` artırmaz | U-TRIG-1..3, E108 |
+| K54 | Space/R: seçili gommage'da `Space` → trigger, `R` → reset (`phase()` değişir); `Cmd/Ctrl/Alt/Shift+R` ve `Cmd+Space` **etkisiz**; `e.repeat` bir kez sayılır; metin/sayı alanı odakta, düğme odakta, diyalog (sihirbaz dahil) açıkken etkisiz; seçim yokken komut çağrılmaz ve durum çubuğunda uyarı; mevcut kısayol tabloları (Delete, F2, 1–4, M, Shift+1–6, Cmd+Z...) bozulmaz | U-KEY2-1..5, E108 |
+| K55 | **E96 yeşil:** `x0/x1/y0/y1` her biri ≤ `calibPx` (2, gevşetilmez); Chromium ve Electron'da art arda **3 koşuda aynı sonuç**; kök neden (test ölçümü mü kod mu) ve yapılan değişiklik raporda; kod hatası çıkarsa T28b + rapor | E96 |
+| K56 | UI maliyeti (E109 F8b2 kısmı): sihirbaz Kalibrasyon adımı açık + kamera açık + sentetik gövde: `test.ui.stats().p95Ms ≤ e2e.ui.budget.uiP95Ms` (1,5); sihirbaz kapanınca `test.ui.stats().subscribers` açılıştan öncekine döner (abonelik sızıntısı 0) | E109 |
+| K57 | Çevrimdışı/siyah: yeni ağ isteği 0; konsol hatası 0; sihirbaz kapalı + boş sahne → projektör ve önizleme tüm pikseller 0 (K15 aynen) | E105, E108 |
+| K58 | Katman sınırları: `ui/setup-model.js` DOM/three yok; `ui/setup/**` three/WebGPU ve `platform/**` içe aktarmaz (yalnız `deps`); `window.studio.test` ataması yalnız `main.js`; `electron/preload.cjs` kanal listesi = `electron/config.js` `ipc.channels` (mevcut eşitlik testi + 2 yeni kanal); renderer ana sürece yalnız sayı kimlik gönderir; config dışında sihirbaz sayısı (3 px, adımlar, Hz, adım boyu) yok | U-STR-F8B2-1..4, U-EL-DISP-3 |
+| K59 | Regresyon: mevcut birim ve e2e yeşil (K22/K44 çizgisi); **kasıtlı değişenler adlarıyla:** E42 `STUDIO_HOST_KEYS` (+`displaysList`, `projectorDisplaySet`; gerçek adlar T25b'de), `shortcuts` tabloları (+`triggerSelection`, `resetSelection`), `app` üst çubuk düğme sayısı, `testHooks` anahtar listesi (+`setup`), `core/calib/setup.js` şeması (+`projector` isteğe bağlı) | tüm koşu |
+
+### Test planı
+**Birim (`test-engineer`, T32, Vitest/Node, DOM'suz modeller):** U-SETUP-1..4 adım listesi/sırası (yalnız 3, ses/ince ayar/gecikme yok), tamamlanma durumu, sınır adımlar, `skip` ·
+U-SETUP-5..7 kamera adımı modeli (cihaz→satır, durum→metin, reddedilen/aygıt yok iletileri) · U-SETUP-8..9 projektör (displays yok → liste yok; seçim `select`'i çağırır; durum `projectorView`) ·
+U-SETUP-10..13 manuel nokta modeli (sınır, ok/Shift adımı, `canApply` 4 nokta, `accept` ≤ 3 px kuralı, 4 noktadan az reddedilir) · U-SETUP-14..16 otomatik ilerleme metni, no-camera, iptal ·
+U-SET-4..5 `projector.displayId` (bozuk → yok, kamera/kalibrasyon korunur, `makeSetup` gidiş-dönüş) · U-CAL-9 `showDot/clearDot` (busy reddi, dispose'da kapatma, sahte desenle) ·
+U-EL-DISP-1..3 `ipcRules` ekran kimliği doğrulaması (yalnız sonlu tam sayı, listede yok → ret), kanal listesi preload = config, `studioHost` anahtarı sayısı ·
+U-TRIG-1..3 `bridge.canTrigger/canReset` (hazır/açık/operatörde var; geçersiz kimlik false), Inspector düğme görünürlüğü saf kuralı ·
+U-KEY2-1..5 `shortcutFor` Space/R (değiştiriciler, repeat, düzenlenebilir/düğme odağı, diyalog, mevcut tablolar) · U-STR-F8B2-1..4 (K58, shell.js yok, `mountTechShell` yok, `ui/setup/**` içe aktarma kuralları).
+**E2E (`e2e-verifier`):** `setup-wizard.spec.js` (Chromium): **E105** (açılış/kapanış/Esc/odak, 3 adım, kamera adımı sahte kamera + önizleme pikseli + kayıt kimliği, manuel 4 nokta → `errorPx ≤ 3` + gövde ±3 px, otomatik sahte kamerada hata yolu + iptal, Kaydet/yenile/Sıfırla, proje dışılığı, desen kapalı, `.tech-shell` yok, ağ 0) ·
+**E109 F8b2 kısmı** (K56, aynı dosya, `recordMetric`) · `trigger.spec.js` (Chromium): **E108** (gommage seç → Inspector düğmeleri, Space/R, Cmd+R/Ctrl+R etkisiz, odak/diyalog bastırma, shape'te düğme yok, seçim yok uyarısı) ·
+`electron/setup.spec.js`: **E110** (yeni; Electron: sahte iki ekranla projektör adımı liste + seçim + `studioShell.projector.displayId` + kayıt, kamera adımı sahte kamera izin bayrağı **olmadan**, `studioHost` anahtar kümesi) · **E96** (düzeltilmiş; `vision.spec.js` + `electron/vision.spec.js` ortak akış) · **E42** yalnız `STUDIO_HOST_KEYS` güncellenir. E106 (içe/dışa aktarma) **F8b2'de yok**.
+**Otomatik test edilemeyenler → kullanıcı kontrolü:** gerçek kamera + gerçek projektörle **otomatik kalibrasyonun** ≤ 3 px hatası ve duvara oturma; gerçek projektörlü manuel kalibrasyonun duvara oturması; iki gerçek monitörde ekran seçimi ve kalıcılığı (Windows: ekran kimliklerinin yeniden başlatmada sabitliği, DPR); macOS TCC / Windows kamera gizlilik istemi; sihirbaz düzeninin tasarıma benzerliği (3 adım, 6 değil; içe/dışa aktar yok), manuel kalibrasyonda tutamaç kullanım rahatlığı, kamera/projektör çerçevesi görsel beğenisi (projektör tarafı canlı görüntü değil sade çerçeve); Inspector Tetikle/Sıfırla düğmelerinin yerleşimi (tasarımda yoksa mevcut bileşenle kuruldu); Space/R'nin canlı sahnede istenmeden tetiklememesi; RTX 5070'te sihirbaz açıkken kare hızı.
+
+### Kütüphane adayları (ADR-0012)
+Yeni bağımlılık **yok**, `lab/` denemesi **yok**, `lib-scout` gerekmez. Sihirbaz saf DOM; kalibrasyon çekirdeği/çözücü F8a'da (kopyalanıp test edilmiş legacy kodu). Aygıt/ekran listesi
+tarayıcı `enumerateDevices` ve Electron `screen` ile yapılır. Doğrulanacak: `enumerateDevices` etiketlerinin izin verilmeden önce boş gelmesi (camera.js "Kamera N" yedeği zaten var), sahte
+kamerada Electron'un `deviceId` döndürmesi (T34 ilk adım).
+
+### Riskler (F8b2)
+- **R18 Projektör ekran IPC'si (Electron'a dokunur):** dar köprüye iki kanal eklenir; yanlış kimlik ya da ekran çıkarılırsa `setProjectorDisplay` bozulabilir. Önlem: ana süreç kimliği `readDisplays()` listesiyle doğrular, geçersiz → `{ ok:false }`, preload anahtar listesi testi ve E42 kasıtlı güncellenir; kalıcılık düşme sırasında en son.
+- **R19 Manuel kalibrasyonun tasarımı:** tasarımda 5×4 otomatik ilerlemesi ve "Manuel" seçimi var ama tutamaç ayrıntısı yok; legacy emsali (iki yüzeyde 4 tutamaç) uygulanır, projektör tarafı canlı görüntü değil sade çerçeve. Kullanıcı kontrolünde onaylanır; beğenilmezse F8c.
+- **R20 Space/R yanlış tetikleme:** canlı sahnede istenmeden efekt tetiklenebilir. Önlem: odak yalnız gövde/canvas iken, değiştirici yok, repeat yok, seçim gerekli; kullanıcı kontrolüne yazıldı. Çakışma: Space odaktaki düğmeyi tıklatır (bilerek bastırılır).
+- **R21 E96 kök nedeni belirsiz:** tanı adımı zorunlu; kod hatasıysa faz kapsamı büyüyebilir (T28b ≤ 40 dk); aşarsa K55 açık bırakılmaz: kapsam büyütme kullanıcıya sorulur (ADR-0026).
+- **R22 Ekran kimliği kalıcılığı:** Electron `display.id` yeniden başlatmada/yeniden bağlamada değişebilir (Windows). Önlem: kimlik listede yoksa varsayılan seçim + tek uyarı; kalıcılık kapıya yetişmezse oturum süresiyle sınırlı.
+- **R23 Modal sihirbaz ve otomatik kalibrasyon:** diyalog kontrol penceresinde açıkken projektör ayrı pencere olduğundan desen görünür; tarayıcıda popup projektör engellenirse otomatik kalibrasyon test edilemez (E105 yalnız hata yolunu sınar; gerçek koşu kullanıcı kontrolü).
+
 ## 3. Kabul kriterleri (F8a)
 
 | # | Kriter (ölçülebilir) | Test |

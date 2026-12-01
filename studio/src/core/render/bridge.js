@@ -21,7 +21,7 @@
 //     doku düğümleri, CPU maske/uzaklık, maskToWorld ailesi, perlin) ve ctx.builtin (uygulama içi doku/model) eklenir;
 //     create'ten önce perlin yüklenir (async). Açık beden düğümlerinin `light` düğümleri gövde quad'ına toplanır
 //     (body.setNodes: eklenince/silinince/enabled değişince/hata olunca yeniden derleme; opaklık uniform).
-//   - trigger(id) / reset(id) / phase(id): düğümün örneğine (yoksa güvenle reddedilir).
+//   - trigger(id) / reset(id) / phase(id): düğümün örneğine (yoksa güvenle reddedilir); canTrigger/canReset(id): saf erişimci (F8b2).
 // Değişiklikler immer'in yapısal paylaşımıyla (referans eşitliği) bulunur; yamalar okunmaz.
 //
 // Yalnız `three` çekirdeği (Group) ve `three/tsl` (uniform) içe aktarılır: Node'da (Vitest) WebGPU'suz çalışır.
@@ -395,6 +395,12 @@ export function createBridge({
     }
   }
 
+  /** Saf erişimci: düğüm hazır + açık + operatörde `name` var mı (UI düğme durumu; çağırmaz). */
+  function canAction(id, name) {
+    const e = typeof id === 'string' ? entries.get(id) : undefined;
+    return Boolean(e && e.status === 'ready' && e.node.enabled && typeof e.instance[name] === 'function');
+  }
+
   return {
     /**
      * Kare (ADR-0019 §1): sinyaller topolojik sırada (gelen bağlantıları çöz → setParams → update → read) →
@@ -457,6 +463,26 @@ export function createBridge({
     /** Düğümün `reset()`'ini çağırır (kapalı düğüm de sıfırlanır; legacy ile aynı). @returns {boolean} */
     reset(id) {
       return callAction(id, 'reset', false);
+    },
+
+    /** Düğüm şimdi tetiklenebilir mi (hazır + açık + operatörde `trigger` var)? Geçersiz kimlik false. */
+    canTrigger(id) {
+      return canAction(id, 'trigger');
+    },
+
+    /**
+     * Operatör yeteneği (açık/kapalı fark etmez; örnek hazırsa): `{ trigger, reset }` (UI düğmelerinin var/yok kararı).
+     * Geçersiz kimlik ya da hazır olmayan düğüm → ikisi de false.
+     */
+    supports(id) {
+      const e = typeof id === 'string' ? entries.get(id) : undefined;
+      const ready = Boolean(e && e.status === 'ready' && e.instance);
+      return { trigger: ready && typeof e.instance.trigger === 'function', reset: ready && typeof e.instance.reset === 'function' };
+    },
+
+    /** Düğüm şimdi sıfırlanabilir mi (hazır + açık + operatörde `reset` var)? Geçersiz kimlik false. */
+    canReset(id) {
+      return canAction(id, 'reset');
     },
 
     /** Düğümün evresi (`phase()`; yoksa ''); geçersiz kimlik ya da hata → ''. */

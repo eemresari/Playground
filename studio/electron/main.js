@@ -453,12 +453,17 @@ function displayLabel(d, i, primaryId) {
   return `Ekran ${i + 1}${d.label ? ` · ${d.label}` : ''} · ${size}${d.id === primaryId ? ' (ana)' : ''}`;
 }
 
+/** Projektörün bulunduğu (pencere kapalıysa açılınca seçilecek) ekranın kimliği. Menü radio'su ve displaysList aynı değeri kullanır. */
+function activeDisplayId(displays, primaryId) {
+  return studioShell.projectorWindow && studioShell.projector
+    ? studioShell.projector.displayId
+    : chooseDisplay(displays, primaryId, projectorPref, shell.projector).displayId;
+}
+
 function buildMenuTemplate() {
   const mac = process.platform === 'darwin';
   const { displays, primaryId } = readDisplays();
-  const active = studioShell.projectorWindow && studioShell.projector
-    ? studioShell.projector.displayId
-    : chooseDisplay(displays, primaryId, projectorPref, shell.projector).displayId;
+  const active = activeDisplayId(displays, primaryId);
 
   const file = [
     { id: 'file-new', label: 'Yeni', accelerator: 'CmdOrCtrl+N', click: () => callStudio('newProject') },
@@ -536,6 +541,7 @@ function buildMenuTemplate() {
 function rebuildMenu() {
   if (!app.isReady()) return;
   Menu.setApplicationMenu(Menu.buildFromTemplate(buildMenuTemplate()));
+  ipc?.notifyDisplaysChanged(); // menü radio'su ile renderer'daki ekran listesi birlikte güncel kalır
 }
 
 // Test kancaları (yalnız ana süreç nesnesi; renderer'dan erişilemez)
@@ -595,6 +601,13 @@ if (gotLock) app.whenReady().then(async () => {
     fail,
     assets: assetStore,
     assetRules: { idPattern: shell.ipc.assetIdPattern, maxHasIds: shell.assets.maxHasIds },
+    displays: {
+      read: () => {
+        const { displays, primaryId } = readDisplays();
+        return { displays, primaryId, activeId: activeDisplayId(displays, primaryId) };
+      },
+      select: setProjectorDisplay,
+    },
   });
   studioShell.sendCommand = (name, timeoutMs = shell.close.flushTimeoutMs) => ipc.sendCommand(studioShell.controlWindow, name, timeoutMs);
   installDisplays();

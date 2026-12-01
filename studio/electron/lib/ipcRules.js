@@ -152,3 +152,33 @@ export function assetErrorResponse(e, codes = ['unsupported', 'too-large', 'busy
   const code = e && codes.includes(e.code) ? e.code : 'io';
   return { ok: false, code, error: String(e?.message || 'Dosya okunamadı ya da yazılamadı') };
 }
+
+/**
+ * Projektör ekran listesi → renderer'a giden biçim (F8b2 T25b). Yol/ham nesne yok; yalnız sayı kimlik, ad ve ölçü.
+ * `label` boşsa "Ekran N". `active`: projektörün şu an bulunduğu (ya da açılınca seçilecek) ekran.
+ * @param {{ id: number, bounds: { width: number, height: number }, label?: string }[]} displays
+ * @param {number} primaryId
+ * @param {number|null|undefined} activeId
+ * @returns {{ id: number, label: string, width: number, height: number, primary: boolean, active: boolean }[]}
+ */
+export function displayList(displays, primaryId, activeId) {
+  return displays.map((d, i) => ({
+    id: d.id,
+    label: d.label ? String(d.label) : `Ekran ${i + 1}`,
+    width: d.bounds.width,
+    height: d.bounds.height,
+    primary: d.id === primaryId,
+    active: d.id === activeId,
+  }));
+}
+
+/**
+ * projectorDisplaySet girdisi: yalnız sonlu tam sayı ve listede varsa kimliği döner, aksi null.
+ * @param {unknown} id
+ * @param {{ id: number }[]} displays
+ * @returns {number|null}
+ */
+export function displayChoice(id, displays) {
+  if (typeof id !== 'number' || !Number.isInteger(id)) return null;
+  return displays.some((d) => d.id === id) ? id : null;
+}

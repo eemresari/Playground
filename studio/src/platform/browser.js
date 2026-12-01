@@ -154,6 +154,8 @@ export function createBrowserPlatform({
       const label = String(name ?? '').trim() || cfg.project.defaultName;
       return confirm(`"${label}" projesinde kaydedilmemiş değişiklikler var. Değişiklikler atılsın mı?`) ? 'discard' : 'cancel';
     },
+    /** Projektör ekranı seçimi yalnız masaüstü uygulamada (Electron); tarayıcıda yok. */
+    displays: null,
     /** Belge "değişti" işareti: tarayıcıda yok (başlığı arayüz gösterir). */
     setDirty() {},
     /**

@@ -46,9 +46,10 @@ describe('K21 platform config birebir (T3a)', () => {
   });
 
   it('K21 calibration: legacy alanları aynı; farklar yalnız storageKey (taşınmadı) ve YENİ minPairs', () => {
-    const { minPairs, ...rest } = plain(config.calibration);
+    const { minPairs, acceptPx, ...rest } = plain(config.calibration);
     expect(rest).toEqual(snap.platform.calibration);
     expect(minPairs).toBe(4);
+    expect(acceptPx).toBe(3); // F8b2: sihirbaz manuel kabul sınırı (yeni alan; legacy'de yok)
     expect(config.calibration.storageKey).toBeUndefined();
   });
 

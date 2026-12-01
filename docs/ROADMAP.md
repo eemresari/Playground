@@ -7,9 +7,8 @@ kullanıcı onayıyla checkbox işaretlenir, ölçümler "Notlar" altına yazıl
 var mı bakılır. Uygun olan uygulama içinde denenir, geçerse kütüphane kataloğuna ve (efekt/operatör içeriyorsa)
 uygulamanın efekt kütüphanesine eklenir. `architect` her faz planında "kütüphane adayları" bölümü yazar.
 
-> **Devam noktası (2026-12-01):** F8b1 main'de (`afb934a`). Sıradaki **F8b2 (çekirdek kesimi)**, sonra **F9 (çekirdek
-> kesimi)**. Kapsam disiplini ADR-0026: yalnız "Çekirdek" listesi yapılır, "Sonra" bekler. Token disiplini ADR-0025.
-> Başlatmak için: `/clear` → `/faz F8b2` → onaydan sonra `/clear` → `/faz F9`.
+> **Devam noktası (2026-12-02):** F8b2 main'de. Sıradaki **F9 (çekirdek kesimi, yalnız macOS)**. Kapsam disiplini ADR-0026:
+> yalnız "Çekirdek" listesi yapılır, "Sonra" bekler. Token disiplini ADR-0025. Başlatmak için: `/clear` → `/faz F9`.
 
 ---
 
@@ -174,7 +173,7 @@ Kod yazılmaz. Tasarımı kullanıcı seçer. Süreç: `/tasarim` skill'i.
 - [x] Segmentasyon, maske, kenar alanı, yüz koruma platform katmanında (F8a)
 - [x] 5 efekt operatör olarak (gommage, silhouetteGlow, neonGlitch, hologram, cyberScan) (F8a)
 - [x] Önizleme görünümleri 1–4, Vision paneli A (maske katmanları), overlay'lar (F8b1)
-- [ ] Kalibrasyon arayüzü: kurulum sihirbazı, Tetikle/Sıfırla (F8b2; kalibrasyon çekirdeği F8a'da)
+- [x] Kalibrasyon arayüzü: kurulum sihirbazı, Tetikle/Sıfırla (F8b2; kalibrasyon çekirdeği F8a'da)
 - **Kabul:** F2 baseline regresyonu, yüz koruma testi, CPU/GPU noise eşleşmesi; sahte kamera videosunda el → el sinyali (F7b).
   Kullanıcı: gerçek kamera + projektör.
 - **Plan:** `docs/phases/F8-plan.md` (F8a görevleri T0–T15a, kabul K1–K24, test kimlikleri U-CAM/U-VIS/U-MASK/U-DIST/U-FACE/
@@ -190,7 +189,7 @@ Kod yazılmaz. Tasarımı kullanıcı seçer. Süreç: `/tasarim` skill'i.
   - **F8b (arayüz, ~4,5 saat), ADR-0025 gereği iki kapı:**
     - [x] **F8b1 (~2,5 saat, onaylandı 2026-12-01):** T20 Önizleme görünümleri 1–4 ∥ T21 stil, T22 Vision paneli A (+ düzen ayarı altyapısı; B/C/D
       sonra) ∥ T23 stil, T24 overlay'lar. E2E yalnız Chromium (Electron'a dokunmuyor).
-    - **F8b2 (çekirdek, ADR-0026):** T25 Kurulum sihirbazı (yalnız Kamera, Projektör, Kalibrasyon adımları) ∥ T26 stil,
+    - [x] **F8b2 (onaylandı 2026-12-02; çekirdek, ADR-0026; ayrıntılı plan `docs/phases/F8-plan.md` §2.2, T25a–T34, K45–K59, ~3 saat):** T25 Kurulum sihirbazı (yalnız Kamera, Projektör, Kalibrasyon adımları) ∥ T26 stil,
       T27 Tetikle/Sıfırla, E96 kalibrasyon testinin düzeltilmesi. Inspector grup başlıkları ve sihirbazın diğer adımları → Sonra.
       Kamera/projektör seçimi Electron'a dokunduğu için kapıda Electron projesi bir kez.
     - E103–E109 iki kapıya plan adımında dağıtılır. Tasarımlar seçili (`docs/design/README.md`); yeni /tasarim gerekmez.
@@ -204,13 +203,16 @@ Hedef: önce ana uygulama sahnede güvenle çalışsın. Telefonla ilgili işler
 
 **Çekirdek (şimdi, sırayla):**
 - [x] F8b1: önizleme görünümleri, Vision paneli A, overlay'lar
-- [ ] F8b2: kurulum sihirbazı Kamera, Projektör, Kalibrasyon adımları; Tetikle/Sıfırla; teknik kabuk düğmeleri kalkar
-- [ ] F8b2: E96 kalibrasyon testi (`x0` 567/564,5, sınır 2 px; F8a'dan kalan) düzeltilir
+- [x] F8b2: kurulum sihirbazı Kamera, Projektör, Kalibrasyon adımları; Tetikle/Sıfırla; teknik kabuk düğmeleri kalkar
+- [x] F8b2: E96 kalibrasyon testi (`x0` 567/564,5, sınır 2 px; F8a'dan kalan) düzeltilir
 - [ ] F9: karartma (tek tuş siyah)
 - [ ] F9: kapanışta kaydedilmemiş değişiklik onayı
-- [ ] F9: Windows + RTX 5070 paket testi
+- [ ] F9: macOS paketli uygulama testi (Windows şimdilik Sonra, 2026-12-02 kullanıcı kararı)
 
 **Sonra (çekirdek bitince yeniden önceliklendirilir):**
+- Windows + RTX 5070 paket testi ve Windows'a özgü konular (ekran kimliği kalıcılığı, kamera gizlilik istemi). Kullanıcı kararı
+  2026-12-02: şimdilik yalnız macOS düzgün çalışsın; ADR-0009 kuralı (platforma özel kabuk komutu yok) sürer.
+- F8b2 küçük inceleme bulguları (ROADMAP notları) · E82 Electron `watchVideos` · E89/E98 flaky
 - Vision düzeni B/C/D · kalibrasyon warp'lı önizleme · F8b1 küçük inceleme bulguları (ROADMAP notları)
 - Sihirbazın Ses girişi, İnce ayar, Gecikme adımları; kurulum içe/dışa aktarma (E106) · Inspector grup başlıkları
 - Ses kaynağını hatırlama · yanıtsız kamera izninde zaman aşımı
@@ -221,9 +223,10 @@ Hedef: önce ana uygulama sahnede güvenle çalışsın. Telefonla ilgili işler
 
 - [ ] Karartma (blackout): tek tuşla çıktı siyah, sahne güvenliği
 - [ ] Kapanışta kaydedilmemiş değişiklik onayı
-- [ ] Windows + RTX 5070: paketli exe'de kamera/model/wasm, `varlik://` + Draco, H.264, FPS (kullanıcı makinesinde)
+- [ ] macOS paketli uygulama (`npm run paketle`): kamera/model/wasm, `varlik://` + Draco, H.264, FPS, tek-örnek kilidi
+      (Windows + RTX 5070 → Sonra, 2026-12-02)
 - [ ] Kullanıcının fark ettiği eksikler (faz başında listelenir, ADR-0026 ölçütüyle süzülür)
-- **Kabul:** her madde için e2e ya da birim testi; Windows maddeleri kullanıcı kontrolü ile.
+- **Kabul:** her madde için e2e ya da birim testi; gerçek donanım maddeleri kullanıcı kontrolü ile (Mac).
 
 ## Sonraki fazlar
 
@@ -304,6 +307,15 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
   bırakma alanı 178 → 82 px). ADR-0020 içi uygulama ayrıntıları teyitli (rapor). Açık: Windows (H.264, rename/antivirüs,
   paketli `varlik://`/Draco, Explorer bırakma, 1–2 GB), model ışığı beğenisi, E85 bir kez "Execution context was
   destroyed" (kaynak eşzamanlı değişirken; kapıda geçti), depo çöp toplaması ve "varlıklarla dışa aktar" ayrı iş.
+- _F8b2 (2026-12-02, onaylandı):_ Plan `docs/phases/F8-plan.md` §2.2 (T25a–T34, K45–K59). Birim 1550/1550; e2e Chromium 101 geçti /
+  2 düştü / 2 skip (E105 düzeltildi, yeniden 9/9; E89 flaky, tek başına geçer), Electron 95 geçti / 3 düştü / 32 skip (E43: açık
+  Playground.app tek-örnek kilidi, ortam; E82 `window.__videos` Electron'da init script uygulanmıyor, F8b2 dışı; E98 flaky). Sihirbaz açık
+  UI p95 0,3–0,4 ms, FPS 60, abonelik sızıntısı 0; E96 sapma ≤ 0,3 px (kök neden test ölçümü: eşik 120 haleye denk geliyordu; torso kesiti
+  alt-piksel kenar, `calibEdgeLevel` 180, sınır 2 px aynen); Electron ekran değişimi 208 ms (sahte iki ekran). Otomatik düzeltilen: manuel
+  `setPoints` errorPx hesaplamıyordu (artık `solve`), reddedilen çözüm kayda yazılmıyor (`maxErrorPx`), main.js sarmalayıcısı seçeneği
+  iletmiyordu. Not: 4 nokta çiftinde homografi tam oturur, errorPx ~0; asıl ölçü gövde ±3 px. Yeni kanallar `displaysList`,
+  `projectorDisplaySet`, `displaysChanged`; `commands.canTrigger/canReset/supports`. Açık küçük bulgular: `clearDot` busy iken bayat
+  durum, `import` projector kimliğini siler/başka makineninkini yazar, wizard close/open eşzamanlı yarışı, Windows kimlik aralığı.
 - _F8b1 (2026-12-01, onaylandı):_ Plan `docs/phases/F8-plan.md` §2.1 (T19a–T31, K30–K44). Birim 1485/1485; e2e Chromium
   89 geçti / 2 düştü / 2 skip (yeni 13 senaryo yeşil). Düşenler F8b1 dışı: E96 kalibrasyon `x0` 567/564,5 (sınır 2 px) main'de
   de aynı sayılarla düşüyor (F8a'dan); E89 gommage bandı flaky (tek başına geçer). Overlay çizim p95 0,1–0,2 ms (bütçe 2),
