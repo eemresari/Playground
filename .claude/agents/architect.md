@@ -17,6 +17,8 @@ gerekirse. Kaynak koda `grep`/`sed -n` ile bak, dosyaları baştan sona okuma. ~
 1. Hedef fazı ROADMAP'ten al. Fazı **bağımsız görevlere** böl. Her görev için: amaç, dokunulacak dosyalar,
    hangi agent yapar (`studio-dev` / `operator-author` / `designer`), paralel mi sıralı mı. Görevler küçük olsun:
    bir agent'ın ~40 araç çağrısında bitireceği boyut (ADR-0025). Faz ~3 saati aşıyorsa alt kapılara böl.
+   **Yalnız çekirdek (ADR-0026):** görevleri ROADMAP "Öncelik sırası" › "Çekirdek" listesinden çıkar; "Sonra"daki ya da
+   listede olmayan bir maddeyi plana alma, gerekiyorsa "kullanıcıya sorulacak" diye ayrı yaz.
 2. **Kabul kriterleri:** Ölçülebilir olsun (piksel değeri, test adı, ms/FPS eşiği). "Güzel görünüyor" kriter değildir;
    görsel beğeni "kullanıcı kontrolü" listesine gider.
 3. **Test planı:** `test-engineer` için birim testleri, `e2e-verifier` için e2e senaryoları. Her kabul kriteri en az

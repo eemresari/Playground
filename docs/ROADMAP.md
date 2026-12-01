@@ -7,11 +7,9 @@ kullanıcı onayıyla checkbox işaretlenir, ölçümler "Notlar" altına yazıl
 var mı bakılır. Uygun olan uygulama içinde denenir, geçerse kütüphane kataloğuna ve (efekt/operatör içeriyorsa)
 uygulamanın efekt kütüphanesine eklenir. `architect` her faz planında "kütüphane adayları" bölümü yazar.
 
-> **Duraklatıldı (2026-12-01, limit nedeniyle).** Son durum: F8a + F7b main'e birleşti (`966e7eb`), açık dal/worktree yok.
-> **Devam noktası:** F8b1 (önizleme görünümleri, Vision paneli A, overlay'lar), sonra F8b2 (Kurulum sihirbazı,
-> Tetikle/Sıfırla). Plan `docs/phases/F8-plan.md` T20–T29 / E103–E109. Tasarımlar seçili, yeni /tasarim gerekmez.
-> Ardından F9 sağlamlaştırma; telefon kumandası bekler (bkz. "Öncelik sırası"). Token disiplini ADR-0025.
-> Başlatmak için: `/faz F8b1`, onaydan sonra `/clear` → `/faz F8b2` → `/faz F9`.
+> **Devam noktası (2026-12-01):** F8b1 main'de (`afb934a`). Sıradaki **F8b2 (çekirdek kesimi)**, sonra **F9 (çekirdek
+> kesimi)**. Kapsam disiplini ADR-0026: yalnız "Çekirdek" listesi yapılır, "Sonra" bekler. Token disiplini ADR-0025.
+> Başlatmak için: `/clear` → `/faz F8b2` → onaydan sonra `/clear` → `/faz F9`.
 
 ---
 
@@ -192,7 +190,8 @@ Kod yazılmaz. Tasarımı kullanıcı seçer. Süreç: `/tasarim` skill'i.
   - **F8b (arayüz, ~4,5 saat), ADR-0025 gereği iki kapı:**
     - [x] **F8b1 (~2,5 saat, onaylandı 2026-12-01):** T20 Önizleme görünümleri 1–4 ∥ T21 stil, T22 Vision paneli A (+ düzen ayarı altyapısı; B/C/D
       sonra) ∥ T23 stil, T24 overlay'lar. E2E yalnız Chromium (Electron'a dokunmuyor).
-    - **F8b2 (~2 saat):** T25 Kurulum sihirbazı 1 ∥ T26 stil, T27 Tetikle/Sıfırla + Inspector grup başlıkları.
+    - **F8b2 (çekirdek, ADR-0026):** T25 Kurulum sihirbazı (yalnız Kamera, Projektör, Kalibrasyon adımları) ∥ T26 stil,
+      T27 Tetikle/Sıfırla, E96 kalibrasyon testinin düzeltilmesi. Inspector grup başlıkları ve sihirbazın diğer adımları → Sonra.
       Kamera/projektör seçimi Electron'a dokunduğu için kapıda Electron projesi bir kez.
     - E103–E109 iki kapıya plan adımında dağıtılır. Tasarımlar seçili (`docs/design/README.md`); yeni /tasarim gerekmez.
 
@@ -200,22 +199,30 @@ Kod yazılmaz. Tasarımı kullanıcı seçer. Süreç: `/tasarim` skill'i.
 
 Hedef: önce ana uygulama sahnede güvenle çalışsın. Telefonla ilgili işler bekler.
 
-| Öncelik | Faz | Kapsam |
-|---|---|---|
-| P0 | F8b1 | Önizleme görünümleri, Vision paneli A, overlay'lar (MVP) |
-| P0 | F8b2 | Kurulum sihirbazı, Tetikle/Sıfırla, Inspector grup başlıkları; teknik kabuk düğmeleri kalkar (MVP) |
-| P1 | F9 | Sağlamlaştırma: aşağıda |
-| P2 | sonra | Program/Preview + cue · kayıt · yüzey mapping |
-| P3 | bekler | Telefon kumandası · içe aktarma (ISF / Shadertoy / GLSL / HTML Kaynak) · Node görünümü · TD köprüsü / `.toe` · ses üretimi |
+**Kapsam disiplini (ADR-0026).** Ölçüt: "Bu olmadan canlı gösteri baştan sona güvenle yapılamaz mı?" Evetse çekirdek.
+Çekirdek akış: aç → kamera → efekt → projektör → hizala → gerekirse karart → kaydet → Windows'ta çalıştır.
 
-## F9: Sağlamlaştırma ("ana uygulama düzgün çalışsın")
+**Çekirdek (şimdi, sırayla):**
+- [x] F8b1: önizleme görünümleri, Vision paneli A, overlay'lar
+- [ ] F8b2: kurulum sihirbazı Kamera, Projektör, Kalibrasyon adımları; Tetikle/Sıfırla; teknik kabuk düğmeleri kalkar
+- [ ] F8b2: E96 kalibrasyon testi (`x0` 567/564,5, sınır 2 px; F8a'dan kalan) düzeltilir
+- [ ] F9: karartma (tek tuş siyah)
+- [ ] F9: kapanışta kaydedilmemiş değişiklik onayı
+- [ ] F9: Windows + RTX 5070 paket testi
+
+**Sonra (çekirdek bitince yeniden önceliklendirilir):**
+- Vision düzeni B/C/D · kalibrasyon warp'lı önizleme · F8b1 küçük inceleme bulguları (ROADMAP notları)
+- Sihirbazın Ses girişi, İnce ayar, Gecikme adımları; kurulum içe/dışa aktarma (E106) · Inspector grup başlıkları
+- Ses kaynağını hatırlama · yanıtsız kamera izninde zaman aşımı
+- Program/Preview + cue · kayıt · yüzey mapping
+- Telefon kumandası · içe aktarma (ISF / Shadertoy / GLSL / HTML Kaynak) · Node görünümü · TD köprüsü / `.toe` · ses üretimi
+
+## F9: Sağlamlaştırma ("ana uygulama düzgün çalışsın") · çekirdek kesimi (ADR-0026)
 
 - [ ] Karartma (blackout): tek tuşla çıktı siyah, sahne güvenliği
 - [ ] Kapanışta kaydedilmemiş değişiklik onayı
-- [ ] Ses kaynağını hatırlama: son kaynak tek tıkla yeniden açılır (kendiliğinden açılmaz, ADR-0019)
-- [ ] Yanıtsız kamera izin isteminde zaman aşımı
 - [ ] Windows + RTX 5070: paketli exe'de kamera/model/wasm, `varlik://` + Draco, H.264, FPS (kullanıcı makinesinde)
-- [ ] Kullanıcının fark ettiği eksikler (faz başında listelenir)
+- [ ] Kullanıcının fark ettiği eksikler (faz başında listelenir, ADR-0026 ölçütüyle süzülür)
 - **Kabul:** her madde için e2e ya da birim testi; Windows maddeleri kullanıcı kontrolü ile.
 
 ## Sonraki fazlar

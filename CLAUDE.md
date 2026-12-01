@@ -22,6 +22,8 @@ Yeni uygulama `studio/` (F5: graph modeli, render + yüz koruma, operatör sözl
 - Ana oturum yöneticidir: planlar, delege eder, doğrular. Küçük işi (tek dosya, ~50 satırdan az) kendin yap.
 - **Token disiplini (ADR-0025).** Bir agent = bir görev, kısa koşar (`maxTurns`). Test çıktısı sessiz (`test:q`,
   `test:e2e:q`, `| tail`). Electron e2e yalnız Electron'a dokunan fazda. Büyük faz alt kapılara bölünür, arada `/clear`.
+- **Çekirdek önce (ADR-0026).** Ölçüt: "Bu olmadan canlı gösteri baştan sona güvenle yapılamaz mı?" Yalnız ROADMAP'teki
+  "Çekirdek" listesi yapılır; "Sonra" listesi çekirdek bitince yeniden önceliklendirilir. Yeni istek bu ölçütle sınıflanır.
 - **Tasarımı kullanıcı seçer (ADR-0011).** UI, `/tasarim` ile Claude Design'da üretilen varyasyonlardan kullanıcının
   seçtiği tasarıma göre yazılır (`docs/design/README.md`). Seçilmiş tasarımı olmayan ekran kodlanmaz.
 - **Açık kaynak öncelikli (ADR-0012).** Sıfırdan yazmadan önce yaygın bir kütüphane/repo ara (`lib-scout`), `lab/`
