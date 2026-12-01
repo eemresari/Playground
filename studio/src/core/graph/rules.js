@@ -53,6 +53,29 @@ export function checkConnection(conn, ctx) {
 }
 
 /**
+ * Kural 9 (ADR-0020 §7): `asset` parametresinin değeri '' ya da varlık tablosunda bulunan ve türü `accept` olan bir
+ * kimliktir. Komutlar (node.add, node.setParam(s)) ve dosya yüklemesi (checkGraph) bu işlevi kullanır.
+ * @param {object} params  düğüm parametreleri
+ * @param {Readonly<Record<string, string>>} assetParams  kayıt girdisinin `assetParams`'ı (anahtar → accept)
+ * @param {(id: string) => { kind: string } | undefined} assetOf  tablo araması
+ * @returns {{ code: 'asset-unknown' | 'asset-kind', message: string, key: string }[]}
+ */
+export function checkAssetParams(params, assetParams, assetOf) {
+  const errors = [];
+  for (const key of Object.keys(assetParams)) {
+    const value = own(params, key);
+    if (typeof value !== 'string' || value === '') continue; // tür/biçim hatası şemanın işi
+    const asset = assetOf(value);
+    if (!asset) {
+      errors.push({ code: 'asset-unknown', message: `varlık tabloda yok: ${value}`, key });
+    } else if (asset.kind !== assetParams[key]) {
+      errors.push({ code: 'asset-kind', message: `"${key}" ${assetParams[key]} türünde varlık bekliyor, bu varlık ${asset.kind}`, key });
+    }
+  }
+  return errors;
+}
+
+/**
  * Sinyal bağımlılık grafiği kenarları: kaynak → hedef, yalnız hedef bir sinyal düğümüyse (nesneler çıkış vermez,
  * döngüye giremez).
  * @param {Iterable<object>} connections
@@ -153,11 +176,12 @@ export function stronglyConnected(adj) {
 }
 
 /**
- * Tam graph bütünlüğü (dosya yüklemesi): yinelenen kimlikler, bağlantı kuralları, çift bağlama, döngü.
+ * Tam graph bütünlüğü (dosya yüklemesi): yinelenen kimlikler, bağlantı kuralları, çift bağlama, döngü, varlık tablosu
+ * (yinelenen kimlik) ve kural 9 (bilinen operatörün `asset` değeri tabloda ve türü uygun).
  * Bağlantı kuralları ve çift bağlama dosya sırasıyla denetlenir (komutlarla aynı işlevler; ikinci bağlama hatalıdır).
  * Döngü tek geçişte (Tarjan, O(V + E)): her döngülü bileşen için bir hata, bileşendeki dosya sırasıyla SON bağlantıda
  * (artımlı denetimde döngüyü kapatan bağlantı). Komutlardaki artımlı denetim `createsCycle` ile kalır.
- * @param {{ nodes: object[], connections: object[] }} file
+ * @param {{ nodes: object[], connections: object[], assets?: object[] }} file
  * @param {(type: string) => object|undefined} entryOf
  * @returns {{ code, message, path: (string|number)[] }[]}
  */
@@ -167,6 +191,19 @@ export function checkGraph(file, entryOf) {
   file.nodes.forEach((n, i) => {
     if (nodes.has(n.id)) errors.push({ code: 'duplicate-id', message: `yinelenen düğüm kimliği: ${n.id}`, path: ['nodes', i, 'id'] });
     else nodes.set(n.id, n);
+  });
+  const assets = new Map();
+  (file.assets ?? []).forEach((a, i) => {
+    if (assets.has(a.id)) errors.push({ code: 'duplicate-id', message: `yinelenen varlık kimliği: ${a.id}`, path: ['assets', i, 'id'] });
+    else assets.set(a.id, a);
+  });
+  const assetOf = (id) => assets.get(id);
+  file.nodes.forEach((n, i) => {
+    const entry = entryOf(n.type);
+    if (!entry?.assetParams) return;
+    for (const e of checkAssetParams(n.params, entry.assetParams, assetOf)) {
+      errors.push({ code: e.code, message: e.message, path: ['nodes', i, 'params', e.key] });
+    }
   });
   const nodeOf = (id) => nodes.get(id);
   const seen = new Set();

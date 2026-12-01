@@ -19,8 +19,33 @@ const CH = {
   notify: 'studio:notify',
   command: 'studio:command',
   commandDone: 'studio:command-done',
+  assetImportBegin: 'studio:asset-import-begin',
+  assetImportChunk: 'studio:asset-import-chunk',
+  assetImportEnd: 'studio:asset-import-end',
+  assetImportAbort: 'studio:asset-import-abort',
+  assetHas: 'studio:asset-has',
 };
 const MAX_BYTES = 20000000; // = src/config.js project.maxBytes (ana süreç de denetler)
+const ASSET_CHUNK_BYTES = 8388608; // = src/config.js assets.chunkBytes (ana süreç de denetler)
+const ASSET_ID = /^[0-9a-f]{64}$/; // = src/config.js assets.idPattern
+
+/** Varlık parçası: Uint8Array, boş değil, ≤ ASSET_CHUNK_BYTES. Dosya yolu yok (webUtils kullanılmaz, ADR-0020 §2). */
+function assetChunk(c) {
+  // Dünyalar arası kopya: instanceof yerine etiket (contextBridge typed array'i yalıtılmış dünyaya kopyalar)
+  if (Object.prototype.toString.call(c) !== '[object Uint8Array]') throw new TypeError('studioHost: varlık parçası Uint8Array olmalı');
+  if (c.byteLength === 0 || c.byteLength > ASSET_CHUNK_BYTES) {
+    throw new RangeError(`studioHost: varlık parçası 1..${ASSET_CHUNK_BYTES} bayt olmalı`);
+  }
+  return c;
+}
+
+/** assetHas girdisi: kimlik dizisi, her biri 64 küçük onaltılık hane. */
+function assetIds(ids) {
+  if (!Array.isArray(ids)) throw new TypeError('studioHost: kimlik dizisi bekleniyordu');
+  const out = ids.map(String);
+  for (const id of out) if (!ASSET_ID.test(id)) throw new TypeError('studioHost: geçersiz varlık kimliği');
+  return out;
+}
 
 function text(t) {
   if (typeof t !== 'string') throw new TypeError('studioHost: metin bekleniyordu');
@@ -60,6 +85,17 @@ contextBridge.exposeInMainWorld('studioHost', {
   confirmUnsaved: (name) => ipcRenderer.invoke(CH.confirmUnsaved, String(name)),
   setDocumentEdited: (dirty) => ipcRenderer.invoke(CH.documentEdited, Boolean(dirty)),
   notify: (level, message) => ipcRenderer.invoke(CH.notify, String(level), String(message)),
+  // Varlık içe aktarma (ADR-0020 §2): renderer File'ı parçalar; ana süreç yazar, sha256'yı ve imzayı denetler.
+  assetImportBegin: async (d) =>
+    ipcRenderer.invoke(CH.assetImportBegin, {
+      kind: String((d && d.kind) || ''),
+      name: String((d && d.name) || ''),
+      bytes: Number(d && d.bytes),
+    }),
+  assetImportChunk: async (session, chunk) => ipcRenderer.invoke(CH.assetImportChunk, String(session), assetChunk(chunk)),
+  assetImportEnd: async (session) => ipcRenderer.invoke(CH.assetImportEnd, String(session)),
+  assetImportAbort: async (session) => ipcRenderer.invoke(CH.assetImportAbort, String(session)),
+  assetHas: async (ids) => ipcRenderer.invoke(CH.assetHas, assetIds(ids)),
   onCommand: (cb) => {
     commandHandler = typeof cb === 'function' ? cb : null;
   },

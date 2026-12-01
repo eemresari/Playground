@@ -5,6 +5,7 @@
 //   store.dispatch(cmd, { coalesceKey? })     → { ok: true, id? } | { ok: false, error: { code, message, path } }
 //   store.undo() / store.redo()               → boolean; store.canUndo / store.canRedo
 //   store.load(state)                         → { ok: true } | { ok: false, error }; geçmişi sıfırlar
+//     (durumda `assets` tablosu zorunlu; kural 9 ve tablo şeması dosya yüklemesiyle aynı: model.validateState)
 //   store.subscribe(fn) → unsubscribe;  fn({ state, prev, patches, origin, command })
 //     origin: 'dispatch' | 'undo' | 'redo' | 'load'; load'da patches null; undo/redo'da command null
 //

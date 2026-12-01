@@ -1,7 +1,7 @@
 // core/render: WebGPURenderer, program sahnesi, güvenlik bileşimi (yüz koruma), projektör bağlantısı, kare döngüsü.
 // Graph → render köprüsü ayrı modülde (bridge.js); main.js ikisini bağlar:
 //
-//   const r = await createRenderer({ canvas, config, test });
+//   const r = await createRenderer({ canvas, config, test, assets: { resolveUrl, releaseUrl } });
 //   const bridge = createBridge({ store, registry, scene: r.scene, context: r.context, config });
 //   r.start((frame) => bridge.update(frame));
 //   r.projector.open();
@@ -32,8 +32,11 @@ export { clampFaceDim, faceDimFor, faceFactorAt, isEllipse } from './safety.js';
  * @param {HTMLCanvasElement} o.canvas önizleme canvas'ı (kontrol penceresi)
  * @param {object} o.config platform config (src/config.js)
  * @param {boolean} [o.test] test kancaları (yalnız `?test=1` ve paketsiz; karar main.js'te, ayrıca derleme sabiti)
+ * @param {object} [o.assets] varlık URL çözücüsü (ADR-0020 §9; main.js platform.assets'ten enjekte eder, çekirdek
+ *   platformu içe aktarmaz): `resolveUrl(id) → Promise<string|null>` (null → 'missing'), `releaseUrl(id)` (kimliğin son
+ *   kaynağı bırakılınca; tarayıcıda blob URL)
  */
-export async function createRenderer({ canvas, config, test = false }) {
+export async function createRenderer({ canvas, config, test = false, assets: assetSource = {} }) {
   const renderer = await createWebGPURenderer(canvas, config);
   const previewTarget = renderer.getCanvasTarget();
   const program = createProgram(config);
@@ -74,7 +77,11 @@ export async function createRenderer({ canvas, config, test = false }) {
     },
   });
 
-  const assets = createAssets({ config: config.assets });
+  const assets = createAssets({
+    config: config.assets,
+    resolveUrl: assetSource.resolveUrl,
+    releaseUrl: assetSource.releaseUrl,
+  });
   // Ön ısıtma: atlaslar beklemeden yüklenir (hata yalnız uyarı; operatör kendi yüklemesinde yine dener)
   for (const id of config.assets.preloadFonts ?? []) {
     assets.font(id).catch((e) => console.warn(`[assets] ön yükleme başarısız: ${id}`, e));
@@ -82,7 +89,9 @@ export async function createRenderer({ canvas, config, test = false }) {
   const context = Object.freeze({
     renderer,
     space: Object.freeze({ outAspect: () => program.outAspect }),
-    assets: Object.freeze({ font: assets.font }), // yerel yükleyiciler (assets.js): F6a font; dispose operatöre açık değil
+    // Yerel yükleyiciler (assets.js). Köprü her düğüme `forNode` ile kendi ctx.assets'ini verir (font, texture, video,
+    // gltf, release, placeholder); forNode ve dispose operatöre açık değil (ctx.assets köprüde değiştirilir).
+    assets: Object.freeze({ font: assets.font, forNode: assets.forNode }),
     face: safety.faceUniforms,
   });
 
@@ -138,6 +147,7 @@ export async function createRenderer({ canvas, config, test = false }) {
     lastT = t;
     const now = t / 1000; // frame.now saniyedir (operators/types.js Frame; ADR-0019 §2)
     frames++;
+    assets.tick(t); // video dokusu yedek güncellemesi (requestVideoFrameCallback gelmezse)
 
     syncProgramSize();
     const outAspect = program.outAspect;
@@ -212,6 +222,22 @@ export async function createRenderer({ canvas, config, test = false }) {
     get outAspect() {
       return program.outAspect;
     },
+    /**
+     * Varlık durum görünümü (S5, salt okunur): `status(nodeId) → { state, id, code?, message? } | null` (değeri '' olan
+     * ya da varlık istemeyen düğüm null), `revision` her durum değişiminde artar (paneller ui.tick'te karşılaştırır).
+     */
+    assetsView: Object.freeze({
+      status: (nodeId) => assets.status(nodeId),
+      get revision() {
+        return assets.revision;
+      },
+    }),
+    /**
+     * Varlık deposu değişti (içe aktarma sonrası): durumu 'missing' olan ve kimliği listede olan düğümler yeniden
+     * yüklenir (aynı içerik = aynı kimlik; ADR-0020 §10).
+     * @param {string|string[]} ids
+     */
+    refreshAssets: (ids) => assets.refresh(ids),
     /** Çizilen kare sayısı (e2e: "≤ 3 kare içinde"). */
     get frames() {
       return frames;
@@ -266,6 +292,15 @@ export async function createRenderer({ canvas, config, test = false }) {
           }
           reads.push({ which, resolve, reject });
         }),
+      /**
+       * Varlık kaynak sayaçları ve video oynatma bilgisi (K22, K39):
+       * `stats() → { textures, videos, gltf, refs, urls }`, `videoInfo(nodeId) → { currentTime, paused, playbackRate,
+       * frames, … } | null`.
+       */
+      assets: Object.freeze({
+        stats: () => assets.stats(),
+        videoInfo: (nodeId) => assets.videoInfo(nodeId),
+      }),
     });
   }
 

@@ -8,6 +8,7 @@ import { distStatus } from '../../electron/lib/freshness.js';
 import { electronPath } from './helpers/electron.js';
 import { e2e } from './e2e.config.js';
 import { makeTestAudio } from '../../scripts/make-test-audio.mjs';
+import { makeGeneratedAssets, missingGenerated, missingStored } from '../../scripts/make-asset-fixtures.mjs';
 
 /** CLI'daki --project seçimi (yoksa tüm projeler). */
 function selectedProjects(config) {
@@ -28,6 +29,21 @@ export default async function globalSetup(config) {
   if (!existsSync(fixture)) {
     await makeTestAudio(fixture);
     console.log(`[e2e] ses fikstürü üretildi: ${e2e.audio.fixture.file}`);
+  }
+
+  // 0b) Varlık fikstürleri (F6b): üretilenler (gitignore'lu, bağımsız Node) yoksa üretilir; depodakiler (WebM/MP4/JPEG/WebP/
+  //     Draco/Meshopt GLB, git'te) yoksa anlaşılır hatayla durur: bunları yalnız `--regen` üretir (ffmpeg + gltf-transform).
+  const noGen = missingGenerated();
+  if (noGen.length) {
+    const h = makeGeneratedAssets();
+    console.log(`[e2e] varlık fikstürleri üretildi: ${Object.keys(h).length} dosya (${e2e.assets.dirs.generated})`);
+  }
+  const noStored = missingStored();
+  if (noStored.length) {
+    throw new Error(
+      `[e2e] depodaki varlık fikstürleri eksik (${e2e.assets.dirs.stored}): ${noStored.join(', ')}\n` +
+        '  git checkout ile geri getir ya da yeniden üret: node scripts/make-asset-fixtures.mjs --regen (ffmpeg gerekir)',
+    );
   }
 
   // 1) Playwright Chromium kurulu mu (yalnız chromium projesi)

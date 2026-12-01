@@ -4,23 +4,26 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { shell } from './electron/config.js';
 import { buildKind } from './electron/lib/freshness.js';
+import { copyDecoders } from './scripts/copy-decoders.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 
 /**
  * İçerik güvenlik politikası (CSP): yalnız üretim derlemesinin HTML'ine meta olarak eklenir (dev'de Vite HMR satır içi
  * betik ve ws kullanır, eklenmez). Varlıklar yerelde (ADR-0006): her şey 'self' (studio://app); satır içi betik yok
- * (projector.html betiği src/projector.js); <style> blokları için style-src 'unsafe-inline'; favicon data:, ileride
- * video/doku için blob:. three'nin ScriptableNode'u dışında eval yok → 'unsafe-eval' verilmez.
+ * (projector.html betiği src/projector.js); <style> blokları için style-src 'unsafe-inline'; favicon data:, tarayıcı
+ * varlık deposu için blob:. three'nin ScriptableNode'u dışında eval yok → 'unsafe-eval' verilmez.
+ * ADR-0020 §4: 'wasm-unsafe-eval' yalnız WebAssembly derlemesi (Draco/Meshopt; JS eval kapalı kalır); varlik: Electron
+ * varlık deposu şeması (varlik://depo/<sha256>, yerel; dış origin yok). Draco blob Worker belgenin CSP'sini devralır.
  */
 export const CSP = [
   "default-src 'self'",
-  "script-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "media-src 'self' blob:",
+  "img-src 'self' data: blob: varlik:",
+  "media-src 'self' blob: varlik:",
   "font-src 'self' data:",
-  "connect-src 'self' blob: data:",
+  "connect-src 'self' blob: data: varlik:",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'none'",
@@ -36,6 +39,22 @@ export function cspPlugin(policy = CSP) {
       order: 'post',
       handler: () => [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: policy }, injectTo: 'head-prepend' }],
     },
+  };
+}
+
+/**
+ * Draco çözücüsü kopyası (ADR-0020 §5, F6b planı §0.3/3): `npm run dev/build` predev/prebuild ile de kopyalar; e2e
+ * webServer (`npx vite`) ve global-setup `build()` npm kancalarını çalıştırmadığı için eklenti de çağırır.
+ */
+export function decodersPlugin(copy = copyDecoders) {
+  // Dönüş değeri yok: configureServer'ın döndürdüğü işlev "sonra çalışacak kanca" sayılır
+  const run = () => {
+    copy(root);
+  };
+  return {
+    name: 'studio-decoders',
+    buildStart: run,
+    configureServer: run,
   };
 }
 
@@ -66,7 +85,7 @@ export function stampPlugin() {
 export default defineConfig(({ mode }) => ({
   define: { __STUDIO_TEST_HOOKS__: JSON.stringify(buildKind(mode, shell.build.packMode) !== shell.build.packMode) },
   base: './',
-  plugins: [cspPlugin(), stampPlugin()],
+  plugins: [decodersPlugin(), cspPlugin(), stampPlugin()],
   server: {
     port: 5280, // eski uygulamadan ayrı (ADR-0016 §4); e2e portu 5299 playwright.config.js'te
     strictPort: true,

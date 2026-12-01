@@ -1,9 +1,13 @@
 // migrate.js: proje dosyası sürüm taşıması (ADR-0017 §4). Saf: three/DOM/platform yok.
 //
 // `migrations[v]` sürüm v dosyasını v+1'e yükseltir: (file, { warn }) → file. İşlevler saf olmalı; girdinin
-// kopyasını alır. Sürüm alanını `migrate` yazar. v1 tek sürüm: tablo boş. Testte tablo ve güncel sürüm enjekte edilir.
+// kopyasını alır. Sürüm alanını `migrate` yazar. Testte tablo ve güncel sürüm enjekte edilir.
+//
+// 1 → 2 (ADR-0020 §8): varlık tablosu `assets` eklenir (v1'de varlık yok, tablo boş).
 
-export const migrations = Object.freeze({});
+export const migrations = Object.freeze({
+  1: (file) => ({ ...file, version: 2, assets: [] }),
+});
 
 /**
  * @param {object} file  JSON.parse çıktısı (format denetlenmiş)

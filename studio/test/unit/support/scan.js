@@ -96,7 +96,7 @@ export function importSpecifiers(src) {
     const end = m.index + m[0].length - 1; // kapanış tırnağının indeksi
     out.push({ spec: code.slice(end - m[2].length, end), index: m.index });
   }
-  for (const m of bare.matchAll(/\b(?:import|require)\s*\(\s*(?!['"`\s])/g)) out.push({ spec: null, index: m.index });
+  for (const m of bare.matchAll(/(?<![.\w$])(?:import|require)\s*\(\s*(?!['"`\s])/g)) out.push({ spec: null, index: m.index });
   return out;
 }
 

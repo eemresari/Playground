@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { existsSync, mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { keepCorruptSync, readText, readTextSync, writeAtomic, writeAtomicSync } from './files.js';
-import { checkText, confirmChoice, confirmOptions, displayName, notifyArgs, openedToken, sanitizeFileName, saveOptions, savePath, senderAllowed } from './ipcRules.js';
+import { assetDecl, assetErrorResponse, assetIds, checkText, confirmChoice, confirmOptions, displayName, notifyArgs, openedToken, sanitizeFileName, saveOptions, savePath, senderAllowed } from './ipcRules.js';
 
 /**
  * @param {object} deps
@@ -22,8 +22,11 @@ import { checkText, confirmChoice, confirmOptions, displayName, notifyArgs, open
  * @param {object} deps.originRules isAppOrigin kuralları
  * @param {(msg: string) => void} deps.log
  * @param {(msg: string) => void} deps.fail
+ * @param {ReturnType<import('./assets.js').createAssetStore>} [deps.assets] varlık deposu (verilmezse varlık kanalları
+ *   kurulmaz; eski testler ve depo olmadan çalışan kabuk)
+ * @param {{ idPattern: string, maxHasIds: number }} [deps.assetRules]
  */
-export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, originRules, log, fail }) {
+export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, originRules, log, fail, assets = null, assetRules = null }) {
   const C = shell.ipc.channels;
   const { maxBytes } = shell.ipc;
   const { extension: ext, renameRetry: retry } = shell.files;
@@ -199,6 +202,29 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
     return ok();
   });
 
+  // --- Varlıklar (ADR-0020 §2): parçalı içe aktarma. Oturum gönderen webContents'e bağlı (başka pencere süremez,
+  // pencere kapanınca forget() iptal eder). Yanıtta yol yok: { session } · { received } · künye · bool · kimlikler.
+  if (assets) {
+    const assetHandle = (channel, fn) =>
+      handle(channel, async (event, ...args) => {
+        try {
+          return ok(await fn(event, ...args));
+        } catch (e) {
+          if (!e?.code) fail(`${channel}: ${e?.message}`);
+          return assetErrorResponse(e);
+        }
+      });
+    assetHandle(C.assetImportBegin, (event, decl) => assets.begin(assetDecl(decl), event.sender.id));
+    assetHandle(C.assetImportChunk, (event, session, data) => assets.chunk(session, data, event.sender.id));
+    assetHandle(C.assetImportEnd, (event, session) => assets.end(session, event.sender.id));
+    assetHandle(C.assetImportAbort, (event, session) => assets.abort(session, event.sender.id));
+    assetHandle(C.assetHas, (_e, ids) => {
+      const list = assetIds(ids, { idPattern: assetRules.idPattern, max: assetRules.maxHasIds });
+      if (!list) throw Object.assign(new Error('Geçersiz varlık kimliği listesi.'), { code: 'io' });
+      return assets.check ? assets.check(list) : assets.has(list); // diskte doğrulanmış (silinen dosya düşer)
+    });
+  }
+
   // --- Ana → renderer komutları (ör. kapanışta 'flush'): yanıtı (commandDone) bekler, zaman aşımında da çözülür.
   let nextId = 0;
   const pending = new Map();
@@ -226,10 +252,11 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
     });
   }
 
-  /** Pencere kapanınca yol unutulur. */
+  /** Pencere kapanınca yol unutulur, varlık içe aktarma oturumları iptal edilir (geçici dosyalar silinir). */
   function forget(webContentsId) {
     lastPath.delete(webContentsId);
     pendingOpen.delete(webContentsId);
+    assets?.abortAll(webContentsId).catch((e) => fail(`varlık oturumları iptal edilemedi: ${e.message}`));
   }
 
   return { sendCommand, forget, autosaveFile };

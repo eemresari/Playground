@@ -98,20 +98,23 @@ describe('U-FILE-SCHEMA (K14) her geçersiz örnek tam bir hata ve doğru yol', 
     const small = { ...config, project: { ...config.project, maxBytes: 100 } };
     expect(parse(text, { registry, config: small }).error.code).toBe('too-large');
     expect(parse('{', { registry }).error.code).toBe('invalid-json');
-    expect(parse(text.replace('"version": 1', '"version": 2'), { registry }).error.message).toMatch(/daha yeni bir sürümle kaydedilmiş/);
+    const newer = text.replace(`"version": ${config.project.version}`, `"version": ${config.project.version + 1}`);
+    expect(parse(newer, { registry }).error.message).toMatch(/daha yeni bir sürümle kaydedilmiş/);
   });
 });
 
 describe('U-FILE-MIGRATE (K15)', () => {
-  it('sahte v1→v2 taşıması uygulanır', () => {
-    const v2 = { ...config, project: { ...config.project, version: 2 } };
-    const migrations = { 1: (f) => ({ ...f, meta: { ...f.meta, name: `${f.meta.name} (taşındı)` } }) };
-    const r = parse(validText().text, { registry, config: v2, migrations });
+  // F6b: güncel sürüm 2 (ADR-0020 §8) → sahte taşıma bir üst sürüme (2→3) kaydırıldı; amaç aynı
+  it('sahte v2→v3 taşıması uygulanır', () => {
+    const cur = config.project.version;
+    const next = { ...config, project: { ...config.project, version: cur + 1 } };
+    const migrations = { [cur]: (f) => ({ ...f, meta: { ...f.meta, name: `${f.meta.name} (taşındı)` } }) };
+    const r = parse(validText().text, { registry, config: next, migrations });
     expect(r.ok).toBe(true);
-    expect(r.state.version).toBe(2);
+    expect(r.state.version).toBe(cur + 1);
     expect(r.state.meta.name).toBe('Adsız (taşındı)');
-    expect(r.migratedFrom).toBe(1);
-    expect(parse(validText().text, { registry, config: v2 }).error.code).toBe('no-migration');
+    expect(r.migratedFrom).toBe(cur);
+    expect(parse(validText().text, { registry, config: next }).error.code).toBe('no-migration');
   });
 
   it('eksik parametre varsayılanla dolar, fazla parametre atılır + uyarı, eksik operatör korunur', () => {

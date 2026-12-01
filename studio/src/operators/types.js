@@ -3,7 +3,7 @@
 /**
  * Parametre belirtimi. Tek kaynak: şema, varsayılan, Inspector ve bağlanabilirlik bundan okunur.
  * Sayılar operatörün config.js'inden gelir.
- * @typedef {NumberParam | BoolParam | ColorParam | EnumParam | TextParam} ParamSpec
+ * @typedef {NumberParam | BoolParam | ColorParam | EnumParam | TextParam | AssetParam} ParamSpec
  *
  * @typedef {object} NumberParam
  * @property {'number'} type
@@ -26,6 +26,14 @@
  * @typedef {object} TextParam
  * @property {'text'} type @property {string} default @property {number} maxLength
  * @property {string} label @property {'temel'|'gelismis'} [group]
+ *
+ * Kullanıcı varlığı (ADR-0020 §7). Değer '' (varlık yok) ya da varlık kimliği (sha256, 64 küçük onaltılık hane).
+ * `default` YAZILMAZ: varsayılan her zaman ''. Bağlanamaz (`bindable` yok sayılır). Operatör varlığı yalnız
+ * `ctx.assets` ile yükler; URL üretmez, `platform/` içe aktarmaz.
+ * @typedef {object} AssetParam
+ * @property {'asset'} type
+ * @property {'image'|'video'|'model'} accept   kabul edilen varlık türü (config `assets.kinds`)
+ * @property {string} label @property {'temel'|'gelismis'} [group]
  */
 
 /**
@@ -46,6 +54,25 @@
  */
 
 /**
+ * Düğüme bağlı varlık yükleyicileri (`ctx.assets`). Reddedilen söz `AssetError { code, message }` taşır
+ * (`missing` | `decode` | `too-large` | `unsupported`). Her başarılı ya da başarısız istek `release` ile bırakılır;
+ * çözülmeden bırakılan isteğin sonucu gelince kendiliğinden bırakılır.
+ * @typedef {object} OperatorAssets
+ * @property {(id: string) => Promise<{ texture: object, width: number, height: number }>} texture
+ *   paylaşımlı, başvuru sayımlı, SRGB
+ * @property {(id: string) => Promise<{ texture: object, video: HTMLVideoElement, width: number, height: number }>} video
+ *   düğüm başına `<video>` (sessiz, döngü), oynatma başlatılmış
+ * @property {(id: string) => Promise<{ scene: object, animations: object[] }>} gltf
+ *   ayrıştırma paylaşımlı; klonun materyalleri düğüme özel, opaklığı `ctx.opacity` ile çarpılmış
+ * @property {(id: string) => void} release
+ * @property {(id: string, err: unknown) => void} fail
+ *   yüklenen varlık operatörde kullanılamadıysa (ör. model yerleştirme hatası): durum `error`/`decode`, istek bırakılır
+ * @property {(size: { width: number, height: number }) => object} placeholder
+ *   eksik/hatalı varlık yer tutucusu (çerçeve + çapraz, opaklık × `ctx.opacity`)
+ * @property {(id: string) => Promise<object>} font   MSDF atlası (F6a)
+ */
+
+/**
  * Platformun operatöre verdiği bağlam. Dünya koordinatları PROJEKTÖR uzayında: dikeyde [-1, 1] (y yukarı),
  * yatayda [-outAspect, outAspect].
  * @typedef {object} OperatorContext
@@ -55,7 +82,7 @@
  *   TSL uniform: düğümün opacity x enabled değeri. Her materyalin opaklığı bununla çarpılır
  *   (`material.opacityNode = ctx.opacity`)
  * @property {{ outAspect: () => number }} space
- * @property {object} [assets]   yerel varlık yükleyicileri (F6)
+ * @property {OperatorAssets} [assets]   yerel varlık yükleyicileri (F6; ADR-0020 §9)
  * @property {{ world: import('three/webgpu').Node, dim: import('three/webgpu').Node, soft: import('three/webgpu').Node }} [face]
  *   yüz elipsi uniform'ları: spawn yasağı / ek yumuşak kısma için, zorunlu değil (asıl koruma platformda)
  * @property {object} [body]     needs 'body' ise (F8)

@@ -1,7 +1,8 @@
 // platform/browser.js — tarayıcı adaptörü (ADR-0016 §3). Otomatik kayıt localStorage'da (tek anahtar, config);
-// Aç = <input type=file>, Kaydet = indirme (Blob); notify konsola.
+// Aç = <input type=file>, Kaydet = indirme (Blob); notify konsola. Varlıklar IndexedDB + blob: (assets-idb.js, ADR-0020).
 // Ortam nesneleri (storage, document, URL, console) parametreyle değiştirilebilir: Vitest'te sahteleriyle sınanır.
 import { config } from '../config.js';
+import { createBrowserAssets } from './assets-idb.js';
 import { createSettings } from './settings.js';
 
 /** Dosya adından görünen ad: `.studyo` uzantısı atılır. */
@@ -28,6 +29,7 @@ export function downloadName(name, { defaultName, extension, nameMaxLength }) {
  * @param {object} [env.target] pagehide / visibilitychange dinleyicilerinin bağlandığı pencere
  * @param {object} [env.cfg] config (varsayılan src/config.js)
  * @param {(message: string) => boolean} [env.confirm] window.confirm (kaydedilmemiş değişiklik onayı)
+ * @param {object} [env.assets] varlık yüzü (varsayılan createBrowserAssets: IndexedDB, crypto.subtle, blob: URL)
  */
 export function createBrowserPlatform({
   storage = globalThis.localStorage,
@@ -37,6 +39,7 @@ export function createBrowserPlatform({
   target = globalThis.window,
   cfg = config,
   confirm = globalThis.confirm?.bind(globalThis),
+  assets = null,
 } = {}) {
   const key = cfg.autosave.storageKey;
   const corruptKey = `${key}.bozuk`;
@@ -130,6 +133,11 @@ export function createBrowserPlatform({
     kind: 'browser',
     autosave,
     project,
+    /**
+     * Varlık deposu (ADR-0020 §2): import(file, { accept, onProgress? }) → künye · has(ids) · url(id) → blob: URL ·
+     * release(id) · releaseAll(). Video sınırı tarayıcıda düşük (tüm tampon karıştırılır).
+     */
+    assets: assets ?? createBrowserAssets({ url, assets: cfg.assets }),
     notify(level, message) {
       const fn = level === 'error' ? out.error : level === 'warn' ? out.warn : out.info;
       fn.call(out, `[studio] ${message}`);

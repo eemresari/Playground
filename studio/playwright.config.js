@@ -10,7 +10,8 @@ export default defineConfig({
   retries: 0,
   timeout: e2e.timeouts.test,
   expect: { timeout: e2e.timeouts.expect },
-  reporter: [['list']],
+  // Claude Code kabuğunda (CLAUDECODE=1) kısa çıktı: agent bağlamına her testin satırı girmesin, düşenler yine tam basılır.
+  reporter: process.env.CLAUDECODE ? [['dot']] : [['list']],
   globalSetup: './test/e2e/global-setup.js',
   webServer: {
     // npm run dev değil: --host (LAN) açmak istemiyoruz. Port e2e.config.js'te (5299; legacy 5199, dev 5280)

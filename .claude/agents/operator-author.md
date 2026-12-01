@@ -24,6 +24,8 @@ kontrol listesini izle.
 7. TSL/three API'sini `node_modules/three` `.d.ts` ve örneklerinden doğrula; tahmin etme. three'yi yükseltme.
 8. Performans: Kare başı CPU işini sınırla, GPU'da yapılabileni GPU'ya bırak. Ölçebiliyorsan ms/FPS raporla.
 9. Commit/push yapma.
+10. Build'i bir kez çalıştır, yalnız ilgili birim testlerini koş (`npx vitest run <dosya>`). **E2E koşma**; o
+    `e2e-verifier`'ın işi. Komut çıktısını kısalt (`2>&1 | tail -30`).
 
 # Rapor (≤20 satır)
 - Ne yapıldı, değişen dosyalar

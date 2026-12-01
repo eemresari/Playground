@@ -9,6 +9,8 @@
 //   selection: { get(), set(id|null), subscribe(fn) } · signals: { resolved(id), outputs(id) } (köprünün salt okunur
 //   görünümü) · ui.tick(fn) → bırakma işlevi: tek UI saati (config ui.liveHz); panel kendi rAF'ini kurmaz ·
 //   inputs.audio: ses sağlayıcısı (core/inputs/audio.js: useMic, useFile, stop, status, source, error, subscribe).
+//   assetsView: varlık durumu (render köprüsü; { status(nodeId), revision }, F6b S5) · importer: içe aktarma denetleyicisi
+//   (ui/import.js createImportController; `asset` satırındaki "Dosya seç…"). İkisi de isteğe bağlı; main.js sarmalayıcıyla verir.
 // Graph'a yalnız store.dispatch ile yazar (geri al): kaydırıcı sürüklemesi ve metin düzenleme oturumu tek adım
 // (coalesceKey `param:<id>:<anahtar>:<oturum>`). Stil T1'de (src/ui/styles); burada yalnız sınıf adı + ARIA.
 import { el } from '../dom.js';
@@ -37,8 +39,10 @@ const AUDIO_SOURCE_NAME = { none: 'kaynak yok', mic: 'Mikrofon', file: 'Dosya' }
  * @param {{ notify?(level: string, msg: string): void }} [o.platform]
  * @param {{ tick(fn: Function): (() => void) | void }} [o.ui] T2 UI saati
  * @param {{ audio?: object }} [o.inputs]
+ * @param {{ status(nodeId: string): object|null, readonly revision: number }} [o.assetsView]
+ * @param {object} [o.importer] createImportController sonucu
  */
-export function createInspectorPanel({ store, selection, signals = null, config, platform = null, ui = null, inputs = {} }) {
+export function createInspectorPanel({ store, selection, signals = null, config, platform = null, ui = null, inputs = {}, assetsView = null, importer = null }) {
   const registry = store.registry;
   const settings = uiSettings(config);
   const audio = inputs?.audio ?? null;
@@ -95,10 +99,12 @@ export function createInspectorPanel({ store, selection, signals = null, config,
       label,
       value: node.params[key],
       settings,
+      config,
+      onPick: (file) => importer?.importInto({ nodeId: node.id, key, file }),
       onCommit: (value, coalesceKey) => dispatch({ type: 'node.setParam', id: node.id, key, value }, `${label} değiştirilemedi`, coalesceKey),
     });
     if (!control) return null;
-    if (spec.type === 'number') {
+    if (spec.type === 'number' || spec.type === 'asset') {
       const row = { key, spec, label, control, element: control.element, bindline: control.bindline, bindSig: null, conn: null, meter: null, meterW: '' };
       return row;
     }
@@ -301,6 +307,7 @@ export function createInspectorPanel({ store, selection, signals = null, config,
       enabled,
       rows,
       parts,
+      assetRev: '',
       dispose() {
         for (const r of rows.values()) r.control.dispose();
         enabled.dispose();
@@ -308,6 +315,7 @@ export function createInspectorPanel({ store, selection, signals = null, config,
       },
     };
     for (const row of rows.values()) renderBindline(state, node, row);
+    syncAssets(state, true);
     tick();
   }
 
@@ -324,15 +332,38 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     if (view.name.textContent !== node.name) view.name.textContent = node.name;
     view.enabled.set(node.enabled);
     for (const row of view.rows.values()) {
+      if (row.spec.type === 'asset') continue; // varlık satırı syncAssets'te (tablo + durum + ilerleme birlikte)
       row.control.set(node.params[row.key]);
       renderBindline(state, node, row);
     }
+    syncAssets(state, true);
     menu?.refresh(state);
+  }
+
+  /** Varlık satırları: değer + künye tablosu + render durumu + içe aktarma ilerlemesi. `force` yoksa yalnız revizyon değişince. */
+  function syncAssets(state, force = false) {
+    if (!view) return;
+    const rev = `${assetsView?.revision ?? 0}:${importer?.revision ?? 0}`;
+    if (!force && rev === view.assetRev) return;
+    view.assetRev = rev;
+    const node = own(state.nodes, view.id);
+    if (!node) return;
+    for (const row of view.rows.values()) {
+      if (row.spec.type !== 'asset') continue;
+      row.control.update({
+        value: node.params[row.key],
+        table: state.assets,
+        status: assetsView?.status?.(view.id) ?? null,
+        pending: importer?.pending?.(view.id, row.key) ?? null,
+      });
+    }
   }
 
   /** UI saati: bağlı satırların çözülmüş değeri ve seviye çubukları, sinyal çıkışları. */
   function tick() {
-    if (!view || !signals) return;
+    if (!view) return;
+    syncAssets(store.state);
+    if (!signals) return;
     let resolved = null;
     let resolvedRead = false;
     for (const row of view.rows.values()) {

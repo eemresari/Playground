@@ -13,3 +13,6 @@ test/fixtures/generated/
 
 # Paketleme çıktısı (`npm run paketle`)
 release/
+
+# Draco çözücüsü (scripts/copy-decoders.mjs three paketinden kopyalar; ADR-0020 §5)
+public/decoders/

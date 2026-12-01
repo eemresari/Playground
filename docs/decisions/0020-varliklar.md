@@ -1,6 +1,6 @@
 # 0020: Varlıklar: içe aktarma, saklama ve proje dosyasında başvuru
 
-- **Durum:** Kabul (2026-12-01; saklama seçeneğini kullanıcı seçti, teknik ayrıntılar özerk yetkiyle, faz raporunda teyit)
+- **Durum:** Kabul (2026-12-01; saklama seçeneğini kullanıcı seçti; teknik ayrıntılar ve F6b uygulama ayrıntıları faz onayıyla teyit edildi, `docs/phases/F6b-rapor.md`)
 - **Tarih:** 2026-12-01
 - **İlgili:** ADR-0005, ADR-0006, ADR-0009, ADR-0012, ADR-0013, ADR-0014, ADR-0016, ADR-0017, ADR-0018, ADR-0019,
   ROADMAP F6 (F6b), `docs/phases/F6-plan.md` §5

@@ -4,20 +4,28 @@
 // parametreler (config `objectParams`, F5: opacity). Dosya şeması, komut doğrulaması, varsayılanlar ve
 // bağlanabilirlik buradaki girdiden okunur. Manifestlerin tam denetimi (`validateManifest`) operators/validate.js'te
 // (T5); burada yalnız graph'ın dayandığı en küçük denetim yapılır, bozuk manifest "eksik operatör" sayılır.
+//
+// `asset` türü (ADR-0020 §7): değer '' (varlık yok) ya da varlık kimliği (`config.assets.idPattern`); belirtimde
+// `default` yazılmaz, varsayılan her zaman ''. Bağlanamaz (rules.js kural 4 yalnız `number`'a izin verir).
 import * as v from 'valibot';
+import { config as defaultConfig } from '../../config.js';
 
 export const KINDS = ['object', 'signal', 'operator'];
-const PARAM_TYPES = ['number', 'bool', 'color', 'enum', 'text'];
+const PARAM_TYPES = ['number', 'bool', 'color', 'enum', 'text', 'asset'];
 export const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 const REGISTRY = Symbol('graph.registry');
 
 const isPlainObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
+/** Parametrenin varsayılan değeri (`asset` için her zaman ''). */
+export const specDefault = (spec) => (spec.type === 'asset' ? '' : spec.default);
+
 /**
  * ParamSpec → değer şeması. Mesajlar Türkçe ve açık.
  * @param {import('../../operators/types.js').ParamSpec} spec
+ * @param {object} [config]  platform config (`asset` için `assets.idPattern`)
  */
-export function paramSchema(spec) {
+export function paramSchema(spec, config = defaultConfig) {
   switch (spec.type) {
     case 'number':
       return v.pipe(
@@ -39,13 +47,20 @@ export function paramSchema(spec) {
         v.string('metin olmalı'),
         v.maxLength(spec.maxLength, `en çok ${spec.maxLength} karakter olmalı`),
       );
+    case 'asset': {
+      const re = new RegExp(config.assets.idPattern);
+      return v.pipe(
+        v.string('varlık kimliği metin olmalı'),
+        v.check((x) => x === '' || re.test(x), 'boş ya da 64 haneli küçük onaltılık varlık kimliği olmalı'),
+      );
+    }
     default:
       throw new TypeError(`bilinmeyen parametre türü: ${spec.type}`);
   }
 }
 
 /** Graph'ın dayandığı en küçük manifest denetimi; sorun varsa açıklama, yoksa null. */
-function manifestProblem(manifest, type, reserved) {
+function manifestProblem(manifest, type, reserved, assetKinds) {
   if (!isPlainObject(manifest)) return 'manifest nesne değil';
   if (manifest.id !== type) return `id (${manifest.id}) tür adıyla (${type}) aynı değil`;
   if (!KINDS.includes(manifest.kind)) return `geçersiz kind: ${manifest.kind}`;
@@ -55,6 +70,7 @@ function manifestProblem(manifest, type, reserved) {
     if (manifest.kind === 'object' && Object.hasOwn(reserved, key)) return `params.${key}: platform parametresi`;
     if (!isPlainObject(spec) || !PARAM_TYPES.includes(spec.type)) return `params.${key}: geçersiz belirtim`;
     if (spec.type === 'enum' && !(Array.isArray(spec.options) && spec.options.length > 0)) return `params.${key}: options yok`;
+    if (spec.type === 'asset' && !assetKinds.includes(spec.accept)) return `params.${key}: geçersiz accept: ${spec.accept}`;
   }
   if (manifest.kind === 'signal' && !isPlainObject(manifest.outputs)) return 'signal için outputs yok';
   return null;
@@ -63,7 +79,7 @@ function manifestProblem(manifest, type, reserved) {
 /** Tür başına derlenmiş girdi: etkin belirtimler (manifest sırası + platform), şemalar, varsayılanlar. */
 function buildEntry(manifest, config) {
   const reserved = config.objectParams ?? {};
-  const problem = manifestProblem(manifest, manifest?.id, reserved);
+  const problem = manifestProblem(manifest, manifest?.id, reserved, config.assets?.kinds ?? []);
   if (problem) {
     console.warn(`[graph] operatör "${manifest?.id}" kullanılamaz: ${problem}`);
     return null;
@@ -72,7 +88,9 @@ function buildEntry(manifest, config) {
   if (manifest.kind === 'object') specEntries.push(...Object.entries(reserved));
   const specs = Object.freeze(Object.fromEntries(specEntries));
   const keys = Object.freeze(specEntries.map(([key]) => key));
-  const paramSchemas = Object.fromEntries(specEntries.map(([key, spec]) => [key, paramSchema(spec)]));
+  const paramSchemas = Object.fromEntries(specEntries.map(([key, spec]) => [key, paramSchema(spec, config)]));
+  // `asset` parametreleri (kural 9 ve başvurulan varlık kümesi için): anahtar → accept
+  const assetParams = Object.freeze(Object.fromEntries(specEntries.filter(([, spec]) => spec.type === 'asset').map(([key, spec]) => [key, spec.accept])));
   const outputs = Object.freeze({ ...(manifest.outputs ?? {}) });
   return Object.freeze({
     type: manifest.id,
@@ -83,8 +101,9 @@ function buildEntry(manifest, config) {
     keys,
     outputs,
     paramSchemas,
+    assetParams,
     /** Varsayılan parametreler, belirtim sırasıyla (her çağrıda yeni nesne). */
-    defaults: () => Object.fromEntries(specEntries.map(([key, spec]) => [key, spec.default])),
+    defaults: () => Object.fromEntries(specEntries.map(([key, spec]) => [key, specDefault(spec)])),
   });
 }
 

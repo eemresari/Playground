@@ -170,8 +170,10 @@ describe('(9) paketli origin kuralı ve üretim CSP\'si', () => {
     const tags = p.transformIndexHtml.handler('<html></html>');
     expect(tags).toEqual([{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP }, injectTo: 'head-prepend' }]);
     expect(CSP).toContain("default-src 'self'");
-    expect(CSP).toContain("script-src 'self';");
-    expect(CSP).not.toMatch(/unsafe-eval|https?:|\*/);
+    expect(CSP).toContain("script-src 'self' 'wasm-unsafe-eval';");
+    // ADR-0020 §4: yalnız wasm derlemesi; JS eval belirteci ('unsafe-eval', tırnaklı) yasak
+    expect(CSP).not.toContain("'unsafe-eval'");
+    expect(CSP).not.toMatch(/https?:|\*/);
     expect(CSP).toContain("object-src 'none'");
   });
 

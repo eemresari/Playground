@@ -67,8 +67,16 @@ export const shell = {
       notify: 'studio:notify', // invoke(level, message)
       command: 'studio:command', // ana → renderer: { id, name }
       commandDone: 'studio:command-done', // renderer → ana: id
+      // Varlık içe aktarma (ADR-0020 §2): parçalı akış; yanıtta yol yok, yalnız künye { id, kind, name, mime, bytes }
+      assetImportBegin: 'studio:asset-import-begin', // invoke({ kind, name, bytes }) → { session }
+      assetImportChunk: 'studio:asset-import-chunk', // invoke(session, Uint8Array ≤ chunkBytes) → { received }
+      assetImportEnd: 'studio:asset-import-end', // invoke(session) → künye
+      assetImportAbort: 'studio:asset-import-abort', // invoke(session) → bool
+      assetHas: 'studio:asset-has', // invoke(ids) → depoda bulunanlar
     },
     maxBytes: appConfig.project.maxBytes, // metin boyutu sınırı (UTF-8 bayt)
+    assetChunkBytes: appConfig.assets.chunkBytes, // varlık parçası en çok (preload ve ana süreç denetler)
+    assetIdPattern: appConfig.assets.idPattern, // varlık kimliği (preload assetHas denetimi)
     maxMessageLength: 2000, // notify mesajı kesilir
     levels: ['info', 'warn', 'error'],
     // Kaydedilmemiş değişiklik diyaloğu (dialog.showMessageBox). Düğme sırası = `buttons`; yanıt indeksi bu listeyle
@@ -98,6 +106,22 @@ export const shell = {
     nameMaxLength: appConfig.project.nameMaxLength,
     // Windows: rename üstüne yazarken antivirüs/indeksleyici EPERM/EBUSY verebilir → sınırlı yeniden deneme
     renameRetry: { attempts: 3, delayMs: 50, codes: ['EPERM', 'EACCES', 'EBUSY'] },
+  },
+
+  // Varlık deposu (ADR-0020 §2–§3): userData/<dir>/<sha256>.<uzantı>; içe aktarma geçicileri <dir>/<tempDir>/ (açılışta
+  // boşaltılır). Sınırlar, imzalar, parça boyu ve şema src/config.js `assets`'tedir (tek kaynak).
+  assets: {
+    dir: 'varliklar',
+    tempDir: '.gecici',
+    readChunkBytes: 262_144, // varlik:// yanıt akışının okuma parçası (bayt)
+    maxHasIds: 10_000, // assetHas tek çağrıda en çok kimlik
+    // İçe aktarma oturumu bu kadar ms parça almazsa iptal edilir (renderer takıldı/öldü; geçici silinir)
+    sessionIdleMs: 60_000,
+    // Varlık rename'i (Windows Defender büyük dosyayı uzun tarar): i. bekleme = min(delayMs × backoff^(i-1), maxDelayMs);
+    // 10 deneme ≈ 5 s toplam bekleme. Proje dosyalarının kısa denemesi (files.renameRetry) ayrı.
+    renameRetry: { attempts: 10, delayMs: 50, backoff: 1.6, maxDelayMs: 1500, codes: ['EPERM', 'EACCES', 'EBUSY'] },
+    scheme: appConfig.assets.protocol.scheme, // 'varlik'
+    host: appConfig.assets.protocol.host, // 'depo'
   },
 
   // Kapanış: ana süreç pencereyi kapatmadan önce renderer'dan otomatik kaydı boşaltmasını ister ('flush' komutu) ve

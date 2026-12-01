@@ -25,7 +25,11 @@ Ana oturum **yöneticidir**: delege eder, sonuçları birleştirir, doğrular. A
 ## 2. Kod
 - Görevleri agent'lara dağıt: motor/UI/girdi → `studio-dev`, görsel operatör/efekt → `operator-author`,
   düzen/CSS → `designer`. Bağımsız görevleri **tek mesajda paralel** çağır, bağımlıları sıralı.
-- Mimari ağırlıklı, 3+ dosyaya yayılan görevde çağrıya `model: "opus"` ver.
+- Kodlayıcılar **sonnet** ile çağrılır; çok dosyalı olmak tek başına opus sebebi değil. `model: "opus"` yalnız:
+  iki proje arası sözleşme değişikliği, paketleme hata ayıklaması, lisans/kripto, ya da aynı görevde sonnet iki
+  düzeltme turunda başaramadıysa.
+- Kodlayıcıya "e2e koşma" de: yalnız build ve değişen modülün birim testleri (`npx vitest run <dosya>`). E2E,
+  test adımında `e2e-verifier`'ın işi.
 - Küçük işi (tek dosya, ~50 satırdan az) kendin yap.
 
 ## 3. Test
@@ -34,7 +38,9 @@ Ana oturum **yöneticidir**: delege eder, sonuçları birleştirir, doğrular. A
 
 ## 4. Otomatik düzeltme (en fazla 3 tur)
 - Düşen test ya da ciddi inceleme bulgusu → ilgili kodlayıcı agent'a: test adı, hata satırı, kök neden.
-- Sonra yalnız ilgili testleri ve her zaman koşan e2e kontrollerini yeniden çalıştır.
+- Düzeltmeyi, mümkünse aynı kodlayıcı agent'a `SendMessage` ile ver (bağlamı hazır, dosyaları yeniden okumaz).
+- Sonra yalnız düşen spec dosyalarını (`npx playwright test <dosya> --project=chromium`) ve ilgili birim testlerini
+  yeniden çalıştır. Tam paket ve Electron projesi yalnız son turda, bir kez.
 - 3 turdan sonra hâlâ kırmızıysa **dur** ve kullanıcıya raporla: düşen testin adı, hata satırı, denenenler.
 - Test geçmeden "düzelttim" deme.
 
