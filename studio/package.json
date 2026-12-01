@@ -21,6 +21,8 @@
     "copy-wasm": "node scripts/copy-wasm.mjs",
     "test": "vitest run --exclude test/unit/core/perf-core.test.js && npm run test:perf",
     "test:perf": "vitest run test/unit/core/perf-core.test.js",
+    "test:q": "vitest run --exclude test/unit/core/perf-core.test.js --reporter=dot --silent",
+    "test:e2e:q": "playwright test --project=chromium --reporter=dot",
     "test:watch": "vitest",
     "test:e2e": "playwright test --project=chromium",
     "test:e2e:electron": "playwright test --project=electron",

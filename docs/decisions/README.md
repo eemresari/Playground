@@ -41,3 +41,4 @@ Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
 | [0022](0022-yuz-koruma-kaynagi.md) | Yüz koruma kaynağı ve kamera kaybında güvenlik davranışı | Kabul | 2026-12-01 |
 | [0023](0023-kalibrasyon-ve-kurulum-verisi.md) | Kalibrasyon ve kurulum verisinin yeri | Kabul | 2026-12-01 |
 | [0024](0024-vision-worker.md) | Vision worker'da çalışır (ADR-0021 §1'in yerini alır) | Kabul | 2026-12-01 |
+| [0025](0025-token-butcesi-ve-agent-disiplini.md) | Token bütçesi ve agent disiplini | Kabul | 2026-12-01 |

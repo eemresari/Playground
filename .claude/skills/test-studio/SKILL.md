@@ -12,7 +12,9 @@ description: Stüdyo projesinin test tarifi - birim (Vitest) ve e2e (Playwright,
 | Ne | Komut | Süre (M-serisi) |
 |---|---|---|
 | Build | `npm run build` | |
-| Birim testleri | `npm test` (Vitest 5, `test/unit/**/*.test.js`, Node ortamı) | ~0,5 s |
+| Birim, sessiz (agent'lar bunu kullanır) | `npm run test:q 2>&1 \| tail -30` (dot + silent, perf hariç) | ~3 s |
+| E2E Chromium, sessiz | `npm run test:e2e:q 2>&1 \| tail -40` (dot reporter) | ~1,2 dk |
+| Birim testleri | `npm test` (Vitest 5, `test/unit/**/*.test.js`, Node ortamı) | ~3 s |
 | Perf testi | `npm run test:perf` (`npm test` sonunda ayrı koşar: `perf-core` paralel koşuda gürültülü, eşik aynı; tek başına tekrar için bunu kullan) | |
 | E2E Chromium | `npm run test:e2e` (Playwright 1.65, `--project=chromium`) | ~1,2 dk |
 | Baseline güncelle | `npm run test:e2e:update` (`--update-snapshots=all`) | |
@@ -23,8 +25,9 @@ description: Stüdyo projesinin test tarifi - birim (Vitest) ve e2e (Playwright,
 İlk kurulum: `npx playwright install chromium`, `npm run fetch-models` (modeller gitignore'da). `global-setup.js`
 eksik model/Chromium'da anlaşılır hatayla düşer, sahte kamera videosunu yoksa üretir.
 
-Koşu disiplini: geliştirirken bir kez koş, yalnız düşen testi `--repeat-each` ile tekrarla. Tam paketi 3 kez
-koşmak yalnız faz kapısında (K2).
+Koşu disiplini (ADR-0025): geliştirirken bir kez koş, yalnız düşen testi `--repeat-each` ile tekrarla. Tam e2e
+paketi agent çağrısı başına en fazla bir kez; Electron projesi yalnız faz Electron'a dokunduysa. Çıktı her zaman
+sessiz reporter + `tail`; ham log bağlama dökülmez (gerekirse `> test-results/log.txt` ve `grep`).
 
 ## Zorunlu kontroller (her faz, her e2e koşusu)
 1. **Konsol:** `console.error` ve `pageerror` yok (`helpers/console.js`; `warning` sayılmaz, Chromium her açılışta

@@ -20,6 +20,8 @@ Yeni uygulama `studio/` (F5: graph modeli, render + yüz koruma, operatör sözl
 - **Faz kapısı (ADR-0010).** Fazlar `/faz` skill'iyle yürür: plan → kod → test → en fazla 3 tur otomatik düzeltme →
   faz raporu → **DUR**, kullanıcı onayı. Onaysız sonraki faza geçme, main'e birleştirme.
 - Ana oturum yöneticidir: planlar, delege eder, doğrular. Küçük işi (tek dosya, ~50 satırdan az) kendin yap.
+- **Token disiplini (ADR-0025).** Bir agent = bir görev, kısa koşar (`maxTurns`). Test çıktısı sessiz (`test:q`,
+  `test:e2e:q`, `| tail`). Electron e2e yalnız Electron'a dokunan fazda. Büyük faz alt kapılara bölünür, arada `/clear`.
 - **Tasarımı kullanıcı seçer (ADR-0011).** UI, `/tasarim` ile Claude Design'da üretilen varyasyonlardan kullanıcının
   seçtiği tasarıma göre yazılır (`docs/design/README.md`). Seçilmiş tasarımı olmayan ekran kodlanmaz.
 - **Açık kaynak öncelikli (ADR-0012).** Sıfırdan yazmadan önce yaygın bir kütüphane/repo ara (`lib-scout`), `lab/`
@@ -55,7 +57,7 @@ Yeni uygulama `studio/` (F5: graph modeli, render + yüz koruma, operatör sözl
 - `npm install` (postinstall Electron ikilisini indirir)
 - `npm run studio`: masaüstü uygulaması (Electron, `dist/` eskiyse derler) · `npm run studio:dev`: Electron + Vite dev
 - `npm run paketle`: çift tıkla açılan klasör (`release/`; ADR-0014) · `npm run dev`: tarayıcıda Vite · `npm run build`
-- `npm test`: birim (Vitest) · `npm run test:e2e`: e2e Chromium · `npm run test:e2e:electron`: e2e Electron ·
+- `npm test`: birim (Vitest) · `npm run test:q` / `test:e2e:q`: sessiz çıktı (agent'lar) · `npm run test:e2e`: e2e Chromium · `npm run test:e2e:electron`: e2e Electron ·
   `npm run test:e2e:all`: ikisi (Electron pencereleri ekranda açılır)
 - İlk kurulumda bir kez: `npx playwright install chromium`
 - Eski uygulama ve kütüphane denemeleri: `cd legacy/app` → aynı komutlar + `npm run fetch-models`, `npm run lab`,

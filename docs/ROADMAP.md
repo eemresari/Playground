@@ -8,8 +8,10 @@ var mı bakılır. Uygun olan uygulama içinde denenir, geçerse kütüphane kat
 uygulamanın efekt kütüphanesine eklenir. `architect` her faz planında "kütüphane adayları" bölümü yazar.
 
 > **Duraklatıldı (2026-12-01, limit nedeniyle).** Son durum: F8a + F7b main'e birleşti (`966e7eb`), açık dal/worktree yok.
-> **Devam noktası:** F8b (arayüz: önizleme görünümleri, Vision paneli A, Kurulum sihirbazı, overlay'lar), plan
-> `docs/phases/F8-plan.md` T20–T29 / E103–E109. Tasarımlar seçili, yeni /tasarim gerekmez. Başlatmak için: `/faz F8b`.
+> **Devam noktası:** F8b1 (önizleme görünümleri, Vision paneli A, overlay'lar), sonra F8b2 (Kurulum sihirbazı,
+> Tetikle/Sıfırla). Plan `docs/phases/F8-plan.md` T20–T29 / E103–E109. Tasarımlar seçili, yeni /tasarim gerekmez.
+> Ardından F9 sağlamlaştırma; telefon kumandası bekler (bkz. "Öncelik sırası"). Token disiplini ADR-0025.
+> Başlatmak için: `/faz F8b1`, onaydan sonra `/clear` → `/faz F8b2` → `/faz F9`.
 
 ---
 
@@ -186,13 +188,38 @@ Kod yazılmaz. Tasarımı kullanıcı seçer. Süreç: `/tasarim` skill'i.
     T1 spike ∥ T2 lib-scout → T3a config → dalga 1 paralel: T3 kamera, T4 vision, T5 saf çekirdek, T6a gövde katmanı, T6b yüz kaynağı,
     T7a köprü + silhouetteGlow, T15a e2e altyapısı → dalga 2: T7b gommage ∥ T7c 3 efekt ∥ T8 hand/pose ∥ T10 kalibrasyon çalıştırıcı
     ∥ T9a entegrasyon → T9b → T11 birim ∥ T12 e2e → kapı → T13 inceleme → T14 belgeler.
-  - **F8b (arayüz, ~4,5 saat):** Önizleme görünümleri 1–4, Vision paneli A (+ düzen ayarı altyapısı; B/C/D sonra), Kurulum sihirbazı 1,
-    overlay'lar, Tetikle/Sıfırla. Tasarımlar seçili (`docs/design/README.md`); yeni /tasarim gerekmez.
+  - **F8b (arayüz, ~4,5 saat), ADR-0025 gereği iki kapı:**
+    - **F8b1 (~2,5 saat):** T20 Önizleme görünümleri 1–4 ∥ T21 stil, T22 Vision paneli A (+ düzen ayarı altyapısı; B/C/D
+      sonra) ∥ T23 stil, T24 overlay'lar. E2E yalnız Chromium (Electron'a dokunmuyor).
+    - **F8b2 (~2 saat):** T25 Kurulum sihirbazı 1 ∥ T26 stil, T27 Tetikle/Sıfırla + Inspector grup başlıkları.
+      Kamera/projektör seçimi Electron'a dokunduğu için kapıda Electron projesi bir kez.
+    - E103–E109 iki kapıya plan adımında dağıtılır. Tasarımlar seçili (`docs/design/README.md`); yeni /tasarim gerekmez.
 
-## Sonraki fazlar (sıra MVP sonrası birlikte belirlenecek)
+## Öncelik sırası (2026-12-01, kullanıcı kararı)
 
-İçe aktarma (ISF / Shadertoy / GLSL / HTML Kaynak) · telefon kumandası · kayıt · Program/Preview + cue ·
-yüzey mapping · Node görünümü · TD köprüsü / `.toe` · ses üretimi · blackout.
+Hedef: önce ana uygulama sahnede güvenle çalışsın. Telefonla ilgili işler bekler.
+
+| Öncelik | Faz | Kapsam |
+|---|---|---|
+| P0 | F8b1 | Önizleme görünümleri, Vision paneli A, overlay'lar (MVP) |
+| P0 | F8b2 | Kurulum sihirbazı, Tetikle/Sıfırla, Inspector grup başlıkları; teknik kabuk düğmeleri kalkar (MVP) |
+| P1 | F9 | Sağlamlaştırma: aşağıda |
+| P2 | sonra | Program/Preview + cue · kayıt · yüzey mapping |
+| P3 | bekler | Telefon kumandası · içe aktarma (ISF / Shadertoy / GLSL / HTML Kaynak) · Node görünümü · TD köprüsü / `.toe` · ses üretimi |
+
+## F9: Sağlamlaştırma ("ana uygulama düzgün çalışsın")
+
+- [ ] Karartma (blackout): tek tuşla çıktı siyah, sahne güvenliği
+- [ ] Kapanışta kaydedilmemiş değişiklik onayı
+- [ ] Ses kaynağını hatırlama: son kaynak tek tıkla yeniden açılır (kendiliğinden açılmaz, ADR-0019)
+- [ ] Yanıtsız kamera izin isteminde zaman aşımı
+- [ ] Windows + RTX 5070: paketli exe'de kamera/model/wasm, `varlik://` + Draco, H.264, FPS (kullanıcı makinesinde)
+- [ ] Kullanıcının fark ettiği eksikler (faz başında listelenir)
+- **Kabul:** her madde için e2e ya da birim testi; Windows maddeleri kullanıcı kontrolü ile.
+
+## Sonraki fazlar
+
+P2 ve P3 satırları; sıra P0–P1 bitince yeniden gözden geçirilir.
 
 ---
 
