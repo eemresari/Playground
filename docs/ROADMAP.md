@@ -7,6 +7,10 @@ kullanıcı onayıyla checkbox işaretlenir, ölçümler "Notlar" altına yazıl
 var mı bakılır. Uygun olan uygulama içinde denenir, geçerse kütüphane kataloğuna ve (efekt/operatör içeriyorsa)
 uygulamanın efekt kütüphanesine eklenir. `architect` her faz planında "kütüphane adayları" bölümü yazar.
 
+> **Duraklatıldı (2026-12-01, limit nedeniyle).** Son durum: F8a + F7b main'e birleşti (`966e7eb`), açık dal/worktree yok.
+> **Devam noktası:** F8b (arayüz: önizleme görünümleri, Vision paneli A, Kurulum sihirbazı, overlay'lar), plan
+> `docs/phases/F8-plan.md` T20–T29 / E103–E109. Tasarımlar seçili, yeni /tasarim gerekmez. Başlatmak için: `/faz F8b`.
+
 ---
 
 ## F0: Altyapı · dal `faz/00-altyapi`
