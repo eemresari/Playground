@@ -1,0 +1,53 @@
+/* Önizleme görünümleri (F8b1, T21). Tasarım: docs/design/kaynak/ekranlar/Main.dc.html ("1 · Tek monitör").
+   Sınıflar: .vp-views (+ .vp-view[aria-pressed], .vp-view-key), .vp-mirror, .vp-hud, .vp-legend, .vp-chip.
+   Renk YALNIZ var(--token) (K11). Anlamsal durum ARIA ile (aria-pressed). Overlay canvas (.vp-overlay) stilini JS inline verir. */
+
+/* Başlık satırı: görünüm düğmeleri solda, meta (fps · ms · seg ms) sağda; dar genişlikte alt satıra sarar. */
+.vp-head { flex-wrap: wrap; align-items: center; row-gap: var(--space-1); }
+.vp-head > .vp-meta { margin-left: auto; }
+
+/* --- Görünüm düğmeleri (hap segment: Simülasyon / Maske / Hizalama / Çıktı) ----------------------------------- */
+.vp-views { display: inline-flex; flex-wrap: wrap; max-width: 100%; padding: 4px; gap: 2px; margin-right: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-pill); }
+.vp-view { height: calc(var(--control-h-sm) + 4px); padding: 0 14px; border: 0; border-radius: var(--radius-pill); background: transparent;
+  color: var(--muted); font: var(--type-label); display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; white-space: nowrap;
+  transition: color .12s, background-color .12s; }
+.vp-view:hover { color: var(--text); }
+.vp-view[aria-pressed="true"] { background: var(--raised); color: var(--strong); box-shadow: inset 0 0 0 1px var(--line-2); }
+.vp-view:focus-visible, .vp-mirror:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+/* Kısayol tuşu: "1".."4" */
+.vp-view-key { font: 500 11px/1 var(--font-mono); color: var(--muted); }
+.vp-view[aria-pressed="true"] .vp-view-key { color: var(--text); }
+
+/* Ayna (M): hap düğme, basılıyken vurgulu. Çıktı görünümünde anlamsızdır: JS `disabled`/`aria-disabled` verir. */
+.vp-mirror { height: calc(var(--control-h-sm) + 4px); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-pill);
+  background: var(--panel); color: var(--muted); font: var(--type-label); display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; white-space: nowrap; }
+.vp-mirror:hover:not(:disabled):not([aria-disabled="true"]) { color: var(--text); border-color: var(--line-2); }
+.vp-mirror[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--strong); }
+.vp-mirror:disabled, .vp-mirror[aria-disabled="true"] { opacity: .45; cursor: default; }
+
+/* --- Sahne üstü katmanlar (HUD, gösterge): sahne (.vp-stage, position: relative) içinde, canvas ve overlay üstünde -- */
+.vp-hud, .vp-legend { position: absolute; z-index: 2; pointer-events: none; user-select: none; }
+/* HUD: sağ üst, görünümün kısa açıklaması / ölçüm ("Simülasyon: kamera × projektör ışığı", "seg 5.8 ms") */
+.vp-hud { right: var(--space-2); top: var(--space-2); max-width: calc(100% - var(--space-4)); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1);
+  font: var(--type-meta); color: var(--text); font-variant-numeric: tabular-nums; }
+/* Gösterge: sol alt, açık katmanların renk anahtarı (çip dizisi) */
+.vp-legend { left: var(--space-2); bottom: var(--space-2); max-width: calc(100% - var(--space-4)); display: flex; flex-wrap: wrap; gap: var(--space-1); }
+
+/* Çip: koyu zeminli hap etiket; sol noktası `--c` (satıra inline `--c: var(--token)`), yoksa muted. */
+.vp-chip { --c: var(--muted); display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 5px 10px; border-radius: var(--radius-pill);
+  background: var(--bg); color: var(--text); font: 500 12px/16px var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vp-legend .vp-chip::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 3px; background: var(--c); }
+.vp-chip[data-token="muted"] { --c: var(--muted); } .vp-chip[data-token="warn"] { --c: var(--warn); } .vp-chip[data-token="sig-pose"] { --c: var(--sig-pose); }
+.vp-chip[data-token="accent"] { --c: var(--accent); } .vp-chip[data-token="sig-phone"] { --c: var(--sig-phone); } .vp-chip[data-token="sig-hand"] { --c: var(--sig-hand); }
+.vp-chip[data-token="ok"] { --c: var(--ok); }
+.vp-chip[data-level="warn"] { color: var(--warn); }
+.vp-chip[hidden], .vp-hud[hidden], .vp-legend[hidden] { display: none; }
+
+@media (max-width: 480px) {
+  .vp-view { padding: 0 var(--space-2); }
+  .vp-view-key { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vp-view { transition: none; }
+}

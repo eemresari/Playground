@@ -75,7 +75,10 @@ describe('U-UI-5 shortcutFor: Cmd/Ctrl kısayolları', () => {
 
 describe('U-UI-5 sabit listeler', () => {
   it('EDIT_SHORTCUTS: graph + seçim eylemleri; menü kısayolları dosya komutları + geri al/yinele', () => {
-    expect([...EDIT_SHORTCUTS].sort()).toEqual(['clearSelection', 'deleteSelection', 'redo', 'renameSelection', 'undo']);
+    // F8b1 (K44 kasıtlı değişiklik): önizleme/vision kısayolları (görünüm, ayna, katman) metin alanında da bastırılır
+    expect([...EDIT_SHORTCUTS].sort()).toEqual(
+      ['clearSelection', 'deleteSelection', 'redo', 'renameSelection', 'undo', 'toggleLayer1', 'toggleLayer2', 'toggleLayer3', 'toggleLayer4', 'toggleLayer5', 'toggleLayer6', 'toggleMirror', 'viewAlign', 'viewMask', 'viewOutput', 'viewSimulation'].sort(),
+    );
     expect([...MENU_SHORTCUTS].sort()).toEqual(['newProject', 'openProject', 'redo', 'saveProject', 'saveProjectAs', 'undo']);
     expect([...GRAPH_SHORTCUTS]).toEqual(['undo', 'redo']);
   });
@@ -156,7 +159,7 @@ describe('U-UI-5 bindShortcuts (sahte hedef)', () => {
   it('K6 metin alanında Delete/Backspace/F2/Esc ve Ctrl+Z/Ctrl+Shift+Z graph komutu çağırmaz, preventDefault de yok', () => {
     const s = setup({ active: input });
     const events = [s.fire('Delete'), s.fire('Backspace'), s.fire('F2'), s.fire('Escape'), s.fire('z', { ctrlKey: true }), s.fire('Z', { ctrlKey: true, shiftKey: true }), s.fire('y', { ctrlKey: true })];
-    for (const n of EDIT_SHORTCUTS) expect(s.commands[n]).not.toHaveBeenCalled();
+    for (const n of ['undo', 'redo', 'deleteSelection', 'renameSelection', 'clearSelection']) expect(s.commands[n]).not.toHaveBeenCalled();
     for (const e of events) expect(e.preventDefault).not.toHaveBeenCalled();
   });
 

@@ -132,10 +132,13 @@ export function maskStats(mask, threshold) {
  * @param {{ setSyntheticBody: Function, maskStats: Function, faceEllipse: Function, frameAge: Function }} [deps.vision]
  *   F8: `test.vision` (setSyntheticBody(shape|null), maskStats(), faceEllipse() → kamera uzayı { cx, cy, rx, ry } | null,
  *   frameAge() → ms | Infinity)
+ * @param {{ view: Function, setView?: Function, mirror: Function }} [deps.preview]  F8b1: `test.preview` (view() → 'simulation'|'mask'|'align'|'output',
+ *   mirror() → boolean; T20 gerekirse piksel/teşhis alanları ekler)
+ * @param {{ stats: Function }} [deps.overlay]  F8b1: `test.overlay.stats()` → { view, frames, draws: {katman: çizilen öğe}, drawMs }
  * @param {{ verify: Function }} [deps.operators]  F8: `test.operators.verify(nodeId)` (gommage verifyNoise; yoksa null)
  * @returns {Readonly<object> | null} renderer test kancası yoksa null
  */
-export function installTestHooks({ store, renderer, bridge, audio, ui, vision, operators }) {
+export function installTestHooks({ store, renderer, bridge, audio, ui, vision, operators, preview, overlay }) {
   const t = renderer.test;
   if (!t) return null;
   const hooks = {
@@ -178,8 +181,12 @@ export function installTestHooks({ store, renderer, bridge, audio, ui, vision, o
       faceEllipse: () => vision.faceEllipse(),
       /** Son vision karesinin yaşı (ms); hiç kare yoksa Infinity. */
       frameAge: () => vision.frameAge(),
+      /** Vision katmanları (liste sırası): { id, label, token, locked, visible, opacity }; yuzKoruma locked=true, visible=true (F8b1, K35). */
+      layers: () => (vision.layers ? vision.layers() : []),
     });
   }
+  if (preview) hooks.preview = Object.freeze({ ...preview });
+  if (overlay) hooks.overlay = Object.freeze({ ...overlay });
   if (operators) {
     hooks.operators = Object.freeze({
       /** Düğümün GPU/CPU doğrulaması (gommage verifyNoise sonucu); düğüm yok/hazır değil/doğrulama yok → null. */

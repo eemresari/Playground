@@ -20,6 +20,7 @@ import {
 } from './layout.js';
 import { createViewportPanel } from './panels/viewport.js';
 import { createProjectorPanel } from './panels/projector.js';
+import { createSettingsDialog } from './settings-dialog.js';
 
 // dockview-core 8.11.0'da CSS yalnız UMD girişinde (JS ile <style> enjekte eder; T0 spike A). UMD, ESM içe
 // aktarımında adları ya kökte ya `default` altında verir.
@@ -131,6 +132,9 @@ const AUDIO_TEXT = { off: 'kapalı', starting: 'başlıyor', running: 'çalış�
  *   onShow?(): void }>>} [o.panels] T3 panel fabrikaları
  * @param {{ get(): string|null, set(id: string|null): boolean, subscribe(fn: Function): () => void, dispose?(): void }}
  *   [o.selection] verilmezse burada kurulur
+ * @param {object} [o.visionModel] F8b1: ui/vision-model.js örneği (paneller `deps.visionModel`)
+ * @param {{ element: HTMLElement, setView: Function, tick: Function, stats: Function }} [o.overlay] F8b1: 2B overlay (viewport `deps.overlay.element`)
+ * @param {() => object} [o.visionStats] F8b1: vision.stats() (Vision paneli alt metni; salt okunur)
  */
 export function mountApp({
   root,
@@ -145,6 +149,9 @@ export function mountApp({
   audio = null,
   panels = {},
   selection: givenSelection = null,
+  visionModel = null,
+  overlay = null,
+  visionStats = null,
 }) {
   const ui = config.ui;
   const L = ui.layout;
@@ -166,12 +173,18 @@ export function mountApp({
   };
   const projLight = light('projektor');
   const audioLightEl = light('ses');
+  // Ayarlar (F8b1 T22): Görünüm › Vision paneli düzeni; yalnız Vision modeli verilmişse
+  const settingsDialog = visionModel ? createSettingsDialog({ visionModel, config }) : null;
+  const settingsBtn = settingsDialog
+    ? el('button', { type: 'button', className: 'btn app-settings', textContent: 'Ayarlar', 'aria-haspopup': 'dialog', onclick: () => settingsDialog.open(settingsBtn) })
+    : null;
   const bar = el(
     'header',
     { className: 'app-bar' },
     el('div', { className: 'app-brand' }, el('span', { className: 'app-title', textContent: ui.appTitle }), projectName, dirtyMark),
     el('div', { className: 'app-spacer', style: 'flex:1 1 0' }),
     statusMsg,
+    settingsBtn,
     el('div', { className: 'app-lights', role: 'group', 'aria-label': 'Durum' }, projLight.node, audioLightEl.node),
   );
   // Düzen için en az satır içi stil: dock kalan yüksekliği doldurur (dockview kapsayıcısının boyutu olmalı).
@@ -179,7 +192,8 @@ export function mountApp({
   root.classList.add('app');
   root.style.display = 'flex';
   root.style.flexDirection = 'column';
-  root.replaceChildren(bar, dockHost);
+  root.replaceChildren(...[bar, dockHost, settingsDialog?.element].filter(Boolean));
+  if (settingsDialog) disposers.push(() => settingsDialog.dispose());
 
   let dirty = false;
   function syncTitle(state = store.state) {
@@ -240,6 +254,9 @@ export function mountApp({
     audio,
     inputs: Object.freeze({ audio }), // Inspector: ses kaynağı segmenti (ADR-0019 §3)
     output,
+    visionModel,
+    overlay,
+    visionStats,
   });
   /** Kurulu panel örnekleri (kimlik → örnek): kısayollar (F2 → sahne.startRename) için. */
   const instances = new Map();

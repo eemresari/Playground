@@ -18,6 +18,7 @@ import { createControl, createSegmented, createToggle } from '../controls/index.
 import { createBindMenu } from '../bind/menu.js';
 import { chipLabel, connectionFor, describeMap, isBindable, outputLevel, signalColorOf, sourceLabel } from '../bind/model.js';
 import { formatValue, uiSettings } from '../params.js';
+import { createVisionInspector } from './vision-inspector.js';
 
 const own = (obj, key) => (obj != null && typeof key === 'string' && Object.hasOwn(obj, key) ? obj[key] : undefined);
 
@@ -41,8 +42,9 @@ const AUDIO_SOURCE_NAME = { none: 'kaynak yok', mic: 'Mikrofon', file: 'Dosya' }
  * @param {{ audio?: object }} [o.inputs]
  * @param {{ status(nodeId: string): object|null, readonly revision: number }} [o.assetsView]
  * @param {object} [o.importer] createImportController sonucu
+ * @param {object} [o.visionModel] F8b1: katman seçiliyken düğüm yerine katman ayarı gösterilir (vision-inspector.js)
  */
-export function createInspectorPanel({ store, selection, signals = null, config, platform = null, ui = null, inputs = {}, assetsView = null, importer = null }) {
+export function createInspectorPanel({ store, selection, signals = null, config, platform = null, ui = null, inputs = {}, assetsView = null, importer = null, visionModel = null }) {
   const registry = store.registry;
   const settings = uiSettings(config);
   const audio = inputs?.audio ?? null;
@@ -53,6 +55,8 @@ export function createInspectorPanel({ store, selection, signals = null, config,
   let view = null;
   /** Açık bağlama menüsü ya da null. */
   let menu = null;
+  /** Seçili Vision katmanının görünümü (vision-inspector.js) ya da null; doluyken düğüm görünümü kurulu değildir. */
+  let layerView = null;
   /** Menüyü panel kapatıyorsa (seçim değişti, yeniden kurulum) odak satıra geri taşınmaz. */
   let quietClose = false;
 
@@ -321,7 +325,31 @@ export function createInspectorPanel({ store, selection, signals = null, config,
 
   // --- eşitleme ---------------------------------------------------------------------------------------------------
 
+  /** Katman seçiliyse katman görünümünü kurar/eşitler; true: katman görünümü aktif (düğüm eşitlemesi atlanır). */
+  function syncLayer() {
+    const lid = visionModel?.selected?.() ?? null;
+    if (!lid) return false;
+    if (layerView?.id !== lid) {
+      closeMenu();
+      view?.dispose();
+      view = null;
+      layerView?.dispose();
+      layerView = createVisionInspector({ visionModel, config, id: lid });
+      element.replaceChildren(layerView.element);
+      element.dataset.node = '';
+      element.dataset.layer = lid;
+    } else layerView.sync();
+    return true;
+  }
+
   function sync(state, force = false) {
+    if (syncLayer()) return;
+    if (layerView) {
+      layerView.dispose();
+      layerView = null;
+      delete element.dataset.layer;
+      force = true;
+    }
     const id = selection.get();
     const node = id ? own(state.nodes, id) : undefined;
     if (force || !view !== !node || (node && (view.id !== node.id || view.type !== node.type))) {
@@ -445,7 +473,8 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     const untick = ui.tick(tick);
     if (typeof untick === 'function') disposers.push(untick);
   }
-  build(store.state);
+  if (visionModel?.subscribe) disposers.push(visionModel.subscribe(() => sync(store.state)));
+  sync(store.state, true);
 
   return {
     element,
@@ -459,6 +488,8 @@ export function createInspectorPanel({ store, selection, signals = null, config,
       closeMenu();
       view?.dispose();
       view = null;
+      layerView?.dispose();
+      layerView = null;
       element.replaceChildren();
     },
   };

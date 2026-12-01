@@ -174,7 +174,14 @@ describe('U-SAFETY: açma/kapama anahtarı YOK (K18, ADR-0006)', () => {
     expect(renders).toEqual(['program.scene, program.camera']); // tek doğrudan render: render hedefine (setRenderTarget(program.target))
     const before = src.slice(0, src.indexOf('renderer.render(program.scene, program.camera)'));
     expect(before.slice(before.lastIndexOf('setRenderTarget'))).toMatch(/setRenderTarget\(program\.target\)/);
-    expect((src.match(/safety\.render\(/g) ?? []).length).toBe(2); // projektör + önizleme
+    // projektör + önizleme Çıktı + önizleme yedeği (F8b1: görünüm kamera yoksa Çıktı ile aynı)
+    expect((src.match(/safety\.render\(/g) ?? []).length).toBe(3);
+    // F8b1 önizleme bileşimi (preview.js): çıktı katmanı yalnız safety.render ile, ara hedefe çizilir;
+    // tek doğrudan render kendi bileşim sahnesidir ve yalnız önizleme canvas'ına gider (projektör yolu değişmez).
+    const pv = strip(readFileSync(join(root, 'src/core/render/preview.js'), 'utf8')).code;
+    expect([...pv.matchAll(/renderer\.render\(([^)]*)\)/g)].map((m) => m[1].trim())).toEqual(['g.scene, g.camera']);
+    expect(pv).toMatch(/setRenderTarget\(g\.rt\);\s*safety\.render\(/);
+    expect(pv).not.toMatch(/setCanvasTarget|setClearColor|faceDim/);
   });
 
   it('K18 operatör kaynakları clearColor, canvas hedefi, render hedefi, döngü ve safety API\'sine dokunmaz', () => {
