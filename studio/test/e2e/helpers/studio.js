@@ -9,6 +9,7 @@
 //   projector true → açılışta projektörü window.studio.projector.open() ile aç, bağlanmasını bekle
 //   autosave  önceden yazılacak otomatik kayıt metni: chromium → localStorage (yalnız ilk yükleme), electron → userData dosyası
 //   viewport  { width, height }: kontrol sayfası/penceresi içerik boyutu (varsayılan e2e.viewport 1280×720; arayüz e2e'si 1440×900)
+//   prepare   async (context) => void: bağlam kurulunca, ilk gezinmeden önce çağrılır (context.addInitScript için; Electron dev kipinde de önce)
 //   electron  yalnız Electron: { mode: 'dev'|'devAuto'|'production', env, displays: 'two'|'one'|[...], userData, dialogs, switches: ['--ad=değer'] }
 //             dev (varsayılan): STUDIO_URL=about:blank, fixture Vite 5299'a gider (kabuk projektörü kendisi açmaz)
 //             devAuto: STUDIO_URL=Vite adresi, kabuk kendisi açar (ikinci ekranda otomatik projektör, K25)
@@ -62,7 +63,7 @@ export const test = base.extend({
       /**
        * @param {{query?:string, ready?:boolean, projector?:boolean, settleMs?:number, autosave?:string, electron?:object}} [opts]
        */
-      async open({ query = e2e.testQuery, ready = true, projector = false, settleMs = e2e.waits.settleMs, autosave, viewport, electron: eo = {} } = {}) {
+      async open({ query = e2e.testQuery, ready = true, projector = false, settleMs = e2e.waits.settleMs, autosave, viewport, prepare, electron: eo = {} } = {}) {
         const url = `/${query ? `?${query}` : ''}`;
         let context, page, browserVersion, el = null;
         if (isElectron) {
@@ -82,6 +83,7 @@ export const test = base.extend({
         const errors = collectConsole(context);
         const external = collectExternalRequests(context);
         await installSeed(context);
+        if (prepare) await prepare(context); // sayfa yüklenmeden önce init script kurmak için (F6b: watchVideos/watchCsp)
         if (autosave !== undefined && !isElectron) await presetAutosave(context, autosave);
         if (isElectron) {
           page = await el.app.firstWindow();

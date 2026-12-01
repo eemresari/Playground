@@ -1,6 +1,6 @@
 // electron/main.js — Electron ana süreci (ESM). F3 kabuğundan (legacy/app/electron/main.js) evrildi, ADR-0016.
 // Bölümler: 1 başlangıç ayarları · 2 güvenlik (gezinme, window.open, izinler) · 3 özel protokol (dist/) ·
-// 4 kontrol penceresi (preload: window.studioHost) + hazır olma + kapanışta otomatik kayıt boşaltma ·
+// 3b varlık deposu + varlik:// protokolü (ADR-0020) · 4 kontrol penceresi (preload: window.studioHost) + hazır olma + kapanışta otomatik kayıt boşaltma ·
 // 5 projektör ekranı + menü · 6 yaşam döngüsü.
 // Kabuk → uygulama: DOM seçicisi yok; menü sayfadaki window.studio API'sini çağırır (config.studioApi).
 // Uygulama → kabuk: preload (studioHost) → IPC (lib/ipc.js). Sayılar electron/config.js'te.
@@ -10,6 +10,8 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shell } from './config.js';
+import { createAssetStore } from './lib/assets.js';
+import { createAssetHandler } from './lib/assetProtocol.js';
 import { effectiveEnv, isAppOrigin, isProjectorOpen, mediaCheckOk, mediaTypesOk, mimeFor, resolveAppFile, startUrl, validStartUrl } from './lib/appUrl.js';
 import { chooseDisplay, frameFor, needsReopen, onDisplaysChanged } from './lib/displays.js';
 import { flushThenClose } from './lib/closing.js';
@@ -47,6 +49,7 @@ const studioShell = (globalThis.studioShell = {
   timings: {}, // { window, ready } ms
   switches: [],
   projectsDir: null, // userData/projeler (ready sonrası)
+  assetsDir: null, // userData/varliklar (ready sonrası; e2e depo denetimi)
 });
 
 // --- 1. Başlangıç ayarları (app 'ready' öncesi) ------------------------------------------------------------
@@ -63,6 +66,11 @@ protocol.registerSchemesAsPrivileged([
   {
     scheme: shell.protocol.scheme,
     privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true },
+  },
+  // Varlık deposu (ADR-0020 §3): salt okunur, akışlı, aralıklı; corsEnabled → <img crossOrigin> / doku yüklemesi
+  {
+    scheme: shell.assets.scheme,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true },
   },
 ]);
 
@@ -173,6 +181,39 @@ function installProtocol(ses) {
   });
 }
 
+// --- 3b. Varlık deposu + varlik:// (ADR-0020 §2–§3) ---------------------------------------------------------------
+// İçerik adresli depo userData/varliklar/; renderer dosyayı parçalı IPC ile verir (lib/ipc.js), varlik://depo/<sha256>
+// ile okur. Protokol işleyicisi yalnız depo dizinindeki kimlikleri sunar (yol yok, yol geçişi imkânsız).
+let assetStore = null;
+
+async function installAssets(ses) {
+  const root = join(app.getPath('userData'), shell.assets.dir);
+  studioShell.assetsDir = root;
+  assetStore = createAssetStore({
+    root,
+    tempDir: shell.assets.tempDir,
+    retry: shell.assets.renameRetry,
+    idleMs: shell.assets.sessionIdleMs,
+  });
+  try {
+    const n = await assetStore.init();
+    log(`varlık deposu: ${n} varlık`);
+  } catch (e) {
+    fail(`varlık deposu açılamadı: ${e.message}`);
+  }
+  ses.protocol.handle(
+    shell.assets.scheme,
+    createAssetHandler({
+      lookup: assetStore.lookup,
+      allowOrigin: (origin) => isAppOrigin(origin, originRules),
+      mime: shell.protocol.mime,
+      protocol: { scheme: shell.assets.scheme, host: shell.assets.host },
+      chunkBytes: shell.assets.readChunkBytes,
+    }),
+  );
+  studioShell.assets = assetStore; // test kancası (yalnız ana süreç)
+}
+
 // --- 4. Kontrol penceresi + hazır olma + kapanış -------------------------------------------------------------
 let ipc = null; // registerIpc sonucu (ready sonrası)
 
@@ -216,6 +257,17 @@ function createControlWindow() {
     });
   });
   const wcId = win.webContents.id;
+  // Yarım kalan varlık içe aktarmaları: sayfa yeniden yüklenir/gezinirse ya da renderer çökerse o pencerenin
+  // oturumları iptal (geçici dosyalar silinir, maxSessions dolu kalmaz). Pencere kapanışı ipc.forget'te.
+  const abortImports = (why) => {
+    assetStore?.abortAll(wcId).then((n) => {
+      if (n) log(`varlık içe aktarma iptal (${why}): ${n} oturum`);
+    }).catch((e) => fail(`varlık oturumları iptal edilemedi: ${e.message}`));
+  };
+  win.webContents.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && !details.isSameDocument) abortImports('gezinme');
+  });
+  win.webContents.on('render-process-gone', () => abortImports('renderer bitti'));
   win.on('closed', () => {
     ipc?.forget(wcId);
     studioShell.controlWindow = null;
@@ -530,6 +582,7 @@ if (gotLock) app.whenReady().then(async () => {
   const ses = session.defaultSession;
   installProtocol(ses);
   installPermissionHandlers(ses);
+  await installAssets(ses);
   studioShell.projectsDir = join(app.getPath('userData'), shell.files.dir);
   ipc = registerIpc({
     ipcMain,
@@ -540,6 +593,8 @@ if (gotLock) app.whenReady().then(async () => {
     originRules,
     log,
     fail,
+    assets: assetStore,
+    assetRules: { idPattern: shell.ipc.assetIdPattern, maxHasIds: shell.assets.maxHasIds },
   });
   studioShell.sendCommand = (name, timeoutMs = shell.close.flushTimeoutMs) => ipc.sendCommand(studioShell.controlWindow, name, timeoutMs);
   installDisplays();
@@ -556,3 +611,7 @@ if (gotLock) app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', () => app.quit());
+// Çıkışta yarım kalan içe aktarma oturumları iptal (geçiciler silinir; kalanı açılışta init() boşaltır)
+app.on('will-quit', () => {
+  assetStore?.abortAll().catch(() => {});
+});

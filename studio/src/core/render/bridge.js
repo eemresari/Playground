@@ -12,6 +12,10 @@
 //   - create/setParams/update atarsa düğüm 'error' olur, bir kez console.warn, grubu gizlenir; diğerleri etkilenmez.
 //   - Operatörü eksik düğüm ('missing') ve 'operator' türü (ayrılmış): örnek yok, çizilmez.
 //   - origin 'load' → tam yeniden kurulum.
+//   - Varlıklar (ADR-0020 §9–10, plan S4/S5): context.assets `forNode` sunuyorsa her operatör düğümüne kendi
+//     ctx.assets sarmalayıcısı verilir (durumu düğüm kimliğiyle yazar; künye iletisi state.assets'ten). Düğüm silinince
+//     (operatör dispose'undan SONRA) sarmalayıcı kalan başvuruları ve yer tutucuları bırakır. Eksik varlık sonradan
+//     içe aktarılınca (assets.refresh) durumu 'missing' olan düğüm yeniden kurulur.
 // Değişiklikler immer'in yapısal paylaşımıyla (referans eşitliği) bulunur; yamalar okunmaz.
 //
 // Yalnız `three` çekirdeği (Group) ve `three/tsl` (uniform) içe aktarılır: Node'da (Vitest) WebGPU'suz çalışır.
@@ -144,6 +148,7 @@ export function createBridge({
       applied: null, // son setParams'a verilen (çözülmüş) parametreler
       outputs: null, // sinyal: bu kareki read() sonucu (donmuş) ya da null
       opacity: uniform(0),
+      assets: null, // düğüme bağlı ctx.assets sarmalayıcısı (context.assets.forNode)
     };
     entry.opacity.value = opacityOf(entry);
     entries.set(node.id, entry);
@@ -155,9 +160,18 @@ export function createBridge({
     entry.status = 'pending';
     const wanted = {};
     for (const need of manifest.needs ?? []) if (has(inputs, need)) wanted[need] = inputs[need];
+    if (typeof context.assets?.forNode === 'function') {
+      entry.assets = context.assets.forNode(node.id, {
+        opacity: entry.opacity,
+        describe: (assetId) => (state?.assets && has(state.assets, assetId) ? state.assets[assetId] : null),
+        values: () => Object.values(entry.node.params ?? {}),
+        onRetry: () => scheduleRetry(node.id),
+      });
+    }
     const ctx = Object.freeze({
       ...context,
       opacity: entry.opacity,
+      ...(entry.assets ? { assets: entry.assets.api } : {}),
       ...(Object.keys(wanted).length ? { inputs: Object.freeze(wanted) } : {}),
     });
     let result;
@@ -192,6 +206,28 @@ export function createBridge({
     entry.instance = null;
     entry.outputs = null;
     entry.status = 'removed';
+    // Operatör kendi bırakmalarını yaptıktan sonra: kalan varlık başvuruları ve yer tutucular
+    if (entry.assets) {
+      try {
+        entry.assets.dispose();
+      } catch (err) {
+        warn(`[köprü] ${entry.node.type} düğümü ${entry.id}: varlık bırakma hatası.`, err);
+      }
+      entry.assets = null;
+    }
+  }
+
+  /** Eksik varlığı gelen düğümü yeniden kurar (mikro görevde; aynı düğüm için bir kez). */
+  const retrying = new Set();
+  function scheduleRetry(id) {
+    if (retrying.has(id)) return;
+    retrying.add(id);
+    queueMicrotask(() => {
+      retrying.delete(id);
+      if (disposed || !entries.has(id) || !state || !has(state.nodes, id)) return;
+      remove(id);
+      add(state.nodes[id], state.order.indexOf(id));
+    });
   }
 
   function update(entry, next) {
@@ -199,6 +235,7 @@ export function createBridge({
     entry.node = next;
     if (prev.enabled !== next.enabled && entry.status === 'ready') entry.group.visible = next.enabled;
     apply(entry, 0);
+    if (entry.assets && prev.params !== next.params) entry.assets.sync();
   }
 
   function applyOrder(order) {

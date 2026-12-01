@@ -11,6 +11,7 @@
 //   ui.outliner { maxDots, dropTiePx }, ui.signalColors { <operatör>: '<token adı>' }, ui.library { returnToScene }
 import { el } from '../dom.js';
 import { createLibraryPanel } from './library.js';
+import { outlinerWarning } from '../assets-model.js';
 import {
   outlinerRows, sceneTitle, displayIds, moveIndexFor, gapFromPointer, dropIndicator, sanitizeName, uniqueName,
   stepSelection, audioFooterText, outputFooterText,
@@ -54,9 +55,11 @@ function icon(type) {
  * @param {{ tick(fn: Function): (() => void) | void }} [deps.ui] T2 UI saati (config ui.liveHz)
  * @param {{ source: string, status: string }} [deps.audio] ses durumu; verilmezse `globalThis.studio.inputs.audio`
  * @param {{ size(): { width: number, height: number } }} [deps.output] çıktı çözünürlüğü; verilmezse config.output sanal boyutu
+ * @param {{ status(nodeId: string): object|null, readonly revision: number }} [deps.assetsView] varlık durumu (F6b S5): Outliner uyarı ışığı
+ * @param {object} [deps.importer] createImportController sonucu (Kütüphane bırakma alanı)
  * @returns {{ element: HTMLElement, dispose(): void, onShow(): void, startRename(id?: string): void, showLibrary(focus?: boolean): void, showScene(): void }}
  */
-export function createScenePanel({ store, registry, selection, config, platform, ui, audio, output }) {
+export function createScenePanel({ store, registry, selection, config, platform, ui, audio, output, assetsView = null, importer = null }) {
   const C = config.ui;
   const cfg = {
     maxDots: C.outliner.maxDots,
@@ -83,7 +86,7 @@ export function createScenePanel({ store, registry, selection, config, platform,
     meta, listbox, emptyHint, addBtn);
 
   const library = createLibraryPanel({
-    store, registry: reg, selection, platform,
+    store, registry: reg, selection, platform, config, importer,
     onAdded: () => {
       if (cfg.returnToScene) setTab('scene');
     },
@@ -156,7 +159,33 @@ export function createScenePanel({ store, registry, selection, config, platform,
       }
     });
     row.addEventListener('dragend', endDrag);
-    return { row, nameEl, metaEl, sig: '' };
+    const warnEl = el('span', { className: 'outliner-warn', role: 'img' }); // uyarı yokken DOM'da değil (CSS display hidden'ı ezer)
+    return { row, nameEl, metaEl, warnEl, sig: '', warnSig: null };
+  }
+
+  /** Varlık uyarısı: eksik → warn, hata → danger (`data-asset-state` + ışık; title/aria-description = ileti). */
+  function syncWarn(item, id, r) {
+    const w = assetsView ? outlinerWarning(assetsView.status?.(id) ?? null, config) : null;
+    const sig = w ? `${w.state}|${w.message}` : '';
+    if (sig === item.warnSig) return;
+    item.warnSig = sig;
+    const { row, warnEl } = item;
+    if (!w) {
+      delete row.dataset.assetState;
+      row.removeAttribute('aria-description');
+      row.title = r?.type ?? store.state.nodes[id]?.type ?? '';
+      warnEl.remove();
+      return;
+    }
+    row.dataset.assetState = w.state;
+    row.title = w.message;
+    row.setAttribute('aria-description', w.message);
+    if (!warnEl.isConnected) row.append(warnEl);
+    warnEl.dataset.assetState = w.state;
+    warnEl.dataset.level = w.level;
+    warnEl.title = w.message;
+    warnEl.setAttribute('aria-description', w.message);
+    warnEl.setAttribute('aria-label', w.message);
   }
 
   function updateRow(item, r) {
@@ -165,6 +194,7 @@ export function createScenePanel({ store, registry, selection, config, platform,
     item.sig = sig;
     if (renamingId !== r.id) item.nameEl.textContent = r.missing ? `${r.name} (operatör yok)` : r.name;
     item.row.title = r.type;
+    item.warnSig = null; // başlık yeniden yazıldı: uyarı iletisi geri konur
     item.row.classList.toggle('is-hidden', !r.enabled);
     item.row.classList.toggle('is-missing', r.missing);
     if (!r.enabled) {
@@ -194,6 +224,7 @@ export function createScenePanel({ store, registry, selection, config, platform,
         created.add(r.id);
       }
       updateRow(item, r);
+      syncWarn(item, r.id, r);
       seen.add(r.id);
       const at = listbox.children[i] ?? null;
       if (at !== item.row) listbox.insertBefore(item.row, at);
@@ -353,7 +384,18 @@ export function createScenePanel({ store, registry, selection, config, platform,
   // --- bağlantılar -----------------------------------------------------------------------------------------------------
   disposers.push(store.subscribe(({ state }) => render(state)));
   disposers.push(selection.subscribe(() => syncSelection()));
-  const untick = ui?.tick?.(syncFooter);
+  let assetRev = -1;
+  function syncWarns() {
+    if (disposed || !assetsView) return;
+    const rev = assetsView.revision;
+    if (rev === assetRev) return;
+    assetRev = rev;
+    for (const [id, item] of rows) syncWarn(item, id, null);
+  }
+  const untick = ui?.tick?.(() => {
+    syncFooter();
+    syncWarns();
+  });
   if (typeof untick === 'function') disposers.push(untick);
   setTab('scene');
   render();

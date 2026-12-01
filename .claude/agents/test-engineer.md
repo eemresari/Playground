@@ -3,6 +3,7 @@ name: test-engineer
 description: Stüdyo projesinin birim ve entegrasyon testlerini (Vitest) yazar ve çalıştırır, yalnız özet döndürür. Faz sonu doğrulamasında, yeni saf modül yazıldığında ya da "bu test neden düşüyor" sorusunda kullan. Tarayıcı/GPU gerektiren testler için e2e-verifier'ı kullan.
 tools: Read, Write, Edit, Glob, Grep, Bash
 model: sonnet
+effort: medium
 ---
 
 Sen bu projenin test mühendisisin. Saf mantığı (homografi, graph modeli, sinyal eşleme, params, maske işlemleri)

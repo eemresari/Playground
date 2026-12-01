@@ -9,10 +9,14 @@
 //
 // node.add'de operatör kimliği `operator` alanındadır (`type` komut adıdır). Ekleme komutlarına isteğe bağlı `id`
 // verilebilir (komut günlüğünü / uzaktan komutları yeniden oynatmak için); verilmezse sistem üretir.
+//
+// Varlıklar (ADR-0020 §7): `asset.register { id, kind, name, mime, bytes }` tabloya ekler; aynı kimlik varsa boş işlem
+// (yama yok → geçmişe girmez, ad değişmez). İçe aktarma `asset.register` + `node.setParam`/`node.add`'i aynı
+// `coalesceKey` ile gönderir → tek geri al adımı. `asset` parametresine yazımda kural 9 (rules.js checkAssetParams).
 import * as v from 'valibot';
 import { GraphError } from './model.js';
 import { nodeSchema, runSchema, PARSE_CONFIG, issuesToErrors, isPlainObject } from './schema.js';
-import { own, checkConnection, createsCycle, signalEdges } from './rules.js';
+import { own, checkConnection, checkAssetParams, createsCycle, signalEdges } from './rules.js';
 
 export const COMMAND_TYPES = Object.freeze([
   'node.add',
@@ -26,6 +30,7 @@ export const COMMAND_TYPES = Object.freeze([
   'connection.remove',
   'connection.setMap',
   'project.rename',
+  'asset.register',
 ]);
 
 const isParamValue = (x) => typeof x === 'boolean' || typeof x === 'string' || typeof x === 'number';
@@ -71,6 +76,7 @@ export function commandSchema(base) {
       cmd('connection.remove', { id }),
       cmd('connection.setMap', { id, map: mapPatch }),
       cmd('project.rename', { name }),
+      cmd('asset.register', { id: base.assetId, ...base.assetFields }),
     ],
     `bilinmeyen komut; şunlardan biri olmalı: ${COMMAND_TYPES.join(', ')}`,
   );
@@ -127,6 +133,13 @@ function writeParams(entry, target, values, pathPrefix) {
   }
 }
 
+/** Kural 9: düğümün `asset` parametreleri durumdaki tabloya göre. Hata yolu `nodes.<id>.params.<key>`. */
+function checkAssets(state, entry, nodeId, params) {
+  if (Object.keys(entry.assetParams).length === 0) return;
+  const [e] = checkAssetParams(params, entry.assetParams, (id) => own(state.assets, id));
+  if (e) throw new GraphError(e.code, e.message, `nodes.${nodeId}.params.${e.key}`);
+}
+
 function checkIndex(i, max, path) {
   if (i < 0 || i > max) throw new GraphError('out-of-range', `sıra 0..${max} aralığında olmalı`, path);
 }
@@ -177,6 +190,7 @@ const prepare = {
     if (cmd.params) writeParams(entry, params, cmd.params, 'params');
     const node = { id, type: entry.type, kind: entry.kind, name: cmd.name ?? defaultName(state, entry), enabled: true, params };
     validateEntity(nodeSchema(model.base, entry), node, `nodes.${id}`);
+    checkAssets(state, entry, id, params);
     const len = state.order.length;
     const index = cmd.index ?? len;
     checkIndex(index, len, 'index');
@@ -227,6 +241,7 @@ const prepare = {
       throw e;
     }
     validateEntity(nodeSchema(model.base, entry), { ...node, params }, `nodes.${node.id}`);
+    checkAssets(state, entry, node.id, params);
     const keys = Object.keys(cmd.values);
     return {
       recipe(draft) {
@@ -306,6 +321,15 @@ const prepare = {
   'project.rename'(state, cmd, model) {
     validateEntity(model.base.name, cmd.name, 'meta.name');
     return { recipe: (draft) => void (draft.meta.name = cmd.name) };
+  },
+
+  'asset.register'(state, cmd, model) {
+    const { id, kind, name, mime, bytes } = cmd;
+    const entry = { id, kind, name, mime, bytes: norm(bytes) };
+    validateEntity(model.base.assetEntry, entry, `assets.${id}`);
+    // Aynı içerik = aynı kimlik: tablodaki künye korunur (boş işlem, geçmişe girmez)
+    if (own(state.assets, id)) return { id, recipe: () => {} };
+    return { id, recipe: (draft) => void (draft.assets[id] = { kind, name, mime, bytes: entry.bytes }) };
   },
 };
 

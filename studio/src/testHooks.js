@@ -43,5 +43,19 @@ export function installTestHooks({ store, renderer, bridge, audio, ui }) {
     audioUpdateMs: () => audio.stats().p95Ms,
   };
   if (ui) hooks.ui = Object.freeze({ ...ui });
+  // Varlık yükleyicileri (F6b T12a): kaynak sayaçları ve düğümün <video> bilgisi. videoInfo'ya HTMLVideoElement
+  // adlarıyla `videoWidth`/`videoHeight` de eklenir (e2e test/e2e/helpers/assets.js bu adları okur).
+  const ta = t.assets;
+  if (ta) {
+    hooks.assets = Object.freeze({
+      /** { textures, videos, gltf, refs, urls } */
+      stats: () => ta.stats(),
+      /** { currentTime, duration, paused, playbackRate, readyState, loop, muted, width, height, videoWidth, videoHeight, frames } | null */
+      videoInfo: (nodeId) => {
+        const v = ta.videoInfo(nodeId);
+        return v ? { ...v, videoWidth: v.width, videoHeight: v.height } : null;
+      },
+    });
+  }
   return Object.freeze(hooks);
 }

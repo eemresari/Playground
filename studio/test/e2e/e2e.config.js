@@ -40,6 +40,10 @@ export const e2e = {
     test: { setFace: 'test.setFace', faceDim: 'test.faceDim', readOutput: 'test.readOutput' },
     // F6a T6 test kancası eki (yalnız ?test=1): seçim, UI saati p95 ms, düzen (E56-E71)
     uiTest: { selection: 'test.ui.selection', stats: 'test.ui.stats', layout: 'test.ui.layout' },
+    // F6b (plan §1.2 S5/§0.3-4): genel API `window.studio.assets` (üretim kipinde de var) ve test kancası eki (yalnız ?test=1).
+    // assetTest adları plan'da sabitlenmemiş (T16 testHooks'ta açar); farklıysa yalnız bu tablo değişir.
+    assets: { import: 'assets.import', status: 'assets.status' },
+    assetTest: { videoInfo: 'test.assets.videoInfo', stats: 'test.assets.stats' },
   },
 
   paths: {
@@ -113,7 +117,7 @@ export const e2e = {
 
   // Dış ağ isteği sayılmayan şemalar/hostlar (K19: yalnız localhost / studio://)
   localHosts: ['localhost', '127.0.0.1', '[::1]'],
-  localSchemes: ['studio:', 'data:', 'blob:', 'about:'],
+  localSchemes: ['studio:', 'varlik:', 'data:', 'blob:', 'about:'], // F6b: varlik:// Electron varlık protokolü (ADR-0020 §4)
 
   thresholds: {
     // K20: boş sahne
@@ -275,5 +279,126 @@ export const e2e = {
     budget: { sampleMs: 3_000, frameRatioMin: 0.9 },
     // E52: reddedilen mikrofon sonrası kare sayacı artmaya devam etmeli
     deniedFramesMs: 1_000,
+  },
+  // F6b varlıklı nesneler e2e'si (docs/phases/F6b-plan.md §2 K21-K38, E72-E85). Fikstür üretimi:
+  // scripts/make-asset-fixtures.mjs (üretilenler gitignore'lu, depodakiler KAYNAK.md'li). Eşikler plan §2'den; testte sabit yok.
+  assets: {
+    dirs: {
+      generated: 'test/fixtures/generated/assets', // global-setup yoksa üretir (deterministik, bağımlılıksız)
+      stored: 'test/fixtures/assets', // git'te (ffmpeg + gltf-transform ile `--regen`; normal koşuda üretilmez)
+      kaynak: 'test/fixtures/assets/KAYNAK.md',
+    },
+    // Fikstür adları (script ve global-setup bunu okur). mime: setInputFiles/DataTransfer için.
+    generated: {
+      'dort-renk.png': 'image/png',
+      'beyaz.png': 'image/png',
+      'genis.png': 'image/png',
+      'kutu.glb': 'model/gltf-binary',
+      'dis-uri.glb': 'model/gltf-binary',
+      'v1.glb': 'model/gltf-binary',
+      'sahte-svg.png': 'image/png',
+      'sahte.gif': 'image/gif',
+      'avif.mp4': 'video/mp4',
+      'kutu.gltf': 'model/gltf+json',
+      'bozuk.mp4': 'video/mp4',
+      'bozuk.png': 'image/png',
+      'bozuk.glb': 'model/gltf-binary',
+      'eski-v1.studyo': 'application/json',
+      'eksik-varlik.studyo': 'application/json',
+    },
+    stored: {
+      'hareket.webm': 'video/webm',
+      'hareket-720p.webm': 'video/webm',
+      'hareket.mp4': 'video/mp4',
+      'kare.jpg': 'image/jpeg',
+      'kare.webp': 'image/webp',
+      'kutu-draco.glb': 'model/gltf-binary',
+      'kutu-meshopt.glb': 'model/gltf-binary',
+    },
+    storedMaxBytes: 1_500_000, // depodaki ikili fikstürlerin toplamı (plan §6: ≤ 1,5 MB)
+    regen: {
+      gltfTransform: '4.5.1', // npx -y @gltf-transform/cli@<sürüm> (yalnız --regen; package.json'a girmez)
+      ffmpeg: 'ffmpeg', // PATH'te; FFMPEG ortam değişkeniyle ezilir (macOS: /opt/homebrew/bin/ffmpeg)
+      ffprobe: 'ffprobe', // FFPROBE ortam değişkeniyle ezilir
+    },
+
+    // Fikstür içerikleri (script üretir, testler ölçüt olarak okur)
+    fixtures: {
+      // dort-renk.png: 256×128, çeyrekler (xn,yn = görüntü içinde normalize merkez, satır 0 üst)
+      dortRenk: {
+        width: 256, height: 128,
+        quadrants: [
+          { name: 'kırmızı', rgb: [255, 0, 0], at: [0.25, 0.25] },
+          { name: 'yeşil', rgb: [0, 255, 0], at: [0.75, 0.25] },
+          { name: 'mavi', rgb: [0, 0, 255], at: [0.25, 0.75] },
+          { name: 'beyaz', rgb: [255, 255, 255], at: [0.75, 0.75] },
+        ],
+      },
+      beyaz: { width: 512, height: 512 },
+      genis: { width: 8193, height: 2 }, // config assets.image.maxDimension (8192) + 1
+      // kutu.glb: eksenleri farklı kutu (x × y × z, GLB birimi). Küp DEĞİL: Y ekseninde 90° dönüş siluet ve yüz ışığını
+      // değiştirsin (K24 "Dönüş Y"); küpte simetri farkı yok eder. materyal: beyaz taban + düşük yayılım.
+      kutu: { size: [1, 0.6, 0.4], baseColor: [1, 1, 1, 1], emissive: [0.08, 0.08, 0.08], metallic: 0, roughness: 0.8 },
+      // WebM/MP4: kayan beyaz çubuk (saniyede yarım genişlik → tam turda başa döner) + zemin tonu 360° döner (2 s'de
+      // tam tur, döngüde süreksiz değil). Her `keyframeEvery` karede anahtar kare (arama testi).
+      hareket: { width: 320, height: 180, seconds: 2, fps: 30, keyframeEvery: 15, bgHex: 'c03030', barWidth: 40, kbps: 300 },
+      hareket720: { width: 1280, height: 720, seconds: 4, fps: 30, keyframeEvery: 15, bgHex: 'c03030', barWidth: 160, kbps: 150 },
+      bozukSeed: 20261201, // bozuk.* dosyalarındaki sözde rastgele baytlar (mulberry32)
+      eksikAd: 'kumsal.png', // eksik-varlik.studyo'daki künye adı
+      v1Created: '2026-11-01T10:00:00.000Z', // eski-v1/eksik-varlik meta.created (sabit: deterministik bayt)
+    },
+
+    // E80/E81: depo düzeni (electron/config.js assets.dir/tempDir ile aynı olmalı; T11b)
+    depot: { dir: 'varliklar', tempDir: '.gecici', idPattern: '^[0-9a-f]{64}$' },
+    protocol: { scheme: 'varlik', host: 'depo', rangeStart: 100, rangeEnd: 199, badIds: ['A'.repeat(64), 'a'.repeat(63), '..%2f..%2fx', '../x'] },
+
+    // UI/ARIA seçici sözleşmesi (plan §1.2 S6; T13a ↔ T13b ↔ T15b). Metin değişirse yalnız burası.
+    ui: {
+      chooseLabel: (label) => `${label}: dosya seç`, // Inspector satırı düğmesi aria-label
+      chooseText: 'Dosya seç…',
+      rowSelector: '.asset-row',
+      progress: { role: 'progressbar' },
+      statusRole: 'status',
+      dropZone: { role: 'region', name: 'Dosya bırakma alanı' },
+      dropInput: 'input[type=file][data-asset-drop-input]',
+      dropOverClass: 'drop-zone--over',
+      dropBusyClass: 'drop-zone--busy',
+      dropTitle: 'Dosya bırak ya da seç',
+      inputSelector: (key) => `input[type=file][data-asset-input="${key}"]`,
+      stateAttr: 'data-asset-state', // satırda: empty|loading|ok|missing|error; Outliner'da: missing|error
+      outlinerWarn: '.outliner-warn',
+      missingText: (name) => `Eksik: ${name}`,
+      notifyMissing: (name, size) => `Eksik varlık: ${name} (${size})`,
+      names: { image: 'Görsel', video: 'Video', model: '3D model' }, // Kütüphane/Outliner görünen adları (config.assets.kindLabels)
+      operators: { image: 'image', video: 'video', model: 'model' },
+      gltfMessage: 'GLB olarak dışa aktarın', // kutu.gltf reddi (K29)
+    },
+
+    // Eşikler (plan §2; sayılar testte yazılmaz)
+    thresholds: {
+      framesAfterImport: 3, // K21: içe aktarma çözüldükten sonra ≤ 3 kare
+      placeholderFrames: 2, // K21: ekle → ≤ 2 karede yer tutucu
+      placeholderInset: 10, // K21: yer tutucu iç ölçümü, çerçeveden px içeri
+      colorTol: 8, // K21: çeyrek merkez renkleri ±/255
+      undoPixelMax: 2, // K25: geri al/yinele kare farkı /255
+      positionKey: 'ArrowRight', positionPresses: 50, positionExpectPx: 270, positionTolPx: 3, // K24
+      heightFrom: 1, heightTo: 0.5, heightTolRatio: 0.03, // K24 (Görsel "Yükseklik")
+      modelRotateYDeg: 90, modelRotateDiffMin: 4, // K24 (/255 ortalama fark)
+      video: {
+        visibleMs: 1500, litRatioMin: 0.2, // K22
+        frameGapMs: 200, frameDiffMin: 2, // K22: iki kare ortalama mutlak fark /255
+        loopWindowMs: 3000, // K22: currentTime en az bir kez azalır
+        speedFast: 2, speedTol: 0.2, speedWindowMs: 1000, // K22: Hız 2 → ilerleme 2,0 ± 0,2
+        pausedWindowMs: 500, pausedDiffMax: 1, // K22: Hız 0
+        seekTo: 1.0, seekMs: 500, // K35 (E82: T10b: Playwright Chromium 159'da da MP4 canPlayType 'probably' → iki projede koşar)
+      },
+      model: { okMs: 3000, litRatioMin: 0.3, meanLumaMin: 0.05 }, // K23 (luma 0..1)
+      import128Ms: 1_000, // K38: T10b spike: sentetik Blob ile 128 MB ~231 ms; gerçek dosya (setInputFiles) daha yavaş olacağından 1000 ms
+      import128Bytes: 128 * 1024 * 1024,
+      notifyP95Ms: 100, // K38: içe aktarma sırasında studioHost.notify gidiş-dönüş p95
+      drop: { visibleMs: 3000, maxDropFiles: 8 }, // K37 (maxDropFiles = src/config.js ui.assets.maxDropFiles)
+      oversizeImageBytes: 65_000_000, // K29: görsel sınırını (64 MB) aşan sentetik PNG başlıklı File
+      ok: { timeoutMs: 3000 }, // K23/K37: `ok` durumuna ulaşma üst sınırı
+    },
   },
 };

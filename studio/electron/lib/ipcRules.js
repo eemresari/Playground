@@ -121,3 +121,34 @@ export function confirmChoice(response, cfg) {
   const b = Number.isInteger(response) ? cfg.buttons[response] : undefined;
   return b ? b.id : 'cancel';
 }
+
+/**
+ * assetHas girdisi: kimlik dizisi, her biri desene uyar, en çok `max` öğe. Geçersizse null (yanıt hatası).
+ * @param {unknown} ids
+ * @param {{ idPattern: string, max: number }} opts
+ * @returns {string[] | null}
+ */
+export function assetIds(ids, { idPattern, max }) {
+  if (!Array.isArray(ids) || ids.length > max) return null;
+  const re = new RegExp(idPattern);
+  return ids.every((id) => typeof id === 'string' && re.test(id)) ? ids : null;
+}
+
+/**
+ * Varlık içe aktarma beyanı: yalnız `kind` (metin), `name` (metin), `bytes` (sayı) alınır; diğer alanlar yok sayılır.
+ * Sınır ve tür denetimi depoda (electron/lib/assets.js begin).
+ */
+export function assetDecl(d) {
+  const o = d && typeof d === 'object' ? d : {};
+  return {
+    kind: typeof o.kind === 'string' ? o.kind : '',
+    name: typeof o.name === 'string' ? o.name : '',
+    bytes: typeof o.bytes === 'number' ? o.bytes : NaN,
+  };
+}
+
+/** Varlık hatası → IPC yanıtı { ok: false, code, error }. Kodu olmayan beklenmedik hata 'io' sayılır. */
+export function assetErrorResponse(e, codes = ['unsupported', 'too-large', 'busy', 'io', 'dimension']) {
+  const code = e && codes.includes(e.code) ? e.code : 'io';
+  return { ok: false, code, error: String(e?.message || 'Dosya okunamadı ya da yazılamadı') };
+}

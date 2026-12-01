@@ -192,12 +192,13 @@ describe('config.ui anahtarları ve ui modüllerinde sihirli sayı (CLAUDE.md: s
   // Sihirli sayı taraması: dize/yorum dışı sayısal değişmezler. İzin listesi dosya başına ve gerekçeli:
   //   0, 1, 2 ve -1: indeks, ikili bölme, sıfırlama · 1000: ms ↔ s dönüşümü · 0.95: p95 yüzdeliği
   //   layout.js 32/64: yürüyüş derinlik/yaprak güvenlik sınırı (adlandırılmış MAX_*) · params.js 6/9: hex renk uzunluğu,
-  //   ondalık arama üst sınırı
+  //   ondalık arama üst sınırı · assets-model.js 100: yüzde dönüşümü (ilerleme)
   const ALLOW = {
     '*': ['0', '1', '2', '1000'],
     'src/ui/app.js': ['0.95'],
     'src/ui/layout.js': ['32', '64'],
     'src/ui/params.js': ['6', '9'],
+    'src/ui/assets-model.js': ['100'],
   };
   it('src/ui/**/*.js: izin listesi dışı sayısal değişmez yok (sayılar config.ui\'de)', () => {
     const found = [];

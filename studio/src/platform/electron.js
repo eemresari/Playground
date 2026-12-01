@@ -2,6 +2,11 @@
 // üzerinden ana süreçtedir: otomatik kayıt userData/projeler/ altında atomik yazım, aç/kaydet native diyalog.
 // Renderer dosya yolu görmez/göndermez. studioHost yanıtları { ok, value } | { ok: false, error } → burada açılır.
 // Kullanıcı ayarları renderer'ın localStorage'ıdır (studio://app origin'i kalıcı), ana sürece gitmez.
+// Varlıklar (ADR-0020 §2–§3): File parçalar halinde (config.assets.chunkBytes) ana sürece akar; ana süreç
+// userData/varliklar/<sha256>.<uzantı>'ya yazar, renderer varlik://depo/<sha256> ile okur (yol yok).
+import { config } from '../config.js';
+import { assetError, checkId } from '../core/assets/index.js';
+import { asAssetError, measureImage, prepareImport } from './assets-idb.js';
 import { createSettings } from './settings.js';
 
 /** Ana sürecin kapanışta gönderdiği komut (electron/config.js close.flushCommand ile aynı). */
@@ -11,6 +16,79 @@ export const FLUSH_COMMAND = 'flush';
 export function unwrap(res) {
   if (res && res.ok === true) return res.value;
   throw new Error(res?.error || 'Masaüstü kabuğu yanıt vermedi.');
+}
+
+/**
+ * Varlık yanıtını açar: başarı → değer; hata → AssetError (ana sürecin kodu, metin renderer'da config'ten).
+ * @param {{ ok: boolean, value?: any, code?: string, error?: string }} res
+ * @param {{ kind?: string, name?: string }} params ileti yer tutucuları
+ */
+export function unwrapAsset(res, params = {}, assets = config.assets) {
+  if (res && res.ok === true) return res.value;
+  const code = ['unsupported', 'too-large', 'busy', 'io', 'dimension'].includes(res?.code) ? res.code : 'io';
+  throw assetError(code, params, assets);
+}
+
+/**
+ * Electron adaptörünün `assets` yüzü.
+ * @param {object} host window.studioHost
+ * @param {{ assets?: object, measure?: (f: Blob) => Promise<{ width, height } | null> }} [opts]
+ */
+export function createElectronAssets(host, { assets = config.assets, measure = measureImage } = {}) {
+  const { scheme, host: storeHost } = assets.protocol;
+  const has = async (ids) => {
+    const list = [...new Set(Array.isArray(ids) ? ids : [])].filter((id) => checkId(id, assets));
+    if (list.length === 0 || typeof host.assetHas !== 'function') return [];
+    const res = await host.assetHas(list);
+    return res && res.ok === true && Array.isArray(res.value) ? res.value : [];
+  };
+  return {
+    /**
+     * @param {Blob & { name?: string }} file
+     * @param {{ accept?: string, onProgress?: (f: number) => void }} [opts]
+     * @returns {Promise<{ id, kind, name, mime, bytes }>} ret: AssetError { code, message }
+     */
+    import: async function importAsset(file, { accept, onProgress } = {}) {
+      const p = await prepareImport(file, { accept, browser: false, assets, measure });
+      const params = { kind: p.kind, name: p.name };
+      const progress = (f) => {
+        try {
+          onProgress?.(f);
+        } catch {
+          /* ilerleme geri çağrısı içe aktarmayı bozmaz */
+        }
+      };
+      let session = null;
+      try {
+        ({ session } = unwrapAsset(await host.assetImportBegin({ kind: p.kind, name: p.name, bytes: p.bytes }), params, assets));
+        progress(0);
+        const step = assets.chunkBytes;
+        for (let off = 0; off < p.bytes; off += step) {
+          const part = new Uint8Array(await file.slice(off, Math.min(off + step, p.bytes)).arrayBuffer());
+          if (part.byteLength === 0) throw assetError('io', params, assets); // dosya içe aktarma sırasında küçüldü
+          unwrapAsset(await host.assetImportChunk(session, part), params, assets);
+          progress(Math.min(1, (off + part.byteLength) / p.bytes));
+        }
+        const meta = unwrapAsset(await host.assetImportEnd(session), params, assets);
+        session = null;
+        return { id: meta.id, kind: meta.kind, name: meta.name, mime: meta.mime, bytes: meta.bytes };
+      } catch (e) {
+        if (session !== null) Promise.resolve(host.assetImportAbort?.(session)).catch(() => {});
+        throw asAssetError(e, params, assets);
+      }
+    },
+    /** Depoda bulunan kimlikler. */
+    has,
+    /** varlik://depo/<id> (yalnız depoda varsa; yoksa null). */
+    async url(id) {
+      if (!checkId(id, assets)) return null;
+      const found = await has([id]).catch(() => []);
+      return found.includes(id) ? `${scheme}://${storeHost}/${id}` : null;
+    },
+    /** Electron'da bırakılacak kaynak yok (protokol akışı). */
+    release() {},
+    releaseAll() {},
+  };
 }
 
 /**
@@ -41,6 +119,11 @@ export function createElectronPlatform(
 
   return {
     kind: 'electron',
+    /**
+     * Varlık deposu (ADR-0020 §2): import(file, { accept, onProgress? }) → künye · has(ids) · url(id) →
+     * varlik://depo/<id> · release(id) · releaseAll() (ikisi de işlemsiz).
+     */
+    assets: createElectronAssets(host),
     autosave: {
       read: async () => unwrap(await host.autosaveRead()),
       write: async (text) => {

@@ -118,15 +118,12 @@ Kod yazılmaz. Tasarımı kullanıcı seçer. Süreç: `/tasarim` skill'i.
 
 ## F6: Sahne görünümü (MVP)
 
-> **F6a tamam (2026-12-01, onaylandı; rapor `docs/phases/F6-rapor.md`).** F6b'ye başlarken önce oku:
-> `docs/phases/F6b-devir.md`.
-
-> **Durum (2026-12-01 sabah): başlayabilir.** Gece tasarım bağlantıları okunamamıştı; sabah oturumunda üç tasarım
-> (Sahne görünümü, Stüdyo · Ekranlar, tasarım dili) okunabildi. Bu arada F7'nin UI'sız çekirdeği öne alınmıştı (teyitli).
+> **F6 tamam (2026-12-01).** F6a rapor `docs/phases/F6-rapor.md`, F6b rapor `docs/phases/F6b-rapor.md` (ikisi onaylandı).
+> Sıradaki: F7b (el/poz) + F8 (beden efektleri, kamera hattı ortak).
 
 - [x] Yerleştirilebilir paneller, Outliner, Viewport, Inspector (F6a)
 - [x] Temel nesneler: çizgi, şekil, metin (F6a)
-- [ ] Temel nesneler: görsel, video, 3D model (F6b, ADR-0020)
+- [x] Temel nesneler: görsel, video, 3D model (F6b, ADR-0020)
 - **Kabul:** e2e: nesne ekle → çıktıda piksel olarak görünür, Inspector değişikliği çıktıyı değiştirir, undo geri alır.
 - **Plan:** `docs/phases/F6-plan.md` (görevler T0–T10 + F6b T11–T15, kabul kriterleri K1–K20, test kimlikleri
   U-UI/U-LAYOUT/U-BIND-UI/U-DIRTY/U-OBJ/U-FONT/U-HOOK, E56–E71; F6b E72–E78). Aynı faz iki kapı:
@@ -138,8 +135,17 @@ Kod yazılmaz. Tasarımı kullanıcı seçer. Süreç: `/tasarim` skill'i.
     Kütüphane + şerit (`studio-dev`) · T3b Inspector + "+ Bağla" (`studio-dev` opus) · T4 line + text + atlaslar
     (`operator-author`) · T5 platform/Electron/derleme (`studio-dev`) · T8a e2e altyapısı → T6 entegrasyon →
     T7 birim ∥ T8b e2e → kapı → T9 inceleme → T10 belgeler.
-  - **F6b (ADR-0020 Varlıklar Kabul; sıradaki):** görsel, video, 3D model, varlık
+  - **F6b (ADR-0020 Varlıklar Kabul; tamam):** görsel, video, 3D model, varlık
     deposu, `asset` parametre türü, proje dosyası v2.
+    **Plan:** `docs/phases/F6b-plan.md` (F6-plan'daki T11–T15 / E72–E78 taslağının yerine geçer; kabul K21–K41,
+    test kimlikleri U-ASSET/U-FILE-v2/U-EL-ASSET/U-ASSET-PLAT/U-ASSET-RENDER/U-OBJ-7..9/U-UI-ASSET, E72–E85).
+    T10b spike (`studio-dev` opus: `varlik://` Range/CORS, CSP + Draco/Meshopt wasm, H.264, IPC hızı) ∥ T10c fikstür
+    araçları (`lib-scout`) ∥ T15a e2e altyapısı + fikstürler (`e2e-verifier`) → T11a-0 config sözleşmesi → dalga 1
+    paralel: T11a çekirdek + graph + proje v2 (`studio-dev` opus) · T11b platform + Electron depo/protokol/IPC + CSP
+    (`studio-dev` opus) · T12a render yükleyicileri (`operator-author` opus) · T12b image/video/model
+    (`operator-author`) · T13a Inspector satırı + bırakma alanı (`studio-dev`) · T13b stiller (`designer`) → T16
+    entegrasyon → T14 birim ∥ T15b e2e → kapı → T17 inceleme → T18 belgeler. Açık soru: ikili fikstürlerin git'e
+    konması (≤ 1,5 MB).
 
 ## F7: Sinyaller ve bağlama (MVP)
 
@@ -234,3 +240,15 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
   0,149–0,150; Playground.app 281 MB, test kancası dizgeleri 0. tweakpane ret (yerel renk girdisi). `npm test` =
   `vitest --exclude perf-core` + `test:perf` (perf testi paralel koşuda gürültülü; eşik aynı). Açık: karartma ve
   kapanışta kaydetme onayı sonraki faza; Windows DPR/klavye ve gerçek projektör okunurluğu kullanıcı kontrolünde.
+- _F6b (2026-12-01, onaylandı):_ Birim 1050/1050 (+445) + perf 1/1, e2e 135/140 (5 kasıtlı atlanan, Chromium +
+  Electron, 10,5 dk). Görsel ekle → `ok` ile aynı karede görünür (yer tutucu 1 kare); Konum X +0,5 → +270,00 px;
+  Yükseklik 1 → 0,5: 360 → 180 px; video görünür 32–61 ms, kare farkı 81–86/255, döngü, Hız 2 → 1,995–1,998; model
+  Dönüş Y farkı 133/255, ön yüz luma 0,871; yüz/gövde Görsel 0,15 / Video 0,079 / Model 0,162; Electron FPS 119,9 @
+  120 Hz, UI p95 0,20 ms; 128 MB içe aktarma 213–286 ms (eşik 1000), notify p95 3–5 ms. Spike (T10b): `varlik://` 206
+  aralık arama 3–6 ms, Draco wasm 20 ms (`'wasm-unsafe-eval'` ile; yoksa asılır → `decodeTimeoutMs`), H.264 Electron ve
+  Chromium 159'da oynar, IPC ~600 MB/s, `maxTextureDimension2D` 8192 (adaptör 16384). `net.fetch(file://)` aralık
+  yedeği ret (Range yok). Fikstürler depoda 103 KB (`--regen`: ffmpeg + gltf-transform 4.5.1; WebP Chromium canvas'tan).
+  1 düzeltme turu (başarısız kira/URL bırakma, blob URL yarışı E84b, oturum iptali, Windows rename, model ışığı,
+  bırakma alanı 178 → 82 px). ADR-0020 içi uygulama ayrıntıları teyitli (rapor). Açık: Windows (H.264, rename/antivirüs,
+  paketli `varlik://`/Draco, Explorer bırakma, 1–2 GB), model ışığı beğenisi, E85 bir kez "Execution context was
+  destroyed" (kaynak eşzamanlı değişirken; kapıda geçti), depo çöp toplaması ve "varlıklarla dışa aktar" ayrı iş.

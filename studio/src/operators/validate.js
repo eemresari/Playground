@@ -1,11 +1,14 @@
 // validate.js: manifest denetimi (ADR-0018 §1). Saf JS (three/DOM yok), Node'da çalışır.
 // Tek kaynak: manifestin `params` belirtimi. Sayılar operatörün config.js'inden gelir; burada sayı yok
 // (varsayılan anahtar deseni ve ayrılmış anahtarlar registry.js'ten, config.js'ten, verilir).
+// `asset` türü (ADR-0020 §7): `accept` varlık türlerinden biri (config `assets.kinds`), `default` YAZILMAZ (her zaman
+// ''), `bindable` yok sayılır (bağlanamaz).
+import { config } from '../config.js';
 
 export const KINDS = ['object', 'signal', 'operator'];
 export const NEEDS = ['body', 'camera', 'audio', 'hand', 'pose'];
 export const GROUPS = ['temel', 'gelismis'];
-const PARAM_TYPES = ['number', 'bool', 'color', 'enum', 'text'];
+const PARAM_TYPES = ['number', 'bool', 'color', 'enum', 'text', 'asset'];
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const FALLBACK_KEY_PATTERN = '^[a-z][A-Za-z0-9_.]*$';
 
@@ -16,9 +19,10 @@ const isStr = (v) => typeof v === 'string' && v.length > 0;
 /**
  * @param {unknown} spec
  * @param {string} where  hata iletisi öneki
+ * @param {readonly string[]} assetKinds  `asset` için geçerli `accept` değerleri
  * @returns {string[]}
  */
-function validateParam(spec, where) {
+function validateParam(spec, where, assetKinds) {
   const errs = [];
   if (!isObj(spec)) return [`${where}: belirtim nesne değil`];
   if (!PARAM_TYPES.includes(spec.type)) return [`${where}: geçersiz type (${String(spec.type)})`];
@@ -65,6 +69,10 @@ function validateParam(spec, where) {
       else if (Number.isInteger(spec.maxLength) && spec.default.length > spec.maxLength)
         errs.push(`${where}: default maxLength'ten uzun`);
       break;
+    case 'asset':
+      if (!assetKinds.includes(spec.accept)) errs.push(`${where}: accept ${assetKinds.join('|')} olmalı`);
+      if (Object.hasOwn(spec, 'default')) errs.push(`${where}: asset için default yazılmaz (her zaman '')`);
+      break;
   }
   return errs;
 }
@@ -72,14 +80,15 @@ function validateParam(spec, where) {
 /**
  * Manifesti denetler; hata iletilerini döner (boş dizi = geçerli). Fırlatmaz.
  * @param {unknown} manifest
- * @param {{ folder?: string, reservedKeys?: string[], keyPattern?: string }} [opts]
+ * @param {{ folder?: string, reservedKeys?: string[], keyPattern?: string, assetKinds?: readonly string[] }} [opts]
  *   folder: klasör adı (id ile aynı olmalı); reservedKeys: platform parametreleri (ör. 'opacity'),
- *   operatör bunları tanımlayamaz; keyPattern: anahtar deseni (varsayılan ADR-0018 §1).
+ *   operatör bunları tanımlayamaz; keyPattern: anahtar deseni (varsayılan ADR-0018 §1);
+ *   assetKinds: `asset` belirtiminde geçerli `accept` değerleri (varsayılan config `assets.kinds`).
  * @returns {string[]}
  */
 export function validateManifest(manifest, opts = {}) {
   if (!isObj(manifest)) return ['manifest nesne değil'];
-  const { folder, reservedKeys = [], keyPattern = FALLBACK_KEY_PATTERN } = opts;
+  const { folder, reservedKeys = [], keyPattern = FALLBACK_KEY_PATTERN, assetKinds = config.assets.kinds } = opts;
   const errs = [];
   const id = manifest.id;
   if (!isStr(id)) errs.push('id (dize) gerekli');
@@ -106,7 +115,7 @@ export function validateManifest(manifest, opts = {}) {
     for (const key of Object.keys(manifest.params)) {
       if (!keyRe.test(key)) errs.push(`params.${key}: anahtar ${keyPattern} desenine uymuyor`);
       else if (reservedKeys.includes(key)) errs.push(`params.${key}: platform parametresi, operatör tanımlayamaz`);
-      errs.push(...validateParam(manifest.params[key], `params.${key}`));
+      errs.push(...validateParam(manifest.params[key], `params.${key}`, assetKinds));
     }
   }
 
@@ -132,12 +141,12 @@ export function assertManifest(manifest, opts) {
 }
 
 /**
- * Manifestin varsayılan parametre değerleri (düz nesne, her çağrıda yeni).
- * @param {{ params: Object<string, {default: any}> }} manifest
+ * Manifestin varsayılan parametre değerleri (düz nesne, her çağrıda yeni). `asset` için ''.
+ * @param {{ params: Object<string, {type: string, default?: any}> }} manifest
  * @returns {Object<string, number|boolean|string>}
  */
 export function paramDefaults(manifest) {
   const out = {};
-  for (const [key, spec] of Object.entries(manifest.params)) out[key] = spec.default;
+  for (const [key, spec] of Object.entries(manifest.params)) out[key] = spec.type === 'asset' ? '' : spec.default;
   return out;
 }

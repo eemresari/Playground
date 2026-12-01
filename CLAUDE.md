@@ -38,7 +38,7 @@ Yeni uygulama `studio/` (F5: graph modeli, render + yüz koruma, operatör sözl
 ## Agent'lar (`.claude/agents/`)
 | Rol | Agent | Ne zaman |
 |---|---|---|
-| Düşünen | `architect` (opus) | Faz planı, kabul kriterleri, test planı, ADR taslağı |
+| Düşünen | `architect` (sonnet) | Faz planı, kabul kriterleri, test planı, ADR taslağı |
 | Düşünen | `reviewer` (global) | Faz sonu diff incelemesi |
 | Kodlayan | `studio-dev` | Motor, graph, UI mantığı, girdi, Electron. Bu projede global `coder` yerine |
 | Kodlayan | `operator-author` | Operatör, efekt, shader, parçacık, simülasyon, efekt taşıma |

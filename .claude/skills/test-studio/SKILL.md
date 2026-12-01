@@ -71,6 +71,17 @@ koşmak yalnız faz kapısında (K2).
 - Determinizm: `helpers/seed.js` `Math.random`'ı tohumlar (seed config'te). Sahne `localStorage[config.scene.storageKey]`
   ile kurulur.
 
+## Varlık fikstürleri (F6b)
+- Depoda (`studio/test/fixtures/assets/`, ≤1,5 MB): WebM/MP4 video, JPEG, WebP, Draco/Meshopt GLB. Komutlar, araç
+  sürümleri, sha256: `KAYNAK.md`. Yeniden üretim yalnız bilinçli olarak: `node scripts/make-asset-fixtures.mjs --regen`
+  (ffmpeg + `npx @gltf-transform/cli`; ağ gerekir).
+- Üretilen (`test/fixtures/generated/assets/`, git dışı): global-setup yoksa üretir (pngjs, elle GLB, sahte/bozuk dosyalar,
+  v1 ve eksik varlıklı `.studyo`).
+- Yardımcılar `test/e2e/helpers/assets.js`: `importViaInspector` (`setInputFiles`), `dropFiles` (sentetik `DataTransfer`),
+  `waitAssetState`, `videoInfo`, `depotFiles`. Okuma `window.studio.assets.status` ve `window.studio.test.assets`.
+- `window.studio.assets.import` yalnız depoya alır; graph'a yazmak için aynı `coalesceKey` ile `asset.register` +
+  `node.setParam`. Electron protokolünde yol geçişi testi kodlanmış `%2e%2e`/`%2F` ile (çözümlenmemiş `..` normalize olur).
+
 ## Baseline kuralları
 - `legacy/app/test/baselines/<ad>.json` (ortak) ve `legacy/app/test/baselines/<platform>/<ad>.json` (platforma özel, önce bu okunur).
   Her dosyada commit, `dirty`, platform, adaptör, tarayıcı sürümü, seed ve tekrar sayısı yazılı.

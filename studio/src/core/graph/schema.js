@@ -5,6 +5,9 @@ import * as v from 'valibot';
 import { KINDS } from './spec.js';
 import { checkGraph } from './rules.js';
 
+/** Kod noktası sayısı: ad uzunluğu `core/assets` `sanitizeName` ile aynı ölçüyle (vekil çift tek karakter). */
+const codePointLength = (x) => Array.from(x).length;
+
 /** Düz nesne: prototipi Object.prototype ya da null (Map, Date, sınıf örneği, dizi değil). */
 export function isPlainObject(x) {
   if (x === null || typeof x !== 'object') return false;
@@ -168,7 +171,43 @@ export function createBaseSchemas(config, connection) {
     created: v.pipe(v.string('tarih metin olmalı'), v.isoTimestamp('created ISO tarih-saat olmalı')),
   });
 
-  return { id, key, name, operatorId, kind, missingNode, map, connection: connectionSchema, meta };
+  return { id, key, name, operatorId, kind, missingNode, map, connection: connectionSchema, meta, ...createAssetSchemas(config) };
+}
+
+/**
+ * Varlık tablosu girdisi (ADR-0020 §8): `{ id, kind, name, mime, bytes }`. `mime` imza tablosundaki MIME'lerden
+ * biri ve türüyle uyumlu; `bytes` pozitif tamsayı ve tür sınırı (`assets.maxBytes`) içinde; ad uzunluğu kod
+ * noktasıyla (`sanitizeName` ile aynı ölçü). `asset.register` komutu ve dosya yüklemesi aynı şemayı kullanır.
+ */
+function createAssetSchemas(config) {
+  const A = config.assets;
+  const idRe = new RegExp(A.idPattern);
+  const mimes = [...new Set(A.signatures.map((x) => x.mime))];
+  const kindOfMime = new Map(A.signatures.map((x) => [x.mime, x.kind]));
+  const assetId = v.pipe(v.string('varlık kimliği metin olmalı'), v.regex(idRe, 'varlık kimliği 64 haneli küçük onaltılık olmalı'));
+  const assetFields = {
+    kind: v.picklist(A.kinds, `varlık türü şunlardan biri olmalı: ${A.kinds.join(', ')}`),
+    name: v.pipe(
+      v.string('ad metin olmalı'),
+      v.minLength(1, 'ad boş olamaz'),
+      v.check((x) => codePointLength(x) <= A.nameMaxLength, `ad en çok ${A.nameMaxLength} karakter olmalı`),
+    ),
+    mime: v.picklist(mimes, `mime şunlardan biri olmalı: ${mimes.join(', ')}`),
+    bytes: v.pipe(v.number('bayt sayı olmalı'), v.integer('bayt tamsayı olmalı'), v.minValue(1, 'bayt pozitif olmalı')),
+  };
+  const assetEntry = v.pipe(
+    v.strictObject({ id: assetId, ...assetFields }),
+    v.rawCheck(({ dataset, addIssue }) => {
+      if (!dataset.typed) return;
+      const a = dataset.value;
+      if (kindOfMime.get(a.mime) !== a.kind) {
+        addIssue({ message: `mime (${a.mime}) varlık türüyle (${a.kind}) uyuşmuyor`, path: pathItems(a, ['mime']) });
+      } else if (a.bytes > A.maxBytes[a.kind]) {
+        addIssue({ message: `${a.kind} en çok ${A.maxBytes[a.kind]} bayt olabilir`, path: pathItems(a, ['bytes']) });
+      }
+    }),
+  );
+  return { assetId, assetFields, assetEntry };
 }
 
 const nodeSchemaCache = new WeakMap(); // base → Map(entry → şema)
@@ -198,7 +237,10 @@ export function nodeSchemaFor(model, node) {
   return entry ? nodeSchema(model.base, entry) : model.base.missingNode;
 }
 
-/** Proje dosyası şeması (kök `strictObject`; bilinmeyen kök anahtarı, ör. `safety`, reddedilir). */
+/**
+ * Proje dosyası şeması (kök `strictObject`; bilinmeyen kök anahtarı, ör. `safety`, reddedilir). Bütünlük (rawCheck):
+ * yinelenen kimlikler, bağlantı kuralları, döngü, varlık tablosu yinelenen kimliği ve kural 9.
+ */
 export function createFileSchema(model) {
   const { base, config } = model;
   return v.pipe(
@@ -214,6 +256,7 @@ export function createFileSchema(model) {
         v.array(base.connection, 'connections dizi olmalı'),
         v.maxLength(config.project.maxConnections, `en çok ${config.project.maxConnections} bağlantı olabilir`),
       ),
+      assets: v.array(base.assetEntry, 'assets dizi olmalı'),
     }),
     v.rawCheck(({ dataset, addIssue }) => {
       if (!dataset.typed) return;

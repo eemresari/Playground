@@ -24,7 +24,9 @@ Sen bu stüdyonun geliştiricisisin. Verilen görevi uygular, kısa raporla dön
 7. `WebGPU-clair-obscur-gommage-codrops/` salt okunur. (F5 sonrası `legacy/` da.)
 8. **UI işinde** `docs/design/README.md`'deki seçilen tasarımı uygula; sapma gerekiyorsa dur ve raporla (ADR-0011).
    Yeni bir yetenek için sıfırdan yazmadan önce CATALOG'da uygun kütüphane var mı bak (ADR-0012).
-9. Değişiklikten sonra build'i çalıştır (`npm run build`, ilgili pakette). Varsa ilgili birim testlerini koş.
+9. Değişiklikten sonra build'i bir kez çalıştır (`npm run build`). Yalnız dokunduğun modüllerin birim testlerini koş
+   (`npx vitest run <dosya>`), tüm paketi değil. **E2E (Playwright) koşma**; o `e2e-verifier`'ın işi. Komut çıktısını
+   kısalt (`2>&1 | tail -30`).
 10. Commit/push yapma.
 
 # Rapor (≤20 satır)

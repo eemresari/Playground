@@ -1,0 +1,67 @@
+/* Varlık (görsel, video, model) stilleri, F6b T13b (plan §1.2 S6): Inspector varlık satırı `asset-row*`, ilerleme `asset-progress`,
+   Kütüphane sekmesi bırakma alanı `drop-zone*`, Outliner uyarı ışığı `outliner-warn`. Renk YALNIZ var(--token) (K11).
+   Durum, satırdaki `data-asset-state=empty|loading|ok|missing|error` ile gelir; sınıf eşleniği `--missing` / `--error` aynı görünümü verir. */
+
+/* --- Inspector varlık satırı (Param satırı ölçüleri: .st-param ile aynı dolgu, ızgara, ayraç) ------------------------ */
+.asset-row { --c: var(--accent); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px var(--space-2);
+  padding: 10px var(--space-3); border-bottom: 1px solid var(--line); min-width: 0; }
+.asset-row:last-child { border-bottom: 0; }
+.asset-row > .lab, .asset-row > label { font: var(--type-label); color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.asset-row__name { grid-column: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 14px/20px var(--font-ui); color: var(--strong); }
+.asset-row__meta { min-width: 0; overflow-wrap: anywhere; font: var(--type-meta); color: var(--muted); font-variant-numeric: tabular-nums; }
+.asset-row > .st-btn, .asset-row > button { grid-column: 2; grid-row: 1; justify-self: end; height: var(--control-h); }
+.asset-row > .asset-row__meta { grid-column: 1; }
+.asset-row > [role="status"], .asset-row > [role="progressbar"] { grid-column: 1 / -1; }
+.asset-row > [role="status"] { margin: 0; font: var(--type-meta); color: var(--muted); overflow-wrap: anywhere; }
+.asset-row > [role="status"]:empty { display: none; }
+.asset-row input[type="file"] { display: none; }
+
+/* Durumlar: eksik = warn, hata = danger. Ad ve durum metni renklenir, satır dolgusu değişmez (düşük parlaklık). */
+.asset-row[data-asset-state="loading"] .asset-row__meta { color: var(--accent); }
+.asset-row[data-asset-state="ok"] > [role="status"] { color: var(--ok); }
+.asset-row--missing, .asset-row[data-asset-state="missing"] { --c: var(--warn); box-shadow: inset 2px 0 0 var(--warn); }
+.asset-row--missing > [role="status"], .asset-row[data-asset-state="missing"] > [role="status"],
+.asset-row--missing .asset-row__meta, .asset-row[data-asset-state="missing"] .asset-row__meta { color: var(--warn); }
+.asset-row--error, .asset-row[data-asset-state="error"] { --c: var(--danger); box-shadow: inset 2px 0 0 var(--danger); }
+.asset-row--error > [role="status"], .asset-row[data-asset-state="error"] > [role="status"],
+.asset-row--error .asset-row__meta, .asset-row[data-asset-state="error"] .asset-row__meta { color: var(--danger); }
+.asset-row--missing .st-btn, .asset-row[data-asset-state="missing"] .st-btn { border-color: var(--warn); color: var(--warn); }
+.asset-row--error .st-btn, .asset-row[data-asset-state="error"] .st-btn { border-color: var(--danger); color: var(--danger); }
+
+/* İlerleme çubuğu: 8 px yol, accent dolgu. Dolgu `--p` (0-100) ya da çocuk <i> genişliğiyle. aria-valuenow yoksa belirsiz (nabız). */
+.asset-progress { position: relative; display: block; height: 8px; border-radius: var(--radius-pill); background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line-2); overflow: hidden; min-width: 0; }
+.asset-progress::before { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(var(--p, 0) * 1%); border-radius: inherit; background: var(--accent); }
+.asset-progress > i, .asset-progress > .asset-progress__fill { position: absolute; inset: 0 auto 0 0; display: block; border-radius: inherit; background: var(--accent); }
+.asset-progress:not([aria-valuenow])::before { width: 40%; animation: asset-progress-slide 1.2s ease-in-out infinite alternate; }
+@keyframes asset-progress-slide { from { transform: translateX(0); } to { transform: translateX(150%); } }
+
+/* --- Bırakma alanı (Kütüphane sekmesinin altı): kesik kenarlı kutu --------------------------------------------------- */
+/* Kompakt düzen (1440x900'de Nesneler listesi 6 öğeyi kaydırmadan göstersin): 1. satır ikon + başlık, 2. satır biçimler (tek satır),
+   3. satır küçük düğme. DOM aynı (seçiciler e2e sözleşmesi); yalnız ızgara ve ölçü. */
+.drop-zone { flex: none; box-sizing: border-box; display: grid; grid-template-columns: 1fr auto auto 1fr; align-items: center;
+  column-gap: var(--space-1); row-gap: 2px; text-align: center;
+  margin: var(--space-1) var(--space-2); padding: var(--space-1) var(--space-1); border: 1px dashed var(--line-2); border-radius: var(--radius-md); background: transparent;
+  color: var(--muted); font: var(--type-label); min-width: 0; transition: border-color .12s, background-color .12s; }
+.drop-zone:hover { border-color: var(--muted); }
+.drop-zone > svg { grid-column: 2; width: 16px; height: 16px; display: block; }
+.drop-zone__title, .drop-zone > strong { grid-column: 3; margin: 0; font: var(--type-label); font-weight: 600; color: var(--text); }
+.drop-zone__formats, .drop-zone > small { grid-column: 1 / -1; margin: 0; font: var(--type-meta); letter-spacing: -0.04em; word-spacing: -0.2em;
+  white-space: nowrap; color: var(--muted); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.drop-zone > .st-btn, .drop-zone > button { grid-column: 1 / -1; justify-self: center; margin-top: 2px; height: var(--control-h-sm); padding-inline: var(--space-2); max-width: 100%; }
+.drop-zone input[type="file"] { display: none; }
+.drop-zone--over { border-color: var(--accent); border-style: solid; background: var(--accent-soft); color: var(--strong); }
+.drop-zone--over .drop-zone__title, .drop-zone--over > strong { color: var(--strong); }
+.drop-zone--busy, .drop-zone[aria-busy="true"] { cursor: progress; border-color: var(--line-2); }
+.drop-zone--busy > *, .drop-zone[aria-busy="true"] > * { opacity: .55; pointer-events: none; }
+
+/* --- Outliner uyarı ışığı (StatusLight, 8 px): eksik = warn, hata = danger ---------------------------------------------- */
+.outliner-warn { --c: var(--warn); display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c);
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--c); }
+.outliner-row[aria-selected="true"] .outliner-warn { box-shadow: 0 0 0 2px var(--accent-soft), 0 0 0 3px var(--c); }
+[data-asset-state="error"] > .outliner-warn, [data-asset-state="error"] .outliner-warn, .outliner-warn[data-asset-state="error"] { --c: var(--danger); }
+
+@media (prefers-reduced-motion: reduce) {
+  .drop-zone { transition: none; }
+  .asset-progress:not([aria-valuenow])::before { animation: none; width: 100%; opacity: .4; }
+}

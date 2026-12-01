@@ -29,6 +29,7 @@ Anahtarlar düz ve `^[a-z][A-Za-z0-9_.]*$` desenine uyar (iç içe nesne yok; gr
 | `color` | `default: '#rrggbb'`, `label`, `group?` |
 | `enum` | `options: [{ value, label }]`, `default` (seçeneklerden biri), `label`, `group?` |
 | `text` | `default`, `maxLength`, `label`, `group?` |
+| `asset` | `accept: 'image' \| 'video' \| 'model'`, `label`, `group?`. `default` yazılmaz (her zaman `''`), bağlanamaz. Değer `''` ya da varlık kimliği (sha256); kural 9 kimliğin projenin `assets` tablosunda ve doğru türde olmasını ister (ADR-0020 §7) |
 
 `group`: `'temel'` (5-8 anlaşılır ayar) ya da `'gelismis'`. Etiketler Türkçe.
 **`opacity` ortak parametredir**: platform her `object` düğümüne ekler (core config `objectParams`); operatör aynı adı
@@ -58,7 +59,12 @@ frame = { dt, now, outAspect }
 - `ctx.space.outAspect()`: projektör uzayı dikeyde [-1, 1] (y yukarı), yatayda [-outAspect, outAspect].
 - `ctx.renderer`: yalnız kaynak/compute için. `clearColor`, çıktı hedefleri, `setRenderTarget` yasak.
 - `ctx.face` (`world`, `dim`, `soft`): yüz elipsi uniform'ları; spawn'ı yüzden uzak tutmak / ek yumuşak kısma için, zorunlu değil.
-- `ctx.assets` (F6), `ctx.body` (`needs: ['body']`, F8).
+- `ctx.assets` (ADR-0020 §9; biçim `types.js` `OperatorAssets`): `texture(id)`, `video(id)`, `gltf(id)` söz döner,
+  ret `AssetError { code: 'missing'|'decode'|'too-large'|'unsupported' }`. Kural: her istek (başarılı ya da başarısız)
+  `release(id)` ile bırakılır; `src` değişince yeni istek + eskisini bırak, geç gelen eski sözü belirteçle yok say.
+  Yüklenen varlık operatörde kullanılamazsa `fail(id, err)`. `src === ''` ya da hata → `placeholder({ width, height })`.
+  URL üretme, `platform/` içe aktarma; örnek: `image`, `video`, `model`.
+- `ctx.body` (`needs: ['body']`, F8).
 
 ## Zorunlu kurallar
 

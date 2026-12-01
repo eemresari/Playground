@@ -3,6 +3,8 @@
 // "Temel" = en son kaydedilen / açılan / yeni açılan projenin parmak izi (kanonik metin). Durum bu temelden farklıysa
 // proje kirlidir; geri alıp temele dönmek TEMİZdir (karşılaştırma içerik üzerinden, geçmiş sayacı değil).
 // Otomatik kayıt "kaydet" sayılmaz: temeli yalnız markClean() değiştirir (kaydet/aç/yeni sonrası çağrılır).
+// Varlık tablosu da kanonik metin üzerinden kapsanır: yalnız BAŞVURULAN künyeler (ADR-0020 §8) parmak izine girer;
+// başvurulmayan tablo girdisi (sil sonrası durumda kalan) içeriği değiştirmez, kirli saymaz.
 // `meta.created` karşılaştırmaya girmez (boş proje her açılışta yeni zaman damgası alır; kullanıcı değişikliği değil).
 // Hesap kare başına yapılmaz: store değişince `delayMs` gecikmeyle (başlık/nokta için); Yeni/Aç anında check() eşzamanlı.
 

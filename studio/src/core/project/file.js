@@ -5,8 +5,10 @@
 // Yükleme hattı: boyut → JSON.parse → format → sürüm (taşıma) → normalleştirme (eksik parametre = varsayılan,
 // bilinmeyen parametre atılır + uyarı) → şema (graph/schema.js, store ile aynı) → çalışma durumu.
 // Eksik operatörlü düğüm reddedilmez: olduğu gibi tutulur, uyarı olarak listelenir, kaydedince değişmeden yazılır.
+// Varlık tablosu (sürüm 2, ADR-0020 §8): tüm girdiler şemayla doğrulanır; başvurulmayan girdi sonra sessizce atılır.
 import { config as defaultConfig } from '../../config.js';
-import { getModel, toFileObject, fromFileObject } from '../graph/model.js';
+import { getModel, toFileObject, fromFileObject, referencedAssetIds } from '../graph/model.js';
+import { specDefault } from '../graph/spec.js';
 import { graphSizeError, isPlainObject, runSchema } from '../graph/schema.js';
 import { migrate, migrations as defaultMigrations } from './migrate.js';
 
@@ -56,7 +58,7 @@ function normalize(file, model, warnings) {
         });
         return { ...node, params: Object.fromEntries(Object.entries(node.params).map(([k, x]) => [k, zero(x)])) };
       }
-      const pairs = entry.keys.map((k) => [k, Object.hasOwn(node.params, k) ? zero(node.params[k]) : entry.specs[k].default]);
+      const pairs = entry.keys.map((k) => [k, Object.hasOwn(node.params, k) ? zero(node.params[k]) : specDefault(entry.specs[k])]);
       for (const k of Object.keys(node.params)) {
         if (Object.hasOwn(entry.specs, k)) continue;
         if (keyRe.test(k)) {
@@ -119,7 +121,10 @@ export function parse(text, opts = {}) {
 
   const r = runSchema(model.fileSchema, normalized);
   if (!r.ok) return { ok: false, error: r.errors[0], errors: r.errors };
-  const result = { ok: true, state: fromFileObject(normalized), warnings };
+  const state = fromFileObject(normalized);
+  const used = referencedAssetIds(normalized.nodes, state.assets, model);
+  for (const id of Object.keys(state.assets)) if (!used.has(id)) delete state.assets[id];
+  const result = { ok: true, state, warnings };
   if (m.from !== P.version) result.migratedFrom = m.from;
   return result;
 }

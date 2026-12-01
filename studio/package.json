@@ -8,7 +8,9 @@
   "type": "module",
   "main": "electron/main.js",
   "scripts": {
+    "predev": "node scripts/copy-decoders.mjs",
     "dev": "vite --host",
+    "prebuild": "node scripts/copy-decoders.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "studio": "node electron/run.mjs",

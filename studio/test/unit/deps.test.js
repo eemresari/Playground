@@ -138,3 +138,68 @@ describe('F6a bağımlılıkları (K19, U-DEP-11)', () => {
     expect(existsSync(resolve(root, 'node_modules/three-msdf-text-utils/node_modules/three'))).toBe(false);
   });
 });
+
+describe('F6b bağımlılıkları (K31, K40, U-DEP-12)', () => {
+  it('K40 U-DEP-12 yeni çalışma zamanı bağımlılığı YOK: dependencies kümesi F6a sonundakiyle aynı (varlık çözücüleri three paketinden)', () => {
+    expect(Object.keys(pkg.dependencies).sort()).toEqual([
+      '@fontsource-variable/manrope', '@fontsource/dm-mono', 'dockview-core', 'immer', 'realtime-bpm-analyzer', 'three', 'three-msdf-text-utils', 'valibot',
+    ]);
+    for (const n of ['draco3d', 'draco3dgltf', 'meshoptimizer', '@gltf-transform/core', '@gltf-transform/cli', 'fake-indexeddb', 'jsdom', 'happy-dom', 'ffmpeg-static']) {
+      expect(pkg.dependencies[n], `${n} dependencies'te`).toBeUndefined();
+      expect(pkg.devDependencies?.[n], `${n} devDependencies'te`).toBeUndefined(); // fikstür araçları yalnız npx (package.json'a girmez)
+    }
+  });
+
+  it('K40 U-DEP-12 three TEK kopya kalır (GLTFLoader/DRACOLoader/Meshopt three/examples içinden; iç içe ikinci kopya yok)', () => {
+    expect(threeCopies().length).toBe(1);
+    for (const f of ['loaders/GLTFLoader.js', 'loaders/DRACOLoader.js', 'libs/meshopt_decoder.module.js', 'utils/SkeletonUtils.js']) {
+      expect(existsSync(resolve(root, 'node_modules/three/examples/jsm', f)), f).toBe(true);
+    }
+  });
+
+  it('K31 U-DEP-12 public/decoders/ .gitignore\'da; copy-decoders kaynak dosyaları kurulu three\'de var; package.json predev/prebuild kopyalar', async () => {
+    const ignore = readFileSync(resolve(root, '.gitignore'), 'utf8').split('\n').map((l) => l.trim());
+    expect(ignore).toContain('public/decoders/');
+    const { DRACO_SOURCE, DRACO_FILES } = await import('../../scripts/copy-decoders.mjs');
+    expect(DRACO_FILES.length).toBeGreaterThanOrEqual(2);
+    for (const name of DRACO_FILES) expect(existsSync(resolve(root, DRACO_SOURCE, name)), name).toBe(true);
+    expect(pkg.scripts.predev).toBe('node scripts/copy-decoders.mjs');
+    expect(pkg.scripts.prebuild).toBe('node scripts/copy-decoders.mjs');
+  });
+
+  it('K31 U-DEP-12 copyDecoders: dosyaları public/<dracoDir>/\'ye kopyalar; ikinci çalışma atlar (idempotent); kaynak eksikse anlaşılır hata (sahte kök, gerçek fs)', async () => {
+    const { copyDecoders, DRACO_SOURCE, DRACO_FILES } = await import('../../scripts/copy-decoders.mjs');
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { config: cfg } = await import('../../src/config.js');
+    const tmp = mkdtempSync(join(tmpdir(), 'decoders-'));
+    try {
+      expect(() => copyDecoders(tmp)).toThrow(/Draco çözücüsü bulunamadı/);
+      mkdirSync(join(tmp, DRACO_SOURCE), { recursive: true });
+      for (const n of DRACO_FILES) writeFileSync(join(tmp, DRACO_SOURCE, n), `içerik-${n}`);
+      const first = copyDecoders(tmp);
+      expect(first.copied.sort()).toEqual([...DRACO_FILES].sort());
+      expect(first.skipped).toEqual([]);
+      expect(first.target).toBe(join(tmp, 'public', ...cfg.assets.decoders.dracoDir.split('/')));
+      for (const n of DRACO_FILES) expect(readFileSync(join(first.target, n), 'utf8')).toBe(`içerik-${n}`);
+      const second = copyDecoders(tmp);
+      expect(second.copied).toEqual([]);
+      expect(second.skipped.sort()).toEqual([...DRACO_FILES].sort());
+      // yol BASE_URL'e göreli: mutlak/dış değil
+      expect(cfg.assets.decoders.dracoDir).not.toMatch(/^(\/|[a-z]+:)/i);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('K31 U-DEP-12 vite eklentisi decodersPlugin: buildStart ve configureServer çözücüleri kopyalar (npm kancaları çalışmayan e2e webServer/global-setup için)', async () => {
+    const { decodersPlugin } = await import('../../vite.config.js');
+    let n = 0;
+    const p = decodersPlugin(() => { n++; });
+    expect(p.name).toBe('studio-decoders');
+    expect(p.buildStart()).toBeUndefined();
+    expect(n).toBe(1);
+    expect(p.configureServer()).toBeUndefined(); // dönüş değeri "sonra çalışacak kanca" sayılmasın
+    expect(n).toBe(2);
+  });
+});

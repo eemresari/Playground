@@ -32,7 +32,7 @@ function bigFile({ targetBytes = 19_500_000, cycle = false } = {}) {
     if (j >= 2) connections.push(link(`b${j}`, ids[j - 2], ids[j], 'b'));
   }
   if (cycle) connections.push(link('geri', ids[n - 1], ids[0], 'c'));
-  const shell = { format: config.project.format, version: config.project.version, meta, nodes: ids.map((id) => ghostNode(id)), connections };
+  const shell = { format: config.project.format, version: config.project.version, meta, nodes: ids.map((id) => ghostNode(id)), connections, assets: [] };
   const base = JSON.stringify(shell).length;
   const pad = 'x'.repeat(Math.max(0, Math.floor((targetBytes - base) / n) - 12));
   shell.nodes = ids.map((id) => ghostNode(id, pad));

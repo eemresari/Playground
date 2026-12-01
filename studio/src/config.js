@@ -50,7 +50,7 @@ export const config = deepFreeze({
 
   project: {
     format: 'playground',
-    version: 1,
+    version: 2, // ADR-0020 §8: v2 = varlık tablosu (`assets`); v1 dosyaları migrations[1] ile açılır
     extension: 'studyo',
     maxBytes: 20_000_000,
     // Graph boyutu sınırları (dosya şeması, store.load ve ekleme komutları): yüklemeyi doğrusal ve sınırlı tutar
@@ -113,6 +113,58 @@ export const config = deepFreeze({
     fontIdPattern: '^[a-z0-9][a-z0-9-]*$', // font kimliği biçimi (yol kaçışına karşı)
     // Açılışta arka planda önceden yüklenen atlaslar: ilk Metin eklemesi ≤ 2 karede görünsün (K1, E56)
     preloadFonts: ['manrope-700', 'dmmono-400'],
+
+    // Kullanıcı varlıkları (ADR-0020): içerik adresli depo, projede yalnız başvuru
+    idPattern: '^[0-9a-f]{64}$', // sha256, 64 küçük onaltılık hane
+    kinds: ['image', 'video', 'model'],
+    kindLabels: { image: 'Görsel', video: 'Video', model: '3D model' },
+    sniffBytes: 32, // imza için okunan ilk bayt sayısı
+    // İçerik imzaları (veri): core/assets/sniff.js ve electron/lib/assets.js ikisi de bunu okur (ADR-0020 §1)
+    signatures: [
+      { kind: 'image', mime: 'image/png', ext: 'png', match: [{ offset: 0, hex: '89504e470d0a1a0a' }] },
+      { kind: 'image', mime: 'image/jpeg', ext: 'jpg', match: [{ offset: 0, hex: 'ffd8ff' }] },
+      { kind: 'image', mime: 'image/webp', ext: 'webp', match: [{ offset: 0, hex: '52494646' }, { offset: 8, hex: '57454250' }] },
+      {
+        kind: 'video', mime: 'video/mp4', ext: 'mp4', match: [{ offset: 4, hex: '66747970' }],
+        // ftyp taşıyan görsel biçimleri (AVIF/HEIC) video sanılmasın
+        excludeBrands: { offset: 8, list: ['avif', 'avis', 'heic', 'heix', 'hevc', 'mif1', 'msf1'] },
+      },
+      { kind: 'video', mime: 'video/webm', ext: 'webm', match: [{ offset: 0, hex: '1a45dfa3' }] },
+      { kind: 'model', mime: 'model/gltf-binary', ext: 'glb', match: [{ offset: 0, hex: '676c5446' }, { offset: 4, u32le: 2 }] },
+    ],
+    maxBytes: { image: 64_000_000, video: 2_000_000_000, model: 256_000_000 }, // bayt, tür başına
+    maxBytesBrowser: { video: 256_000_000 }, // tarayıcı adaptörü tüm tamponu karıştırır
+    chunkBytes: 8_388_608, // Electron IPC parça boyu (8 MB)
+    maxSessions: 2, // eşzamanlı içe aktarma oturumu
+    image: { maxDimension: 8192 }, // px; WebGPU maxTextureDimension2D varsayılanı
+    nameMaxLength: 120,
+    // Yalnız <input accept> ipucu; kabul kararı içerik imzasıyla verilir
+    accept: { image: '.png,.jpg,.jpeg,.webp', video: '.mp4,.m4v,.mov,.webm', model: '.glb' },
+    idb: { name: 'playground-varliklar', store: 'varliklar', version: 1 }, // tarayıcı deposu
+    protocol: { scheme: 'varlik', host: 'depo' }, // Electron: varlik://depo/<sha256>
+    decoders: { dracoDir: 'decoders/draco' }, // BASE_URL'e göreli (public/ kopyası, git'te yok)
+    gltfUriSchemes: ['data:', 'blob:'], // GLB içinden izinli URI; gerisi yükleme hatası
+    placeholder: { color: '#5b6474', lineWidth: 0.01, aspect: 16 / 9 }, // dünya birimi; opaklık × ctx.opacity
+    // Oynatma başlamazsa 'decode'; muted/loop/playsInline sabit. requestVideoFrameCallback bu süre gelmezse kare
+    // başı yedek doku güncellemesi (ms)
+    video: { startTimeoutMs: 8000, frameFallbackMs: 250 },
+    decodeTimeoutMs: 20000, // GLB çözme üst sınırı: DRACOLoader CSP/wasm hatasında söz döndürmeden asılabilir (T10b)
+    // Türkçe iletiler; yer tutucular: {limit} {name} {size} {kind}
+    messages: {
+      'too-large': '{kind} çok büyük (en çok {limit})',
+      unsupported: 'Desteklenmeyen dosya: {name} (PNG, JPEG, WebP, MP4, MOV, WebM ya da GLB olmalı)',
+      'unsupported.image': 'Bu dosya PNG/JPEG/WebP değil',
+      'unsupported.video': 'Bu dosya MP4/MOV/WebM değil',
+      'unsupported.model': 'Bu dosya GLB (glTF 2.0 ikili) değil',
+      'gltf-separate': 'Ayrı dosyalı .gltf desteklenmiyor: GLB olarak dışa aktarın',
+      dimension: 'Görsel çok büyük (en çok {limit} piksel)',
+      busy: 'Aynı anda en çok iki dosya içe aktarılabilir',
+      io: 'Dosya okunamadı ya da yazılamadı',
+      missing: 'Eksik: {name}',
+      decode: '{kind} açılamadı: {name}',
+      'missing-load': 'Eksik varlık: {name} ({size})',
+      quota: 'Tarayıcı deposu dolu: {name} saklanamadı (site verilerini temizleyin ya da daha küçük dosya seçin)',
+    },
   },
 
   // Kontrol penceresi: Sahne görünümü A · Üç panel + Önizleme 1 (F6; docs/design/README.md, src/ui/)
@@ -152,6 +204,8 @@ export const config = deepFreeze({
     slider: { shiftMultiplier: 10, defaultSteps: 100, maxDecimals: 4, keySessionMs: 1000 },
     inspector: { segmentedMax: 4, textRows: 3 }, // bu sayıya kadar seçenekli enum segment, fazlası açılır liste
     bind: { msStep: 10 }, // bağlama menüsü yumuşatma kutusunun adımı (ms)
+    // Varlık içe aktarma: bırakma alanında en çok dosya; ilerleme çubuğu bu boyutun üstünde görünür (bayt)
+    assets: { maxDropFiles: 8, progressMinBytes: 16_000_000 },
   },
 
   // Test kancaları yalnız `?test=1` ve paketsiz sürümde açılır

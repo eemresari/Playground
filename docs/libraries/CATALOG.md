@@ -505,3 +505,20 @@ Dipnotlar:
   açılıyor; ama renk seçici mutlak konumlu açılır panel Inspector'ın `overflow:auto` gövdesinde kırpılıyor, RGB
   alanları dar, tek kontrol için ~150 KB ve geri al birleştirmesiyle ayrıca entegrasyon gerekiyor. Yerel
   `<input type=color>` kaldı. Deneme kodu silindi.
+
+## F6b sonuçları (varlıklar, 2026-12-01)
+
+Yeni çalışma zamanı bağımlılığı yok (ADR-0020 §5): görsel, video ve 3D model three 0.181.2'nin dahili yükleyicileriyle.
+
+| Ne | Sürüm / kaynak | Lisans | Sonuç |
+|---|---|---|---|
+| `TextureLoader`, `VideoTexture`, `GLTFLoader` | three 0.181.2 (`examples/jsm`) | MIT | **seçildi** · `varlik://` (Electron) ve `blob:` (tarayıcı) ile CORS-temiz doku, sapma 0 (T10b S2); `crossOrigin = 'anonymous'` zorunlu |
+| `DRACOLoader` + `draco_decoder.wasm` | three 0.181.2 `libs/draco/gltf/` (google/draco) | Apache-2.0 | **seçildi** · üretim CSP'si + `'wasm-unsafe-eval'` altında blob Worker'da 20 ms (T10b S3). CSP/wasm hatasında söz dönmeden asılır → `decodeTimeoutMs` |
+| `MeshoptDecoder` | three 0.181.2 `libs/meshopt_decoder.module.js` (zeux/meshoptimizer) | MIT | **seçildi** · wasm gömülü; `'wasm-unsafe-eval'` yoksa `CompileError` |
+| `@gltf-transform/cli` | 4.5.1 (donmccurdy/glTF-Transform) | MIT | **yalnız fikstür üretimi** (`--regen`, `npx`; package.json'a girmez). Kodlayıcılar draco3dgltf (Apache-2.0), meshoptimizer (MIT) |
+| ffmpeg | yerel kurulum (libx264, libvpx) | LGPL/GPL (yalnız çalıştırılır) | **yalnız fikstür üretimi**. Bu makinede libwebp yok → WebP fikstürü Chromium `canvas.toDataURL('image/webp', 1)` ile |
+| `net.fetch(file://)` aralık yedeği | Electron 45.5.0 | — | **ret** · Range'i yok sayar (200 + tüm dosya); `protocol.handle` + elle 206 kullanıldı |
+
+Ölçümler (T10b, macOS M-serisi, Electron 45.5.0): `varlik://` 206 aralıkla video arama 3–6 ms, döngü çalışıyor; H.264
+MP4 Electron'da ve Playwright Chromium 159'da oynuyor (Windows doğrulanmadı); 256 MB IPC 8 MB parçayla ~600 MB/s, ping
+p95 ≤ 7 ms; `maxTextureDimension2D` varsayılan aygıtta 8192 (adaptör 16384, `requiredLimits` gerekir).

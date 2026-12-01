@@ -44,6 +44,16 @@ describe('U-BOUND-0 tarayıcının kendisi (olumlu/olumsuz örnekler)', () => {
     expect(code).not.toContain('doc');
   });
 
+  it('F6b T13a scan.js değişikliği: üye çağrısı `.import(değişken)` dinamik içe aktarma sayılmaz; çıplak/await import(değişken) hâlâ ihlal; `$import(`, `reimport(` de sayılmaz', () => {
+    const member = 'const r = await platform.assets.import(file, { accept });\nconst q = a?.import(file);\nconst o = this.import(x);';
+    expect(importSpecifiers(member)).toEqual([]);
+    expect(importSpecifiers('const d = await import(name);').map((x) => x.spec)).toEqual([null]);
+    expect(importSpecifiers('x = import( name )').map((x) => x.spec)).toEqual([null]);
+    expect(importSpecifiers('const m = platform.assets.import(f);\nconst d = await import(name);').map((x) => x.spec)).toEqual([null]);
+    expect(importSpecifiers('reimport(x); $import(y); my_import(z);')).toEqual([]);
+    expect(importSpecifiers("const d = await import('./ok.js');").map((x) => x.spec)).toEqual(['./ok.js']);
+  });
+
   it('violations: yasak içe aktarmayı gerçekten yakalar (geçici dosya)', () => {
     const dir = mkdtempSync(join(tmpdir(), 'bound-'));
     try {
@@ -362,5 +372,109 @@ describe('U-STR-4..6 (F6 K19) dockview-core ve metin kütüphanesi sınırları'
     expect(v).toEqual([]);
     const users = spec([...inDir('src'), ...inDir('electron')]).filter((x) => (x.spec ?? '').startsWith('msdf-bmfont-xml') || (x.spec ?? '').startsWith('tweakpane'));
     expect(users).toEqual([]);
+  });
+});
+
+// F6b (ADR-0020, K40) U-STR-7..9: varlık katmanları.
+describe('U-STR-7..9 (F6b K40) varlık katmanları', () => {
+  const DOM = /\b(window|document|localStorage|sessionStorage|navigator|location|HTMLElement|HTMLCanvasElement|Image|createImageBitmap|indexedDB|IDBDatabase|crypto|fetch|XMLHttpRequest|Blob|File|URL|requestAnimationFrame|performance|process|Buffer)\b/;
+  const LOADERS = ['GLTFLoader', 'DRACOLoader', 'MeshoptDecoder', 'VideoTexture'];
+  const wordRe = (w) => new RegExp(`(?<![\\w$])${w}(?![\\w$])`);
+
+  it('F6b U-STR-7 taranan küme boş değil (core/assets: index, sniff, validate)', () => {
+    expect(inDir('src/core/assets').map(relStudio).sort()).toEqual(['src/core/assets/index.js', 'src/core/assets/sniff.js', 'src/core/assets/validate.js']);
+  });
+
+  it('K40 F6b U-STR-7 core/assets SAF: yalnız kendi klasörü ve src/config.js; three, DOM/Node globalleri, node:*, platform/, ui/, electron, paket yok', () => {
+    const files = inDir('src/core/assets');
+    const v = violations(files, ({ spec, resolved }) => {
+      if (spec === null) return 'değişken belirteç';
+      if (spec.startsWith('node:')) return 'Node modülü yasak (çekirdek saf)';
+      if (isThree(spec) || spec === 'electron') return `${spec} yasak`;
+      if (resolved === null) return `paket yasak: ${spec}`;
+      if (resolved === 'src/config.js' || isUnder(resolved, 'src/core/assets')) return null;
+      return `izinli olmayan modül: ${resolved}`;
+    });
+    expect(v).toEqual([]);
+    const bad = [];
+    for (const f of files) {
+      const { bare } = strip(read(f));
+      const m = DOM.exec(bare);
+      if (m) bad.push(`${relStudio(f)}: ${m[1]}`);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('K40 F6b U-STR-7 olumsuz örnek: tarayıcı yasak içe aktarma ve DOM globalini gerçekten yakalar (geçici dosya)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'assets-bound-'));
+    try {
+      const f = join(dir, 'kirli.js');
+      writeFileSync(f, "import * as T from 'three';\nimport fs from 'node:fs';\nconst u = URL.createObjectURL(x);\n");
+      const v = violations([f], ({ spec }) => (isThree(spec) ? 'three yasak' : spec.startsWith('node:') ? 'node yasak' : null));
+      expect(v).toHaveLength(2);
+      expect(DOM.exec(strip(read(f)).bare)?.[1]).toBe('URL');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('K40 F6b U-STR-8 GLTFLoader, DRACOLoader, MeshoptDecoder, VideoTexture ve loaders/ içe aktarmaları YALNIZ src/core/render/assets.js\'te (src, electron, scripts; yorumlar hariç)', () => {
+    const holders = new Set();
+    for (const f of ['src', 'electron', 'scripts'].flatMap(inDir)) {
+      const { bare, code } = strip(read(f));
+      const words = LOADERS.filter((w) => wordRe(w).test(bare));
+      const specs = importSpecifiers(read(f)).map((x) => x.spec ?? '').filter((s) => /three\/examples\/jsm\/(loaders|libs)\//.test(s));
+      if (words.length || specs.length) holders.add(relStudio(f));
+      void code;
+    }
+    expect([...holders]).toEqual(['src/core/render/assets.js']);
+    // dosyada dördü de gerçekten kullanılıyor (tarama boşa geçmesin)
+    const own = strip(read(join(studioRoot, 'src/core/render/assets.js'))).bare;
+    for (const w of LOADERS) expect(wordRe(w).test(own), w).toBe(true);
+  });
+
+  it('K40 F6b U-STR-8 image/video/model operatörleri URL ÜRETMEZ ve platform/ + core/render/assets içe aktarmaz: createObjectURL, fetch, new URL, blob:, varlik:, XMLHttpRequest, Image yok', () => {
+    const files = ['image', 'video', 'model'].flatMap((n) => inDir(`src/operators/${n}`));
+    expect(files.map(relStudio).sort()).toEqual([
+      'src/operators/image/config.js', 'src/operators/image/index.js', 'src/operators/model/config.js', 'src/operators/model/fit.js',
+      'src/operators/model/index.js', 'src/operators/video/config.js', 'src/operators/video/index.js',
+    ]); // taranan küme (thumb.svg js değil)
+    const FORBIDDEN = /createObjectURL|revokeObjectURL|\bfetch\s*\(|\bnew\s+URL\b|\bXMLHttpRequest\b|\bnew\s+Image\b|\bImageLoader\b|\bTextureLoader\b|\bGLTFLoader\b|\bVideoTexture\b|document\.createElement/;
+    const bad = [];
+    for (const f of files) {
+      const { code, bare } = strip(read(f));
+      if (FORBIDDEN.test(bare)) bad.push(`${relStudio(f)}: ${FORBIDDEN.exec(bare)[0]}`);
+      if (/blob:|varlik:|https?:\/\//.test(code.replace(/['"`]data:image\/svg[^'"`]*['"`]/g, ''))) bad.push(`${relStudio(f)}: URL dizesi`);
+    }
+    expect(bad).toEqual([]);
+    const v = violations(files, ({ spec, resolved }) => {
+      if (resolved && (isUnder(resolved, 'src/platform') || isUnder(resolved, 'src/core') || isUnder(resolved, 'src/ui') || isUnder(resolved, 'electron'))) return `${resolved} yasak`;
+      return null;
+    });
+    expect(v).toEqual([]);
+  });
+
+  it('K40 F6b U-STR-9 electron/lib/assets.js ve assetProtocol.js yalnız node:* ve src/config.js içe aktarır (Electron, src/core, kardeş modül yok: ikinci sniff kopyası ADR-0016 §2)', () => {
+    const files = ['assets.js', 'assetProtocol.js'].map((n) => join(studioRoot, 'electron/lib', n));
+    const v = violations(files, ({ spec, resolved }) => {
+      if (spec === null) return 'değişken belirteç';
+      if (resolved === null) return spec.startsWith('node:') ? null : `izinli olmayan paket: ${spec}`;
+      return resolved === 'src/config.js' ? null : `izinli olmayan modül: ${resolved}`;
+    });
+    expect(v).toEqual([]);
+    for (const f of files) {
+      const { bare } = strip(read(f));
+      expect(bare, relStudio(f)).not.toMatch(/\b(window|document|localStorage|BrowserWindow|ipcMain|app\.)\b/);
+    }
+  });
+
+  it('K40 F6b U-STR-9 electron/lib/assets.js imza tablosunu ve sınırları config\'ten okur (kopya sayı/imza yok); iki sniff ayrı dosyada', () => {
+    const { code } = strip(read(join(studioRoot, 'electron/lib/assets.js')));
+    expect(code).toMatch(/from\s+'\.\.\/\.\.\/src\/config\.js'/);
+    expect(code).not.toMatch(/from\s+'\.\.\/\.\.\/src\/core/);
+    expect(code).toMatch(/cfg\.maxBytes\[/);
+    expect(code).toMatch(/cfg\.maxSessions/);
+    expect(code).toMatch(/cfg\.chunkBytes/);
+    expect(code).not.toMatch(/\b(64_?000_?000|256_?000_?000|2_?000_?000_?000|8_?388_?608)\b/);
   });
 });

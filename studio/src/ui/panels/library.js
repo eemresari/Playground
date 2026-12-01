@@ -7,8 +7,26 @@
 //
 // Seçici sözleşmesi: arama `role=searchbox` "Kütüphanede ara"; liste `role=listbox`; öğe `role=option` + `data-operator`
 // + `aria-selected`; düğme "Sahneye ekle".
-import { el } from '../dom.js';
+// Bırakma alanı (F6b, ADR-0020 §7; Kütüphane 1 · Panel sekmesi altı): `role=region` "Dosya bırakma alanı" `.drop-zone`
+// (`--over` sürüklerken, `--busy` + aria-busy içe aktarırken), "Dosya seç…" düğmesi + `input[type=file][data-asset-drop-input]`
+// (`multiple`). Bırakılan dosyalar `importer.importDrop` ile nesneye dönüşür (tek geri al adımı).
+import { el, setAttr } from '../dom.js';
 import { libraryGroups, flattenGroups, operatorStats, statsText, stepSelection } from '../outliner-model.js';
+import { dropAccept, formatsLine } from '../assets-model.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** Yükleme ikonu (24×24, çizgi; tasarımdaki dil). */
+function uploadIcon() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: '24', height: '24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+  for (const d of ['M12 16V4', 'M7 9l5-5 5 5', 'M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3']) {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
 
 /**
  * @param {object} deps
@@ -17,8 +35,10 @@ import { libraryGroups, flattenGroups, operatorStats, statsText, stepSelection }
  * @param {{ set(id: string|null): void }} deps.selection
  * @param {{ notify?: (level: string, message: string) => void }} [deps.platform]
  * @param {(id: string, kind: string) => void} [deps.onAdded] ekleme başarılı olunca (scene.js sekmeyi değiştirir)
+ * @param {object} [deps.config] platform config (bırakma alanı metinleri; verilmezse alan kurulmaz)
+ * @param {object} [deps.importer] createImportController sonucu (importDrop, busy, subscribe)
  */
-export function createLibraryPanel({ store, registry, selection, platform, onAdded }) {
+export function createLibraryPanel({ store, registry, selection, platform, onAdded, config = null, importer = null }) {
   let query = '';
   let groups = [];
   let selected = null; // seçili operatör kimliği (arayüz durumu)
@@ -54,9 +74,68 @@ export function createLibraryPanel({ store, registry, selection, platform, onAdd
   const detail = el('section', { className: 'library-detail', 'aria-label': 'Ayrıntı', 'aria-live': 'polite' },
     detailName, detailDesc, detailStats, addBtn);
 
+  // Bırakma alanı (config yoksa kurulmaz: eski çağıranlar ve testler etkilenmez)
+  let dropEl = null;
+  let dropDepth = 0;
+  let dropBtn = null;
+  if (config?.assets) {
+    const dropInput = el('input', { type: 'file', hidden: true, multiple: true, accept: dropAccept(config), tabindex: '-1', dataset: { assetDropInput: '' } });
+    dropBtn = el('button', { type: 'button', className: 'st-btn', onclick: () => dropInput.click() }, 'Dosya seç…');
+    dropEl = el('div', { className: 'drop-zone', role: 'region', 'aria-label': 'Dosya bırakma alanı' },
+      uploadIcon(),
+      el('strong', { className: 'drop-zone__title' }, 'Dosya bırak ya da seç'),
+      el('span', { className: 'drop-zone__formats' }, formatsLine(config)),
+      dropBtn, dropInput);
+    const takeFiles = (files) => {
+      const list = Array.from(files ?? []);
+      if (!list.length) return;
+      if (!importer) notify('warn', 'Bu pencerede içe aktarma kullanılamıyor');
+      else importer.importDrop(list, { onAdded: (id, kind) => onAdded?.(id, kind) });
+    };
+    dropInput.addEventListener('change', () => {
+      const files = Array.from(dropInput.files ?? []);
+      dropInput.value = '';
+      takeFiles(files);
+    });
+    const hasFiles = (e) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+    const over = (on) => dropEl.classList.toggle('drop-zone--over', on);
+    dropEl.addEventListener('dragenter', (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dropDepth += 1;
+      over(true);
+    });
+    dropEl.addEventListener('dragover', (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      over(true);
+    });
+    dropEl.addEventListener('dragleave', (e) => {
+      if (!hasFiles(e)) return;
+      dropDepth = Math.max(0, dropDepth - 1);
+      if (dropDepth === 0 || !dropEl.contains(e.relatedTarget)) over(false);
+    });
+    dropEl.addEventListener('drop', (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      dropDepth = 0;
+      over(false);
+      takeFiles(e.dataTransfer.files);
+    });
+  }
+  function syncBusy() {
+    if (!dropEl) return;
+    const busy = Boolean(importer?.busy);
+    dropEl.classList.toggle('drop-zone--busy', busy);
+    setAttr(dropEl, 'aria-busy', busy ? 'true' : null);
+  }
+  const unsubBusy = importer?.subscribe?.(syncBusy);
+
   const element = el('div', { className: 'library-panel' },
     el('div', { className: 'library-search' }, search),
-    list, empty, detail);
+    list, empty, detail, dropEl);
 
   // --- çizim -----------------------------------------------------------------------------------------------------------
   function thumb(manifest) {
@@ -182,6 +261,7 @@ export function createLibraryPanel({ store, registry, selection, platform, onAdd
       render();
     },
     dispose() {
+      unsubBusy?.();
       element.replaceChildren();
     },
   };
