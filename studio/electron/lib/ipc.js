@@ -1,0 +1,222 @@
+// ipc.js — preload (window.studioHost) ↔ ana süreç IPC işleyicileri (ADR-0016 §3). Electron nesneleri parametreyle
+// gelir (ipcMain, dialog): Vitest'te sahteleriyle sınanabilir; e2e diyalogları `dialog.showSaveDialog` vb. değiştirerek
+// taklit eder (çağrı anında nesneden okunur).
+// Kurallar: kanal listesi sabit (config.ipc.channels) · gönderen kontrol penceresinin ana çerçevesi + uygulama origin'i ·
+// metin boyutu config'te · renderer yol göndermez, yalnız metin ve önerilen ad; son kaydedilen yol pencere başına
+// ana süreçte tutulur · yanıtlar { ok: true, value } | { ok: false, error } (Türkçe mesaj).
+// Açılan dosyanın yolu "mevcut proje" ancak renderer yüklemeyi onaylayınca (projectOpened + tek kullanımlık belirteç)
+// olur: ayrıştırılamayan dosya (yeni sürüm, bozuk) sonraki Kaydet'te diyalogsuz üstüne yazılmaz.
+import { join } from 'node:path';
+import { existsSync, mkdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { keepCorruptSync, readText, readTextSync, writeAtomic, writeAtomicSync } from './files.js';
+import { checkText, displayName, notifyArgs, openedToken, sanitizeFileName, saveOptions, savePath, senderAllowed } from './ipcRules.js';
+
+/**
+ * @param {object} deps
+ * @param {import('electron').IpcMain} deps.ipcMain
+ * @param {import('electron').Dialog} deps.dialog
+ * @param {object} deps.shell electron/config.js
+ * @param {{ projectsDir: string, documentsDir: string }} deps.paths
+ * @param {() => import('electron').BrowserWindow|null} deps.getControlWindow
+ * @param {object} deps.originRules isAppOrigin kuralları
+ * @param {(msg: string) => void} deps.log
+ * @param {(msg: string) => void} deps.fail
+ */
+export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, originRules, log, fail }) {
+  const C = shell.ipc.channels;
+  const { maxBytes } = shell.ipc;
+  const { extension: ext, renameRetry: retry } = shell.files;
+  const autosaveFile = join(paths.projectsDir, shell.files.autosaveName);
+  const filters = [{ name: shell.files.filterName, extensions: [ext] }];
+  const lastPath = new Map(); // webContents.id → son açılan/kaydedilen yol (renderer görmez)
+  const pendingOpen = new Map(); // webContents.id → { token, file }: okundu, renderer onayı bekleniyor
+  const ok = (value = null) => ({ ok: true, value });
+  const err = (error) => ({ ok: false, error });
+
+  const ensureDir = () => mkdirSync(paths.projectsDir, { recursive: true });
+
+  function controlWindow() {
+    const w = getControlWindow();
+    return w && !w.isDestroyed() ? w : null;
+  }
+
+  /** Diyaloğu kontrol penceresine bağlı açar (pencere yoksa bağımsız). Çağrı anında `dialog`'dan okunur (e2e taklidi). */
+  function withWindow(method, options) {
+    const win = controlWindow();
+    return win ? dialog[method](win, options) : dialog[method](options);
+  }
+
+  function allowed(event) {
+    const win = controlWindow();
+    const frame = event.senderFrame;
+    return senderAllowed(
+      { isControl: Boolean(win) && event.sender === win.webContents, isMainFrame: Boolean(frame) && frame.parent === null, frameUrl: frame?.url },
+      originRules,
+    );
+  }
+
+  /** invoke işleyicisi: gönderen denetimi + hata yakalama. */
+  const handle = (channel, fn) => {
+    ipcMain.handle(channel, async (event, ...args) => {
+      if (!allowed(event)) {
+        log(`IPC reddedildi (gönderen): ${channel}`);
+        return err('İzin verilmeyen gönderen.');
+      }
+      try {
+        return await fn(event, ...args);
+      } catch (e) {
+        fail(`${channel}: ${e.message}`);
+        return err(e.message);
+      }
+    });
+  };
+
+  // --- Otomatik kayıt: userData/projeler/otomatik-kayit.studyo. Yazımlar eşzamanlı (sıralı; kapanış boşaltmasıyla
+  // yarışmaz). Dosya küçük; ana süreç birkaç ms bloklanır.
+  handle(C.autosaveRead, () => {
+    const r = readTextSync(autosaveFile, maxBytes);
+    return r.ok ? ok(r.text) : err(r.error);
+  });
+
+  handle(C.autosaveWrite, (_e, text) => {
+    const bad = checkText(text, maxBytes);
+    if (bad) return err(bad);
+    ensureDir();
+    writeAtomicSync(autosaveFile, text, { retry });
+    return ok();
+  });
+
+  ipcMain.on(C.autosaveFlush, (event, text) => {
+    if (!allowed(event)) {
+      log(`IPC reddedildi (gönderen): ${C.autosaveFlush}`);
+      event.returnValue = err('İzin verilmeyen gönderen.');
+      return;
+    }
+    const bad = checkText(text, maxBytes);
+    if (bad) {
+      event.returnValue = err(bad);
+      return;
+    }
+    try {
+      ensureDir();
+      writeAtomicSync(autosaveFile, text, { retry });
+      event.returnValue = ok();
+    } catch (e) {
+      fail(`${C.autosaveFlush}: ${e.message}`);
+      event.returnValue = err(e.message);
+    }
+  });
+
+  handle(C.autosaveKeepCorrupt, (_e, text) => {
+    const bad = checkText(text, maxBytes);
+    if (bad) return err(bad);
+    ensureDir();
+    const kept = keepCorruptSync(autosaveFile, text, { retry });
+    log(`bozuk otomatik kayıt saklandı: ${kept}`);
+    return ok();
+  });
+
+  // --- Proje dosyaları: native diyaloglar ana süreçte; renderer'a yol gitmez.
+  handle(C.projectOpen, async (event) => {
+    const prev = lastPath.get(event.sender.id);
+    const res = await withWindow('showOpenDialog', {
+      title: 'Proje aç',
+      ...(prev ? { defaultPath: prev } : { defaultPath: paths.documentsDir }),
+      properties: ['openFile'],
+      filters,
+    });
+    if (res.canceled || !res.filePaths?.length) return ok(null);
+    const file = res.filePaths[0];
+    const r = await readText(file, maxBytes);
+    if (!r.ok) return err(r.error);
+    const token = randomUUID();
+    pendingOpen.set(event.sender.id, { token, file });
+    return ok({ name: displayName(file, ext), text: r.text, token });
+  });
+
+  // Renderer açılan metni ayrıştırıp yükledi: yol artık mevcut proje (Kaydet diyalogsuz buraya yazar).
+  handle(C.projectOpened, (event, token) => {
+    const p = pendingOpen.get(event.sender.id);
+    pendingOpen.delete(event.sender.id);
+    const file = openedToken(p, token);
+    if (file) lastPath.set(event.sender.id, file);
+    return ok(Boolean(file));
+  });
+
+  handle(C.projectSave, async (event, text, opts) => {
+    const bad = checkText(text, maxBytes);
+    if (bad) return err(bad);
+    const { as, suggestedName } = saveOptions(opts);
+    let file = lastPath.get(event.sender.id);
+    if (as || !file) {
+      const name = sanitizeFileName(suggestedName, { defaultName: shell.files.defaultName, maxLength: shell.files.nameMaxLength });
+      const dir = file ? join(file, '..') : paths.documentsDir;
+      const res = await withWindow('showSaveDialog', {
+        title: as ? 'Farklı kaydet' : 'Kaydet',
+        defaultPath: join(dir, `${name}.${ext}`),
+        filters,
+        properties: ['createDirectory', 'showOverwriteConfirmation'],
+      });
+      if (res.canceled || !res.filePath) return ok(null);
+      const p = savePath(res.filePath, ext, existsSync);
+      if (p.error) return err(p.error);
+      file = p.file;
+    }
+    await writeAtomic(file, text, { retry });
+    lastPath.set(event.sender.id, file);
+    return ok({ name: displayName(file, ext) });
+  });
+
+  handle(C.projectReset, (event) => {
+    lastPath.delete(event.sender.id);
+    pendingOpen.delete(event.sender.id);
+    return ok();
+  });
+
+  handle(C.notify, async (_e, level, message) => {
+    const a = notifyArgs(level, message, shell.ipc);
+    if (a.level === 'error') {
+      fail(a.message);
+      await withWindow('showMessageBox', { type: 'error', title: shell.appName, message: a.message });
+    } else {
+      log(`${a.level === 'warn' ? 'uyarı' : 'bilgi'}: ${a.message}`);
+    }
+    return ok();
+  });
+
+  // --- Ana → renderer komutları (ör. kapanışta 'flush'): yanıtı (commandDone) bekler, zaman aşımında da çözülür.
+  let nextId = 0;
+  const pending = new Map();
+  ipcMain.on(C.commandDone, (event, id) => {
+    if (!allowed(event)) return;
+    const done = pending.get(id);
+    if (done) done(true);
+  });
+
+  /**
+   * @returns {Promise<boolean>} true: renderer bitirdi · false: zaman aşımı ya da pencere yok
+   */
+  function sendCommand(win, name, timeoutMs) {
+    if (!win || win.isDestroyed()) return Promise.resolve(false);
+    const id = ++nextId;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => finish(false), timeoutMs);
+      function finish(v) {
+        clearTimeout(timer);
+        pending.delete(id);
+        resolve(v);
+      }
+      pending.set(id, finish);
+      win.webContents.send(C.command, { id, name });
+    });
+  }
+
+  /** Pencere kapanınca yol unutulur. */
+  function forget(webContentsId) {
+    lastPath.delete(webContentsId);
+    pendingOpen.delete(webContentsId);
+  }
+
+  return { sendCommand, forget, autosaveFile };
+}

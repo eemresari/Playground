@@ -2,34 +2,33 @@
 
 Yalnız **kabul edilmiş** ADR'lerden türetilir. Önerilen kararlar "(öneri)" diye işaretlenir.
 
-## Güncel durum (F3)
+## Güncel durum (F5)
 
-Çalışan kod `app/` içinde: tek amaçlı projeksiyon platformu (eski mimari: `docs/archive/PLAN-v1.md` §11).
+İki uygulama yan yana (ADR-0016). Yeni uygulama `studio/`, eski prototip `legacy/app/` (salt okunur; F8 taşımasının
+kaynağı, F2 baseline'ları, F4 `lab/`; ayrıntısı `docs/archive/PLAN-v1.md` §11).
 
 ```
-app/src/
-  main.js                giriş
-  config.js              platform sayıları
-  engine/                engine (döngü, segmentasyon, yüz koruma), layers, scene, outputWindow, postfx,
-                         distanceField, assets, params
-  input/                 camera, segmenter, maskStore, faceTracker
-  calib/                 homography, calibration, calibrationUI, camProbe
-  effects/               registry, types (sözleşme), README (rehber), _template, _cyber,
-                         gommage, silhouetteGlow, neonGlitch, hologram, cyberScan
-  ui/                    app, controls, icons
-app/electron/            masaüstü kabuğu (F3 kanıtı, ADR-0002): main.js, run.mjs, config.js, remote.js,
-                         lib/ (appUrl, displays, lan, remoteServer, qr, ...), pages/, remote/
+studio/
+  src/config.js          platform sayıları (tek kaynak)
+  src/main.js            platform seç → store → otomatik kayıt → renderer + köprü → arayüz → window.studio
+  src/core/graph/        graph modeli, kurallar, komutlar, şema, geçmiş, store (ADR-0017; saf, Node'da test edilir)
+  src/core/project/      proje dosyası (.studyo, kanonik JSON), sürüm taşıma, otomatik kayıt (saf)
+  src/core/render/       WebGPURenderer, program sahnesi, güvenlik bileşimi (yüz koruma), projektör, köprü (ADR-0018)
+  src/operators/         registry, sözleşme (README, types), _template, _legacy köprüsü, shape
+  src/platform/          adaptör: browser (localStorage, indirme) · electron (studioHost, fs)
+  src/ui/                F5 teknik kabuk (F6'da Sahne görünümü, ADR-0015)
+  electron/              kabuk: main.js, preload.cjs (studioHost), run.mjs, config.js, lib/ (appUrl, displays, files, ipc…)
+  test/unit/ test/e2e/   Vitest, Playwright (chromium + electron)
 ```
 
-- Render: three.js 0.181 `WebGPURenderer` + TSL (ADR-0005). Segmentasyon: MediaPipe tasks-vision.
-- İki pencere: kontrol + projektör, tek renderer, iki `CanvasTarget`.
-- Efektler projektör uzayında çizer, ışıklar toplamsal birleşir, yüz koruma platformda (ADR-0006).
-- Efekt sözleşmesi: `app/src/effects/types.js` + `app/src/effects/README.md`.
-- Masaüstü: Electron 45 kabuğu `app/`'i `studio://app` özel protokolüyle (dev'de Vite) açar; projektör penceresi
-  popup olarak aynı süreçte, ekran seçimi kabukta; telefon kumandası `ws` sunucusu + QR (kanıt sayfası).
-  Kabuk F5'te kendi klasörüne taşınır.
+- Render: three.js 0.181 `WebGPURenderer` + TSL (ADR-0005). Program sahnesi → render hedefi → güvenlik bileşimi (yüz
+  elipsinde kısma, `dimMin` alt sınırı, kapatılamaz) → projektör ve önizleme canvas'ları; her kare `clearColor` siyah.
+- Graph: `store.dispatch(komut)` → doğrulama (şema + kurallar) → immer yamaları → geçmiş → abonelik → köprü
+  operatör örneklerini kurar/günceller. Undo/redo yama tabanlı.
+- Masaüstü: Electron 45, `studio://app` (dev'de Vite), dar `studioHost` preload'u; dosya yolları renderer'a gitmez.
+  Projektör popup'ı aynı süreçte, ekran seçimi kabukta.
 
-## Hedef (F5 sonrası, ADR-0002 + ADR-0003)
+## Hedef (ADR-0002 + ADR-0003; F6–F8 ve sonrası)
 
 ```
 çekirdek (web, tarayıcıda da çalışır)

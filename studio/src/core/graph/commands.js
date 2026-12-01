@@ -1,0 +1,321 @@
+// commands.js: graph komutları (ADR-0017 §3). Komut düz JSON'dur: { type, ... }. Saf: three/DOM/platform yok.
+//
+// Hat: komut yükü komut şemasıyla doğrulanır → dokunulan varlığın yeni hali kurulur ve dosya şemasının AYNI varlık
+// şemasıyla + rules.js ile doğrulanır (döngü yalnız connection.add'de) → yalnız geçerliyse immer tarifi en küçük
+// yazımı yapar. Hata GraphError olarak atılır; store durumu ve geçmişi değiştirmez.
+//
+// Değişmez alanlar (kural 3): düğümde id/type/kind, bağlantıda id/kind/from/to. Komutlar alan bazında beyaz
+// listelidir (strictObject); genel Object.assign yok. Parametre yazımı yalnız belirtimde tanımlı anahtarlara.
+//
+// node.add'de operatör kimliği `operator` alanındadır (`type` komut adıdır). Ekleme komutlarına isteğe bağlı `id`
+// verilebilir (komut günlüğünü / uzaktan komutları yeniden oynatmak için); verilmezse sistem üretir.
+import * as v from 'valibot';
+import { GraphError } from './model.js';
+import { nodeSchema, runSchema, PARSE_CONFIG, issuesToErrors, isPlainObject } from './schema.js';
+import { own, checkConnection, createsCycle, signalEdges } from './rules.js';
+
+export const COMMAND_TYPES = Object.freeze([
+  'node.add',
+  'node.remove',
+  'node.rename',
+  'node.setParam',
+  'node.setParams',
+  'node.setEnabled',
+  'node.move',
+  'connection.add',
+  'connection.remove',
+  'connection.setMap',
+  'project.rename',
+]);
+
+const isParamValue = (x) => typeof x === 'boolean' || typeof x === 'string' || typeof x === 'number';
+/** -0 → 0 (JSON gidiş-dönüşünde ve toStrictEqual'da ayrışmasın). */
+const norm = (x) => (x === 0 ? 0 : x);
+/** undefined değerli alanları atar (durumda undefined olmaz, kural 8). */
+const defined = (obj) => Object.fromEntries(Object.entries(obj ?? {}).filter(([, x]) => x !== undefined));
+
+const commandSchemaCache = new WeakMap(); // base → şema
+
+/** Komut yükü şeması (yalnız biçim; anlamsal denetim tariflerde). */
+export function commandSchema(base) {
+  let schema = commandSchemaCache.get(base);
+  if (schema) return schema;
+  const { id, key, name, operatorId } = base;
+  const index = v.pipe(v.number('sıra sayı olmalı'), v.integer('sıra tamsayı olmalı'));
+  const value = v.custom(isParamValue, 'değer sayı, true/false ya da metin olmalı');
+  const values = v.custom(isPlainObject, 'values nesne olmalı');
+  const num = v.number('sayı olmalı');
+  const mapPatch = v.strictObject({
+    range: v.optional(v.tuple([num, num], 'aralık [a, b] olmalı')),
+    smooth: v.optional(num),
+    curve: v.optional(v.string('eğri metin olmalı')),
+    invert: v.optional(v.boolean('invert true/false olmalı')),
+  });
+  const cmd = (type, entries) => v.strictObject({ type: v.literal(type), ...entries });
+  schema = v.variant(
+    'type',
+    [
+      cmd('node.add', { operator: operatorId, id: v.optional(id), name: v.optional(name), params: v.optional(values), index: v.optional(index) }),
+      cmd('node.remove', { id }),
+      cmd('node.rename', { id, name }),
+      cmd('node.setParam', { id, key, value }),
+      cmd('node.setParams', { id, values }),
+      cmd('node.setEnabled', { id, enabled: v.boolean('enabled true/false olmalı') }),
+      cmd('node.move', { id, index }),
+      cmd('connection.add', {
+        id: v.optional(id),
+        from: v.strictObject({ node: id, output: key }),
+        to: v.strictObject({ node: id, param: key }),
+        map: v.optional(mapPatch),
+      }),
+      cmd('connection.remove', { id }),
+      cmd('connection.setMap', { id, map: mapPatch }),
+      cmd('project.rename', { name }),
+    ],
+    `bilinmeyen komut; şunlardan biri olmalı: ${COMMAND_TYPES.join(', ')}`,
+  );
+  commandSchemaCache.set(base, schema);
+  return schema;
+}
+
+/** Komut biçimini doğrular; geçersizse GraphError('invalid-command'). */
+export function checkCommand(command, model) {
+  if (!isPlainObject(command)) throw new GraphError('invalid-command', 'komut nesne olmalı', '');
+  const r = v.safeParse(commandSchema(model.base), command, PARSE_CONFIG);
+  if (!r.success) {
+    const [e] = issuesToErrors(r.issues, 'invalid-command');
+    throw new GraphError('invalid-command', e.message, e.path);
+  }
+}
+
+// ---- yardımcılar ----
+
+function needNode(state, id) {
+  const node = own(state.nodes, id);
+  if (!node) throw new GraphError('not-found', `düğüm yok: ${id}`, 'id');
+  return node;
+}
+
+function needConnection(state, id) {
+  const conn = own(state.connections, id);
+  if (!conn) throw new GraphError('not-found', `bağlantı yok: ${id}`, 'id');
+  return conn;
+}
+
+function needEntry(model, node) {
+  const entry = model.registry.entry(node.type);
+  if (!entry) throw new GraphError('unknown-operator', `"${node.type}" operatörü yüklü değil; düğüm düzenlenemez`, `nodes.${node.id}.type`);
+  return entry;
+}
+
+/** Varlığı şemayla doğrula; hata yolu durum içinde (`nodes.<id>.params.x`). */
+function validateEntity(schema, value, prefix) {
+  const r = runSchema(schema, value, 'invalid-value');
+  if (!r.ok) {
+    const [e] = r.errors;
+    throw new GraphError('invalid-value', e.message, e.path ? `${prefix}.${e.path}` : prefix);
+  }
+}
+
+/** Parametre değerlerini (anahtar → değer) belirtime karşı kurar; bilinmeyen anahtar → hata. */
+function writeParams(entry, target, values, pathPrefix) {
+  for (const k of Object.keys(values)) {
+    if (!Object.hasOwn(entry.specs, k)) {
+      throw new GraphError('unknown-param', `${entry.type} türünde "${k}" parametresi yok`, `${pathPrefix}.${k}`);
+    }
+    target[k] = norm(values[k]);
+  }
+}
+
+function checkIndex(i, max, path) {
+  if (i < 0 || i > max) throw new GraphError('out-of-range', `sıra 0..${max} aralığında olmalı`, path);
+}
+
+function defaultName(state, entry) {
+  const used = new Set();
+  for (const id of state.order) used.add(state.nodes[id].name);
+  for (let n = 1; ; n++) {
+    const candidate = `${entry.name} ${n}`;
+    if (!used.has(candidate)) return candidate;
+  }
+}
+
+const sameRange = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+function runtimeRuleCtx(state, model) {
+  return {
+    nodeOf: (id) => own(state.nodes, id),
+    entryOf: model.registry.entry,
+    isBound: (node, param, exceptId) => {
+      for (const cid of Object.keys(state.connections)) {
+        const c = state.connections[cid];
+        if (cid !== exceptId && c.to.node === node && c.to.param === param) return true;
+      }
+      return false;
+    },
+  };
+}
+
+function checkConnectionRules(state, model, conn) {
+  const err = checkConnection(conn, runtimeRuleCtx(state, model));
+  if (err) throw new GraphError(err.code, err.message, `connections.${conn.id}.${err.field}`);
+}
+
+// ---- tarifler ----
+// prepare(state, cmd, model, ids) → { recipe(draft), id? }. `state` donmuş taban durumdur (vekil yok, hızlı okuma).
+
+const prepare = {
+  'node.add'(state, cmd, model, ids) {
+    const entry = model.registry.entry(cmd.operator);
+    if (!entry) throw new GraphError('unknown-operator', `operatör bulunamadı: ${cmd.operator}`, 'operator');
+    const { maxNodes } = model.config.project;
+    if (state.order.length >= maxNodes) throw new GraphError('too-many', `en çok ${maxNodes} düğüm olabilir`, 'nodes');
+    let id = cmd.id;
+    if (id === undefined) id = ids.next(model.ids.nodePrefix, (x) => Object.hasOwn(state.nodes, x));
+    else if (Object.hasOwn(state.nodes, id)) throw new GraphError('duplicate-id', `yinelenen düğüm kimliği: ${id}`, 'id');
+    const params = entry.defaults();
+    if (cmd.params) writeParams(entry, params, cmd.params, 'params');
+    const node = { id, type: entry.type, kind: entry.kind, name: cmd.name ?? defaultName(state, entry), enabled: true, params };
+    validateEntity(nodeSchema(model.base, entry), node, `nodes.${id}`);
+    const len = state.order.length;
+    const index = cmd.index ?? len;
+    checkIndex(index, len, 'index');
+    return {
+      id,
+      recipe(draft) {
+        draft.nodes[id] = node;
+        if (index === len) draft.order.push(id);
+        else draft.order = [...state.order.slice(0, index), id, ...state.order.slice(index)];
+      },
+    };
+  },
+
+  'node.remove'(state, cmd) {
+    const { id } = needNode(state, cmd.id);
+    // Kural 7: giren/çıkan bağlantılar aynı işlemde (tek geri al adımı)
+    const linked = Object.keys(state.connections).filter((cid) => {
+      const c = state.connections[cid];
+      return c.from.node === id || c.to.node === id;
+    });
+    return {
+      recipe(draft) {
+        for (const cid of linked) delete draft.connections[cid];
+        delete draft.nodes[id];
+        draft.order = state.order.filter((x) => x !== id);
+      },
+    };
+  },
+
+  'node.rename'(state, cmd, model) {
+    const node = needNode(state, cmd.id);
+    validateEntity(model.base.name, cmd.name, `nodes.${node.id}.name`);
+    return { recipe: (draft) => void (draft.nodes[node.id].name = cmd.name) };
+  },
+
+  'node.setParam'(state, cmd, model) {
+    return prepare['node.setParams'](state, { type: 'node.setParams', id: cmd.id, values: { [cmd.key]: cmd.value } }, model, null, 'key');
+  },
+
+  'node.setParams'(state, cmd, model, _ids, keyPath) {
+    const node = needNode(state, cmd.id);
+    const entry = needEntry(model, node);
+    const params = { ...node.params };
+    try {
+      writeParams(entry, params, cmd.values, 'values');
+    } catch (e) {
+      if (keyPath && e instanceof GraphError) e.path = keyPath; // setParam: hatalı alan `key`
+      throw e;
+    }
+    validateEntity(nodeSchema(model.base, entry), { ...node, params }, `nodes.${node.id}`);
+    const keys = Object.keys(cmd.values);
+    return {
+      recipe(draft) {
+        const target = draft.nodes[node.id].params;
+        for (const k of keys) target[k] = params[k];
+      },
+    };
+  },
+
+  'node.setEnabled'(state, cmd) {
+    const node = needNode(state, cmd.id);
+    return { recipe: (draft) => void (draft.nodes[node.id].enabled = cmd.enabled) };
+  },
+
+  'node.move'(state, cmd) {
+    const { id } = needNode(state, cmd.id);
+    checkIndex(cmd.index, state.order.length - 1, 'index');
+    const from = state.order.indexOf(id);
+    if (from === cmd.index) return { recipe: () => {} };
+    const order = state.order.filter((x) => x !== id);
+    order.splice(cmd.index, 0, id);
+    return { recipe: (draft) => void (draft.order = order) };
+  },
+
+  'connection.add'(state, cmd, model, ids) {
+    const { maxConnections } = model.config.project;
+    if (Object.keys(state.connections).length >= maxConnections) {
+      throw new GraphError('too-many', `en çok ${maxConnections} bağlantı olabilir`, 'connections');
+    }
+    let id = cmd.id;
+    if (id === undefined) id = ids.next(model.ids.connectionPrefix, (x) => Object.hasOwn(state.connections, x));
+    else if (Object.hasOwn(state.connections, id)) throw new GraphError('duplicate-id', `yinelenen bağlantı kimliği: ${id}`, 'id');
+    const fromNode = own(state.nodes, cmd.from.node);
+    const toNode = own(state.nodes, cmd.to.node);
+    if (fromNode) needEntry(model, fromNode);
+    if (toNode) needEntry(model, toNode);
+    const conn = { id, kind: 'signal', from: { ...cmd.from }, to: { ...cmd.to } };
+    checkConnectionRules(state, model, conn); // uçlar, kural 4, kendine bağlantı, çift bağlama
+    const spec = model.registry.entry(toNode.type).specs[cmd.to.param];
+    const c = model.connection;
+    conn.map = { range: [spec.min, spec.max], smooth: c.smooth.default, curve: c.curves[0], invert: false, ...defined(cmd.map) };
+    conn.map.range = conn.map.range.map(norm);
+    validateEntity(model.base.connection, conn, `connections.${id}`);
+    checkConnectionRules(state, model, conn); // eşleme aralığı
+    if (toNode.kind === 'signal') {
+      const adj = signalEdges(Object.values(state.connections), (x) => own(state.nodes, x));
+      if (createsCycle(adj, conn.from.node, conn.to.node)) {
+        throw new GraphError('cycle', 'sinyal bağlantıları döngü oluşturur', `connections.${id}.to`);
+      }
+    }
+    return { id, recipe: (draft) => void (draft.connections[id] = conn) };
+  },
+
+  'connection.remove'(state, cmd) {
+    const { id } = needConnection(state, cmd.id);
+    return { recipe: (draft) => void delete draft.connections[id] };
+  },
+
+  'connection.setMap'(state, cmd, model) {
+    const conn = needConnection(state, cmd.id);
+    needEntry(model, own(state.nodes, conn.to.node));
+    const patch = defined(cmd.map);
+    const map = { ...conn.map, ...patch };
+    if (patch.range) map.range = patch.range.map(norm);
+    const next = { ...conn, map };
+    validateEntity(model.base.connection, next, `connections.${conn.id}`);
+    checkConnectionRules(state, model, next);
+    const keys = Object.keys(patch).filter((k) => (k === 'range' ? !sameRange(map.range, conn.map.range) : map[k] !== conn.map[k]));
+    return {
+      recipe(draft) {
+        const target = draft.connections[conn.id].map;
+        for (const k of keys) target[k] = map[k];
+      },
+    };
+  },
+
+  'project.rename'(state, cmd, model) {
+    validateEntity(model.base.name, cmd.name, 'meta.name');
+    return { recipe: (draft) => void (draft.meta.name = cmd.name) };
+  },
+};
+
+/**
+ * Komutu doğrular ve tarifini hazırlar. Hata → GraphError.
+ * @param {object} state  donmuş taban durum
+ * @param {object} command  store'un kopyaladığı komut
+ * @returns {{ recipe: (draft: object) => void, id?: string }}
+ */
+export function prepareCommand(state, command, model, ids) {
+  checkCommand(command, model);
+  return prepare[command.type](state, command, model, ids);
+}

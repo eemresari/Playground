@@ -26,7 +26,7 @@ description: Stüdyoya açık kaynak bir kütüphane ekler - lib-scout ile sür�
 - Sürümü **sabitle** (tam sürüm ya da dar aralık). three'nin kendi sürümünü getiren paketlere dikkat: `npm ls three`
   tek 0.181.x göstermeli.
 - **Çevrimdışı:** wasm/model/font/shader dosyaları `public/` altına bir script ile kopyalansın (örnek:
-  `app/scripts/copy-wasm.mjs`, `fetch-models.mjs`). Çalışma anında CDN yok.
+  `studio/scripts/`; eski uygulamada `legacy/app/scripts/copy-wasm.mjs`, `fetch-models.mjs`). Çalışma anında CDN yok.
 - Lisans ve kaynak: `THIRD_PARTY.md` (app ya da yeni yapıdaki karşılığı).
 - CATALOG durumu `kullanılıyor`, sürüm ve kullanım yeri yazılır.
 - Kütüphane hazır efekt/shader/preset içeriyorsa (ISF, butterchurn presetleri, lygia vb.) bunlar uygulamanın efekt

@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Projektör çıktısı</title>
+  <link rel="icon" href="data:," />
+  <style>
+    /* Projektör penceresi: saf siyah, imleç yok, UI yok. Motor kontrol penceresinde çalışır ve bu canvas'a çizer. */
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; cursor: none; }
+    #out { display: block; width: 100vw; height: 100vh; background: #000; }
+  </style>
+</head>
+<body>
+  <canvas id="out"></canvas>
+  <script type="module" src="./src/projector.js"></script>
+</body>
+</html>

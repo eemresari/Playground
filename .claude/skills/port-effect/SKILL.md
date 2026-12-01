@@ -1,6 +1,6 @@
 ---
 name: port-effect
-description: Eski prototipteki bir efekti (app/src/effects/ altındaki gommage, silhouetteGlow, neonGlitch, hologram, cyberScan) yeni stüdyo operatör sözleşmesine davranışı bozmadan taşır ve F2 baseline'ıyla regresyon karşılaştırması yapar. F8'de ya da tek bir eski efekt taşınacağında kullan.
+description: Eski prototipteki bir efekti (legacy/app/src/effects/ altındaki gommage, silhouetteGlow, neonGlitch, hologram, cyberScan) yeni stüdyo operatör sözleşmesine davranışı bozmadan taşır ve F2 baseline'ıyla regresyon karşılaştırması yapar. F8'de ya da tek bir eski efekt taşınacağında kullan.
 ---
 
 # /port-effect

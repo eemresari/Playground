@@ -5,10 +5,10 @@ description: Stüdyo projesinin test tarifi - birim (Vitest) ve e2e (Playwright,
 
 # /test-studio
 
-> F2'de kuruldu (ADR-0013). Yapılandırma: `app/vite.config.js` (test bloğu), `app/playwright.config.js`,
-> tüm eşik/tolerans/süreler `app/test/e2e/e2e.config.js`. Testte sabit sayı yazma, config'e ekle.
+> F2'de kuruldu (ADR-0013). Yapılandırma: `studio/vite.config.js` (test bloğu), `studio/playwright.config.js`,
+> tüm eşik/tolerans/süreler `studio/test/e2e/e2e.config.js`. Eski uygulamanınki `legacy/app/` altında aynı düzende. Testte sabit sayı yazma, config'e ekle.
 
-## Komutlar (`cd app`)
+## Komutlar (`cd studio`; eski uygulama `cd legacy/app`)
 | Ne | Komut | Süre (M-serisi) |
 |---|---|---|
 | Build | `npm run build` | |
@@ -71,7 +71,7 @@ koşmak yalnız faz kapısında (K2).
   ile kurulur.
 
 ## Baseline kuralları
-- `app/test/baselines/<ad>.json` (ortak) ve `app/test/baselines/<platform>/<ad>.json` (platforma özel, önce bu okunur).
+- `legacy/app/test/baselines/<ad>.json` (ortak) ve `legacy/app/test/baselines/<platform>/<ad>.json` (platforma özel, önce bu okunur).
   Her dosyada commit, `dirty`, platform, adaptör, tarayıcı sürümü, seed ve tekrar sayısı yazılı.
 - Platform/adaptör uyuşmazlığında test düşmez, `baseline-uyari` annotation'ı + uyarı verir. Başka platformda
   `test:e2e:update` platform klasörüne yazar, ortak dosyayı ezmez.

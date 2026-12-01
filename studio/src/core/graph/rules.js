@@ -1,0 +1,206 @@
+// rules.js: graph kuralları (ADR-0017 §2). Dosya yüklemesi (schema.js rawCheck) ve komutlar (commands.js) AYNI
+// işlevleri kullanır. Saf: three/DOM/platform yok.
+//
+// Prototip güvenliği (kural 2): tüm sözlük aramaları `Object.hasOwn` ile; `in` ve çıplak `obj[id]` doğruluk
+// sınaması yok. `constructor`, `toString`, `hasOwnProperty` geçerli kimliklerdir.
+
+/** Sözlükte kendi anahtarı varsa değeri, yoksa undefined. */
+export const own = (obj, key) => (obj != null && typeof key === 'string' && Object.hasOwn(obj, key) ? obj[key] : undefined);
+
+export const getNode = (state, id) => own(state.nodes, id);
+export const getConnection = (state, id) => own(state.connections, id);
+
+/** Kural hatası: code (makine), message (Türkçe), field (bağlantı içi yol: 'from.node', 'to.param', ...). */
+const ruleError = (code, message, field) => ({ code, message, field });
+
+/**
+ * Bağlantı kuralları 4, 5 ve "kendine bağlantı" + eşleme aralığı. Döngü ayrıca (`createsCycle`).
+ * @param {object} conn  { id, from: { node, output }, to: { node, param }, map? }
+ * @param {{ nodeOf(id: string): object|undefined, entryOf(type: string): object|undefined,
+ *           isBound(node: string, param: string, exceptId: string): boolean }} ctx
+ * @returns {{ code, message, field } | null}
+ */
+export function checkConnection(conn, ctx) {
+  const from = ctx.nodeOf(conn.from.node);
+  if (!from) return ruleError('missing-node', `var olmayan düğüm: ${conn.from.node}`, 'from.node');
+  const to = ctx.nodeOf(conn.to.node);
+  if (!to) return ruleError('missing-node', `var olmayan düğüm: ${conn.to.node}`, 'to.node');
+  if (conn.from.node === conn.to.node) return ruleError('self-connection', 'düğüm kendine bağlanamaz', 'to.node');
+  if (from.kind !== 'signal') return ruleError('not-signal', `${conn.from.node} bir sinyal düğümü değil`, 'from.node');
+
+  const fromEntry = ctx.entryOf(from.type);
+  if (fromEntry && !Object.hasOwn(fromEntry.outputs, conn.from.output)) {
+    return ruleError('unknown-output', `${from.type} sinyalinde "${conn.from.output}" çıkışı yok`, 'from.output');
+  }
+  const toEntry = ctx.entryOf(to.type);
+  if (toEntry) {
+    const spec = own(toEntry.specs, conn.to.param);
+    if (!spec) return ruleError('unknown-param', `${to.type} türünde "${conn.to.param}" parametresi yok`, 'to.param');
+    if (spec.type !== 'number' || spec.bindable === false) {
+      return ruleError('not-bindable', `"${conn.to.param}" parametresi bağlanamaz`, 'to.param');
+    }
+    if (conn.map) {
+      const [a, b] = conn.map.range;
+      if (a < spec.min || a > spec.max || b < spec.min || b > spec.max) {
+        return ruleError('out-of-range', `aralık [${spec.min}, ${spec.max}] içinde olmalı`, 'map.range');
+      }
+    }
+  }
+  if (ctx.isBound(conn.to.node, conn.to.param, conn.id)) {
+    return ruleError('double-binding', `"${conn.to.node}.${conn.to.param}" zaten bir sinyale bağlı`, 'to');
+  }
+  return null;
+}
+
+/**
+ * Sinyal bağımlılık grafiği kenarları: kaynak → hedef, yalnız hedef bir sinyal düğümüyse (nesneler çıkış vermez,
+ * döngüye giremez).
+ * @param {Iterable<object>} connections
+ * @param {(id: string) => object|undefined} nodeOf
+ * @returns {Map<string, string[]>}
+ */
+export function signalEdges(connections, nodeOf) {
+  const adj = new Map();
+  for (const c of connections) {
+    if (nodeOf(c.to.node)?.kind !== 'signal') continue;
+    const list = adj.get(c.from.node);
+    if (list) list.push(c.to.node);
+    else adj.set(c.from.node, [c.to.node]);
+  }
+  return adj;
+}
+
+/** `from → to` kenarı eklenirse döngü olur mu (kural 6): `to`'dan `from`'a yol var mı (DFS). */
+export function createsCycle(adj, from, to) {
+  if (from === to) return true;
+  const seen = new Set([to]);
+  const stack = [to];
+  while (stack.length) {
+    const next = adj.get(stack.pop());
+    if (!next) continue;
+    for (const n of next) {
+      if (n === from) return true;
+      if (!seen.has(n)) {
+        seen.add(n);
+        stack.push(n);
+      }
+    }
+  }
+  return false;
+}
+
+export function addEdge(adj, from, to) {
+  const list = adj.get(from);
+  if (list) list.push(to);
+  else adj.set(from, [to]);
+}
+
+/**
+ * Güçlü bağlı bileşenler (Tarjan, yinelemeli; O(V + E)). Döngüdeki her kenarın iki ucu aynı bileşendedir.
+ * @param {Map<string, string[]>} adj
+ * @returns {Map<string, number>} düğüm → bileşen numarası (yalnız ziyaret edilenler: adj anahtarları ve hedefleri)
+ */
+export function stronglyConnected(adj) {
+  const index = new Map();
+  const low = new Map();
+  const onStack = new Set();
+  const stack = [];
+  const comp = new Map();
+  let counter = 0;
+  let comps = 0;
+  const visit = (v) => {
+    index.set(v, counter);
+    low.set(v, counter);
+    counter++;
+    stack.push(v);
+    onStack.add(v);
+  };
+  for (const root of adj.keys()) {
+    if (index.has(root)) continue;
+    visit(root);
+    const work = [[root, 0]];
+    while (work.length) {
+      const top = work[work.length - 1];
+      const v = top[0];
+      const next = adj.get(v);
+      if (next && top[1] < next.length) {
+        const w = next[top[1]++];
+        if (!index.has(w)) {
+          visit(w);
+          work.push([w, 0]);
+        } else if (onStack.has(w)) {
+          low.set(v, Math.min(low.get(v), index.get(w)));
+        }
+        continue;
+      }
+      work.pop();
+      if (work.length) {
+        const u = work[work.length - 1][0];
+        low.set(u, Math.min(low.get(u), low.get(v)));
+      }
+      if (low.get(v) === index.get(v)) {
+        const c = comps++;
+        let w;
+        do {
+          w = stack.pop();
+          onStack.delete(w);
+          comp.set(w, c);
+        } while (w !== v);
+      }
+    }
+  }
+  return comp;
+}
+
+/**
+ * Tam graph bütünlüğü (dosya yüklemesi): yinelenen kimlikler, bağlantı kuralları, çift bağlama, döngü.
+ * Bağlantı kuralları ve çift bağlama dosya sırasıyla denetlenir (komutlarla aynı işlevler; ikinci bağlama hatalıdır).
+ * Döngü tek geçişte (Tarjan, O(V + E)): her döngülü bileşen için bir hata, bileşendeki dosya sırasıyla SON bağlantıda
+ * (artımlı denetimde döngüyü kapatan bağlantı). Komutlardaki artımlı denetim `createsCycle` ile kalır.
+ * @param {{ nodes: object[], connections: object[] }} file
+ * @param {(type: string) => object|undefined} entryOf
+ * @returns {{ code, message, path: (string|number)[] }[]}
+ */
+export function checkGraph(file, entryOf) {
+  const errors = [];
+  const nodes = new Map();
+  file.nodes.forEach((n, i) => {
+    if (nodes.has(n.id)) errors.push({ code: 'duplicate-id', message: `yinelenen düğüm kimliği: ${n.id}`, path: ['nodes', i, 'id'] });
+    else nodes.set(n.id, n);
+  });
+  const nodeOf = (id) => nodes.get(id);
+  const seen = new Set();
+  const bound = new Set();
+  const adj = new Map();
+  const signalLinks = []; // [index, from, to]
+  const ctx = { nodeOf, entryOf, isBound: (node, param) => bound.has(`${node}\u0000${param}`) };
+  file.connections.forEach((c, i) => {
+    if (seen.has(c.id)) {
+      errors.push({ code: 'duplicate-id', message: `yinelenen bağlantı kimliği: ${c.id}`, path: ['connections', i, 'id'] });
+      return;
+    }
+    seen.add(c.id);
+    const err = checkConnection(c, ctx);
+    if (err) {
+      errors.push({ code: err.code, message: err.message, path: ['connections', i, ...err.field.split('.')] });
+      return;
+    }
+    if (nodeOf(c.to.node).kind === 'signal') {
+      addEdge(adj, c.from.node, c.to.node);
+      signalLinks.push([i, c.from.node, c.to.node]);
+    }
+    bound.add(`${c.to.node}\u0000${c.to.param}`);
+  });
+  if (signalLinks.length) {
+    const comp = stronglyConnected(adj);
+    const closing = new Map(); // bileşen → döngüdeki en son bağlantının dizini
+    for (const [i, from, to] of signalLinks) {
+      const c = comp.get(from);
+      if (c !== undefined && c === comp.get(to)) closing.set(c, i);
+    }
+    for (const i of [...closing.values()].sort((a, b) => a - b)) {
+      errors.push({ code: 'cycle', message: 'sinyal bağlantıları döngü oluşturuyor', path: ['connections', i, 'to'] });
+    }
+  }
+  return errors;
+}

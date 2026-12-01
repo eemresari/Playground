@@ -1,0 +1,125 @@
+// file.js: proje dosyası (.studyo) okuma/yazma (ADR-0017 §4). Saf: three/DOM/platform yok.
+//
+// Yazım kanoniktir: anahtar sırası sabit, parametreler belirtim sırasıyla, 2 boşluk girinti, sonda "\n";
+// aynı durum her kayıtta aynı baytları verir. Değişiklik zamanı yazılmaz.
+// Yükleme hattı: boyut → JSON.parse → format → sürüm (taşıma) → normalleştirme (eksik parametre = varsayılan,
+// bilinmeyen parametre atılır + uyarı) → şema (graph/schema.js, store ile aynı) → çalışma durumu.
+// Eksik operatörlü düğüm reddedilmez: olduğu gibi tutulur, uyarı olarak listelenir, kaydedince değişmeden yazılır.
+import { config as defaultConfig } from '../../config.js';
+import { getModel, toFileObject, fromFileObject } from '../graph/model.js';
+import { graphSizeError, isPlainObject, runSchema } from '../graph/schema.js';
+import { migrate, migrations as defaultMigrations } from './migrate.js';
+
+const zero = (x) => (x === 0 ? 0 : x); // -0 → 0
+
+/**
+ * @typedef {{ registry?: any, config?: object, migrations?: Record<number, Function> }} FileOptions
+ *   registry: operators/registry.js `operators` (store'unkiyle aynı kaynak); config: platform config.
+ */
+const modelOf = (opts = {}) => getModel(opts.registry, opts.config ?? defaultConfig);
+
+/** Çalışma durumu → kanonik dosya nesnesi. */
+export function toFile(state, opts) {
+  return toFileObject(state, modelOf(opts));
+}
+
+/** Doğrulanmış dosya nesnesi → çalışma durumu. */
+export const fromFile = fromFileObject;
+
+/** Çalışma durumu → kanonik metin (UTF-8 JSON, 2 boşluk, sonda \n). */
+export function serialize(state, opts) {
+  return `${JSON.stringify(toFile(state, opts), null, 2)}\n`;
+}
+
+/** Dosya nesnesini (güncel sürüm) şemayla doğrular → { ok: true } | { ok: false, errors }. */
+export function validateFile(file, opts) {
+  const r = runSchema(modelOf(opts).fileSchema, file);
+  return r.ok ? { ok: true } : { ok: false, errors: r.errors };
+}
+
+function utf8Length(text) {
+  return new TextEncoder().encode(text).length;
+}
+
+/** Eksik parametreyi varsayılanla doldurur, desene uyan bilinmeyen parametreyi atar (uyarı), -0 → 0. */
+function normalize(file, model, warnings) {
+  const keyRe = new RegExp(model.config.project.paramKeyPattern);
+  if (Array.isArray(file.nodes)) {
+    file.nodes = file.nodes.map((node, i) => {
+      if (!isPlainObject(node) || !isPlainObject(node.params)) return node;
+      const entry = model.registry.entry(node.type);
+      if (!entry) {
+        warnings.push({
+          code: 'missing-operator',
+          message: `"${node.type}" operatörü yüklü değil: "${node.name}" düğümü korunuyor ama çizilmiyor`,
+          path: `nodes.${i}.type`,
+        });
+        return { ...node, params: Object.fromEntries(Object.entries(node.params).map(([k, x]) => [k, zero(x)])) };
+      }
+      const pairs = entry.keys.map((k) => [k, Object.hasOwn(node.params, k) ? zero(node.params[k]) : entry.specs[k].default]);
+      for (const k of Object.keys(node.params)) {
+        if (Object.hasOwn(entry.specs, k)) continue;
+        if (keyRe.test(k)) {
+          warnings.push({ code: 'dropped-param', message: `${entry.type} türünde artık "${k}" parametresi yok; atıldı`, path: `nodes.${i}.params.${k}` });
+        } else {
+          pairs.push([k, node.params[k]]); // desene uymayan anahtar (ör. __proto__) kalır, şema reddeder
+        }
+      }
+      return { ...node, params: Object.fromEntries(pairs) };
+    });
+  }
+  if (Array.isArray(file.connections)) {
+    for (const c of file.connections) {
+      const map = isPlainObject(c) ? c.map : undefined;
+      if (!isPlainObject(map)) continue;
+      if (Array.isArray(map.range)) map.range = map.range.map(zero);
+      if (Object.hasOwn(map, 'smooth')) map.smooth = zero(map.smooth);
+    }
+  }
+  return file;
+}
+
+/**
+ * Metin → çalışma durumu.
+ * @param {string} text
+ * @param {FileOptions} [opts]
+ * @returns {{ ok: true, state: object, warnings: { code, message, path }[], migratedFrom?: number }
+ *         | { ok: false, error: { code, message, path }, errors: { code, message, path }[] }}
+ */
+export function parse(text, opts = {}) {
+  const model = modelOf(opts);
+  const P = model.config.project;
+  const fail = (code, message, path = '') => {
+    const error = { code, message, path };
+    return { ok: false, error, errors: [error] };
+  };
+  if (typeof text !== 'string') return fail('invalid-input', 'dosya içeriği metin olmalı');
+  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1); // UTF-8 BOM (Windows düzenleyicileri ekleyebilir)
+  if (text.length > P.maxBytes || (text.length * 3 > P.maxBytes && utf8Length(text) > P.maxBytes)) {
+    return fail('too-large', `dosya çok büyük (en çok ${P.maxBytes} bayt)`);
+  }
+  let file;
+  try {
+    file = JSON.parse(text);
+  } catch {
+    return fail('invalid-json', 'dosya okunamadı: geçerli JSON değil');
+  }
+  if (!isPlainObject(file)) return fail('invalid-file', 'proje dosyası bir JSON nesnesi olmalı');
+  if (file.format !== P.format) return fail('wrong-format', 'bu bir Projeksiyon Stüdyosu proje dosyası değil', 'format');
+
+  const m = migrate(file, { current: P.version, table: opts.migrations ?? defaultMigrations });
+  if (m.ok) {
+    const f = m.file;
+    const tooMany = graphSizeError(Array.isArray(f.nodes) ? f.nodes.length : 0, Array.isArray(f.connections) ? f.connections.length : 0, P);
+    if (tooMany) return fail(tooMany.code, tooMany.message, tooMany.path);
+  }
+  if (!m.ok) return { ok: false, error: m.error, errors: [m.error] };
+  const warnings = [...m.warnings];
+  const normalized = normalize(m.file, model, warnings);
+
+  const r = runSchema(model.fileSchema, normalized);
+  if (!r.ok) return { ok: false, error: r.errors[0], errors: r.errors };
+  const result = { ok: true, state: fromFileObject(normalized), warnings };
+  if (m.from !== P.version) result.migratedFrom = m.from;
+  return result;
+}
