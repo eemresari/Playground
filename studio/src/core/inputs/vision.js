@@ -14,6 +14,7 @@
 //   face()                  null | landmarks[33]  son poz karesi (süzgeçsiz, donmuş; yüz elipsi için, faceSource)
 //   hands()                 null | { hands: [{ handedness, score, landmarks: 21×{x,y,z} }] }   1€ süzgeçli, donmuş
 //   pose()                  null | { score, landmarks: 33×{x,y,z,visibility} }                  1€ süzgeçli, donmuş
+//   cropRect()              null | { x, y, w, h }  son segmentasyonun kişiye kırpma bölgesi, kamera uzayı uv [0,1] (v aşağı); tam kare/kapalı → null (2B overlay, salt okunur)
 //   maskSink                atanabilir: (data|null, w, h, isBackground) => void ya da { update(data, w, h, isBackground) } (Mask)
 //   status                  'idle' | 'starting' | 'running' | 'error'
 //   stats()                 { segMs, copyMs, poseMs, handMs, workerMs, rttMs: {n,p50,p95}, sent, processed, dropped, delegates, error }
@@ -192,6 +193,7 @@ export function createVision({
   let frameInfo = null;
   let faceLm = null;
   let poseOut = null;
+  let cropOut = null;
   let handsOut = null;
 
   const warnOnce = (key, msg) => {
@@ -304,6 +306,9 @@ export function createVision({
     if (status === 'error') status = 'running'; // geçici kare hatası geçti
 
     if (m.seg) {
+      const c = m.seg.crop;
+      const fw = f?.width ?? 0, fh = f?.height ?? 0;
+      cropOut = c && fw > 0 && fh > 0 ? Object.freeze({ x: c.x / fw, y: c.y / fh, w: c.w / fw, h: c.h / fh }) : null;
       if (m.mask) deliverMask(m.mask, m.seg.width, m.seg.height, m.seg.isBackground);
       else deliverMask(null, 0, 0, false);
     }
@@ -339,6 +344,7 @@ export function createVision({
     faceLm = null;
     poseOut = null;
     handsOut = null;
+    cropOut = null;
     poseFilter.reset();
     handsFilter.reset();
   }
@@ -444,6 +450,9 @@ export function createVision({
     },
     pose() {
       return live() ? poseOut : null;
+    },
+    cropRect() {
+      return live() ? cropOut : null;
     },
     get maskSink() {
       return sink;

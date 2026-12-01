@@ -376,6 +376,42 @@ export const config = deepFreeze({
       pinTolerancePx: 0.5, // sabit boyut uygulama döngüsü: hedefe yakınlık toleransı (px)
     },
     viewport: { statsMs: 500 }, // Önizleme başlığı meta (W×H · fps · ms) güncelleme aralığı
+    // Önizleme görünümleri (F8b1; core/render/preview.js + ui/panels/viewport.js). Yalnız önizleme canvas'ını etkiler (projektör aynı kalır).
+    preview: {
+      defaultView: 'output', // açılış görünümü (oturum durumu); simülasyon istenirse yalnız bu satır
+      views: ['simulation', 'mask', 'align', 'output'], // kısayol `1`–`4` ve viewport düğme sırası
+      keys: { simulation: '1', mask: '2', align: '3', output: '4', mirror: 'M' }, // tek tuş (Shift'siz); katman anahtarı Shift+Digit1..6
+      simCameraDim: 0.35, // Simülasyon: kamera taban parlaklığı (çıktı üstüne toplamsal biner)
+      maskTint: { rgb: [180, 140, 255], alpha: 0.5 }, // Maske görünümü tonu (sRGB 0..255) ve en yüksek opaklığı
+      mirrorDefault: true, // kamera tabanlı görünümler varsayılan aynalı (Çıktı hiç aynalanmaz)
+      hudMs: 500, // önizleme HUD/meta (seg ms vb.) güncelleme aralığı
+    },
+    // Vision katmanları ve paneli (F8b1; ui/vision-model.js). Kullanıcı ayarı `settingsKey` (proje dosyası ve geri al geçmişi dışı).
+    vision: {
+      settingsKey: 'playground.vision',
+      version: 1, // kayıt biçimi sürümü; farklıysa varsayılan + tek uyarı
+      defaultLayout: 'katman', // Vision paneli düzeni (A)
+      layouts: [
+        { id: 'katman', available: true },
+        { id: 'hat', available: false },
+        { id: 'mozaik', available: false },
+        { id: 'karisik', available: false },
+      ],
+      scopes: ['hepsi', 'secili', 'cikti'], // hangi katmanlar çizilsin; ilki varsayılan
+      // Sıra = liste sırası = Shift+1..6 (yuzKoruma kilitli: anahtar yok, kayıtta yok). token: CSS değişkeni adı (tokens.css), renk sabiti yok.
+      layers: [
+        { id: 'kamera', label: 'Kamera', token: 'muted', opacity: 0.4 },
+        { id: 'kirpma', label: 'Kırpma', token: 'warn', opacity: 1 },
+        { id: 'maske', label: 'Maske', token: 'sig-pose', opacity: 0.5 },
+        { id: 'kenar', label: 'Kenar alanı', token: 'accent', opacity: 0.55 },
+        { id: 'iskelet', label: 'İskelet', token: 'sig-phone', opacity: 1 },
+        { id: 'el', label: 'El', token: 'sig-hand', opacity: 1 },
+        { id: 'yuzKoruma', label: 'Yüz koruma', token: 'ok', opacity: 1, locked: true },
+      ],
+      // 2B overlay (ui/overlay/**): yüz elipsi her görünümde ve her katman kapalıyken de çizilir
+      overlay: { ellipseAlpha: 0.9, lineWidthPx: 2, pointRadiusPx: 3, edgeAlpha: 0.55, edgeRgb: [107, 140, 255], drawBudgetMs: 2 },
+      mask: { emaMin: 0.05, emaMax: 1, emaStep: 0.01 }, // Inspector: yumuşatma (`mask.emaAlpha`) aralığı ve adımı
+    },
     outliner: { maxDots: 3, dropTiePx: 1 }, // satır başı en çok sinyal noktası; sürükle-bırak eşitlik payı (px)
     // Sinyal düğümü türü → renk token'ı (tokens.css `--<ad>`): şerit çubuğu, bağlı satır dolgusu, nokta
     signalColors: { audio: 'sig-audio', lfo: 'sig-lfo' },

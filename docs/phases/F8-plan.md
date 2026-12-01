@@ -187,6 +187,119 @@ T28 birim (test-engineer) ∥ T29 e2e (e2e-verifier) → kapı → inceleme → 
 **Kullanıcı kontrolü ve kapı sonrası:** gerçek kamera + projektör (§4). Vision B/C/D düzenleri F8b'ye girmez (ayar altyapısı hazır,
 kullanıcı isterse F8c).
 
+## 2.1 F8b1 ayrıntılı plan (2026-12-01, dal `faz/08b1-onizleme-vision`; T25–T27 = F8b2, burada yok)
+
+**Dayanak:** ADR-0011/0021/0022/0023/0025 (yeni ADR gerekmez). Tasarım **seçili**, yeni /tasarim yok: önizleme `docs/design/README.md` satır
+"Önizleme / çıktı düzeni" (1 · Tek monitör) ve "Vision paneli" (A · Katman listesi; ayar `VisionAyar`); yerel kaynaklar
+`docs/design/kaynak/ekranlar/Main.dc.html` (görünüm düğmeleri 1–4, meta `60 fps · 16.4 ms · seg 5.8 ms`), `VisionKatman.dc.html` (sol panelde
+**Sahne · Vision · Kütüphane** sekmeleri, katman satırı: göz düğmesi 32 px + renk kutusu + ad + alt metin + opaklık %; "Önizlemede: Hepsi / Seçili /
+Çıktı üstünde"; Inspector katman ayarı; altta durum satırı), `VisionAyar.dc.html` (4 düzen kartı). Tasarımda olmayan, mevcut bileşenlerle kurulan
+öğeler ("Ayarlar" düğmesi + diyalog çerçevesi, "veri yok" satırı, görünüm çubuğundaki ayna anahtarı) "kullanıcı kontrolü"ne yazılır (F6b emsali).
+
+**Sabit F8a API'si (tarandı):** `main.js` (vision/mask/dist/faceSource/calibration/`settings` burada kurulu, `createRenderer`, `panels:{sahne,sinyaller,
+inspector}` fabrikaları, `bindShortcuts`, `installTestHooks`), `core/render/index.js` (`composite()` 4. adım önizleme: `safety.render(previewTarget)`;
+`readOutput('preview'|'projector')`), `core/render/{body,safety,faceSource}.js` (`faceSource.cameraEllipse` kamera uv), `core/inputs/{mask,distance}.js`
+(`mask.cpu/bytes/version/bbox`, `emaAlpha`, `invert` değiştirilebilir alanlar; `dist.bytes/outBytes`), `core/inputs/vision.js`
+(`frame() {width,height}`, `pose() {score,landmarks}`, `hands() {hands:[{handedness,landmarks}]}`, `stats()`), `camera.video`, `ui/app.js` (`deps`,
+`factories`, üst çubuk `header.app-bar`), `ui/panels/{viewport,scene,inspector}.js`, `ui/shortcuts.js` (saf `shortcutFor`, `bindShortcuts`),
+`platform/settings.js` (`get/set`, JSON; anahtarlar `playground.layout`, `studyo.kurulum`), `config.ui.*` (`layout`, `viewport`, `strip`...).
+
+### Kararlar (plan; ADR gerektirmez)
+1. **Varsayılan görünüm `output` (Çıktı)**, oturum durumu (kalıcı değil): mevcut K15/E68/E86 "önizleme tüm pikseller 0" testleri değişmez. Simülasyon varsayılanı
+   istenirse tek config satırı (`ui.preview.defaultView`); kullanıcı kontrolüne yazılır.
+2. **Önizleme görünümleri yalnız önizleme canvas'ını etkiler.** Projektör yolu (`outTarget`, `safety.render` → projektör) bayt bayt aynı kalır; görünümler
+   güvenlik bileşimi çıktısını (`program` + yüz kısması) kaynak alır. Yüz koruma platformda, görünüm/katman anahtarı yüz kısmasına erişemez (ADR-0006/0022).
+3. **GPU görünümleri** `core/render/preview.js` (three/webgpu; kendi küçük `DataTexture`'ları `mask.bytes` sürüm bazlı, kamera için `VideoTexture(camera.video)`;
+   yalnız görünüm ≠ output ve katman açıkken yüklenir → varsayılanda sıfır maliyet): **Çıktı** = bugünkü bileşim · **Maske** = kamera (opaklık `kamera`) + maske tonu
+   (`maskTint`, opaklık `maske`), program ışığı YOK · **Simülasyon** = kamera × `simCameraDim` taban + bileşim çıktısı toplamsal (kalibrasyon varsa H ile oturtma
+   **doğrulanacak** (T20 önce `lab/`'da TSL örneklemesi dener); olmazsa "contain" ve kalibrasyon yok rozeti — F8b1 kabulü warp'sız yeterli) · **Hizalama** = kamera taban
+   (GPU) + kalibrasyon noktaları/çıktı çerçevesi **2B overlay'da** (T24). **Ayna** yalnız 1–3 (kamera tabanlı), Çıktı hiç aynalanmaz; yalnız önizleme (ctx.body/projektör etkilenmez).
+4. **Overlay 2B canvas** (DOM, önizleme canvas'ının üstü, `pointer-events:none`; WebGPU'ya dokunmaz): kenar alanı (`dist.bytes` → ImageData tonu), iskelet, el, kırpma
+   dikdörtgeni, yüz elipsi. Yüz elipsi **her görünümde ve her katman kapalıyken çizilir** (kapatılamaz; elips `null` ise yok). Kırpma çizimi `vision.cropRect()` ister
+   (F8a'da yok): T24 salt okunur erişimci ekler; yoksa satır "veri yok" soluk kalır (kabul bunu bekler, yalnız `cropRect` varsa çizilir). Landmark alan adları
+   (`x,y` 0..1 kamera uzayı, `visibility`) `workerCore.js`'ten **doğrulanacak** (T24 ilk adım).
+5. **Katman modeli tek kaynak** `ui/vision-model.js` (saf, DOM'suz): katmanlar `kamera, kirpma, maske, kenar, iskelet, el, yuzKoruma(kilitli)`; durum `{visible, opacity}`;
+   `scope` (`hepsi|secili|cikti`), `selected`, `view`, `mirror`, `layout`; `layerVisibility(view, scope, selected, state)` saf. Kalıcı: settings `playground.vision`
+   `{version:1, layout, mirror, scope, layers:{id:{visible,opacity}}, mask:{emaAlpha, invert}}` (proje dosyası ve geri al geçmişi **dışı**). `yuzKoruma` ne serileştirilir ne
+   yazılır. Katman seçimi node seçimini boşaltır ve tersi. Inspector katman ayarı F8b1'de **yalnız canlı uygulanabilenler**: opaklık (hepsi), Maske: yumuşatma
+   (`mask.emaAlpha`), ters çevir (`mask.invert`). Eşik/kayıpta tutma/kırpma/model/işlemci `config` donuk ve worker'a taşınır: salt-okunur gösterim "yeniden başlatma
+   gerektirir", yazılabilir hâli F8c (çağıran kullanıcıya bildirir).
+6. **Kısayollar** (`shortcuts.js`, saf eşleme; odak düzenlenebilirken ve diyalog açıkken çalışmaz): `1`–`4` görünüm, `Shift+1`–`Shift+6` katman aç/kapa (Kamera…El;
+   `code: Digit1..6`, Türkçe/Latin düzenden bağımsız), `M` ayna. `V` (Vision düzeni) **bağlanmaz** (açık soru, düzen A tek).
+7. **Ayarlar** (yeni ekran yok, tek kart): üst çubukta "Ayarlar" düğmesi → `role=dialog`, "Görünüm › Vision paneli düzeni": 4 kart (A seçili/etkin; B, C, D `disabled` + "sonra").
+
+### Dosya sahipliği (aynı dosyaya yalnız tek görev dokunur; T19a önce biter)
+| Görev | Dokunduğu dosyalar |
+|---|---|
+| T19a (hazırlık) | `src/config.js` (yalnız `ui.preview`, `ui.vision` bölümleri), `src/ui/vision-model.js` (yeni), `src/core/render/previewGeometry.js` (yeni, saf: `fitRect`, `mirrorU`), `src/ui/overlay/overlay.js` (yeni **iskelet**: `createOverlay({model, data, config}) → {element, setView, tick, stats, dispose}`, boş canvas), `src/main.js`, `src/testHooks.js`, `src/ui/app.js` (yalnız `deps` geçişi: `visionModel`, `overlay`, `visionStats`), `src/ui/styles/{preview,vision}.css` (boş) + `index.css` import satırları |
+| T20 | `src/core/render/preview.js` (yeni), `src/core/render/index.js` (`previewState` parametresi, `composite()` 4. adımda görünüm dalı), `src/ui/panels/viewport.js` (görünüm düğmeleri, ayna, meta `seg ms`, `deps.overlay.element` bağlama), `src/ui/shortcuts.js` |
+| T21 (designer) | `src/ui/styles/preview.css` (`.vp-views`, `.vp-view[aria-pressed]`, `.vp-view-key`, `.vp-mirror`, `.vp-hud`, `.vp-legend`, `.vp-chip`) |
+| T22 | `src/ui/panels/vision.js` (yeni), `src/ui/panels/vision-inspector.js` (yeni), `src/ui/panels/scene.js` (3. sekme), `src/ui/panels/inspector.js` (katman görünümüne yönlendirme), `src/ui/settings-dialog.js` (yeni), `src/ui/app.js` (yalnız "Ayarlar" düğmesi) |
+| T23 (designer) | `src/ui/styles/vision.css` (`.vz-list`, `.vz-row`, `.vz-eye`, `.vz-swatch`, `.vz-name`, `.vz-sub`, `.vz-op`, `.vz-lock`, `.vz-scope`, `.vz-dialog`, `.vz-layout-card`), `inspector.css` (yalnız `.vz-` katman bölümü) |
+| T24 | `src/ui/overlay/**` (iskelet dolar), `src/core/inputs/vision.js` (yalnız `cropRect()` salt okunur erişimci) |
+| T30 (test-engineer) | `test/unit/ui/{vision-model,preview-model,shortcuts-f8b1,overlay-model}.test.js`, `test/unit/render/preview.test.js`, `structure-f8.test.js` ekleri |
+| T31 (e2e-verifier) | `test/e2e/{preview,vision-panel}.spec.js`, `test/e2e/helpers/{preview,vision-panel}.js`, `e2e.config.js` (yalnız `preview` bölümü) |
+
+### Görevler ve sıra (tahmini süre; ADR-0025: her biri ≤ ~40 araç çağrısı, aşarsa bölünür)
+```
+T19a hazırlık: config + vision-model + geometri + overlay iskeleti + main/testHooks/app.deps (studio-dev, 30 dk)   [önce, tek başına]
+  ├─ T20  preview.js + index.js + viewport.js + shortcuts.js (studio-dev, 70 dk; GPU kısmı için önce lab spike: VideoTexture + toplamsal bileşim, 15 dk)
+  ├─ T22  Vision paneli A + Inspector katman ayarı + Ayarlar diyaloğu (studio-dev, 70 dk)
+  ├─ T24  overlay'lar (studio-dev, 40 dk; yalnız ui/overlay/** + vision.cropRect)
+  ├─ T21  önizleme stili (designer, 20 dk)       ← sınıf adları yukarıda sabit; T20/T22 ile paralel
+  └─ T23  Vision/Ayarlar stili (designer, 25 dk)
+(T20, T22, T24 paralel: dosya kesişimi yok; hepsi T19a'nın `vision-model` API'sine dayanır) → T30 birim ∥ T31 e2e (yalnız Chromium) → kapı → reviewer → T14-benzeri belgeler
+```
+Toplam ≈ 2,5–3 saat; ADR-0025 gereği F8b1 sonunda `/clear`, F8b2 ayrı kapı.
+
+**T19a API sözleşmesi:** `createVisionModel({ settings, config, onMask })` → `{ layers(), layer(id), setVisible(id, on), toggleIndex(i), setOpacity(id, v), view(), setView(v),
+mirror(), setMirror(b), scope(), setScope(s), selected(), select(id|null), layout(), setLayout(id), maskParam(k), setMaskParam(k, v), subscribe(fn), snapshot() }`;
+`config.ui.preview = { defaultView:'output', views:['simulation','mask','align','output'], keys, simCameraDim:0.35, maskTint:{ rgb:[180,140,255], alpha:0.5 },
+mirrorDefault:true, hudMs:500 }`, `config.ui.vision = { settingsKey:'playground.vision', version:1, defaultLayout:'katman', layouts:[{id:'katman',available:true},
+{id:'hat'|'mozaik'|'karisik', available:false}], scopes, layers:[{id,label,token,opacity(Kamera 0.4, Maske 0.5, Kenar 0.55, diğer 1), locked?}], overlay:{ellipseAlpha,
+lineWidthPx, pointRadiusPx, edgeAlpha, edgeRgb:[107,140,255]}, mask:{emaMin:0.05, emaMax:1, emaStep:0.01} }`. Renkler token'dan (`tokens.css`), sayılar config'te.
+
+### Kabul kriterleri (F8b1; K30–K44)
+| # | Kriter (ölçülebilir) | Test |
+|---|---|---|
+| K30 | Görünümler: `1`–`4` ve viewport düğmeleri `test.preview.view()` değerini `simulation/mask/align/output` yapar; odak metin/sayı alanındayken ve diyalog açıkken tuş etkisiz; açılış = `output`; 4 düğme `role=group` "Önizleme görünümü", `aria-pressed` tam biri true | U-PREV-1..4, U-KEY-1..4, E103 |
+| K31 | **Projektör ve güvenlik değişmez:** 4 görünümde de aynı sabit sahnede `readOutput('projector')` pikseller eşit (±0), yüz elipsi uygulanan kısma `faceDim()` aynı; boş sahne + Çıktı görünümü önizleme tüm pikseller 0 (K15 korunur); `preview.js` projektör hedefini/`outTarget`'ı içe aktarmaz | E103, U-STR-F8B1-1, U-SAFE-6 |
+| K32 | Maske görünümü (sentetik gövde, kamera kapalı): gövde merkezi önizleme pikseli = `maskTint.rgb × maskTint.alpha` ±6/kanal (sRGB kodlu), gövde dışı köşe ≤ 2; maske yokken tümü 0; `maske` opaklığı 0 → tümü 0 | E103, U-PREV-5 |
+| K33 | Kamera tabanı: sahte kamera açıkken Maske ve Simülasyon'da kamera katmanı piksel sayısı > 0, Çıktı'da 0; kamera kapalıyken Simülasyon önizlemesi = Çıktı önizlemesi (±1); `kamera` opaklığı 0 → kamera katkısı 0 | E103, U-PREV-6 |
+| K34 | Ayna: `M`/düğme `mirror()` değiştirir, ayar kalıcı; `mirrorU(u)=1−u` ve overlay x'i aynı kuralı kullanır; Çıktı görünümü ve projektör aynalanmaz (K31 piksel eşitliği ayna açıkken de) | U-GEO-1..3, U-PREV-7, E103 |
+| K35 | Vision A listesi: sekme sırası Sahne · Vision · Kütüphane; satırlar Kamera, Kırpma, Maske, Kenar alanı, İskelet, El, Yüz koruma (7); göz düğmesi `aria-pressed`; alt metin vision durumundan (`selfie · N ms`); kapa/aç `test.vision.layers()` ve overlay'ı değiştirir (E104) | U-VZ-1..4, E104 |
+| K36 | **Yüz koruma satırı kilitli:** `data-locked`, anahtar/`role=switch`/göz düğmesi yok (`aria-pressed` yok), kilit simgesi `title`="Kapatılamaz"; `Shift+7`/tıklama/`setVisible('yuzKoruma')` hiçbir şey değiştirmez; ayar kaydında anahtar yok; tüm katmanlar kapalıyken yüz elipsi overlay'ı yine çizilir | U-VZ-5..7, U-SAFE-6, E104 |
+| K37 | Katman durumu `playground.vision`'a kalıcı (yenilemede aynı); proje kanonik baytı ve geri al geçmişi değişmez (katman aç/kapa `history` artırmaz); sürüm/biçim bozuksa varsayılan + tek uyarı | U-VZ-8..9, E104 |
+| K38 | Inspector katman ayarı: katman seçilince Inspector katman görünümü (opaklık; Maske: yumuşatma `mask.emaAlpha` aralığı [0,05; 1], ters çevir `mask.invert` canlı uygulanır); düğüm seçilince katman seçimi kalkar ve tersi; salt-okunur satırlar yazılamaz | U-VZ-10..12, E104 |
+| K39 | Vision düzeni ayarı: Ayarlar diyaloğunda 4 kart, A seçili, B/C/D `disabled`; değer `playground.vision.layout='katman'`, geçersiz → `katman`; yenilemede korunur; proje dosyasında yok; Esc diyaloğu kapatır, odak geri döner | U-VZ-13, E107 |
+| K40 | Overlay: sentetik gövde + yüz → yüz elipsi merkezi `faceEllipse()` ±3 px (overlay kutusunda); kenar alanı tonlu piksel gövde sınırında > 0; gerçek hat (body.mjpeg) iskelet ≥ 11 nokta, (hand.mjpeg) 21 nokta ≤ 5 s; katman kapalı → o katman çizimi 0 (`test.overlay.stats()` katman başına çizilen öğe/piksel sayacı) | U-OV-1..6, E104 |
+| K41 | UI maliyeti (E109 F8b1): Vision sekmesi açık + 4 katman + Maske görünümü + sentetik gövde: `test.ui.stats().p95Ms` ≤ `e2e.ui.budget.uiP95Ms` (1,5), kare sayısı oranı (Maske/Çıktı) ≥ `frameRatioMin` (0,9), overlay çizim p95 ≤ 2 ms (config `ui.overlay.drawBudgetMs`; ilk ölçümle kesinleşir ve rapora yazılır) | E109 |
+| K42 | Çevrimdışı/siyah: yeni varlık ve ağ isteği 0; konsol hatası 0; saf siyah zemin (Çıktı) K15 aynen | E103, E104 |
+| K43 | Katman sınırları: `core/render/preview.js` ui/platform içe aktarmaz; `ui/overlay/**` three/WebGPU içe aktarmaz; `ui/vision-model.js` DOM/three yok; `window.studio.test` ataması yalnız main.js; `config` dışında sihirli sayı yok (renkler token'dan) | U-STR-F8B1-1..4 |
+| K44 | Regresyon: mevcut birim ve e2e yeşil (K22 çizgisi); **kasıtlı değişenler adlarıyla:** `shortcuts` eşleme tabloları, `scene` sekme sayısı (2→3) ve ilgili E60/E64 seçicileri, `testHooks` anahtar listesi (`preview`, `overlay`, `vision.layers`) | tüm koşu |
+
+### Test planı
+**Birim (`test-engineer`, T30):** U-VZ-1..13 `vision-model` (katman listesi/sırası, kilit, kalıcılık, bozuk kayıt, seçim karşılıklı dışlama, mask param aralığı/uygulama, scope) ·
+U-PREV-1..7 `layerVisibility` + görünüm durumu + `preview.js` saf yardımcıları (tint hesabı, kamera kapalı→taban 0, uniform değerleri; sahte renderer'la, `frame.test.js` kalıbı) ·
+U-GEO-1..3 `fitRect` (letterbox/pillarbox), `mirrorU` · U-KEY-1..4 `shortcutFor` (1–4, Shift+Digit `code`, düzenlenebilir/diyalog bastırma, mevcut kısayollar bozulmadı) ·
+U-OV-1..6 overlay saf dönüşümleri (uv→px, ayna, landmark bağları, elips) · U-SAFE-6 (yüz koruma yazılamaz, `config.safety` donuk) · U-STR-F8B1-1..4 (K43).
+**E2E (`e2e-verifier`, yalnız Chromium, `window.studio.test` + DOM; Electron'a dokunulmaz):** `preview.spec.js`: **E103** (1–4 tuşları + düğmeler, Maske tint pikseli K32, kamera tabanı K33 sahte kamera, ayna, projektör eşitliği K31, K15 aynen) ·
+`vision-panel.spec.js`: **E104** (Vision A: katman aç/kapa, yüz koruma kilitli, Inspector katman ayarı, overlay sayaçları; iskelet/el için body/hand fikstürü), **E107** (Vision düzeni ayarı kalıcı, yenileme, Esc) ·
+**E109 F8b1 kısmı** (K41, `preview.spec.js` içinde, ölçüm `recordMetric`). E105/E106/E108 F8b2.
+**Otomatik test edilemeyenler → kullanıcı kontrolü:** gerçek kamerada Simülasyon/Maske/Hizalama görünümlerinin okunaklılığı ve ayna yönü, Simülasyon'da kalibrasyonlu oturtma (yapıldıysa), overlay renk/çizgi beğenisi, görünüm çubuğu + Ayarlar düğmesi/diyaloğu, RTX 5070 + gerçek projektörde önizleme maliyeti.
+
+### Kütüphane adayları (ADR-0012)
+Yeni bağımlılık **yok**. Önizleme kompoziti three `three/webgpu` (`VideoTexture`, `DataTexture`, `MeshBasicNodeMaterial`; sürüm 0.181 `.d.ts`'den **doğrulanacak**), overlay Canvas 2D API (MediaPipe `DrawingUtils` gerekmez: iskelet/el bağlantı listeleri küçük sabit; `lib-scout` gerekmez). Deneme: `lab/` T20 spike (VideoTexture WebGPU + toplamsal Simülasyon + isteğe bağlı homografi örneklemesi).
+
+### Riskler (F8b1)
+- **R11 VideoTexture/gizli video:** kamera `<video>` 2×2 px `opacity:0` (config); VideoTexture karelerinin güncellenmesi ve WebGPU'da `copyExternalImageToTexture` maliyeti **doğrulanacak** (spike). Önlem: yalnız ilgili görünümde/katmanda yüklenir; olmazsa ImageBitmap yolu.
+- **R12 Varsayılan görünüm:** tasarımda Simülasyon 1. sırada; `output` varsayılanı mevcut testleri korumak içindir, kullanıcı kontrolünde teyit edilir.
+- **R13 Overlay ile GPU görünümü hizası:** letterbox (contain) hesabı iki tarafta aynı `fitRect`; dockview yeniden boyutlanmasında bir kare kayma olabilir. Önlem: overlay boyutu canvas CSS kutusundan her karede.
+- **R14 `1`–`4` kısayolu çakışması:** Inspector sayı alanları/kaydırıcılar odakta; `isEditable` ve diyalog korumaları ayrıca sınanır. `V` bağlanmaz.
+- **R15 Inspector ayar kapsamı:** Eşik/kırpma/model/işlemci yazılabilir değil (donuk config + worker); tasarımdaki bu kaydırıcılar salt-okunur. Kullanıcıya bildirilir; F8c.
+- **R16 Kırpma verisi:** `vision.cropRect()` yoksa Kırpma satırı "veri yok"; eklenirse worker/vision.js sözleşmesine dokunmaz (yalnız son kırpma kutusu).
+- **R17 Ayarlar diyaloğu:** ayrı Ayarlar ekranı tasarımı yok; tek kart + mevcut diyalog bileşenleri (kullanıcı kontrolü).
+
 ## 3. Kabul kriterleri (F8a)
 
 | # | Kriter (ölçülebilir) | Test |

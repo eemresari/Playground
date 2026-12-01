@@ -17,11 +17,12 @@
 //   2c) kalibrasyon deseni (pattern.js, ADR-0023 §6): YALNIZ otomatik kalibrasyon/gecikme ölçümü sırasında; program içeriğinin
 //      önünde, güvenlik bileşiminin gerisinde (yüz kısması desene de uygulanır); kapalıyken hiçbir şey çizmez
 //   3) güvenlik bileşimi (yüz kısması) → projektör canvas'ı (bağlıysa)
-//   4) güvenlik bileşimi → önizleme canvas'ı ("contain"; pencere gizliyse atlanır)
+//   4) güvenlik bileşimi → önizleme canvas'ı ("contain"; pencere gizliyse atlanır). Görünüm ≠ Çıktı ise (F8b1; preview.js) kamera/maske/
+//      simülasyon bileşimi çizilir; YALNIZ önizleme canvas'ı etkilenir, 3) projektör yolu aynı kalır
 // Operatör yalnız 1)–2)'yi bilir; 3)–4)'e, canvas'lara ve clearColor'a erişemez (ADR-0018 §4).
 // Döngü projektör bağlıyken onun requestAnimationFrame'iyle döner (kontrol penceresi örtülse de çıktı donmasın).
 
-import { CanvasTarget } from 'three/webgpu';
+import { CanvasTarget, Vector2 } from 'three/webgpu';
 import { createWebGPURenderer } from './renderer.js';
 import { runFrame } from './frame.js';
 import { createProgram, drawingSize } from './program.js';
@@ -32,6 +33,7 @@ import { createAssets } from './assets.js';
 import { createBody } from './body.js';
 import { createPostfx } from './postfx.js';
 import { createPattern } from './pattern.js';
+import { createPreview } from './preview.js';
 
 export { createBridge } from './bridge.js';
 export { createBody } from './body.js';
@@ -115,6 +117,9 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
   let postfx = null;
   let postfxFrames = 0;
   const pattern = createPattern();
+  // Önizleme görünümleri (F8b1): durum/kamera main.js'ten `api.preview.setSources`; ilk kullanıma dek GPU nesnesi yok
+  const preview = createPreview({ config, mask: bodySources.mask });
+  const previewPx = new Vector2();
   const context = Object.freeze({
     renderer,
     space: Object.freeze({ outAspect: () => program.outAspect }),
@@ -234,7 +239,19 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
     renderer.setCanvasTarget(previewTarget);
     if (!document.hidden && canvas.clientWidth > 0) {
       const a = syncPreviewSize();
-      safety.render(renderer, a, outAspect);
+      if (preview.isOutput) {
+        safety.render(renderer, a, outAspect);
+      } else {
+        previewTarget.getDrawingBufferSize(previewPx);
+        const drawn = preview.render(renderer, {
+          safety,
+          aspect: a,
+          outAspect,
+          pxW: Math.max(1, previewPx.x),
+          pxH: Math.max(1, previewPx.y),
+        });
+        if (!drawn) safety.render(renderer, a, outAspect); // Simülasyon, kamera yok: Çıktı ile aynı
+      }
       serviceReads('preview', canvas);
     }
   }
@@ -253,6 +270,11 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
     body,
     /** Kalibrasyon desen denetimi (dot/fill/black/off; ADR-0023 §6): yalnız kalibrasyon çalıştırıcıları için, operatöre açık değil. */
     pattern: pattern.control,
+    /**
+     * Önizleme görünümleri (F8b1): `setSources({ state() → { view, mirror, visible, opacity }, video() → <video>|null })` (main.js),
+     * `stats() → { compose, direct, plan }`. Yalnız önizleme canvas'ını etkiler; projektör yolu değişmez.
+     */
+    preview: Object.freeze({ setSources: (s) => preview.setSources(s), stats: () => preview.stats() }),
     /** Son işlemin çizildiği kare sayısı (E101: beden düğümü yokken artmaz). */
     get postfxFrames() {
       return postfxFrames;
@@ -324,6 +346,7 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
       assets.dispose();
       postfx?.dispose();
       pattern.dispose();
+      preview.dispose();
       body.dispose();
       safety.dispose();
       program.dispose();

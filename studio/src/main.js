@@ -21,7 +21,8 @@
 //               { code, message }); yalnız depoya alır, graph'a yazmaz (çağıran asset.register + setParam gönderir),
 //               status(nodeId) → { state, id, code?, message? } | null },              // ADR-0020, F6b §0.3/4, S5
 //     test?: src/testHooks.js (yalnız ?test=1 ve paketsiz derleme; `ui: { selection, stats, layout }`,
-//            `assets: { stats, videoInfo }`, `vision: { setSyntheticBody, maskStats, faceEllipse, frameAge }`,
+//            `assets: { stats, videoInfo }`, `vision: { setSyntheticBody, maskStats, faceEllipse, frameAge, layers }`,
+//            `preview: { view, setView, mirror }`, `overlay: { stats }` (F8b1),
 //            `operators: { verify }` dahil) }
 //
 // Vision hattı (F8; ADR-0021..0024): kamera (kendiliğinden açılmaz) → vision (worker) → maske/kenar alanı → gövde katmanı. Kare sırası:
@@ -59,6 +60,8 @@ import { createInspectorPanel } from './ui/panels/inspector.js';
 import { createSelection } from './ui/selection.js';
 import { createImportController } from './ui/import.js';
 import { bindShortcuts, MENU_SHORTCUTS } from './ui/shortcuts.js';
+import { createVisionModel } from './ui/vision-model.js';
+import { createOverlay } from './ui/overlay/overlay.js';
 
 const html = document.documentElement;
 
@@ -424,6 +427,31 @@ async function boot() {
     });
   }
 
+  // Vision katman modeli (F8b1; tek kaynak) ve 2B overlay iskeleti. Maske parametreleri (yumuşatma, ters çevir) canlı mask'e yazılır.
+  const visionModel = createVisionModel({
+    settings,
+    config,
+    onMask: (key, value) => {
+      mask[key] = value;
+    },
+  });
+  const overlay = createOverlay({
+    model: visionModel,
+    data: Object.freeze({ dist, vision, faceEllipse: () => faceSource.cameraEllipse, frame: () => visionFrame(), calibration }),
+    config,
+  });
+
+  // Önizleme görünümleri (F8b1, T20): renderer katman modelini ve kamera <video>'sunu okur (yalnız önizleme canvas'ı; projektör aynı)
+  r.preview.setSources({
+    state: () => ({
+      view: visionModel.view(),
+      mirror: visionModel.mirror(),
+      visible: visionModel.visibility(),
+      opacity: { kamera: visionModel.layer('kamera').opacity, maske: visionModel.layer('maske').opacity },
+    }),
+    video: () => (camera.status === 'running' ? camera.video : null),
+  });
+
   // Arayüz (Sahne görünümü A; ADR-0015). signals: köprünün salt okunur görünümü (paneller; test kancası değil).
   app = mountApp({
     root: document.getElementById('app'),
@@ -437,6 +465,9 @@ async function boot() {
     projector: projectorView,
     audio,
     selection,
+    visionModel,
+    overlay,
+    visionStats: () => vision.stats(),
     panels: {
       sahne: (d) => createScenePanel({ ...d, assetsView, importer }),
       sinyaller: createSignalsPanel,
@@ -611,7 +642,23 @@ async function boot() {
         return inst.verifyNoise((node, w, h) => renderNodeToFloat(r.renderer, node, w, h));
       },
     };
-    const hooks = installTestHooks({ store, renderer: r, bridge, audio, ui, vision: vision_, operators: operators_ });
+    vision_.layers = () => visionModel.layers();
+    const preview_ = {
+      view: () => visionModel.view(),
+      setView: (v) => visionModel.setView(v),
+      mirror: () => visionModel.mirror(),
+    };
+    const hooks = installTestHooks({
+      store,
+      renderer: r,
+      bridge,
+      audio,
+      ui,
+      vision: vision_,
+      operators: operators_,
+      preview: preview_,
+      overlay: { stats: () => overlay.stats() },
+    });
     if (hooks) studio.test = hooks;
   }
   Object.defineProperty(window, 'studio', { value: Object.freeze(studio), enumerable: true });

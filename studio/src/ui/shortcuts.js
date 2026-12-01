@@ -2,7 +2,8 @@
 //
 //   Cmd/Ctrl+Z geri al · Shift+Cmd/Ctrl+Z ya da Ctrl+Y (Mac dışı) yinele · Cmd/Ctrl+N yeni · Cmd/Ctrl+O aç ·
 //   Cmd/Ctrl+S kaydet · Shift+Cmd/Ctrl+S farklı kaydet · Delete/Backspace seçili düğümü sil · F2 yeniden adlandır ·
-//   Esc seçimi kapat.
+//   Esc seçimi kapat · `1`-`4` önizleme görünümü (Simülasyon, Maske, Hizalama, Çıktı) · `M` ayna · Shift+`1`-`6` katman aç/kapa
+//   (Kamera…El; fiziksel `Digit1..6`, klavye düzeninden bağımsız; F8b1). `V` bağlanmaz.
 // Electron'da menü hızlandırıcıları MENU_SHORTCUTS'u çağırır; sayfa onları bağlamaz (çift tetiklenme olmasın). Delete,
 // F2 ve Esc menüye bağlanmaz (Delete metin alanını çalardı; F6-plan T6): her iki platformda sayfa dinler.
 // Odak düzenlenebilir alandaysa EDIT_SHORTCUTS çalışmaz (metin alanının kendi geri alı/silmesi kalır). Bir panel olayı
@@ -11,8 +12,13 @@
 // tuşu kendi işler) seçili nesneyi siler; kaydırıcı, Kütüphane, düğme, onay kutusu, bağla diyaloğu vb. odaktayken
 // silmez. Açık diyalog varken seçim kısayolları çalışmaz (diyalog Esc'i kendi işler).
 
-/** Odak düzenlenebilir alandayken atlanan kısayollar (graph ve seçim eylemleri). */
-export const EDIT_SHORTCUTS = Object.freeze(['undo', 'redo', 'deleteSelection', 'renameSelection', 'clearSelection']);
+/** Önizleme/Vision kısayolları (F8b1): görünüm `1`-`4` (config.ui.preview.views sırası), ayna `M`, katman Shift+`1`-`6`. */
+export const VIEW_SHORTCUTS = Object.freeze(['viewSimulation', 'viewMask', 'viewAlign', 'viewOutput']);
+export const LAYER_SHORTCUTS = Object.freeze(['toggleLayer1', 'toggleLayer2', 'toggleLayer3', 'toggleLayer4', 'toggleLayer5', 'toggleLayer6']);
+export const PREVIEW_SHORTCUTS = Object.freeze([...VIEW_SHORTCUTS, 'toggleMirror', ...LAYER_SHORTCUTS]);
+
+/** Odak düzenlenebilir alandayken atlanan kısayollar (graph, seçim ve önizleme eylemleri). */
+export const EDIT_SHORTCUTS = Object.freeze(['undo', 'redo', 'deleteSelection', 'renameSelection', 'clearSelection', ...PREVIEW_SHORTCUTS]);
 
 /** Electron'da menü hızlandırıcısı olan kısayollar (electron/main.js Dosya/Düzen menüleri). */
 export const MENU_SHORTCUTS = Object.freeze(['undo', 'redo', 'newProject', 'openProject', 'saveProject', 'saveProjectAs']);
@@ -27,7 +33,7 @@ const REPEATABLE = new Set(['undo', 'redo']);
 const DELETE_SCOPE_TAGS = ['BODY', 'HTML', 'CANVAS'];
 
 /** Seçim kısayollarının diyalog açıkken çalışmadığı ad kümesi. */
-const SELECTION_SHORTCUTS = ['deleteSelection', 'renameSelection', 'clearSelection'];
+const SELECTION_SHORTCUTS = ['deleteSelection', 'renameSelection', 'clearSelection', ...PREVIEW_SHORTCUTS];
 
 const NON_TEXT_INPUTS = ['button', 'checkbox', 'radio', 'range', 'color', 'file', 'submit', 'reset', 'image'];
 
@@ -39,18 +45,31 @@ function letterOf(e) {
   return m ? m[1].toLowerCase() : '';
 }
 
+/** Rakam tuşu (0-9): önce fiziksel `code` (Digit1; AZERTY/Shift ile `key` rakam olmaz), yoksa `key`. Yoksa null. */
+function digitOf(e) {
+  const m = /^Digit([0-9])$/.exec(e.code ?? '');
+  if (m) return Number(m[1]);
+  return typeof e.key === 'string' && /^[0-9]$/.test(e.key) ? Number(e.key) : null;
+}
+
 /**
  * Klavye olayı → kısayol adı ya da null.
  * @param {{ key?: string, code?: string, metaKey?: boolean, ctrlKey?: boolean, shiftKey?: boolean, altKey?: boolean }} e
  * @param {{ isMac: boolean }} opts
  * @returns {'undo'|'redo'|'newProject'|'saveProject'|'saveProjectAs'|'openProject'|'deleteSelection'|
- *   'renameSelection'|'clearSelection'|null}
+ *   'renameSelection'|'clearSelection'|'viewSimulation'|'viewMask'|'viewAlign'|'viewOutput'|'toggleMirror'|'toggleLayer1'..'toggleLayer6'|null}
  */
 export function shortcutFor(e, { isMac }) {
   if (e.altKey) return null;
   const plain = !e.metaKey && !e.ctrlKey;
   if (plain) {
+    const d = digitOf(e);
+    if (d !== null) {
+      if (e.shiftKey) return d >= 1 && d <= LAYER_SHORTCUTS.length ? LAYER_SHORTCUTS[d - 1] : null;
+      return d >= 1 && d <= VIEW_SHORTCUTS.length ? VIEW_SHORTCUTS[d - 1] : null;
+    }
     if (e.shiftKey) return null;
+    if (letterOf(e) === 'm') return 'toggleMirror';
     if (e.key === 'Delete' || e.key === 'Backspace') return 'deleteSelection';
     if (e.key === 'F2') return 'renameSelection';
     if (e.key === 'Escape') return 'clearSelection';
@@ -80,9 +99,9 @@ export function inDeleteScope(el) {
   return !el || DELETE_SCOPE_TAGS.includes(el.tagName);
 }
 
-/** Açık diyalog var mı (role=dialog). */
+/** Açık diyalog var mı: açık <dialog> ya da role=dialog taşıyan dialog dışı öğe. */
 export function hasOpenDialog(doc = globalThis.document) {
-  return Boolean(doc?.querySelector?.('[role="dialog"]'));
+  return Boolean(doc?.querySelector?.('dialog[open], [role="dialog"]:not(dialog)')); // kapalı <dialog> DOM'da kalır, sayılmaz
 }
 
 /** Mac mi (Cmd mi Ctrl mi). */

@@ -5,8 +5,30 @@
 // Başlık "Önizleme · Çıktı" + meta `W×H · fps · ms` (DM Mono). "Yüz koruma açık" rozeti bilgi amaçlıdır: tıklanamaz,
 // hiçbir durumu değiştirmez; yüz koruma platformdadır ve kapatılamaz (ADR-0006).
 //
-// Config: `config.ui.viewport.statsMs` (meta güncelleme aralığı, ms), `config.output.virtualWidth/virtualHeight`.
+// F8b1 (T20): görünüm düğmeleri (Simülasyon/Maske/Hizalama/Çıktı; `role=group`, `aria-pressed`), Ayna düğmesi, HUD
+// (görünüm açıklaması + "Kalibrasyonsuz oturtma" rozeti), 2B overlay canvas'ı (`deps.overlay.element`) ve kısayollar
+// (`1`-`4`, `M`, Shift+`1`-`6`; shortcuts.js eşlemesi, odak düzenlenebilirken/diyalog açıkken etkisiz). Durum tek kaynaktan:
+// `deps.visionModel` (ui/vision-model.js); GPU çizimi core/render/preview.js (main.js `render.preview.setSources`).
+// Görünümler yalnız önizleme canvas'ını etkiler; projektör ve yüz koruma aynı (ADR-0006).
+//
+// Config: `config.ui.viewport.statsMs`, `config.ui.preview` (meta güncelleme aralığı, ms), `config.output.virtualWidth/virtualHeight`.
 import { el, setText } from '../dom.js';
+import { bindShortcuts, LAYER_SHORTCUTS, VIEW_SHORTCUTS } from '../shortcuts.js';
+
+/** Görünüm kimliği → { etiket, HUD açıklaması }. */
+export const VIEW_TEXT = Object.freeze({
+  simulation: { label: 'Simülasyon', hud: 'Simülasyon: kamera × projektör ışığı' },
+  mask: { label: 'Maske', hud: 'Maske: kamera + gövde maskesi' },
+  align: { label: 'Hizalama', hud: 'Hizalama: kamera + kalibrasyon' },
+  output: { label: 'Çıktı', hud: 'Çıktı: projektöre giden görüntü' },
+});
+const CHIP_TEXT = 'Kalibrasyonsuz oturtma';
+
+/** Meta metnine vision segmentasyon süresi eklenir: `… · seg 5.8 ms` (yoksa eklenmez). Saf. */
+export function metaWithSeg(meta, segMs) {
+  const p50 = segMs && Number.isFinite(segMs.p50) ? segMs.p50 : null;
+  return p50 === null ? meta : `${meta} · seg ${p50.toFixed(1)} ms`;
+}
 
 /**
  * Kare sayacı örneklerinden fps ve kare süresi (ms). Saf.
@@ -35,18 +57,50 @@ export function viewportMeta(size, rate) {
  *   projektör yüzü ya da onu döndüren işlev
  * @param {object} deps.config platform config
  * @param {{ tick(fn: (now: number) => void): () => void }} deps.ui tek UI saati
+ * @param {object | null} [deps.visionModel] F8b1: ui/vision-model.js örneği (yoksa görünüm düğmeleri kurulmaz)
+ * @param {{ element: HTMLElement, setView(v: string): void, tick(): void } | null} [deps.overlay] 2B overlay (canvas'ın üstüne)
+ * @param {(() => { segMs?: { p50: number | null } }) | null} [deps.visionStats] vision.stats() (meta `seg ms`)
  * @returns {{ element: HTMLElement, dispose(): void }}
  */
-export function createViewportPanel({ canvas, render = null, projector = null, config, ui }) {
+export function createViewportPanel({ canvas, render = null, projector = null, config, ui, visionModel = null, overlay = null, visionStats = null }) {
   const statsMs = config.ui.viewport.statsMs;
   const virtual = { w: config.output.virtualWidth, h: config.output.virtualHeight };
   const getProjector = typeof projector === 'function' ? projector : () => projector;
 
   const meta = el('span', { className: 'vp-meta' }, '—');
-  const head = el('div', { className: 'vp-head' }, el('strong', { className: 'vp-title', textContent: 'Önizleme · Çıktı' }), meta);
+  const title = el('strong', { className: 'vp-title', textContent: 'Önizleme · Çıktı' });
+  const P = config.ui.preview;
+  /** @type {Map<string, HTMLButtonElement>} */
+  const viewButtons = new Map();
+  let views = null;
+  let mirrorBtn = null;
+  if (visionModel) {
+    views = el('div', { className: 'vp-views', role: 'group', 'aria-label': 'Önizleme görünümü' });
+    for (const v of P.views) {
+      const b = el(
+        'button',
+        { type: 'button', className: 'vp-view', 'data-view': v, 'aria-pressed': 'false', onclick: () => visionModel.setView(v) },
+        VIEW_TEXT[v].label,
+        ' ',
+        el('span', { className: 'vp-view-key', textContent: P.keys[v] }),
+      );
+      viewButtons.set(v, b);
+      views.append(b);
+    }
+    mirrorBtn = el(
+      'button',
+      { type: 'button', className: 'vp-mirror', 'aria-pressed': 'false', title: 'Ayna (yalnız kamera tabanlı görünümler)', onclick: () => visionModel.setMirror(!visionModel.mirror()) },
+      'Ayna ',
+      el('span', { className: 'vp-view-key', textContent: P.keys.mirror }),
+    );
+  }
+  const head = el('div', { className: 'vp-head' }, title, ...(views ? [views, mirrorBtn] : []), meta);
   const badge = el('span', { className: 'vp-badge', textContent: 'Yüz koruma açık', title: 'Yüz koruma her zaman açıktır' });
   // Düzen için en az satır içi stil: canvas sahneyi doldurur, sahne paneli doldurur (renderer CSS kutusunu okur).
-  const stage = el('div', { className: 'vp-stage', style: 'position:relative;flex:1 1 auto;min-height:0;overflow:hidden' }, canvas, badge);
+  const legend = el('span', { className: 'vp-legend' });
+  const chip = el('span', { className: 'vp-chip', textContent: CHIP_TEXT, hidden: true });
+  const hud = el('div', { className: 'vp-hud', hidden: true }, legend, chip);
+  const stage = el('div', { className: 'vp-stage', style: 'position:relative;flex:1 1 auto;min-height:0;overflow:hidden' }, canvas, ...(overlay ? [overlay.element] : []), hud, badge);
   canvas.style.position = 'absolute';
   canvas.style.inset = '0';
   canvas.style.width = '100%';
@@ -54,9 +108,41 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
   canvas.style.display = 'block';
   const element = el('section', { className: 'vp', 'aria-label': 'Önizleme', style: 'display:flex;flex-direction:column;height:100%;min-height:0' }, head, stage);
 
+  /** Görünüm durumunu DOM'a yansıtır (model aboneliği). */
+  function syncView() {
+    if (!visionModel) return;
+    const view = visionModel.view();
+    for (const [v, b] of viewButtons) b.setAttribute('aria-pressed', String(v === view));
+    mirrorBtn.setAttribute('aria-pressed', String(visionModel.mirror()));
+    mirrorBtn.dataset.inactive = String(view === 'output');
+    setText(title, `Önizleme · ${VIEW_TEXT[view]?.label ?? view}`);
+    setText(legend, VIEW_TEXT[view]?.hud ?? '');
+    hud.hidden = view === 'output';
+    overlay?.setView?.(view);
+  }
+  const unsubscribe = visionModel ? visionModel.subscribe(syncView) : () => {};
+  syncView();
+
+  // Kısayollar: yalnız önizleme/vision adları bağlanır (diğerleri main.js'te); metin alanı/diyalog bastırması bindShortcuts'ta
+  const unbindKeys = visionModel
+    ? bindShortcuts({
+        target: globalThis.window ?? globalThis,
+        commands: {
+          ...Object.fromEntries(VIEW_SHORTCUTS.map((name, i) => [name, () => visionModel.setView(P.views[i])])),
+          toggleMirror: () => visionModel.setMirror(!visionModel.mirror()),
+          ...Object.fromEntries(LAYER_SHORTCUTS.map((name, i) => [name, () => visionModel.toggleIndex(i)])),
+        },
+      })
+    : () => {};
+
   let lastT = 0;
   let lastFrames = 0;
   const stop = ui.tick((now) => {
+    overlay?.tick?.();
+    if (visionModel) {
+      const compose = render?.preview?.stats?.().plan === 'compose' && visionModel.view() === 'simulation';
+      if (chip.hidden === compose) chip.hidden = !compose;
+    }
     if (lastT && now - lastT < statsMs) return;
     const frames = render?.frames ?? 0;
     const rate = lastT ? frameRate(frames - lastFrames, now - lastT) : null;
@@ -64,13 +150,15 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
     lastFrames = frames;
     const p = getProjector();
     const size = (p?.connected && p.size?.()) || virtual;
-    setText(meta, viewportMeta(size, rate));
+    setText(meta, metaWithSeg(viewportMeta(size, rate), visionStats?.()?.segMs));
   });
 
   return {
     element,
     dispose() {
       stop();
+      unbindKeys();
+      unsubscribe();
       // Canvas main.js'e aittir: panel kapanınca DOM'dan çıkarılır ama yok edilmez (sıfırlamada yeni panele eklenir).
       if (canvas.parentNode === stage) canvas.remove();
     },

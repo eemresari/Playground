@@ -175,7 +175,8 @@ Kod yazılmaz. Tasarımı kullanıcı seçer. Süreç: `/tasarim` skill'i.
 
 - [x] Segmentasyon, maske, kenar alanı, yüz koruma platform katmanında (F8a)
 - [x] 5 efekt operatör olarak (gommage, silhouetteGlow, neonGlitch, hologram, cyberScan) (F8a)
-- [ ] Kalibrasyon arayüzü, Vision paneli (maske katmanları) (F8b; kalibrasyon çekirdeği F8a'da)
+- [x] Önizleme görünümleri 1–4, Vision paneli A (maske katmanları), overlay'lar (F8b1)
+- [ ] Kalibrasyon arayüzü: kurulum sihirbazı, Tetikle/Sıfırla (F8b2; kalibrasyon çekirdeği F8a'da)
 - **Kabul:** F2 baseline regresyonu, yüz koruma testi, CPU/GPU noise eşleşmesi; sahte kamera videosunda el → el sinyali (F7b).
   Kullanıcı: gerçek kamera + projektör.
 - **Plan:** `docs/phases/F8-plan.md` (F8a görevleri T0–T15a, kabul K1–K24, test kimlikleri U-CAM/U-VIS/U-MASK/U-DIST/U-FACE/
@@ -189,7 +190,7 @@ Kod yazılmaz. Tasarımı kullanıcı seçer. Süreç: `/tasarim` skill'i.
     T7a köprü + silhouetteGlow, T15a e2e altyapısı → dalga 2: T7b gommage ∥ T7c 3 efekt ∥ T8 hand/pose ∥ T10 kalibrasyon çalıştırıcı
     ∥ T9a entegrasyon → T9b → T11 birim ∥ T12 e2e → kapı → T13 inceleme → T14 belgeler.
   - **F8b (arayüz, ~4,5 saat), ADR-0025 gereği iki kapı:**
-    - **F8b1 (~2,5 saat):** T20 Önizleme görünümleri 1–4 ∥ T21 stil, T22 Vision paneli A (+ düzen ayarı altyapısı; B/C/D
+    - [x] **F8b1 (~2,5 saat, onaylandı 2026-12-01):** T20 Önizleme görünümleri 1–4 ∥ T21 stil, T22 Vision paneli A (+ düzen ayarı altyapısı; B/C/D
       sonra) ∥ T23 stil, T24 overlay'lar. E2E yalnız Chromium (Electron'a dokunmuyor).
     - **F8b2 (~2 saat):** T25 Kurulum sihirbazı 1 ∥ T26 stil, T27 Tetikle/Sıfırla + Inspector grup başlıkları.
       Kamera/projektör seçimi Electron'a dokunduğu için kapıda Electron projesi bir kez.
@@ -296,6 +297,14 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
   bırakma alanı 178 → 82 px). ADR-0020 içi uygulama ayrıntıları teyitli (rapor). Açık: Windows (H.264, rename/antivirüs,
   paketli `varlik://`/Draco, Explorer bırakma, 1–2 GB), model ışığı beğenisi, E85 bir kez "Execution context was
   destroyed" (kaynak eşzamanlı değişirken; kapıda geçti), depo çöp toplaması ve "varlıklarla dışa aktar" ayrı iş.
+- _F8b1 (2026-12-01, onaylandı):_ Plan `docs/phases/F8-plan.md` §2.1 (T19a–T31, K30–K44). Birim 1485/1485; e2e Chromium
+  89 geçti / 2 düştü / 2 skip (yeni 13 senaryo yeşil). Düşenler F8b1 dışı: E96 kalibrasyon `x0` 567/564,5 (sınır 2 px) main'de
+  de aynı sayılarla düşüyor (F8a'dan); E89 gommage bandı flaky (tek başına geçer). Overlay çizim p95 0,1–0,2 ms (bütçe 2),
+  UI p95 0,3–0,4 ms, FPS Çıktı/Maske 60/60, Maske tint 90,70,127 (beklenen 90,70,127,5), iskelet 22 nokta ~0,7 s, el 21 ~0,8 s.
+  Önizleme kamera tabanı `contain` (warp yok, rozet). İncelemede kritik bulgu (kapalı `<dialog>` kısayolları öldürüyordu)
+  düzeltildi. Kasıtlı sözleşme değişiklikleri: K18 `safety.render` sayısı 2→3 + preview.js kontrolü, kısayol tabloları, sol
+  panel 3 sekme. Açık: Çıktı görünümünde kamera uzaylı overlay'lar, Vision kapsamı (seçili/çıktı) yorumu, efektsiz kenar
+  katmanı boş, küçük inceleme bulguları (kare başı ayırma, rt dispose, Esc katman seçimi, p95 kopyası, `edgeAlpha`).
 - _F8a (2026-12-01, onaylandı):_ Rapor `docs/phases/F8a-rapor.md`. Birim 1405/1406 (düşen U-PERF K12 yalnız tam paralel
   koşuda, tek başına p95 0,36 / 2 ms), e2e son koşu Chromium 19/19 + Electron 6/6 (vision/el/beden/sinyal). Vision
   worker'da (ADR-0024; T1: ana iş parçacığında 120 Hz oran 0,61): FPS oranı 1,00 (60/60, 120/120), seg/poz/el p50

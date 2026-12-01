@@ -1,16 +1,17 @@
-// scene.js: sol panel (dock kimliği `sahne`), Sahne A tasarımı (docs/design/kaynak/sahne/Main.dc.html). İki hap sekme:
-// Sahne (Outliner) ve Kütüphane (library.js gömülü). Outliner `object` düğümlerini üstteki önce listeler; seç, yeniden
+// scene.js: sol panel (dock kimliği `sahne`), Sahne A tasarımı (docs/design/kaynak/sahne/Main.dc.html). Üç hap sekme (F8b1):
+// Sahne (Outliner), Vision (vision.js; `visionModel` verilmişse) ve Kütüphane (library.js gömülü). Outliner `object` düğümlerini üstteki önce listeler; seç, yeniden
 // adlandır (node.rename), sürükle-bırak sırala (node.move), Delete ile sil (node.remove). Tüm yazımlar graph komutu
 // (ADR-0017; geri al'a girer); seçim arayüz durumudur (graph'ta değil). Canlı güncelleme T2'nin UI saatinden (ui.tick).
 // Stil T1'in: yalnız sınıf + ARIA. Saf mantık: ../outliner-model.js.
 //
 // Seçici sözleşmesi: listbox "Sahne nesneleri", öğe role=option + aria-selected + data-node-id; sekmeler role=tab
-// "Sahne" / "Kütüphane".
+// "Sahne" / "Vision" / "Kütüphane".
 //
 // Beklenen config (T6 src/config.js `ui` bölümüne taşır):
 //   ui.outliner { maxDots, dropTiePx }, ui.signalColors { <operatör>: '<token adı>' }, ui.library { returnToScene }
 import { el } from '../dom.js';
 import { createLibraryPanel } from './library.js';
+import { createVisionPanel } from './vision.js';
 import { outlinerWarning } from '../assets-model.js';
 import {
   outlinerRows, sceneTitle, displayIds, moveIndexFor, gapFromPointer, dropIndicator, sanitizeName, uniqueName,
@@ -57,9 +58,11 @@ function icon(type) {
  * @param {{ size(): { width: number, height: number } }} [deps.output] çıktı çözünürlüğü; verilmezse config.output sanal boyutu
  * @param {{ status(nodeId: string): object|null, readonly revision: number }} [deps.assetsView] varlık durumu (F6b S5): Outliner uyarı ışığı
  * @param {object} [deps.importer] createImportController sonucu (Kütüphane bırakma alanı)
+ * @param {object} [deps.visionModel] F8b1: verilirse Sahne · Vision · Kütüphane (3 sekme); yoksa 2
+ * @param {() => object} [deps.visionStats] vision.stats() (Vision alt metinleri)
  * @returns {{ element: HTMLElement, dispose(): void, onShow(): void, startRename(id?: string): void, showLibrary(focus?: boolean): void, showScene(): void }}
  */
-export function createScenePanel({ store, registry, selection, config, platform, ui, audio, output, assetsView = null, importer = null }) {
+export function createScenePanel({ store, registry, selection, config, platform, ui, audio, output, assetsView = null, importer = null, visionModel = null, visionStats = null }) {
   const C = config.ui;
   const cfg = {
     maxDots: C.outliner.maxDots,
@@ -76,7 +79,10 @@ export function createScenePanel({ store, registry, selection, config, platform,
   // --- iskelet ---------------------------------------------------------------------------------------------------------
   const tabScene = el('button', { type: 'button', className: 'tab', role: 'tab', id: 'sol-tab-sahne', 'aria-controls': 'sol-panel-sahne' }, 'Sahne');
   const tabLib = el('button', { type: 'button', className: 'tab', role: 'tab', id: 'sol-tab-kutuphane', 'aria-controls': 'sol-panel-kutuphane' }, 'Kütüphane');
-  const tablist = el('div', { className: 'tabs', role: 'tablist', 'aria-label': 'Sol panel' }, tabScene, tabLib);
+  const tabVision = visionModel
+    ? el('button', { type: 'button', className: 'tab', role: 'tab', id: 'sol-tab-vision', 'aria-controls': 'sol-panel-vision' }, 'Vision')
+    : null;
+  const tablist = el('div', { className: 'tabs', role: 'tablist', 'aria-label': 'Sol panel' }, tabScene, tabVision, tabLib);
 
   const meta = el('span', { className: 'outliner-meta' });
   const listbox = el('div', { className: 'outliner-list', role: 'listbox', tabindex: '0', 'aria-label': 'Sahne nesneleri' });
@@ -93,35 +99,40 @@ export function createScenePanel({ store, registry, selection, config, platform,
   });
   const libPane = el('div', { className: 'tabpanel', role: 'tabpanel', id: 'sol-panel-kutuphane', 'aria-labelledby': 'sol-tab-kutuphane', hidden: true }, library.element);
 
+  const visionPanel = visionModel ? createVisionPanel({ visionModel, visionStats, selection, config, ui }) : null;
+  const visionPane = visionPanel
+    ? el('div', { className: 'tabpanel', role: 'tabpanel', id: 'sol-panel-vision', 'aria-labelledby': 'sol-tab-vision', hidden: true }, visionPanel.element)
+    : null;
+
   const footAudio = el('span', { className: 'panel-foot-line', dataset: { line: 'audio' } });
   const footOut = el('span', { className: 'panel-foot-line', dataset: { line: 'output' } });
   const foot = el('div', { className: 'panel-foot' }, footAudio, footOut);
 
-  const element = el('aside', { className: 'panel panel-left' }, tablist, scenePane, libPane, foot);
+  const element = el('aside', { className: 'panel panel-left' }, tablist, scenePane, visionPane, libPane, foot);
 
   // --- sekmeler --------------------------------------------------------------------------------------------------------
   let tab = 'scene';
+  const tabs = [['scene', tabScene, scenePane], ...(tabVision ? [['vision', tabVision, visionPane]] : []), ['library', tabLib, libPane]];
   function setTab(name, { focusSearch = false } = {}) {
     tab = name;
-    const isScene = name === 'scene';
-    tabScene.setAttribute('aria-selected', String(isScene));
-    tabLib.setAttribute('aria-selected', String(!isScene));
-    tabScene.tabIndex = isScene ? 0 : -1;
-    tabLib.tabIndex = isScene ? -1 : 0;
-    scenePane.hidden = !isScene;
-    libPane.hidden = isScene;
-    if (!isScene) {
+    for (const [n, btn, pane] of tabs) {
+      const on = n === name;
+      btn.setAttribute('aria-selected', String(on));
+      btn.tabIndex = on ? 0 : -1;
+      pane.hidden = !on;
+    }
+    if (name === 'library') {
       library.onShow();
       if (focusSearch) library.focusSearch();
-    }
+    } else if (name === 'vision') visionPanel.onShow();
   }
-  tabScene.addEventListener('click', () => setTab('scene'));
-  tabLib.addEventListener('click', () => setTab('library'));
+  for (const [n, btn] of tabs) btn.addEventListener('click', () => setTab(n));
   tablist.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const next = tab === 'scene' ? 'library' : 'scene';
-    setTab(next);
-    (next === 'scene' ? tabScene : tabLib).focus();
+    const i = tabs.findIndex(([n]) => n === tab);
+    const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+    setTab(next[0]);
+    next[1].focus();
     e.preventDefault();
   });
   addBtn.addEventListener('click', () => setTab('library', { focusSearch: true }));
@@ -414,6 +425,7 @@ export function createScenePanel({ store, registry, selection, config, platform,
       if (disposed) return;
       disposed = true;
       for (const d of disposers) d();
+      visionPanel?.dispose();
       library.dispose();
       element.replaceChildren();
     },
