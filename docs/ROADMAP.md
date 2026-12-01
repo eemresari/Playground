@@ -129,9 +129,21 @@ Kod yazılmaz. Tasarımı kullanıcı seçer. Süreç: `/tasarim` skill'i.
 
 ## F7: Sinyaller ve bağlama (MVP)
 
-- [ ] Ses analizi (mikrofon + dosya), el/poz (MediaPipe), LFO
-- [ ] Parametreyi bağlama: aralık, yumuşatma, eğri, ters çevirme
+- [x] Ses analizi (mikrofon + dosya), LFO (el/poz → F7b)
+- [x] Parametreyi bağlama: aralık, yumuşatma, eğri, ters çevirme (motor; tasarımlı "+ Bağla" menüsü F6)
 - **Kabul:** Sentetik ses (2 Hz bas darbesi) → bağlı parametre aynı ritimde değişir. Sahte kamera videosunda el → el sinyali var.
+- **Plan (çekirdek tur, arayüzsüz):** `docs/phases/F7-plan.md`, rapor `docs/phases/F7-rapor.md` (görevler T0–T8, kabul kriterleri K1–K19, test kimlikleri
+  U-SIG/U-LFO/U-AUD/U-EL-MIC/U-STR, E45–E55). Karar: ADR-0019 Girdi sağlayıcıları ve sinyal değerlendirme
+  (Kabul, gece özerk yetkiyle; sabah teyit). Dal `faz/07-sinyal-cekirdegi`, ~2 saat.
+  - Dalga 1 (paralel): T1 bağlama motoru + köprü (`studio-dev` opus) ∥ T2 `lfo` + `audio` operatörleri + saf ses
+    öznitelikleri (`operator-author`) ∥ T3 ses sağlayıcısı + realtime-bpm-analyzer + Electron mikrofon izni + fikstür
+    (`studio-dev`) → T4 entegrasyon (`main.js`, config, `window.studio.inputs.audio`, teknik kabuk düğmeleri)
+  - Dalga 2: T5 birim (`test-engineer`) ∥ T6 e2e (`e2e-verifier`) → kapı koşusu → T7 inceleme → T8 belgeler
+  - İlkeler: store yalnız taban değer; çözülmüş değer köprüde, geçmişe/otomatik kayda girmez; sinyal yok/izin reddi →
+    taban değer; ses kaynağı proje durumunda değil, kendiliğinden açılmaz; worklet `?url` ile ('self' CSP).
+  - Kapsam dışı: **F7b** el/poz (MediaPipe, 1€ filtresi; kamera hattı F8 ile ortak), "+ Bağla" menüsü ve kaynak
+    seçici (F6 tasarımı), telefon sinyali, butterchurn.
+- [ ] **F7b:** el/poz sinyalleri (sahte kamera videosunda el → el sinyali), F8 kamera hattıyla birlikte.
 
 ## F8: Beden efektleri + kalibrasyon taşıma (MVP)
 
@@ -192,3 +204,11 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
   bağlantı sırası, paketlide loopback origin kapalı, üretimde CSP, kapanış hatasında pencere kapanır; E42 anahtar
   listesi. ADR'den sapmalar F5-rapor'da. Açık: test kancası kodu üretim paketinde (çalışma anında kapalı) → F6;
   kaydedilmemiş değişiklik onayı → F6; yüz kaynağı F5'te sentetik, canlı yüz F8'de.
+- _F7 çekirdeği (2026-12-01 07:30, gece özerk yetkiyle onaylandı, sabah teyit):_ Birim 381/381, e2e 63/63 (Chromium +
+  Electron, 3 kasıtlı atlanan, 4,4 dk). Sentetik 2 Hz bas → bağlı opaklık 2,00 Hz (çözülmüş değer ve piksel, iki
+  projede); BPM 120 (Electron üretim modu, CSP altında worklet); LFO → x 2,00 Hz; yüz oranı ses bağlıyken 0,152;
+  köprü kare başı p95 0,1 ms (bütçe 0,5); ses açık/kapalı kare oranı ~1,0. Electron yalnız mikrofon iznine evet der
+  (testte fake-ui bayrağı izin işleyicisini atladığı için Electron'da kaldırıldı). Düzeltilenler (1 tur): ses
+  kaynakları arası yarış, dosya boyut/süre/tür sınırı, operatöre salt okunur ses cephesi, sayı olmayan hedef savunması,
+  kaynak kaybı izleme, boş aralık reddi. Açık: düzeltme turunda ses e2e'leri bir kez 8 testte boş girdiyle düştü,
+  tekrarında ve kapıda geçti (eşzamanlı oturum/ses aygıtı şüphesi, doğrulanmadı); F7b el/poz; tasarımlı bağlama F6.

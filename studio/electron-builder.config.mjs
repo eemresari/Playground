@@ -23,7 +23,7 @@ export default {
     'src/config.js',
     'dist/**/*', // vite çıktısı: index.html, projector.html, assets
     // node_modules: ana sürecin çalışma anı bağımlılığı yok. Tarayıcı tarafı paketleri Vite ile dist/ içine gömülüdür.
-    '!node_modules/{three,immer,valibot}{,/**}',
+    '!node_modules/{three,immer,valibot,realtime-bpm-analyzer}{,/**}',
   ],
   asar: true,
   mac: {
@@ -31,6 +31,8 @@ export default {
     target: [{ target: 'dir' }],
     extendInfo: {
       CFBundleDisplayName: shell.appName,
+      // Mikrofon izin istemi metni (ADR-0019 §4). Yoksa macOS paketli uygulamada sessizce reddeder.
+      NSMicrophoneUsageDescription: 'Projeksiyon Stüdyosu, görüntüyü sese tepki verecek şekilde çalıştırmak için mikrofonu kullanır.',
     },
     // Geliştirici sertifikası yok (ADR-0014). Info.plist değişince Electron'un imzası geçersiz olur ve Apple Silicon
     // süreci öldürür (SIGTRAP) → ad-hoc imza ('-'). Ad-hoc + hardened runtime kitaplık doğrulamasında takılır → kapalı.

@@ -3,7 +3,7 @@
 // projektör), önizleme canvas'ı, düğüm listesi ve seçili düğümün parametre girdileri (operatör belirtiminden + ortak
 // `opacity`). Stil index.html'de. Graph'a yalnız store.dispatch ile yazar; durum store aboneliğiyle yansıtılır.
 //
-// Saf yardımcılar (parseParamInput, titleFor) DOM'suzdur, Vitest ile sınanabilir.
+// Saf yardımcılar (parseParamInput, parseRangeInput, titleFor) DOM'suzdur, Vitest ile sınanabilir.
 
 /**
  * Girdi metni → parametre değeri (belirtime göre). Sayı aralığa kıstırılır.
@@ -35,6 +35,18 @@ export function parseParamInput(spec, raw) {
   }
 }
 
+/**
+ * Bağlantı aralığı kutusu metni → sayı. Boş/boşluk ya da sayı değil → null (Number('') 0 olurdu). Ondalık virgül kabul.
+ * @param {string} raw
+ * @returns {number | null}
+ */
+export function parseRangeInput(raw) {
+  const s = String(raw ?? '').trim().replace(',', '.');
+  if (s === '') return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
 /** Pencere başlığı: `<proje adı> · Projeksiyon Stüdyosu`. */
 export function titleFor(state, ui) {
   return `${state.meta.name}${ui.titleSeparator}${ui.appTitle}`;
@@ -60,10 +72,11 @@ function el(tag, props = {}, ...children) {
  * @param {Record<string, () => unknown>} o.commands undo, redo, newProject, openProject, saveProject, saveProjectAs
  * @param {() => ({ open(): unknown, close(): unknown, connected: boolean, message?: string } | null)} o.projector
  *   renderer hazır olunca projektör yüzü (o zamana dek null)
+ * @param {object} [o.audio] ses sağlayıcısı (core/inputs/audio.js): useMic, useFile, stop, status, source, subscribe
  * @returns {{ canvas: HTMLCanvasElement, status(msg: string, level?: 'info'|'warn'|'error'): void, refresh(): void,
  *   readonly selected: string|null, dispose(): void }}
  */
-export function createShell({ root, store, config, commands, projector }) {
+export function createShell({ root, store, config, commands, projector, audio = null }) {
   const ui = config.ui;
   let selected = null; // seçili düğüm kimliği (arayüz durumu, graph'ta değil)
   let statusTimer = null;
@@ -85,6 +98,41 @@ export function createShell({ root, store, config, commands, projector }) {
     if (r.ok) select(r.id);
     else status(`Eklenemedi: ${r.error.message}`, 'error');
   });
+  const addTyped = (operator) => {
+    const r = store.dispatch({ type: 'node.add', operator });
+    if (r.ok) select(r.id);
+    else status(`Eklenemedi: ${r.error.message}`, 'error');
+  };
+  const lfoBtn = btn('LFO ekle', 'Sinyal olarak LFO ekle', () => addTyped(ui.addLfoOperator));
+  const audioBtn = btn('Ses ekle', 'Sinyal olarak ses ekle', () => addTyped(ui.addAudioOperator));
+
+  // Ses kaynağı (kurulum ayarı, projede değil; kendiliğinden başlamaz)
+  const fileInput = el('input', { type: 'file', accept: 'audio/*', hidden: true });
+  fileInput.addEventListener('change', () => {
+    const f = fileInput.files?.[0];
+    fileInput.value = '';
+    if (f && audio) reportAudio(audio.useFile(f)); // boyut/tür sağlayıcıda denetlenir (config.inputs.audio)
+  });
+  /** Başlatma sonucu başarısızsa (iptal değil) iletisini durum satırına yazar. */
+  const reportAudio = (p) =>
+    Promise.resolve(p).then((r) => {
+      if (r && !r.ok && !r.canceled && r.error?.message) status(r.error.message, 'error');
+    });
+  const micBtn = btn('Ses: Mikrofon', 'Mikrofonu ses kaynağı yap', () => audio && reportAudio(audio.useMic()));
+  const fileBtn = btn('Ses: Dosya…', 'Ses dosyasını kaynak yap', () => fileInput.click());
+  const stopBtn = btn('Ses: Durdur', 'Ses kaynağını bırak', () => audio?.stop());
+  const audioStatusEl = el('span', { className: 'audio-status', role: 'status' });
+  const SRC = { none: 'kaynak yok', mic: 'mikrofon', file: 'dosya' };
+  const STAT = { off: 'kapalı', starting: 'başlıyor…', running: 'çalışıyor', denied: 'izin verilmedi', error: 'hata' };
+  function syncAudio() {
+    if (!audio) return;
+    const off = audio.status === 'off';
+    stopBtn.disabled = off;
+    const text = off ? 'Ses: kapalı' : `Ses: ${SRC[audio.source] ?? audio.source}, ${STAT[audio.status] ?? audio.status}`;
+    if (audioStatusEl.textContent !== text) audioStatusEl.textContent = text;
+    audioStatusEl.dataset.status = audio.status;
+  }
+
   const statusEl = el('span', { className: 'status', role: 'status' });
   const bar = el(
     'header',
@@ -95,7 +143,8 @@ export function createShell({ root, store, config, commands, projector }) {
       btn('Kaydet', 'Kaydet (Cmd/Ctrl+S)', () => commands.saveProject()),
       btn('Farklı kaydet…', 'Farklı kaydet (Shift+Cmd/Ctrl+S)', () => commands.saveProjectAs())),
     el('div', { className: 'group' }, undoBtn, redoBtn),
-    el('div', { className: 'group' }, addBtn),
+    el('div', { className: 'group' }, addBtn, lfoBtn, audioBtn),
+    audio ? el('div', { className: 'group' }, micBtn, fileBtn, stopBtn, audioStatusEl, fileInput) : null,
     el('div', { className: 'group' }, projBtn),
     statusEl,
   );
@@ -230,7 +279,106 @@ export function createShell({ root, store, config, commands, projector }) {
     } else {
       rows.push(el('p', { className: 'hint', textContent: `"${node.type}" operatörü yüklü değil; düğüm korunuyor, düzenlenemez.` }));
     }
-    inspector.replaceChildren(el('h3', { textContent: node.name }), ...rows);
+    bindSig = null;
+    bindBox = el('div', { className: 'bind' });
+    inspector.replaceChildren(el('h3', { textContent: node.name }), ...rows, bindBox);
+    renderBind(state);
+  }
+
+  // --- bağlantılar (teknik kabuk; F6'da "+ Bağla" menüsü) ----------------------------------------------------------
+  let bindBox = null;
+  let bindSig = null; // son kurulan bağlama bölümünün imzası: değişmedikçe form korunur
+
+  /** Bağlanabilir (bindable sayı) hedef parametreler: [anahtar, belirtim]. */
+  function bindTargets(node) {
+    const specs = store.registry.specs(node.type) ?? {};
+    return Object.entries(specs).filter(([, s]) => s.type === 'number' && s.bindable !== false);
+  }
+
+  /** Kaynak seçenekleri: sinyal düğümlerinin çıkışları (kendisi hariç). */
+  function bindSources(state, node) {
+    const out = [];
+    for (const id of state.order) {
+      const n = state.nodes[id];
+      if (n.kind !== 'signal' || id === node.id) continue;
+      const outs = store.registry.entry(n.type)?.outputs ?? {};
+      for (const [key, o] of Object.entries(outs)) out.push({ id, key, label: `${n.name} · ${o.label ?? key}` });
+    }
+    return out;
+  }
+
+  function connLabel(state, c) {
+    const f = state.nodes[c.from.node];
+    const t = state.nodes[c.to.node];
+    const fo = f ? store.registry.entry(f.type)?.outputs?.[c.from.output]?.label ?? c.from.output : c.from.output;
+    const tp = t ? store.registry.specs(t.type)?.[c.to.param]?.label ?? c.to.param : c.to.param;
+    return `${f?.name ?? '?'} · ${fo} → ${t?.name ?? '?'} · ${tp} [${c.map.range[0]}…${c.map.range[1]}]`;
+  }
+
+  function renderBind(state) {
+    const node = selected && state.nodes[selected];
+    if (!node || !bindBox) return;
+    const conns = Object.values(state.connections).filter((c) => c.from.node === node.id || c.to.node === node.id);
+    const targets = bindTargets(node);
+    const sources = bindSources(state, node);
+    const sig = JSON.stringify([node.id, targets.map(([k]) => k), sources.map((s) => `${s.id}:${s.key}:${s.label}`), conns.map((c) => [c.id, c.map])]);
+    if (sig === bindSig) return;
+    bindSig = sig;
+    const children = [el('h3', { textContent: 'Bağlantılar' })];
+    for (const c of conns) {
+      children.push(
+        el('div', { className: 'row conn', dataset: { conn: c.id } },
+          el('span', { textContent: connLabel(state, c) }),
+          el('button', {
+            type: 'button',
+            textContent: 'Kaldır',
+            onclick: () => {
+              const r = store.dispatch({ type: 'connection.remove', id: c.id });
+              if (!r.ok) status(`Kaldırılamadı: ${r.error.message}`, 'error');
+            },
+          })),
+      );
+    }
+    if (!conns.length) children.push(el('p', { className: 'hint', textContent: 'Bağlantı yok.' }));
+    if (targets.length && sources.length) {
+      const paramSel = el('select', { name: 'bind-param' }, ...targets.map(([k, s]) => el('option', { value: k, textContent: s.label })));
+      const srcSel = el('select', { name: 'bind-source' }, ...sources.map((s, i) => el('option', { value: String(i), textContent: s.label })));
+      const num = (name) => el('input', { type: 'number', name, step: 'any' });
+      const lo = num('bind-min');
+      const hi = num('bind-max');
+      const fillRange = () => {
+        const spec = store.registry.specs(node.type)[paramSel.value];
+        lo.value = String(spec.min);
+        hi.value = String(spec.max);
+      };
+      paramSel.addEventListener('change', fillRange);
+      fillRange();
+      children.push(
+        el('label', { className: 'row' }, el('span', { textContent: 'Hedef' }), paramSel),
+        el('label', { className: 'row' }, el('span', { textContent: 'Kaynak' }), srcSel),
+        el('label', { className: 'row' }, el('span', { textContent: 'Aralık: en az' }), lo),
+        el('label', { className: 'row' }, el('span', { textContent: 'Aralık: en çok' }), hi),
+        btn('Bağla', 'Seçili kaynağı bu parametreye bağla', () => {
+          const src = sources[Number(srcSel.value)];
+          const a = parseRangeInput(lo.value);
+          const b = parseRangeInput(hi.value);
+          if (!src || a === null || b === null) {
+            status('Aralık boş olamaz ve sayı olmalı', 'error');
+            return;
+          }
+          const r = store.dispatch({
+            type: 'connection.add',
+            from: { node: src.id, output: src.key },
+            to: { node: node.id, param: paramSel.value },
+            map: { range: [a, b] },
+          });
+          if (!r.ok) status(`Bağlanamadı: ${r.error.message}`, 'error');
+        }),
+      );
+    } else if (targets.length) {
+      children.push(el('p', { className: 'hint', textContent: 'Bağlamak için önce LFO ya da Ses ekle.' }));
+    }
+    bindBox.replaceChildren(...children);
   }
 
   function syncInspector(state) {
@@ -251,6 +399,7 @@ export function createShell({ root, store, config, commands, projector }) {
     const key = selected ? `${selected}:${state.nodes[selected].type}` : null;
     if (force || key !== fieldsFor) buildInspector(state);
     syncInspector(state);
+    renderBind(state);
     undoBtn.disabled = !store.canUndo;
     redoBtn.disabled = !store.canRedo;
     const title = titleFor(state, ui);
@@ -269,6 +418,10 @@ export function createShell({ root, store, config, commands, projector }) {
   }
 
   disposers.push(store.subscribe(({ state, origin }) => render(state, origin === 'load')));
+  if (audio) {
+    disposers.push(audio.subscribe(syncAudio));
+    syncAudio();
+  }
   const poll = setInterval(syncProjector, config.output.pollMs);
   disposers.push(() => clearInterval(poll));
   render(store.state, true);

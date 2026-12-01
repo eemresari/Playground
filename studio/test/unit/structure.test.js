@@ -173,3 +173,106 @@ describe('U-BOUND (K3) katman sınırları', () => {
     expect(v).toEqual([]);
   });
 });
+
+// F7 (ADR-0019, K18) U-STR: sinyal çekirdeği, girdi sağlayıcıları ve sinyal operatörleri için katman kuralları.
+describe('U-STR (F7, K18) sinyal katmanları', () => {
+  const BPM_PKG = /^realtime-bpm-analyzer(\/|$)/;
+  const DOM = /\b(window|document|localStorage|sessionStorage|location|HTMLElement|HTMLCanvasElement|requestAnimationFrame|cancelAnimationFrame|indexedDB)\b/;
+
+  it('F7 U-STR-0 taranan kümeler boş değil (tarama boşa geçmez)', () => {
+    expect(inDir('src/core/signals').length).toBeGreaterThanOrEqual(3);
+    expect(inDir('src/core/inputs').length).toBeGreaterThanOrEqual(2);
+    expect(inDir('src/operators/lfo').length).toBeGreaterThanOrEqual(2);
+    expect(inDir('src/operators/audio').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('F7 U-STR-1 core/signals: yalnız kendi klasörü (paket, three, DOM, Web Audio, node:* yok)', () => {
+    const files = inDir('src/core/signals');
+    const v = violations(files, ({ spec, resolved }) => {
+      if (spec === null) return 'değişken belirteç';
+      if (resolved === null) return `paket yasak: ${spec}`;
+      return isUnder(resolved, 'src/core/signals') ? null : `izinli olmayan modül: ${resolved}`;
+    });
+    expect(v).toEqual([]);
+    const bad = files.filter((f) => DOM.test(strip(read(f)).bare) || /\b(navigator|AudioContext|performance)\b/.test(strip(read(f)).bare));
+    expect(bad.map(relStudio)).toEqual([]);
+  });
+
+  it('F7 U-STR-2a core/inputs/features.js saf: içe aktarma yok, DOM/Web Audio/navigator globali yok', () => {
+    const f = join(studioRoot, 'src/core/inputs/features.js');
+    expect(importSpecifiers(strip(read(f)).code)).toEqual([]);
+    const { bare } = strip(read(f));
+    expect(bare).not.toMatch(DOM);
+    expect(bare).not.toMatch(/\b(navigator|AudioContext|performance)\b/);
+  });
+
+  it('F7 U-STR-2b core/inputs: yalnız kendi klasörü ve (yalnız audio.js) realtime-bpm-analyzer; three/platform/ui/electron/operators yok', () => {
+    const files = inDir('src/core/inputs');
+    const v = violations(files, ({ file, spec, resolved }) => {
+      if (spec === null) return 'değişken belirteç';
+      if (resolved === null) {
+        if (file === 'src/core/inputs/audio.js' && BPM_PKG.test(spec)) return null;
+        return `paket yasak: ${spec}`;
+      }
+      return isUnder(resolved, 'src/core/inputs') ? null : `izinli olmayan modül: ${resolved}`;
+    });
+    expect(v).toEqual([]);
+  });
+
+  it('F7 U-STR-2c core/inputs/audio.js: DOM globali yok; Web Audio ve mediaDevices yalnız enjekte edilir (varsayılan globalThis üzerinden)', () => {
+    const { bare } = strip(read(join(studioRoot, 'src/core/inputs/audio.js')));
+    expect(bare).not.toMatch(DOM);
+    // Çıplak `navigator`/`AudioContext` ya da `new AudioContext(` yok: yalnız globalThis.navigator / globalThis.AudioContext varsayılanı
+    const noDefaults = bare.replace(/globalThis\.navigator\b/g, '').replace(/globalThis\.AudioContext\b/g, '');
+    expect(noDefaults).not.toMatch(/\bnavigator\b/);
+    expect(noDefaults).not.toMatch(/\bAudioContext\b/);
+    expect(bare).not.toMatch(/\bnew\s+(Webkit)?AudioContext\b/);
+  });
+
+  it('F7 U-STR-2d realtime-bpm-analyzer yalnız core/inputs/audio.js\'te (src, electron, scripts altında başka dosya içe aktarmaz) ve dinamik içe aktarılır', () => {
+    const files = ['src', 'electron', 'scripts'].flatMap(inDir);
+    const holders = [];
+    for (const f of files) {
+      if (importSpecifiers(strip(read(f)).code).some((x) => x.spec && BPM_PKG.test(x.spec))) holders.push(relStudio(f));
+    }
+    expect(holders).toEqual(['src/core/inputs/audio.js']);
+    // Üst düzey (statik) import yok: Node birim testleri ve ilk yükleme kütüphaneyi çekmez
+    expect(strip(read(join(studioRoot, 'src/core/inputs/audio.js')).replace(/^\s*import\(.*$/gm, '')).code).not.toMatch(
+      /^\s*import[^(]*from\s*['"]realtime-bpm-analyzer/m,
+    );
+  });
+
+  it('F7 U-STR-3 operators/lfo ve operators/audio: yalnız kendi klasörü (+ types); ses kütüphanesi, core/inputs, core/signals, legacy/, DOM ve Web Audio yok', () => {
+    const files = ['src/operators/lfo', 'src/operators/audio'].flatMap(inDir);
+    expect(files.map(relStudio)).toEqual(
+      expect.arrayContaining(['src/operators/lfo/index.js', 'src/operators/lfo/config.js', 'src/operators/audio/index.js', 'src/operators/audio/config.js']),
+    );
+    const v = violations(files, ({ file, spec, resolved }) => {
+      if (spec === null) return 'değişken belirteç';
+      if (BPM_PKG.test(spec)) return 'ses kütüphanesi yasak';
+      if (/(^|\/)legacy(\/|$)/.test(spec)) return 'legacy/ yasak';
+      if (resolved === null) return `paket yasak: ${spec}`;
+      if (/^src\/core\/(inputs|signals)(\/|$)/.test(resolved)) return `${resolved}: operatör çekirdeğe bağlanmaz (sağlayıcı ctx.inputs'tan gelir)`;
+      const own = file.split('/').slice(0, 3).join('/');
+      return isUnder(resolved, own) || resolved === 'src/operators/types.js' ? null : `kendi klasörü dışına çıkıyor: ${resolved}`;
+    });
+    expect(v).toEqual([]);
+    const bad = files.filter((f) => {
+      const { bare } = strip(read(f));
+      return DOM.test(bare) || /\b(navigator|AudioContext|performance)\b/.test(bare);
+    });
+    expect(bad.map(relStudio)).toEqual([]);
+  });
+
+  it('F7 U-STR-4 src/main.js: kare sırası audio.update → bridge.update; sağlayıcı kendiliğinden başlatılmaz (useMic/useFile yalnız test kancası sarmalayıcılarında)', () => {
+    const { code } = strip(read(join(studioRoot, 'src/main.js')));
+    const a = code.indexOf('audio.update(');
+    const b = code.indexOf('bridge.update(');
+    expect(a).toBeGreaterThan(-1);
+    expect(b).toBeGreaterThan(a);
+    // Yalnız `window.studio.inputs.audio` sarmalayıcıları (`() => audio.useMic()`) var; doğrudan (açılışta) çağrı yok
+    for (const m of code.matchAll(/[^\n]*\.(useMic|useFile)\s*\([^\n]*/g)) {
+      expect(m[0], 'kendiliğinden başlatma').toMatch(/=>\s*audio\.(useMic|useFile)\(/);
+    }
+  });
+});
