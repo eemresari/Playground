@@ -1,0 +1,148 @@
+// dnd.js: sürükle-bırak yönlendirici ve hedef bağlayıcı (F9b-1, ADR-0017 komut yolu, ADR-0026).
+//   createDropRouter({ store, importer, selection, notify }) → { handle(dataTransfer) → Promise<{ kind, added }> }
+//     operator: `node.add` (Kütüphane "Sahneye ekle" ile aynı komut, tek geri al) + yeni düğüm seçilir.
+//     files   : `importer.importDrop(File[])` (mevcut içe aktarma; reddedilen dosya iletisini içe aktarıcı verir).
+//     none / bilinmeyen id / boş taşıma: `notify('warn', …)`, düğüm yok.
+//   attachDropTarget(el, { router, accept?, onOver? }) → detach()
+//     accept(kind) → boolean (varsayılan: kind !== 'none'); onOver(over: boolean, kind) vurgu değişiminde.
+//     Vurgu: config.ui.dnd.overClass + data-drop-over="true". dragover yalnız sınıf/öznitelik yazar (düzen okuması yok).
+// `three`/`core/render` içe aktarılmaz; renk yok (stil CSS'te).
+import { config } from '../config.js';
+import { classifyDragTypes, resolveOperator } from './dnd-model.js';
+
+/**
+ * @param {object} o
+ * @param {{ dispatch: Function, registry: object }} o.store
+ * @param {{ importDrop?: Function }|null} [o.importer]
+ * @param {{ set?: (id: string|null) => void }|null} [o.selection]
+ * @param {(level: string, message: string) => void} [o.notify]
+ */
+export function createDropRouter({ store, importer = null, selection = null, notify = () => {} }) {
+  const mime = config.ui.dnd.operatorMime;
+
+  async function handle(dt) {
+    const kind = classifyDragTypes(dt?.types, mime);
+    try {
+      if (kind === 'operator') {
+        const raw = dt.getData?.(mime);
+        const id = resolveOperator(store.registry, raw);
+        if (!id) {
+          notify('warn', `Bilinmeyen nesne türü: ${typeof raw === 'string' && raw.trim() ? raw.trim() : 'boş'}`);
+          return { kind, added: [] };
+        }
+        const r = store.dispatch({ type: 'node.add', operator: id });
+        if (!r.ok) {
+          notify('warn', `Eklenemedi: ${r.error?.message ?? ''}`);
+          return { kind, added: [] };
+        }
+        selection?.set?.(r.id);
+        return { kind, added: [r.id] };
+      }
+      if (kind === 'files') {
+        const files = Array.from(dt.files ?? []); // eşzamanlı oku: await sonrası DataTransfer boşalır
+        if (files.length === 0) {
+          notify('warn', 'Bırakılan öğe dosya olarak okunamadı (klasör ya da desteklenmeyen kaynak)');
+          return { kind, added: [] };
+        }
+        if (!importer?.importDrop) {
+          notify('warn', 'Bu pencerede içe aktarma kullanılamıyor');
+          return { kind, added: [] };
+        }
+        const res = await importer.importDrop(files);
+        return { kind, added: res?.added ?? [] };
+      }
+      return { kind: 'none', added: [] };
+    } catch (err) {
+      notify('warn', `Bırakma başarısız: ${err?.message ?? err}`);
+      return { kind, added: [] };
+    }
+  }
+
+  return { handle };
+}
+
+/**
+ * @param {HTMLElement} el
+ * @param {{ router: { handle: Function }, accept?: (kind: string) => boolean, onOver?: (over: boolean, kind: string) => void }} o
+ * @returns {() => void}
+ */
+export function attachDropTarget(el, { router, accept = (k) => k !== 'none', onOver = null }) {
+  const { operatorMime, overClass } = config.ui.dnd;
+  const win = el.ownerDocument?.defaultView ?? globalThis.window ?? null;
+  let depth = 0;
+  let over = false;
+
+  const kindOf = (e) => classifyDragTypes(e.dataTransfer?.types, operatorMime);
+  const accepts = (e) => {
+    const kind = kindOf(e);
+    return kind !== 'none' && accept(kind) ? kind : null;
+  };
+
+  function setOver(on, kind = 'none') {
+    if (on === over) return;
+    over = on;
+    if (on) {
+      el.classList.add(overClass);
+      el.setAttribute('data-drop-over', 'true');
+      win?.addEventListener('dragend', clear, true);
+      win?.addEventListener('keydown', onKey, true);
+    } else {
+      el.classList.remove(overClass);
+      el.removeAttribute('data-drop-over');
+      win?.removeEventListener('dragend', clear, true);
+      win?.removeEventListener('keydown', onKey, true);
+    }
+    onOver?.(on, kind);
+  }
+  function clear() {
+    depth = 0;
+    setOver(false);
+  }
+  function onKey(e) {
+    if (e.key === 'Escape') clear();
+  }
+
+  function onEnter(e) {
+    const kind = accepts(e);
+    if (!kind) return;
+    e.preventDefault();
+    depth += 1;
+    setOver(true, kind);
+  }
+  function onDragOver(e) {
+    const kind = accepts(e);
+    if (!kind) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    if (!over) {
+      // sayaç kaçtıysa (ör. Esc sonrası) vurguyu geri getir; derinlik ≥ 1 ki ilk çocuk dragleave'i vurguyu erken kaldırmasın
+      depth = Math.max(depth, 1);
+      setOver(true, kind);
+    }
+  }
+  function onLeave(e) {
+    if (!over) return;
+    depth = Math.max(0, depth - 1);
+    if (depth === 0) setOver(false);
+  }
+  function onDrop(e) {
+    const kind = accepts(e);
+    if (!kind) return;
+    e.preventDefault();
+    clear();
+    // router hata yollarını kendisi bildirir (notify); burada yalnız işlenmemiş ret kalmasın
+    Promise.resolve(router.handle(e.dataTransfer)).catch(() => {});
+  }
+
+  el.addEventListener('dragenter', onEnter);
+  el.addEventListener('dragover', onDragOver);
+  el.addEventListener('dragleave', onLeave);
+  el.addEventListener('drop', onDrop);
+  return () => {
+    el.removeEventListener('dragenter', onEnter);
+    el.removeEventListener('dragover', onDragOver);
+    el.removeEventListener('dragleave', onLeave);
+    el.removeEventListener('drop', onDrop);
+    clear();
+  };
+}

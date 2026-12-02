@@ -18,6 +18,7 @@ const isObj = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
  *  - `kamera`: kamera tabanlı görünümlerde (simulation, mask, align); `output`'ta `false` (Çıktı kamerasızdır).
  *  - `maske`: yalnız `mask` görünümü (maske tonu GPU'da; diğer görünümlerde çizilmez).
  *  - `kirpma, kenar, iskelet, el`: 2B overlay; her görünümde (kullanıcı görünürlüğü ve kapsama bağlı).
+ *  - `sahne`: program çıktısı; `view` ve `scope` etkilemez (yalnız kullanıcı görünürlüğü; Çıktı görünümünde zaten tek çizilen).
  *  - kapsam `hepsi`: kullanıcı görünürlüğü; `secili`: yalnız seçili katman (seçim yoksa yalnız yuzKoruma);
  *    `cikti`: yalnız çıktıya giren katman = yalnız yuzKoruma (kamera/maske/iskelet gibi yardımcılar gizlenir).
  * @param {string} view @param {string} scope @param {string|null} selected
@@ -34,6 +35,10 @@ export function layerVisibility(view, scope, selected, state, layerDefs) {
       continue;
     }
     let on = Boolean(state[id]?.visible);
+    if (id === 'sahne') {
+      out[id] = on; // program çıktısı: görünüm ve kapsamdan bağımsız, yalnız kullanıcı görünürlüğü (F9b-1)
+      continue;
+    }
     if (id === 'kamera' && view === 'output') on = false;
     if (id === 'maske' && view !== 'mask') on = false;
     if (scope === 'secili' && id !== selected) on = false;
@@ -91,7 +96,7 @@ export function createVisionModel({ settings = null, config, onMask = () => {}, 
   const pcfg = config.ui.preview;
   const defs = Object.freeze(cfg.layers.map((l) => Object.freeze({ ...l })));
   const byId = new Map(defs.map((d) => [d.id, d]));
-  const toggleable = defs.filter((d) => !d.locked); // Shift+1..N sırası
+  const toggleable = defs.filter((d) => !d.locked); // Shift+1..N sırası (Kamera…El = 0..5, Sahne = 6)
   const maskDefaults = Object.freeze({ emaAlpha: config.mask.emaAlpha, invert: config.mask.invert });
 
   const st = {

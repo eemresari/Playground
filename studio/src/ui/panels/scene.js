@@ -13,6 +13,7 @@ import { el } from '../dom.js';
 import { createLibraryPanel } from './library.js';
 import { createVisionPanel } from './vision.js';
 import { outlinerWarning } from '../assets-model.js';
+import { attachDropTarget } from '../dnd.js';
 import {
   outlinerRows, sceneTitle, displayIds, moveIndexFor, gapFromPointer, dropIndicator, sanitizeName, uniqueName,
   stepSelection, audioFooterText, outputFooterText,
@@ -45,6 +46,68 @@ function icon(type) {
 }
 
 /**
+ * Spring-load sayacı (F9b-1): `start()` ms sonra `onFire` çağırır, `cancel()` iptal eder; tekrar `start` öncekini yeniler.
+ * `ms <= 0` kapalıdır (yedek: springLoadMs: 0). Zamanlayıcı enjekte edilebilir (test).
+ * @param {{ ms: number, onFire: () => void, timers?: { set: Function, clear: Function } }} o
+ */
+export function createSpringLoad({ ms, onFire, timers = { set: (fn, t) => setTimeout(fn, t), clear: (h) => clearTimeout(h) } }) {
+  let handle = null;
+  const cancel = () => {
+    if (handle === null) return;
+    timers.clear(handle);
+    handle = null;
+  };
+  return {
+    start() {
+      cancel();
+      if (!(ms > 0)) return;
+      handle = timers.set(() => {
+        handle = null;
+        onFire();
+      }, ms);
+    },
+    cancel,
+    get pending() {
+      return handle !== null;
+    },
+  };
+}
+
+/**
+ * Sahne bırakma hedefleri (F9b-1, K89): Outliner listesi ve "Sahne" sekme başlığı operatör/dosya kabul eder.
+ * Sekme başlığında kabul edilen sürükleme `springLoadMs` kalınca `openScene` çağrılır (çıkış/bırakma sayacı iptal eder);
+ * başlığa bırakma da ekler ve sekmeyi açar. Outliner'ın kendi satır sürüklemesi (`text/plain`) `none` sınıflanır: vurgu/kabul yok.
+ * @returns {() => void} detach
+ */
+export function attachSceneDropTargets({ dropRouter, listbox, tabScene, springLoadMs, isSceneOpen, openScene }) {
+  if (!dropRouter) return () => {};
+  const spring = createSpringLoad({ ms: springLoadMs, onFire: openScene });
+  const detachList = attachDropTarget(listbox, { router: dropRouter });
+  const tabRouter = {
+    handle(dt) {
+      const p = dropRouter.handle(dt); // DataTransfer eşzamanlı okunur (router ilk await'ten önce okur)
+      // Sahne sekmesi yalnız gerçekten nesne eklendiyse açılır (bilinmeyen id / boş dosya → sekme değişmez, uyarı yeter)
+      return Promise.resolve(p).then((r) => {
+        if (r?.added?.length > 0) openScene();
+        return r;
+      });
+    },
+  };
+  const detachTab = attachDropTarget(tabScene, {
+    router: tabRouter,
+    onOver(over) {
+      if (over && !isSceneOpen()) spring.start();
+      else spring.cancel();
+    },
+  });
+  return () => {
+    spring.cancel();
+    detachList();
+    detachTab();
+  };
+}
+
+/**
  * @param {object} deps
  * @param {object} deps.store ADR-0017 store (state, dispatch, subscribe, registry)
  * @param {object} deps.registry operatör kaydı
@@ -60,9 +123,10 @@ function icon(type) {
  * @param {object} [deps.importer] createImportController sonucu (Kütüphane bırakma alanı)
  * @param {object} [deps.visionModel] F8b1: verilirse Sahne · Vision · Kütüphane (3 sekme); yoksa 2
  * @param {() => object} [deps.visionStats] vision.stats() (Vision alt metinleri)
+ * @param {{ handle(dt: DataTransfer): Promise<object> }} [deps.dropRouter] F9b-1 createDropRouter sonucu; yoksa bırakma hedefi takılmaz
  * @returns {{ element: HTMLElement, dispose(): void, onShow(): void, startRename(id?: string): void, showLibrary(focus?: boolean): void, showScene(): void }}
  */
-export function createScenePanel({ store, registry, selection, config, platform, ui, audio, output, assetsView = null, importer = null, visionModel = null, visionStats = null }) {
+export function createScenePanel({ store, registry, selection, config, platform, ui, audio, output, assetsView = null, importer = null, visionModel = null, visionStats = null, dropRouter = null }) {
   const C = config.ui;
   const cfg = {
     maxDots: C.outliner.maxDots,
@@ -136,6 +200,12 @@ export function createScenePanel({ store, registry, selection, config, platform,
     e.preventDefault();
   });
   addBtn.addEventListener('click', () => setTab('library', { focusSearch: true }));
+
+  // Bırakma hedefleri + spring-load (F9b-1). Sekme gizleme `hidden` (display:none): kaynak Kütüphane öğesi DOM'da kalır.
+  disposers.push(attachSceneDropTargets({
+    dropRouter, listbox, tabScene, springLoadMs: C.dnd?.springLoadMs ?? 0,
+    isSceneOpen: () => tab === 'scene', openScene: () => setTab('scene'),
+  }));
 
   // --- Outliner satırları ----------------------------------------------------------------------------------------------
   /** id → { row, nameEl, metaEl, sig } */

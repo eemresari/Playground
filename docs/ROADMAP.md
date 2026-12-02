@@ -7,8 +7,8 @@ kullanıcı onayıyla checkbox işaretlenir, ölçümler "Notlar" altına yazıl
 var mı bakılır. Uygun olan uygulama içinde denenir, geçerse kütüphane kataloğuna ve (efekt/operatör içeriyorsa)
 uygulamanın efekt kütüphanesine eklenir. `architect` her faz planında "kütüphane adayları" bölümü yazar.
 
-> **Devam noktası (2026-12-02):** F9 main'de. Sıradaki **F9b-1 (önizleme modu + sürükle-bırak)**. Kapsam disiplini ADR-0026:
-> yalnız "Çekirdek" listesi yapılır, "Sonra" bekler. Token disiplini ADR-0025. Başlatmak için: `/clear` → `/faz F9b-1`.
+> **Devam noktası (2026-12-02):** F9b-1 main'de. Sıradaki **F9b-2 (ses görselleştirici nesnesi)**. Kapsam disiplini ADR-0026:
+> yalnız "Çekirdek" listesi yapılır, "Sonra" bekler. Token disiplini ADR-0025. Başlatmak için: `/clear` → `/faz F9b-2`.
 
 ---
 
@@ -234,10 +234,12 @@ Hedef: önce ana uygulama sahnede güvenle çalışsın. Telefonla ilgili işler
 ## F9b: Kullanıcı testi eksikleri (2026-12-02) · alt kapılar, her biri `/faz` ile
 
 Kullanıcı kararı 2026-12-02: önce F9 kapanır, sonra sırayla. UI mevcut tasarım diliyle (yeni ekran yok, `/tasarim` turu atlanır).
-- [ ] **F9b-1 Önizleme modu + sürükle-bırak:** önizlemede görünür "Kamera / Sahne" ayrımı (Sahne modunda kamera kapalıyken
+- [x] **F9b-1 Önizleme modu + sürükle-bırak:** önizlemede görünür "Kamera / Sahne" ayrımı (Sahne modunda kamera kapalıyken
       sahne nesneleri görünür; bugün Maske/Hizalama görünümü sahneyi hiç çizmiyor, `preview.js` previewPlan). Kütüphane
       öğesini önizlemeye ve Outliner'a sürükleyip ekleme. Finder'dan dosyayı önizlemeye/Outliner'a bırakma (bugün yalnız
       Kütüphane'deki küçük kutu, başka yerde sessizce yutuluyor, `main.js`). Bırakırken vurgulu çerçeve.
+      **Plan (2026-12-02):** `docs/phases/F9b1-plan.md` (T47–T53, K81–K97, E122–E128). Kamera/Sahne = iki bağımsız katman düğmesi (yeni `sahne`
+      katmanı, Shift+7, `previewPlan` sahneyi Maske/Hizalama'da da çizer); yerel HTML5 DnD (yeni bağımlılık yok); Electron'a dokunulmaz.
 - [ ] **F9b-2 Ses görselleştirici nesnesi:** gerçek dalga formu/spektrum; biçim (dalga, bar, daire), renk, kalınlık,
       konum/boyut/döndürme. Bugün yalnız `audio` sinyali + `line` sinüsü var.
 - [ ] **F9b-3 Görsele efekt (ADR-0027):** beden efektlerinde "Kaynak" seçici: Kamera bedeni ya da sahnedeki görsel.
@@ -323,6 +325,12 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
   bırakma alanı 178 → 82 px). ADR-0020 içi uygulama ayrıntıları teyitli (rapor). Açık: Windows (H.264, rename/antivirüs,
   paketli `varlik://`/Draco, Explorer bırakma, 1–2 GB), model ışığı beğenisi, E85 bir kez "Execution context was
   destroyed" (kaynak eşzamanlı değişirken; kapıda geçti), depo çöp toplaması ve "varlıklarla dışa aktar" ayrı iş.
+- _F9b-1 (2026-12-02, onaylandı):_ Plan `docs/phases/F9b1-plan.md` (T47–T53, K81–K97, E122–E128). Birim 1662/1662; e2e Chromium 123 geçti /
+  2 düştü / 2 skip (E104 ×2: 8. katman `sahne` ve Shift+7 = Sahne nedeniyle eski beklenti; güncellendi, yeniden 5/5), `dnd.spec` 12/12,
+  E122/E123 geçti. Electron koşulmadı (dokunulmadı). Sürükleme sırasında FPS 60,2 (250 dragover), önizleme FPS 60, UI p95 0,3–0,4 ms.
+  Düzeltilen: `dnd-model` id sınırı config'e (`ui.dnd.maxIdLength`), inceleme: dragover derinlik sayacı, drop ret yakalama, sekme yalnız
+  ekleme olduysa açılır; `app.js` `panels.onizleme`. Sapma: Kamera/Sahne tek seçimli mod değil iki bağımsız düğme; sahne opaklığı < 1 iken
+  Simülasyon `compose`. Açık: bırakılan noktaya yerleşme (Sonra); gerçek Finder sürüklemesi, gerçek yüzde önizleme kısması kullanıcı kontrolü.
 - _F9 (2026-12-02, onaylandı):_ Plan `docs/phases/F9-plan.md` (T35–T46, K60–K80, E111–E121). Birim 1614/1614; e2e Chromium 110 geçti /
   1 düştü / 2 skip (E89 gommage bandı flaky: 8456 > 8154, tekrar 9477 geçti; F9 dışı), Electron 7/7 (E111, E117, E119). Karartma sırasında FPS
   Electron 119,9, Chromium 60. Paket (macOS arm64, ad-hoc imza): 326 MB, paketleme 11 s, `npm run test:paket` 10/10 (K74–K79), paketli

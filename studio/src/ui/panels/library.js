@@ -29,6 +29,23 @@ function uploadIcon() {
 }
 
 /**
+ * Kütüphane öğesini sürüklenebilir yapar (F9b-1, K87): `dragstart` MIME'a operatör kimliğini yazar (`copy`).
+ * Tıklama/çift tık/Enter ekleme yolu ayrı dinleyicilerdir, bundan etkilenmez. `mime` yoksa hiçbir şey yapmaz.
+ * @param {HTMLElement} row
+ * @param {string} operatorId
+ * @param {string|undefined|null} mime config.ui.dnd.operatorMime
+ */
+export function makeOperatorDraggable(row, operatorId, mime) {
+  if (!mime) return;
+  row.setAttribute('draggable', 'true');
+  row.addEventListener('dragstart', (e) => {
+    if (!e.dataTransfer) return;
+    e.dataTransfer.effectAllowed = 'copy';
+    e.dataTransfer.setData(mime, operatorId);
+  });
+}
+
+/**
  * @param {object} deps
  * @param {object} deps.store ADR-0017 store (dispatch, registry)
  * @param {object} deps.registry operatör kaydı (list/entry; graph kaydı ya da operators/registry.js)
@@ -159,6 +176,7 @@ export function createLibraryPanel({ store, registry, selection, platform, onAdd
     el('span', { className: 'library-item-text' },
       el('span', { className: 'library-item-name' }, m.name),
       el('span', { className: 'library-item-tags' }, (m.tags ?? []).join(' · '))));
+    makeOperatorDraggable(row, m.id, config?.ui?.dnd?.operatorMime);
     row.addEventListener('click', () => select(m.id));
     row.addEventListener('dblclick', () => {
       select(m.id);

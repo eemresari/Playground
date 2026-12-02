@@ -1,0 +1,29 @@
+// dnd-model.js: sürükle-bırak saf mantığı (F9b-1, ADR-0026 çekirdek). DOM'suz, `three`/`core/render` yok.
+//   classifyDragTypes(types, operatorMime) → 'files' | 'operator' | 'none'
+//     `dataTransfer.types` (dragover'da değer okunamaz, yalnız türler) → hedefin kabul edeceği sınıf.
+//     Dockview sekmesi, Outliner `text/plain` sıralama vb. 'none': hiçbir hedef bunları kabul etmez.
+//   readOperatorId(raw) → string | null          MIME verisinden temiz operatör id'si
+//   resolveOperator(registry, raw) → string | null   kayıtta varsa id, yoksa null (bilinmeyen id düğüm üretmez)
+import { config } from '../config.js';
+
+/** @param {Iterable<string>|ArrayLike<string>|null|undefined} types @param {string} operatorMime */
+export function classifyDragTypes(types, operatorMime) {
+  const list = types ? Array.from(types) : [];
+  if (list.includes('Files')) return 'files';
+  if (operatorMime && list.includes(operatorMime)) return 'operator';
+  return 'none';
+}
+
+/** @param {unknown} raw */
+export function readOperatorId(raw) {
+  if (typeof raw !== 'string') return null;
+  const id = raw.trim();
+  return id.length > 0 && id.length <= config.ui.dnd.maxIdLength ? id : null;
+}
+
+/** @param {{ entry?: (id: string) => unknown }|null|undefined} registry @param {unknown} raw */
+export function resolveOperator(registry, raw) {
+  const id = readOperatorId(raw);
+  if (!id || typeof registry?.entry !== 'function') return null;
+  return registry.entry(id) ? id : null;
+}

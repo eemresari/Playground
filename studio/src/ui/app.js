@@ -130,7 +130,7 @@ const AUDIO_TEXT = { off: 'kapalı', starting: 'başlıyor', running: 'çalış�
  * @param {{ get(): boolean, toggle(): boolean, subscribe(fn: (on: boolean) => void): () => void }} [o.blackout] F9 T37: render çekirdeğinin
  *   karartma yüzü (Projektör kartı `deps.blackout`; önizleme üstünde KARARTMA rozeti, önizleme kendisi karartılmaz)
  * @param {{ status: string, subscribe(fn: Function): () => void }} [o.audio] ses sağlayıcısı (ışık için)
- * @param {Partial<Record<'sahne'|'sinyaller'|'inspector', (deps: object) => { element: HTMLElement, dispose(): void,
+ * @param {Partial<Record<'onizleme'|'sahne'|'sinyaller'|'inspector', (deps: object) => { element: HTMLElement, dispose(): void,
  *   onShow?(): void }>>} [o.panels] T3 panel fabrikaları
  * @param {{ get(): string|null, set(id: string|null): boolean, subscribe(fn: Function): () => void, dispose?(): void }}
  *   [o.selection] verilmezse burada kurulur
@@ -285,7 +285,7 @@ export function mountApp({
   /** Kurulu panel örnekleri (kimlik → örnek): kısayollar (F2 → sahne.startRename) için. */
   const instances = new Map();
   const factories = {
-    onizleme: createViewportPanel,
+    onizleme: panels.onizleme ?? createViewportPanel, // F9b-1: main.js `dropRouter`'ı sarar
     projektor: createProjectorPanel,
     sahne: panels.sahne,
     sinyaller: panels.sinyaller,
