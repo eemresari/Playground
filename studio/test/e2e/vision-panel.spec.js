@@ -12,16 +12,16 @@ import { VZ, row, eye, openVision, layerState, layersOf, overlayStats, pollOverl
 test.use({ fakeCamera: 'body' });
 test.beforeEach(({}, ti) => { test.skip(ti.project.name !== 'chromium', 'F8b1 e2e yalnız Chromium'); });
 const sim = (s) => s.page.evaluate(() => window.studio.test.vision.setSyntheticBody(true));
-const LABELS = ['Kamera', 'Kırpma', 'Maske', 'Kenar alanı', 'İskelet', 'El', 'Yüz koruma'];
+const LABELS = ['Kamera', 'Kırpma', 'Maske', 'Kenar alanı', 'İskelet', 'El', 'Yüz koruma', 'Sahne']; // F9b-1: Sahne katmanı (Shift+7)
 
 test.describe('E104 Vision paneli (düzen A)', () => {
-  test('E104 sekme sırası, 7 satır, göz düğmesi aç/kapa, Shift+1..6, overlay sayaçları, history değişmez, kalıcılık (K35, K37, K40)', async ({ studio }) => {
+  test('E104 sekme sırası, 8 satır, göz düğmesi aç/kapa, Shift+1..7, overlay sayaçları, history değişmez, kalıcılık (K35, K37, K40)', async ({ studio }) => {
     const s = await openPreview(studio);
     const tabs = await s.page.locator('[role=tab][id^="sol-tab-"]').allTextContents();
     expect(tabs.map((t) => t.trim()), 'sekme sırası').toEqual(['Sahne', 'Vision', 'Kütüphane']);
     await openVision(s);
     const rows = s.page.locator('li.vz-row');
-    expect(await rows.count()).toBe(7);
+    expect(await rows.count()).toBe(8);
     const names = await rows.evaluateAll((els) => els.map((e) => e.querySelector('.vz-name')?.firstChild?.textContent?.trim()));
     expect(names).toEqual(LABELS);
     await sim(s);
@@ -53,10 +53,10 @@ test.describe('E104 Vision paneli (düzen A)', () => {
     await eye(s, 'kenar').click();
     expect((await layerState(s, 'kenar')).visible).toBe(true);
     expect((await pollOverlay(s, (x) => x.draws.kenar > 0)).ok, 'kenar yeniden açıldı').toBe(true);
-    // Shift+1..6: her biri o katmanı değiştirir
+    // Shift+1..7: her biri o katmanı değiştirir (7 = Sahne, F9b-1)
     await blurAll(s);
-    const ids = ['kamera', 'kirpma', 'maske', 'kenar', 'iskelet', 'el'];
-    for (let i = 0; i < 6; i++) {
+    const ids = ['kamera', 'kirpma', 'maske', 'kenar', 'iskelet', 'el', 'sahne'];
+    for (let i = 0; i < ids.length; i++) {
       const was = (await layerState(s, ids[i])).visible;
       await s.page.keyboard.press(`Shift+Digit${i + 1}`);
       expect((await layerState(s, ids[i])).visible, `Shift+${i + 1} → ${ids[i]}`).toBe(!was);
@@ -76,7 +76,7 @@ test.describe('E104 Vision paneli (düzen A)', () => {
     expect((await layerState(s, 'kenar')).visible, 'yenilemede kapalı kalır').toBe(false);
   });
 
-  test('E104 yüz koruma satırı kilitli: göz düğmesi/anahtar yok, .vz-lock, Shift+7/tıklama etkisiz, tüm katmanlar kapalıyken elips çizilir (K36)', async ({ studio }) => {
+  test('E104 yüz koruma satırı kilitli: göz düğmesi/anahtar yok, .vz-lock, tıklama etkisiz, Shift+7 yalnız Sahne katmanını değiştirir, tüm katmanlar kapalıyken elips çizilir (K36)', async ({ studio }) => {
     const s = await openPreview(studio);
     await openVision(s);
     await sim(s);
@@ -88,8 +88,11 @@ test.describe('E104 Vision paneli (düzen A)', () => {
     const before = await layersOf(s);
     await r.click();
     await blurAll(s);
+    expect((await layersOf(s)).map((l) => [l.id, l.visible]), 'tıklama etkisiz').toEqual(before.map((l) => [l.id, l.visible]));
+    // F9b-1: Shift+7 artık Sahne katmanı; yüz koruma ve diğer katmanlar değişmez
     await s.page.keyboard.press('Shift+Digit7');
-    expect((await layersOf(s)).map((l) => [l.id, l.visible])).toEqual(before.map((l) => [l.id, l.visible]));
+    expect((await layersOf(s)).map((l) => [l.id, l.visible]), 'Shift+7 yalnız sahne').toEqual(before.map((l) => [l.id, l.id === 'sahne' ? !l.visible : l.visible]));
+    await s.page.keyboard.press('Shift+Digit7');
     expect((await layerState(s, 'yuzKoruma')).visible).toBe(true);
     // tüm katmanlar kapalı
     for (const id of ['kamera', 'kirpma', 'maske', 'kenar', 'iskelet', 'el']) if ((await layerState(s, id)).visible) await eye(s, id).click();

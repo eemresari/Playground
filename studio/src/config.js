@@ -422,11 +422,15 @@ export const config = deepFreeze({
         { id: 'iskelet', label: 'İskelet', token: 'sig-phone', opacity: 1 },
         { id: 'el', label: 'El', token: 'sig-hand', opacity: 1 },
         { id: 'yuzKoruma', label: 'Yüz koruma', token: 'ok', opacity: 1, locked: true },
+        // F9b-1: önizlemede program çıktısı (sahne) katmanı; Shift+7. Kayıtta yoksa varsayılan açık (sürüm değişmez)
+        { id: 'sahne', label: 'Sahne', token: 'accent', opacity: 1 },
       ],
       // 2B overlay (ui/overlay/**): yüz elipsi her görünümde ve her katman kapalıyken de çizilir
       overlay: { ellipseAlpha: 0.9, lineWidthPx: 2, pointRadiusPx: 3, edgeAlpha: 0.55, edgeRgb: [107, 140, 255], drawBudgetMs: 2 },
       mask: { emaMin: 0.05, emaMax: 1, emaStep: 0.01 }, // Inspector: yumuşatma (`mask.emaAlpha`) aralığı ve adımı
     },
+    // Sürükle-bırak (F9b-1; ui/dnd*.js): Kütüphane öğesi MIME'ı, Sahne sekmesi bekleme süresi (spring-load, ms), vurgu sınıfı, operatör id üst sınırı (karakter)
+    dnd: { operatorMime: 'application/x-studio-operator', springLoadMs: 500, overClass: 'is-drop-over', maxIdLength: 128 },
     outliner: { maxDots: 3, dropTiePx: 1 }, // satır başı en çok sinyal noktası; sürükle-bırak eşitlik payı (px)
     // Sinyal düğümü türü → renk token'ı (tokens.css `--<ad>`): şerit çubuğu, bağlı satır dolgusu, nokta
     signalColors: { audio: 'sig-audio', lfo: 'sig-lfo' },

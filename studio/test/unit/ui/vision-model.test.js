@@ -11,19 +11,19 @@ const memSettings = (init = {}) => {
 const make = (settings = memSettings(), onMask = vi.fn()) => ({ settings, onMask, model: createVisionModel({ settings, config, onMask, console: { warn: vi.fn() } }) });
 
 describe('katman listesi', () => {
-  it('7 katman, sıra Kamera, Kırpma, Maske, Kenar alanı, İskelet, El, Yüz koruma; yalnız sonuncusu kilitli', () => {
+  it('8 katman, sıra Kamera, Kırpma, Maske, Kenar alanı, İskelet, El, Yüz koruma, Sahne; yalnız Yüz koruma kilitli', () => {
     const { model } = make();
     const l = model.layers();
-    expect(l.map((x) => x.id)).toEqual(['kamera', 'kirpma', 'maske', 'kenar', 'iskelet', 'el', 'yuzKoruma']);
-    expect(l.map((x) => x.locked)).toEqual([false, false, false, false, false, false, true]);
-    expect(l.map((x) => x.opacity)).toEqual([0.4, 1, 0.5, 0.55, 1, 1, 1]);
+    expect(l.map((x) => x.id)).toEqual(['kamera', 'kirpma', 'maske', 'kenar', 'iskelet', 'el', 'yuzKoruma', 'sahne']);
+    expect(l.map((x) => x.locked)).toEqual([false, false, false, false, false, false, true, false]);
+    expect(l.map((x) => x.opacity)).toEqual([0.4, 1, 0.5, 0.55, 1, 1, 1, 1]);
     expect(model.layer('x')).toBeNull();
   });
   it('yuzKoruma kapatılamaz: setVisible/setOpacity/toggleIndex etkisiz, kayda yazılmaz', () => {
     const { model, settings } = make();
     expect(model.setVisible('yuzKoruma', false)).toBe(false);
     expect(model.setOpacity('yuzKoruma', 0)).toBe(false);
-    expect(model.toggleIndex(6)).toBeNull(); // Shift+7
+    expect(model.toggleIndex(7)).toBeNull(); // Shift+8: yok (Shift+7 = Sahne)
     expect(model.layer('yuzKoruma')).toMatchObject({ visible: true, opacity: 1, locked: true });
     model.setVisible('kamera', false);
     expect(Object.keys(settings.raw.get(KEY).layers)).not.toContain('yuzKoruma');
@@ -133,7 +133,7 @@ describe('kalıcılık', () => {
   });
   it('kayıt yoksa uyarı yok; yuzKoruma ve bilinmeyen katmanlar kayıttan okunmaz; geçersiz alan tek başına onarılır', () => {
     const warn = vi.fn();
-    expect(createVisionModel({ settings: memSettings(), config, console: { warn } }).layers()).toHaveLength(7);
+    expect(createVisionModel({ settings: memSettings(), config, console: { warn } }).layers()).toHaveLength(8);
     expect(warn).not.toHaveBeenCalled();
     const p = parseStored({ version: 1, layout: 'hat', mirror: 'x', scope: 'cikti', layers: { yuzKoruma: { visible: false }, kamera: { visible: false, opacity: 9 }, ghost: { visible: false } }, mask: { emaAlpha: -3, invert: 1 } }, config.ui.vision);
     expect(p.layers).toEqual({ kamera: { visible: false, opacity: 1 } });
@@ -173,9 +173,26 @@ describe('layerVisibility (görünüm × kapsam)', () => {
     const st = { ...allOn, kamera: { visible: false } };
     expect(layerVisibility('mask', 'hepsi', null, st, defs).kamera).toBe(false);
     const sel = layerVisibility('mask', 'secili', 'maske', allOn, defs);
-    expect(Object.entries(sel).filter(([, v]) => v).map(([k]) => k).sort()).toEqual(['maske', 'yuzKoruma']);
+    expect(Object.entries(sel).filter(([, v]) => v).map(([k]) => k).sort()).toEqual(['maske', 'sahne', 'yuzKoruma']); // sahne kapsamdan etkilenmez (F9b-1)
     const out = layerVisibility('mask', 'cikti', null, allOn, defs);
-    expect(Object.entries(out).filter(([, v]) => v).map(([k]) => k)).toEqual(['yuzKoruma']);
+    expect(Object.entries(out).filter(([, v]) => v).map(([k]) => k).sort()).toEqual(['sahne', 'yuzKoruma']);
+  });
+  it('K85/K86 sahne: görünüm ve kapsamdan bağımsız, yalnız kullanıcı görünürlüğü; Shift+7 (index 6) sahneyi değiştirir', () => {
+    for (const view of config.ui.preview.views) for (const scope of config.ui.vision.scopes) expect(layerVisibility(view, scope, null, allOn, defs).sahne).toBe(true);
+    expect(layerVisibility('mask', 'hepsi', null, { ...allOn, sahne: { visible: false } }, defs).sahne).toBe(false);
+    const { model } = make();
+    expect(model.layer('sahne').visible).toBe(true);
+    expect(model.toggleIndex(6)).toBe('sahne');
+    expect(model.layer('sahne').visible).toBe(false);
+  });
+  it('K86 eski kayıt (sahne yok) → sahne açık, uyarı yok; sahne:false kaydı korunur', () => {
+    const warn = vi.fn();
+    const old = { version: 1, layout: 'katman', mirror: true, scope: 'hepsi', layers: { kamera: { visible: false, opacity: 0.2 } }, mask: {} };
+    expect(createVisionModel({ settings: memSettings({ [KEY]: old }), config, console: { warn } }).layer('sahne')).toMatchObject({ visible: true, opacity: 1 });
+    expect(warn).not.toHaveBeenCalled();
+    const off = { ...old, layers: { sahne: { visible: false } } };
+    expect(createVisionModel({ settings: memSettings({ [KEY]: off }), config, console: { warn } }).layer('sahne').visible).toBe(false);
+    expect(parseStored(off, config.ui.vision).layers).toEqual({ sahne: { visible: false } });
   });
   it('model.visibility() modelin görünüm/kapsam/seçimini kullanır', () => {
     const { model } = make();

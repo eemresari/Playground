@@ -205,3 +205,115 @@ test.describe('E109 F8b1 UI maliyeti (K41)', () => {
     expect(ov.drawMs.p95, `overlay çizim p95 ${ov.drawMs.p95} ms`).toBeLessThanOrEqual(VZ.overlay.drawBudgetMs);
   });
 });
+
+// F9b-1 (T53b): Sahne kaynağı (K81-K86)
+const srcBtn = (s) => s.page.locator('.vp-source[data-layer="sahne"]');
+const camBtn = (s) => s.page.locator('.vp-source[data-layer="kamera"]');
+const layerVis = async (s, id) => (await layersOf(s)).find((l) => l.id === id)?.visible;
+const ellipseBox = (img) => { const f = e2e.scenes.faceEllipse; const cx = (f.cx + 1) / 2 * img.w, cy = (1 - f.cy) / 2 * img.h; const rx = f.rx / 2 * img.w * 0.8, ry = f.ry / 2 * img.h * 0.8; return { x0: Math.max(0, Math.floor(cx - rx)), x1: Math.min(img.w - 1, Math.ceil(cx + rx)), y0: Math.max(0, Math.floor(cy - ry)), y1: Math.min(img.h - 1, Math.ceil(cy + ry)) }; };
+const regionDiff = (a, b, r) => { let m = 0; for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) { const pa = px(a, x, y), pb = px(b, x, y); for (let k = 0; k < 3; k++) m = Math.max(m, Math.abs(pa[k] - pb[k])); } return m; };
+const regionMax = (a, r) => { let m = 0; for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) m = Math.max(m, ...px(a, x, y)); return m; };
+
+test.describe('E122/E123 Sahne kaynağı (F9b-1)', () => {
+  test('E122 K81-K84: kamera kapalı Maske/Hizalama\'da sahne görünür (>0), Sahne düğmesi kapanınca tümü 0; yüz koruma önizleme = Çıktı ±2', async ({ studio }) => {
+    const s = await openPreview(studio);
+    await s.api.addNode(e2e.scenes.shape.operator, { ...e2e.scenes.shape.params, x: 0, y: 0.3 });
+    await s.api.frames(4);
+    await viewBtn(s, 'simulation').click(); // kaynak düğmeleri Çıktı'da etkisiz
+    if (await layerVis(s, 'kamera')) { await camBtn(s).click(); }
+    expect(await layerVis(s, 'kamera')).toBe(false);
+    const out = (await pollPreview(s, (i) => litCountPrev(i) > 0)).img;
+    expect(litCountPrev(out), 'Çıktı sahne pozitif kontrol').toBeGreaterThan(0);
+    for (const v of ['mask', 'align']) {
+      await viewBtn(s, v).click();
+      if (!(await layerVis(s, 'sahne'))) await srcBtn(s).click();
+      const on = await pollPreview(s, (i) => litCountPrev(i) > 0);
+      expect(on.ok, `${v}: Sahne açık, kamera kapalı: sıfırdan farklı piksel olmalı`).toBe(true);
+      await s.shot(`e122-${v}-sahne-acik`, 'preview').catch(() => {});
+      await srcBtn(s).click();
+      expect(await layerVis(s, 'sahne')).toBe(false);
+      const off = await pollPreview(s, (i) => litCountPrev(i) === 0);
+      expect(off.ok, `${v}: Sahne kapalı: tüm pikseller 0 olmalı (yanan ${litCountPrev(off.img)})`).toBe(true);
+      await srcBtn(s).click();
+      expect(await layerVis(s, 'sahne')).toBe(true);
+    }
+    // yüz koruma: elips aktif, Maske + Sahne açık: elips içi = Çıktı ±2
+    await s.api.setFace(e2e.scenes.faceEllipse);
+    await s.api.frames(4);
+    expect(await s.api.faceDim(), 'yüz kısması uygulanmalı').toBeGreaterThan(0);
+    await viewBtn(s, 'output').click();
+    await s.api.frames(3);
+    const o = await readOut(s, 'preview');
+    await viewBtn(s, 'mask').click();
+    await s.api.frames(3);
+    const m = await readOut(s, 'preview');
+    const box = ellipseBox(o);
+    const d = regionDiff(o, m, box);
+    console.log(`[e2e] E122 yüz elipsi bölge ${JSON.stringify(box)} Çıktı maks ${regionMax(o, box)} Maske maks ${regionMax(m, box)} fark ${d}`);
+    recordMetric('chromium.E122.faceDiff', { diff: d, outMax: regionMax(o, box), maskMax: regionMax(m, box) });
+    expect(d, 'yüz elipsi içi Maske+Sahne = Çıktı ±2').toBeLessThanOrEqual(2);
+  });
+
+  test('E123 K83/K85/K86: düğme aria-pressed = katman, tıklama değiştirir, Çıktı\'da disabled, ≥28 px, Shift+7, kalıcı, Simülasyon+Sahne = Çıktı', async ({ studio }) => {
+    const s = await openPreview(studio);
+    await s.api.addNode(e2e.scenes.shape.operator, sceneShape);
+    await s.api.frames(4);
+    const btns = s.page.locator('.vp-source');
+    expect(await btns.count(), 'Kamera ve Sahne düğmeleri').toBeGreaterThanOrEqual(2);
+    await viewBtn(s, 'simulation').click();
+    for (const id of ['kamera', 'sahne']) {
+      const b = s.page.locator(`.vp-source[data-layer="${id}"]`);
+      await expect(b, `${id} varsayılan açık`).toHaveAttribute('aria-pressed', 'true');
+      expect(await layerVis(s, id)).toBe(true);
+      const h = (await b.boundingBox()).height;
+      expect(h, `${id} yükseklik ${h}`).toBeGreaterThanOrEqual(28);
+      await b.click();
+      await expect(b).toHaveAttribute('aria-pressed', 'false');
+      expect(await layerVis(s, id)).toBe(false);
+      await b.click();
+      await expect(b).toHaveAttribute('aria-pressed', 'true');
+      expect(await layerVis(s, id)).toBe(true);
+    }
+    // Shift+7 değiştirir; metin alanında etkisiz
+    await blurAll(s);
+    await s.page.keyboard.press('Shift+Digit7');
+    expect(await layerVis(s, 'sahne'), 'Shift+7 kapatmalı').toBe(false);
+    await expect(srcBtn(s)).toHaveAttribute('aria-pressed', 'false');
+    await s.page.keyboard.press('Shift+Digit7');
+    expect(await layerVis(s, 'sahne'), 'Shift+7 geri açmalı').toBe(true);
+    await s.page.locator('#sol-tab-kutuphane').click();
+    const box = s.page.getByRole('searchbox', { name: 'Kütüphanede ara' });
+    await box.focus();
+    await s.page.keyboard.press('Shift+Digit7');
+    expect(await layerVis(s, 'sahne'), 'arama kutusunda Shift+7 etkisiz').toBe(true);
+    await s.page.locator('#sol-tab-sahne').click();
+    // Simülasyon + kamera kapalı + sahne açık = Çıktı ±2
+    await camBtn(s).click();
+    expect(await layerVis(s, 'kamera')).toBe(false);
+    await viewBtn(s, 'output').click();
+    await s.api.frames(3);
+    const out = (await pollPreview(s, (i) => litCountPrev(i) > 0)).img;
+    await viewBtn(s, 'simulation').click();
+    await s.api.frames(3);
+    const simImg = await readOut(s, 'preview');
+    expect(maxDiffImg(out, simImg), 'Simülasyon+Kamera kapalı+Sahne açık = Çıktı ±2').toBeLessThanOrEqual(2);
+    await camBtn(s).click();
+    // Çıktı görünümü: aria-disabled, tıklama etkisiz
+    await viewBtn(s, 'output').click();
+    for (const id of ['kamera', 'sahne']) {
+      const b = s.page.locator(`.vp-source[data-layer="${id}"]`);
+      await expect(b).toHaveAttribute('aria-disabled', 'true');
+      const before = await layerVis(s, id);
+      await b.click({ force: true });
+      expect(await layerVis(s, id), `Çıktı'da ${id} tıklaması etkisiz`).toBe(before);
+    }
+    // kalıcılık: Sahne kapalı, yeniden yükleme
+    await viewBtn(s, 'simulation').click();
+    await srcBtn(s).click();
+    expect(await layerVis(s, 'sahne')).toBe(false);
+    await s.page.reload();
+    await waitReady(s.page);
+    expect(await layerVis(s, 'sahne'), 'sahne kapalı ayarı yenilemede kalıcı').toBe(false);
+    await expect(srcBtn(s)).toHaveAttribute('aria-pressed', 'false');
+  });
+});

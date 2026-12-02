@@ -3,6 +3,7 @@
 // yoktur (ADR-0006/0022). Çıktı görünümü bu modülü hiç çağırmaz (bugünkü bileşim, bayt bayt aynı).
 //
 // Görünümler (siyah zemin üstüne toplamsal katmanlar; kamera tabanlı katmanlar kamera en-boy oranıyla "contain"):
+//   Sahne (program çıktısı, F9b-1) her üç görünümde `visible.sahne` ile açılıp kapanır; opaklık `opacity.sahne` (outFactor). Siyah zemin üstüne toplamsal.
 //   simulation  kamera × taban (min(kamera opaklığı, simCameraDim)) + güvenlik bileşimi çıktısı. Kamera yoksa/kapalıysa DOĞRUDAN yol
 //               (= Çıktı görünümü, ayna uygulanmaz). Kalibrasyon yok: çıktı "contain" oturur (H ile oturtma yok; viewport rozeti)
 //   mask        kamera (kamera opaklığı) + maske tonu (maske opaklığı; en çok `maskTint.alpha`); program ışığı YOK
@@ -52,21 +53,24 @@ export function maskTintLinear(tint, opacity) {
  * @param {{ view: string, mirror: boolean, visible: Record<string, boolean>, opacity: Record<string, number> }} s  görünüm durumu
  * @param {{ cameraReady: boolean, maskReady: boolean }} src  kaynaklar var mı (kamera <video> hazır; maske kuruldu)
  * @param {{ simCameraDim: number, maskTint: { rgb: readonly number[], alpha: number } }} cfg  config.ui.preview
- * @returns {{ path: 'direct' | 'compose', camera: number, mask: [number, number, number] | null, output: boolean, mirror: boolean }}
- *   `direct`: yalnız güvenlik bileşimi (Çıktı yolu). `camera`: çarpan (0 → çizilmez). `mask`: doğrusal ton ya da null
+ * @returns {{ path: 'direct' | 'compose', camera: number, mask: [number, number, number] | null, output: boolean, mirror: boolean, outOpacity?: number }}
+ *   `direct`: yalnız güvenlik bileşimi (Çıktı yolu). `camera`: çarpan (0 → çizilmez). `mask`: doğrusal ton ya da null.
+ *   `output` (F9b-1, K81): sahne (program çıktısı) çizilsin mi = `visible.sahne !== false` (Maske/Hizalama'da da); `outOpacity`: compose'ta sahne opaklığı
  */
 export function previewPlan(s, src, cfg) {
   const direct = { path: 'direct', camera: 0, mask: null, output: true, mirror: false };
   if (s.view === 'output') return direct;
+  const sahne = s.visible?.sahne !== false;
+  const outOpacity = clamp01(s.opacity?.sahne ?? 1);
   const camera = src.cameraReady && s.visible?.kamera ? cameraFactor(s.view, s.opacity?.kamera ?? 0, cfg.simCameraDim) : 0;
   const tint = s.view === 'mask' && src.maskReady && s.visible?.maske ? maskTintLinear(cfg.maskTint, s.opacity?.maske ?? 0) : null;
   const mask = tint && tint.some((c) => c > 0) ? tint : null;
-  // Simülasyon: kamera katkısı yoksa Çıktı ile aynı (K33); aksi hâlde toplamsal bileşim
+  // Simülasyon: kamera katkısı yok + sahne tam opak açıksa Çıktı ile aynı (K33); aksi hâlde toplamsal bileşim
   if (s.view === 'simulation') {
-    if (camera <= 0) return direct;
-    return { path: 'compose', camera, mask: null, output: true, mirror: Boolean(s.mirror) };
+    if (camera <= 0 && sahne && outOpacity >= 1) return direct;
+    return { path: 'compose', camera, mask: null, output: sahne, mirror: Boolean(s.mirror), outOpacity };
   }
-  return { path: 'compose', camera, mask, output: false, mirror: Boolean(s.mirror) };
+  return { path: 'compose', camera, mask, output: sahne, mirror: Boolean(s.mirror), outOpacity };
 }
 
 /**
@@ -242,6 +246,7 @@ export function createPreview({ config, mask = null }) {
         syncMask(g);
         g.maskColor.value.setRGB(plan.mask[0], plan.mask[1], plan.mask[2]);
       }
+      g.outFactor.value = plan.outOpacity ?? 1;
       g.out.visible = plan.output;
       if (plan.output) {
         syncRt(g, pxW, pxH);

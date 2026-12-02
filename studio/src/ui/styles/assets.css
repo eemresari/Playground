@@ -61,7 +61,23 @@
 .outliner-row[aria-selected="true"] .outliner-warn { box-shadow: 0 0 0 2px var(--accent-soft), 0 0 0 3px var(--c); }
 [data-asset-state="error"] > .outliner-warn, [data-asset-state="error"] .outliner-warn, .outliner-warn[data-asset-state="error"] { --c: var(--danger); }
 
+/* --- Sürükle-bırak hedefleri (F9b-1, T51): kütüphane öğesi sürüklenirken Önizleme sahnesi, Nesneler listesi ve Sahne sekmesi ------------
+   Bırakma kutusuyla (.drop-zone--over) aynı token'lar: --accent çerçeve + --accent-soft örtü. Örtü ::after, pointer-events yok. */
+.library-item[draggable="true"] { cursor: grab; }
+.library-item[draggable="true"]:active { cursor: grabbing; }
+
+.vp-stage[data-drop-over="true"], .vp-stage.is-drop-over,
+.outliner-list[data-drop-over="true"], .outliner-list.is-drop-over,
+#sol-tab-sahne[data-drop-over="true"], #sol-tab-sahne.is-drop-over { box-shadow: inset 0 0 0 2px var(--accent); }
+.outliner-list, #sol-tab-sahne { position: relative; }
+.vp-stage::after, .outliner-list::after, #sol-tab-sahne::after { content: ""; position: absolute; inset: 0; z-index: 3; border-radius: inherit; background: var(--accent-soft);
+  opacity: 0; pointer-events: none; transition: opacity .12s; }
+.vp-stage[data-drop-over="true"]::after, .vp-stage.is-drop-over::after,
+.outliner-list[data-drop-over="true"]::after, .outliner-list.is-drop-over::after,
+#sol-tab-sahne[data-drop-over="true"]::after, #sol-tab-sahne.is-drop-over::after { opacity: 1; }
+
 @media (prefers-reduced-motion: reduce) {
   .drop-zone { transition: none; }
+  .vp-stage::after, .outliner-list::after, #sol-tab-sahne::after { transition: none; }
   .asset-progress:not([aria-valuenow])::before { animation: none; width: 100%; opacity: .4; }
 }

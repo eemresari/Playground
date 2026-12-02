@@ -58,6 +58,8 @@ import { createVisionFaceSource } from './core/render/faceSource.js';
 import { createDirtyTracker, contentFingerprint } from './core/project/dirty.js';
 import { mountApp } from './ui/app.js';
 import { createScenePanel } from './ui/panels/scene.js';
+import { createViewportPanel } from './ui/panels/viewport.js';
+import { createDropRouter } from './ui/dnd.js';
 import { createSignalsPanel } from './ui/panels/signals.js';
 import { createInspectorPanel } from './ui/panels/inspector.js';
 import { createSelection } from './ui/selection.js';
@@ -439,9 +441,12 @@ async function boot() {
     config,
   });
   const assetsView = r.assetsView;
+  // Sürükle-bırak (F9b-1): önizleme, Outliner ve Kütüphane tek yönlendiriciyi paylaşır (ui/dnd.js; ADR-0017 komut yolu).
+  const dropRouter = createDropRouter({ store, importer, selection, notify });
 
-  // Bırakma alanı dışına düşen dosya sayfayı dosyaya yönlendirmesin (Electron/tarayıcı varsayılanı); alan kendi
-  // olayını işler (defaultPrevented), dışarıda bırakma etkisizdir. Yalnız dosya sürüklemesi (dockview sekmeleri değil).
+  // Bırakma alanı dışına düşen dosya sayfayı dosyaya yönlendirmesin (Electron/tarayıcı varsayılanı); bırakma hedefleri
+  // (önizleme, Outliner, Kütüphane; ui/dnd.js) olayı işleyip preventDefault yapar (defaultPrevented → kalkan dokunmaz),
+  // hedef dışında bırakma etkisizdir (dropEffect='none', K91). Yalnız dosya sürüklemesi (dockview sekmeleri değil).
   const isFileDrag = (e) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
   for (const type of ['dragover', 'drop']) {
     window.addEventListener(type, (e) => {
@@ -471,7 +476,7 @@ async function boot() {
       view: visionModel.view(),
       mirror: visionModel.mirror(),
       visible: visionModel.visibility(),
-      opacity: { kamera: visionModel.layer('kamera').opacity, maske: visionModel.layer('maske').opacity },
+      opacity: { kamera: visionModel.layer('kamera').opacity, maske: visionModel.layer('maske').opacity, sahne: visionModel.layer('sahne').opacity },
     }),
     video: () => (camera.status === 'running' ? camera.video : null),
   });
@@ -556,7 +561,8 @@ async function boot() {
     visionStats: () => vision.stats(),
     setupWizard,
     panels: {
-      sahne: (d) => createScenePanel({ ...d, assetsView, importer }),
+      onizleme: (d) => createViewportPanel({ ...d, dropRouter }), // etkin olması için ui/app.js factories: `onizleme: panels.onizleme ?? createViewportPanel`
+      sahne: (d) => createScenePanel({ ...d, assetsView, importer, dropRouter }),
       sinyaller: createSignalsPanel,
       inspector: (d) => createInspectorPanel({ ...d, assetsView, importer }),
     },

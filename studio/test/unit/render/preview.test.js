@@ -49,10 +49,10 @@ describe('previewPlan', () => {
     expect(p.camera).toBeCloseTo(0.35, 6); // min(0.4, simCameraDim)
   });
 
-  it('Maske: program ışığı yok; kamera + ton; maske yok/kapalı/opaklık 0 → ton yok; hepsi yoksa yine compose (siyah)', () => {
+  it('Maske: kamera + ton + sahne (F9b-1 K81, varsayılan açık); maske yok/kapalı/opaklık 0 → ton yok; hepsi yoksa yine compose (siyah)', () => {
     const p = previewPlan(state('mask'), ready, P);
     expect(p.path).toBe('compose');
-    expect(p.output).toBe(false);
+    expect(p.output).toBe(true);
     expect(p.camera).toBe(0.4);
     expect(p.mask).toEqual(maskTintLinear(P.maskTint, 0.5));
     expect(previewPlan(state('mask'), { cameraReady: false, maskReady: false }, P)).toMatchObject({ path: 'compose', camera: 0, mask: null });
@@ -61,9 +61,31 @@ describe('previewPlan', () => {
     expect(previewPlan(state('mask', { opacity: { kamera: 0 } }), ready, P).camera).toBe(0);
   });
 
-  it('Hizalama: yalnız kamera tabanı; maske ve çıktı yok; ayna durumu aktarılır', () => {
+  it('Hizalama: kamera tabanı + sahne (varsayılan açık); maske yok; ayna durumu aktarılır; sahne kapalıysa output:false', () => {
     const p = previewPlan({ ...state('align'), mirror: false }, ready, P);
-    expect(p).toMatchObject({ path: 'compose', output: false, mask: null, camera: 0.4, mirror: false });
+    expect(p).toMatchObject({ path: 'compose', output: true, mask: null, camera: 0.4, mirror: false });
+    expect(previewPlan(state('align', { visible: { sahne: false } }), ready, P).output).toBe(false);
+  });
+
+  it('K81 sahne: Maske/Hizalama + sahne açık + kamera kapalı → compose, output:true, camera:0; sahne kapalı → output:false', () => {
+    for (const view of ['mask', 'align']) {
+      const cam = { kamera: false };
+      expect(previewPlan(state(view, { visible: { ...cam, sahne: true } }), ready, P)).toMatchObject({ path: 'compose', output: true, camera: 0 });
+      expect(previewPlan(state(view, { visible: { ...cam, sahne: false } }), ready, P)).toMatchObject({ path: 'compose', output: false, camera: 0 });
+      expect(previewPlan(state(view, { visible: cam }), none, P)).toMatchObject({ output: true, camera: 0 }); // alan yok = açık
+    }
+    expect(previewPlan(state('mask', { visible: { sahne: false, kamera: false, maske: false } }), ready, P).mask).toBeNull();
+  });
+
+  it('K81 Simülasyon: kamera yok + sahne açık → direct (K33); ikisi kapalı → compose siyah; yalnız kamera → compose output:false; opaklık < 1 → compose', () => {
+    expect(previewPlan(state('simulation', { visible: { kamera: false, sahne: true } }), ready, P).path).toBe('direct');
+    expect(previewPlan(state('simulation', { visible: { kamera: false, sahne: false } }), ready, P)).toMatchObject({ path: 'compose', output: false, camera: 0, mask: null });
+    expect(previewPlan(state('simulation', { visible: { sahne: false } }), ready, P)).toMatchObject({ path: 'compose', output: false });
+    expect(previewPlan(state('simulation', { visible: { kamera: false }, opacity: { sahne: 0.5 } }), ready, P)).toMatchObject({ path: 'compose', output: true, outOpacity: 0.5 });
+  });
+
+  it('K81 Çıktı: sahne kapalı olsa da hep direct', () => {
+    expect(previewPlan(state('output', { visible: { sahne: false } }), ready, P).path).toBe('direct');
   });
 
   it('kapsam "cikti" (tüm katmanlar görünmez) → Maske/Hizalama kamera ve ton çizmez', () => {

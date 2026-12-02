@@ -29,12 +29,12 @@ describe('U-KEY-1..2 shortcutFor: görünüm ve ayna', () => {
   });
 });
 
-describe('U-KEY-3 Shift+Digit1..6 katman, klavye düzeninden bağımsız', () => {
-  it('Shift+Digit1..6 → toggleLayer1..6 (key `!`, `\'`, AZERTY `&` olsa da code belirler); Shift+7/Shift+0 yok', () => {
-    const keys = ['!', "'", '^', '+', '%', '&'];
+describe('U-KEY-3 Shift+Digit1..7 katman, klavye düzeninden bağımsız', () => {
+  it('Shift+Digit1..7 → toggleLayer1..7 (key `!`, `\'`, AZERTY `&` olsa da code belirler; 7 = Sahne); Shift+8/Shift+0 yok', () => {
+    const keys = ['!', "'", '^', '+', '%', '&', '/'];
     keys.forEach((k, i) => expect(shortcutFor({ key: k, code: `Digit${i + 1}`, shiftKey: true }, WIN)).toBe(`toggleLayer${i + 1}`));
     expect(shortcutFor({ key: '&', code: 'Digit1' }, WIN)).toBe('viewSimulation'); // AZERTY, Shift'siz
-    expect(shortcutFor({ key: '/', code: 'Digit7', shiftKey: true }, WIN)).toBeNull(); // yüz koruma satırı: kısayol yok
+    expect(shortcutFor({ key: '(', code: 'Digit8', shiftKey: true }, WIN)).toBeNull();
     expect(shortcutFor({ key: ')', code: 'Digit0', shiftKey: true }, WIN)).toBeNull();
   });
 });

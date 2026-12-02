@@ -11,9 +11,14 @@
 // `deps.visionModel` (ui/vision-model.js); GPU çizimi core/render/preview.js (main.js `render.preview.setSources`).
 // Görünümler yalnız önizleme canvas'ını etkiler; projektör ve yüz koruma aynı (ADR-0006).
 //
+// F9b-1: başlıkta Kamera/Sahne kaynak düğmeleri (`.vp-sources`; `aria-pressed` = katman görünürlüğü, Çıktı görünümünde
+// `aria-disabled`, tıklama etkisiz) ve `.vp-stage` bırakma hedefi (dosya + Kütüphane operatörü; `deps.dropRouter`, yoksa
+// hedef takılmaz). Dockview dış dosya sürüklemesinde (panel verisi yok) kendi örtüsünü göstermez ve olayı yutmaz (v8.11 okundu).
+//
 // Config: `config.ui.viewport.statsMs`, `config.ui.preview` (meta güncelleme aralığı, ms), `config.output.virtualWidth/virtualHeight`.
 import { el, setText } from '../dom.js';
 import { bindShortcuts, LAYER_SHORTCUTS, VIEW_SHORTCUTS } from '../shortcuts.js';
+import { attachDropTarget } from '../dnd.js';
 
 /** Görünüm kimliği → { etiket, HUD açıklaması }. */
 export const VIEW_TEXT = Object.freeze({
@@ -23,6 +28,11 @@ export const VIEW_TEXT = Object.freeze({
   output: { label: 'Çıktı', hud: 'Çıktı: projektöre giden görüntü' },
 });
 const CHIP_TEXT = 'Kalibrasyonsuz oturtma';
+/** Önizleme kaynak düğmeleri (F9b-1): vision katman kimliği → etiket. Bağımsız iki katman düğmesi (karşılıklı dışlayan mod değil). */
+export const SOURCE_BUTTONS = Object.freeze([
+  { layer: 'kamera', label: 'Kamera' },
+  { layer: 'sahne', label: 'Sahne' },
+]);
 
 /** Meta metnine vision segmentasyon süresi eklenir: `… · seg 5.8 ms` (yoksa eklenmez). Saf. */
 export function metaWithSeg(meta, segMs) {
@@ -60,9 +70,10 @@ export function viewportMeta(size, rate) {
  * @param {object | null} [deps.visionModel] F8b1: ui/vision-model.js örneği (yoksa görünüm düğmeleri kurulmaz)
  * @param {{ element: HTMLElement, setView(v: string): void, tick(): void } | null} [deps.overlay] 2B overlay (canvas'ın üstüne)
  * @param {(() => { segMs?: { p50: number | null } }) | null} [deps.visionStats] vision.stats() (meta `seg ms`)
+ * @param {{ handle(dt: DataTransfer): Promise<object> } | null} [deps.dropRouter] F9b-1: ui/dnd.js yönlendiricisi (bırakma hedefi)
  * @returns {{ element: HTMLElement, dispose(): void }}
  */
-export function createViewportPanel({ canvas, render = null, projector = null, config, ui, visionModel = null, overlay = null, visionStats = null }) {
+export function createViewportPanel({ canvas, render = null, projector = null, config, ui, visionModel = null, overlay = null, visionStats = null, dropRouter = null }) {
   const statsMs = config.ui.viewport.statsMs;
   const virtual = { w: config.output.virtualWidth, h: config.output.virtualHeight };
   const getProjector = typeof projector === 'function' ? projector : () => projector;
@@ -74,6 +85,9 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
   const viewButtons = new Map();
   let views = null;
   let mirrorBtn = null;
+  let sources = null;
+  /** @type {Map<string, HTMLButtonElement>} */
+  const sourceButtons = new Map();
   if (visionModel) {
     views = el('div', { className: 'vp-views', role: 'group', 'aria-label': 'Önizleme görünümü' });
     for (const v of P.views) {
@@ -93,8 +107,27 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
       'Ayna ',
       el('span', { className: 'vp-view-key', textContent: P.keys.mirror }),
     );
+    sources = el('div', { className: 'vp-sources', role: 'group', 'aria-label': 'Önizleme kaynağı' });
+    for (const { layer, label } of SOURCE_BUTTONS) {
+      const b = el(
+        'button',
+        {
+          type: 'button',
+          className: 'vp-source',
+          'data-layer': layer,
+          'aria-pressed': 'false',
+          onclick: () => {
+            if (visionModel.view() === 'output') return; // Çıktı görünümünde kaynak seçimi yok (çıktı zaten yalnız sahne)
+            visionModel.setVisible(layer, !visionModel.layer(layer)?.visible);
+          },
+        },
+        label,
+      );
+      sourceButtons.set(layer, b);
+      sources.append(b);
+    }
   }
-  const head = el('div', { className: 'vp-head' }, title, ...(views ? [views, mirrorBtn] : []), meta);
+  const head = el('div', { className: 'vp-head' }, title, ...(views ? [views, mirrorBtn, sources] : []), meta);
   const badge = el('span', { className: 'vp-badge', textContent: 'Yüz koruma açık', title: 'Yüz koruma her zaman açıktır' });
   // Düzen için en az satır içi stil: canvas sahneyi doldurur, sahne paneli doldurur (renderer CSS kutusunu okur).
   const legend = el('span', { className: 'vp-legend' });
@@ -115,6 +148,11 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
     for (const [v, b] of viewButtons) b.setAttribute('aria-pressed', String(v === view));
     mirrorBtn.setAttribute('aria-pressed', String(visionModel.mirror()));
     mirrorBtn.dataset.inactive = String(view === 'output');
+    for (const [layer, b] of sourceButtons) {
+      b.setAttribute('aria-pressed', String(Boolean(visionModel.layer(layer)?.visible)));
+      if (view === 'output') b.setAttribute('aria-disabled', 'true');
+      else b.removeAttribute('aria-disabled');
+    }
     setText(title, `Önizleme · ${VIEW_TEXT[view]?.label ?? view}`);
     setText(legend, VIEW_TEXT[view]?.hud ?? '');
     hud.hidden = view === 'output';
@@ -122,6 +160,9 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
   }
   const unsubscribe = visionModel ? visionModel.subscribe(syncView) : () => {};
   syncView();
+
+  // Bırakma hedefi: Finder dosyası → importer.importDrop, Kütüphane öğesi → node.add (ui/dnd.js). Yönlendirici yoksa takılmaz.
+  const detachDrop = dropRouter ? attachDropTarget(stage, { router: dropRouter }) : () => {};
 
   // Kısayollar: yalnız önizleme/vision adları bağlanır (diğerleri main.js'te); metin alanı/diyalog bastırması bindShortcuts'ta
   const unbindKeys = visionModel
@@ -159,6 +200,7 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
       stop();
       unbindKeys();
       unsubscribe();
+      detachDrop();
       // Canvas main.js'e aittir: panel kapanınca DOM'dan çıkarılır ama yok edilmez (sıfırlamada yeni panele eklenir).
       if (canvas.parentNode === stage) canvas.remove();
     },
