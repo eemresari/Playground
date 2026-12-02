@@ -1,7 +1,8 @@
 // panels/projector.js: projektör kartı (F6 T2; dockview kimliği `projektor`). Tasarım: Önizleme 1 · Tek monitör +
 // projektör kartı (docs/design/kaynak/ekranlar/Main.dc.html), sade hâli: durum ışığı + "Projektör" + durum,
-// Çözünürlük, Pencere (kapalı / pencere / tam ekran), "Aç"/"Kapat". Kalibrasyon ve Gecikme satırları F8'de; Karart
-// sonraki fazlarda; küçük çıktı görüntüsü F6a'da yok (düşme sırası).
+// Çözünürlük, Pencere (kapalı / pencere / tam ekran), "Aç"/"Kapat". Kalibrasyon ve Gecikme satırları F8'de; küçük
+// çıktı görüntüsü F6a'da yok (düşme sırası). F9 T37: "Karart" düğmesi (`projector-blackout`, etkinken `is-active`,
+// `aria-pressed`); durum render çekirdeğindeki blackout yüzünden gelir (projektör bağlı olmasa da tutulur).
 // Projektör yüzü window.studio.projector ile aynıdır (open, close, connected, message; isteğe bağlı size()).
 // Tarayıcıda açılır pencere kullanıcı hareketi ister: open() doğrudan tıklama işleyicisinde çağrılır.
 //
@@ -41,15 +42,30 @@ export function projectorView(p, virtual) {
 }
 
 /**
+ * Karart düğmesinin görünen durumu. Saf.
+ * @param {boolean} on karartma açık mı
+ * @returns {{ pressed: boolean, label: string, title: string }}
+ */
+export function blackoutButtonView(on) {
+  return {
+    pressed: Boolean(on),
+    label: on ? 'Karartmayı kaldır' : 'Karart',
+    title: on ? 'Karartmayı kaldır (B)' : 'Çıktıyı karart (B)',
+  };
+}
+
+/**
  * @param {object} deps panel sözleşmesi (F6-plan §1) + T2 ekleri
  * @param {(() => object|null) | object | null} deps.projector projektör yüzü ya da onu döndüren işlev (renderer hazır
  *   olana dek null)
  * @param {{ notify?: (level: string, message: string) => void }} [deps.platform] platform adaptörü (hata bildirimi)
+ * @param {{ get(): boolean, toggle(): boolean, subscribe(fn: (on: boolean) => void): () => void } | null} [deps.blackout]
+ *   render çekirdeğinin karartma yüzü (yoksa düğme devre dışı)
  * @param {object} deps.config platform config
  * @param {{ tick(fn: (now: number) => void): () => void }} deps.ui tek UI saati
  * @returns {{ element: HTMLElement, dispose(): void }}
  */
-export function createProjectorPanel({ projector = null, config, ui, platform }) {
+export function createProjectorPanel({ projector = null, blackout = null, config, ui, platform }) {
   const notify = (level, msg) => platform?.notify?.(level, msg);
   const virtual = { w: config.output.virtualWidth, h: config.output.virtualHeight };
   const get = () => (typeof projector === 'function' ? projector() : projector);
@@ -79,6 +95,27 @@ export function createProjectorPanel({ projector = null, config, ui, platform })
     },
   });
 
+  // Karart: projektör bağlı olmasa da çalışır; durum çekirdekten gelir (abonelik panel kapanınca bırakılır).
+  const blackoutBtn = el('button', {
+    type: 'button',
+    className: 'st-btn pj-action projector-blackout',
+    style: 'min-height:32px',
+    onclick: () => {
+      blackout?.toggle();
+      syncBlackout();
+    },
+  });
+  function syncBlackout() {
+    const v = blackoutButtonView(blackout ? blackout.get() : false);
+    setText(blackoutBtn, v.label);
+    setAttr(blackoutBtn, 'aria-pressed', String(v.pressed));
+    setAttr(blackoutBtn, 'title', v.title);
+    blackoutBtn.classList.toggle('is-active', v.pressed);
+    blackoutBtn.disabled = !blackout;
+  }
+  const unsubBlackout = blackout?.subscribe?.(() => syncBlackout());
+  syncBlackout();
+
   const element = el(
     'section',
     { className: 'pj', 'aria-label': 'Projektör' },
@@ -92,7 +129,7 @@ export function createProjectorPanel({ projector = null, config, ui, platform })
       el('dd', {}, mode),
     ),
     message,
-    el('div', { className: 'pj-actions' }, action),
+    el('div', { className: 'pj-actions' }, action, blackoutBtn),
   );
 
   function sync() {
@@ -117,6 +154,7 @@ export function createProjectorPanel({ projector = null, config, ui, platform })
     element,
     dispose() {
       stop();
+      if (typeof unsubBlackout === 'function') unsubBlackout();
     },
   };
 }

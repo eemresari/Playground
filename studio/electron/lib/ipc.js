@@ -36,6 +36,7 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
   const filters = [{ name: shell.files.filterName, extensions: [ext] }];
   const lastPath = new Map(); // webContents.id → son açılan/kaydedilen yol (renderer görmez)
   const pendingOpen = new Map(); // webContents.id → { token, file }: okundu, renderer onayı bekleniyor
+  const dirtyById = new Map(); // webContents.id → renderer'ın son bildirdiği kirli bayrağı (documentEdited yansıması)
   const ok = (value = null) => ({ ok: true, value });
   const err = (error) => ({ ok: false, error });
 
@@ -187,7 +188,9 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
   });
 
   // macOS: pencere başlığındaki "belge değişti" noktası (diğer platformlarda setDocumentEdited işlemsizdir)
-  handle(C.documentEdited, (_e, dirty) => {
+  // Ana süreç bayrağı yansıtır (F9 T39): kapanış onayı kararı renderer'a sormadan bu değerle verilir.
+  handle(C.documentEdited, (e, dirty) => {
+    dirtyById.set(e.sender.id, dirty === true);
     const w = controlWindow();
     if (typeof w?.setDocumentEdited === 'function') w.setDocumentEdited(dirty === true); // @platform darwin
     return ok();
@@ -258,6 +261,7 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
   function forget(webContentsId) {
     lastPath.delete(webContentsId);
     pendingOpen.delete(webContentsId);
+    dirtyById.delete(webContentsId);
     assets?.abortAll(webContentsId).catch((e) => fail(`varlık oturumları iptal edilemedi: ${e.message}`));
   }
 
@@ -286,5 +290,26 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
     }
   }
 
-  return { sendCommand, forget, autosaveFile, notifyDisplaysChanged };
+  /** Kontrol penceresinin yansıyan kirli bayrağı (F9 T39). Pencere yoksa false. */
+  function isDirty() {
+    const win = controlWindow();
+    return Boolean(win) && dirtyById.get(win.webContents.id) === true;
+  }
+
+  /** Sayfa yeniden yükleniyor: eski bayrak geçersiz (yeni sayfa kendi durumunu bildirir). */
+  function resetDirty(webContentsId) {
+    dirtyById.delete(webContentsId);
+  }
+
+  /** Kapanış diyaloğu: mevcut confirmUnsaved düğmeleri. Proje adı ana süreçte yalnız dosya yolundan bilinir. */
+  async function askUnsaved() {
+    const win = controlWindow();
+    const file = win ? lastPath.get(win.webContents.id) : null;
+    const name = file ? displayName(file, ext) : shell.files.defaultName;
+    const cfg = shell.ipc.confirmUnsaved;
+    const res = await withWindow('showMessageBox', confirmOptions(name, cfg, shell.files.defaultName));
+    return confirmChoice(res?.response, cfg);
+  }
+
+  return { sendCommand, forget, autosaveFile, notifyDisplaysChanged, isDirty, resetDirty, askUnsaved };
 }

@@ -5,6 +5,23 @@
 const PATH = /^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$/;
 
 /**
+ * studioCallScript gibi ama işlevin DÖNÜŞ değerini verir (işlev yoksa `undefined`). Sorgular için (F9: commands.checkDirty).
+ * @param {string} path ör. 'commands.checkDirty'
+ */
+export function studioQueryScript(path) {
+  if (typeof path !== 'string' || !PATH.test(path)) throw new Error(`geçersiz window.studio yolu: ${path}`);
+  const parts = path.split('.');
+  const owner = parts.slice(0, -1).map((p) => `?.[${JSON.stringify(p)}]`).join('');
+  const last = JSON.stringify(parts[parts.length - 1]);
+  return `(async () => {
+  const owner = window.studio${owner};
+  const fn = owner?.[${last}];
+  if (typeof fn !== 'function') return undefined;
+  return await fn.call(owner);
+})()`;
+}
+
+/**
  * window.studio altındaki bir işlevi çağıran betik (webContents.executeJavaScript için). Sonuç: işlev yoksa false,
  * varsa çağrılır, dönen söz beklenir, true. İşlev atarsa söz reddedilir (kabuk günlüğe yazar).
  * @param {string} path ör. 'commands.undo', 'projector.open'

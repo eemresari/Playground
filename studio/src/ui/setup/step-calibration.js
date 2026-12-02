@@ -5,6 +5,7 @@
 // Manuel: solda kamera önizleme (canvas) + 4 kamera tutamacı, sağda siyah projektör çerçevesi + 4 projektör tutamacı. Tutamaç: sürükleme (pointer) ya da
 //   ok tuşu (Shift büyük adım); noktalar model.manual'da (oturum durumu). "Uygula" → calibration.setPoints; hata > acceptPx ise REDDEDİLİR:
 //   setPoints(..., { maxErrorPx: acceptPx }) sınırı aşan çözümü uygulamaz, önceki kalibrasyon bellekte geri gelir (ayar deposuna yazılmaz).
+// Karartma (F9 T37, K68): `deps.blackout` açıkken otomatik kalibrasyon başlamaz ("Karartma açık" mesajı); karartmayı bu adım kaldırmaz.
 // Seçiciler: data-action = mode-manuel | mode-otomatik | apply | save | reset | auto | cancel | dot (onay kutusu); data-handle = cam-0..3 | proj-0..3.
 import { el, setText } from '../dom.js';
 
@@ -12,10 +13,12 @@ const KINDS = Object.freeze([
   { kind: 'cam', label: 'Kamera' },
   { kind: 'proj', label: 'Projektör' },
 ]);
+export const BLACKOUT_MSG = 'Karartma açık: otomatik kalibrasyon başlatılamaz. Önce karartmayı kaldırın (B).'; // core/calib/service.js BLACKOUT_MSG ile aynı (katman sınırı: ui/setup core'u içe aktarmaz; eşitlik testle)
 const ARROWS = Object.freeze({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] });
 
 export function createStep({ model, deps, config }) {
-  const { calibration, camera, ui } = deps;
+  const { calibration, camera, ui, blackout = null } = deps;
+  const blackoutOn = () => Boolean(blackout?.get?.());
   const C = config.calibration;
   const S = config.ui.setup;
   const out = config.output;
@@ -156,6 +159,7 @@ export function createStep({ model, deps, config }) {
   }
 
   async function runAuto() {
+    if (blackoutOn()) return show('warn', BLACKOUT_MSG); // karartma kendiliğinden kalkmaz, ölçüm başlamaz
     show('ok', '');
     const r = await calibration.runAuto();
     if (r.ok) show('ok', `${r.found}/${r.total} nokta bulundu, hata ${r.errorPx.toFixed(2)} px.`);
@@ -180,9 +184,9 @@ export function createStep({ model, deps, config }) {
     autoPanel.hidden = mode !== 'otomatik';
     for (const kind of ['cam', 'proj']) model.manual.points()[kind].forEach((p, i) => place(handles[kind][i], p));
     applyBtn.disabled = !model.manual.canApply() || busy;
-    autoBtn.disabled = !camOn || busy;
+    autoBtn.disabled = !camOn || busy || blackoutOn();
     cancelBtn.disabled = !busy;
-    setText(hint, camOn ? 'Projektör kameranın göreceği yerde, oda loşken çalıştırın.' : 'Önce kamerayı açın.');
+    setText(hint, blackoutOn() ? BLACKOUT_MSG : camOn ? 'Projektör kameranın göreceği yerde, oda loşken çalıştırın.' : 'Önce kamerayı açın.');
     const p = calibration.status.progress;
     progress.hidden = progressText.hidden = !busy;
     if (busy && p) {
@@ -230,6 +234,8 @@ export function createStep({ model, deps, config }) {
         });
         if (typeof un === 'function') unsubs.push(un);
       }
+      const ub = blackout?.subscribe?.(() => render());
+      if (typeof ub === 'function') unsubs.push(ub);
       const t = ui?.tick?.(drawPreview);
       if (typeof t === 'function') unsubs.push(t);
       lastDraw = -Infinity;

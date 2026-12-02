@@ -29,8 +29,12 @@ const noop = () => {};
  * @param {typeof runAutoCalibration} [o.runAuto]
  * @param {typeof measureLatency} [o.measure]
  * @param {ReturnType<typeof createRunGuard>} [o.guard]
+ * @param {{ get(): boolean } | null} [o.blackout]  karartma durumu (render `r.blackout`); açıkken runAuto/measureLatency reddedilir
  * @param {() => string} [o.nowIso]  kayıt tarihi (varsayılan şimdiki zaman)
  */
+/** Karartma açıkken ölçüm başlatılmaz (K68; UI korumasıyla aynı ileti): desen gösteren ölçüm karartmayı delmesin. */
+export const BLACKOUT_MSG = 'Karartma açık: otomatik kalibrasyon başlatılamaz. Önce karartmayı kaldırın (B).';
+
 export function createCalibrationService({
   calibration,
   config = defaultConfig,
@@ -42,6 +46,7 @@ export function createCalibrationService({
   runAuto = runAutoCalibration,
   measure = measureLatency,
   guard = createRunGuard(),
+  blackout = null,
   nowIso = () => new Date().toISOString(),
 }) {
   const key = config.setup.settingsKey;
@@ -51,6 +56,10 @@ export function createCalibrationService({
   let last = null; // son çalıştırma sonucu özeti { kind, ok, code?, message? }
   let warnedSetup = false;
   let dotShown = false; // showDot ile açılan desen (clearDot yalnız bunu kapatır)
+  // Ölçüm sürerken karartma açılırsa kamera siyah projektörü görür, sonuç boşa gider: süren çalıştırma iptal edilir.
+  blackout?.subscribe?.((on) => {
+    if (on && guard.busy) guard.cancel();
+  });
 
   const emit = () => {
     for (const fn of listeners) {
@@ -113,6 +122,7 @@ export function createCalibrationService({
 
   /** Tek seferde bir çalıştırma (guard); durum değişimi abonelere bildirilir. */
   async function run(kind, fn) {
+    if (blackout?.get?.()) return { ok: false, code: 'blackout', message: BLACKOUT_MSG };
     if (!cameraReady()) return noCamera();
     if (guard.busy) return { ok: false, code: 'busy', message: 'başka bir ölçüm sürüyor' };
     progress = null;

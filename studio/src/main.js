@@ -16,6 +16,7 @@
 //     inputs.vision: { status, stats() },                                                  // salt okunur (ADR-0021 §2, ADR-0024)
 //     calibration: { status (değer), load, save, reset, setPoints(proj, cam, camSize?), nudge(dx, dy, ds, big),
 //               runAuto, measureLatency (Promise), cancel, export() → metin, import(metin) → sonuç },   // ADR-0023
+//     blackout: { get, set(on), toggle → boolean; subscribe(fn(on)) → unsubscribe },   // F9 T35; commands.toggleBlackout() → boolean
 //     commands.trigger(nodeId) / reset(nodeId): Promise<boolean> (beden efektleri; köprü trigger/reset);
 //       commands.canTrigger(nodeId) / canReset(nodeId): boolean (eşzamanlı, F8b2)
 //     assets: { import(file, { accept?, onProgress? }) → Promise<{ id, kind, name, mime, bytes }> (ret: AssetError
@@ -37,6 +38,7 @@ import './ui/styles/index.css';
 import { version } from '../package.json';
 import { config } from './config.js';
 import { selectPlatform } from './platform/index.js';
+import { bindUnloadGuard } from './platform/browser.js';
 import { operators } from './operators/registry.js';
 import { createStore, getModel, referencedAssetIds } from './core/graph/index.js';
 import { assetError } from './core/assets/index.js';
@@ -165,6 +167,14 @@ async function boot() {
 
   // Kullanıcı komutları: menü (Electron), kısayol, panel düğmeleri ve e2e aynı yolu kullanır.
   const commands = {
+    /** Karartma aç/kapat (F9 T35; oturum durumu: dirty/undo/proje yok). Eşzamanlı: yeni durumu (boolean) döndürür. */
+    toggleBlackout() {
+      return r.blackout.toggle();
+    },
+    /** Kapanışta ana süreç sorar: tracker gecikmesini beklemeden kesin kirli bayrağı (eşzamanlı hesap) döndürür. */
+    checkDirty() {
+      return tracker?.check() ?? false;
+    },
     async undo() {
       return store.undo();
     },
@@ -413,7 +423,7 @@ async function boot() {
   });
 
   // Kalibrasyon hizmeti (ADR-0023): kayıt settings `studyo.kurulum` (proje dosyasına girmez); açılışta kayıtlı kalibrasyon yüklenir
-  const calibrationService = createCalibrationService({ calibration, config, settings, notify, camera, pattern: r.pattern });
+  const calibrationService = createCalibrationService({ calibration, config, settings, notify, camera, pattern: r.pattern, blackout: r.blackout });
   calibrationService.load();
   // Esc: süren otomatik kalibrasyon/gecikme ölçümünü iptal eder (düğmeyle aynı yol; desen kapanır)
   window.addEventListener('keydown', (e) => {
@@ -521,6 +531,7 @@ async function boot() {
       calibration: calibrationService,
       projector: setupProjector,
       displays: setupDisplays,
+      blackout: r.blackout,
       ui: Object.freeze({ tick: (fn) => app.ui.tick(fn) }),
       config,
     },
@@ -537,6 +548,7 @@ async function boot() {
     canvas,
     render: r,
     projector: projectorView,
+    blackout: r.blackout,
     audio,
     selection,
     visionModel,
@@ -565,6 +577,8 @@ async function boot() {
     },
   });
   tracker.check();
+  // Tarayıcıda kapanış/yenileme uyarısı (F9 T40, K72). Electron'da onay ana süreçte (`close`), burada bağlanmaz.
+  if (platform.kind === 'browser') bindUnloadGuard(window, () => tracker.check());
 
   // Kısayollar: Electron'da Dosya/Düzen menü hızlandırıcıları aynı komutları çağırır (MENU_SHORTCUTS sayfada
   // bağlanmaz); Delete/F2/Esc menüde yok, her iki platformda sayfa dinler.
@@ -683,6 +697,13 @@ async function boot() {
       import: (text) => calibrationService.importText(text),
     }),
     commands: Object.freeze(commands),
+    // Karartma (F9 T35): get/set/toggle → boolean (yeni durum), subscribe(fn(on)) → unsubscribe. Yalnız projektör çıktısı siyah olur.
+    blackout: Object.freeze({
+      get: () => r.blackout.get(),
+      set: (on) => r.blackout.set(on),
+      toggle: () => r.blackout.toggle(),
+      subscribe: (fn) => r.blackout.subscribe(fn),
+    }),
     assets: Object.freeze({
       import: (file, opts = {}) => assetsApi.import(file, opts),
       status: (nodeId) => assetsView.status(nodeId),

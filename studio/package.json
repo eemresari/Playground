@@ -16,6 +16,7 @@
     "studio": "node electron/run.mjs",
     "studio:dev": "node electron/run.mjs --dev",
     "paketle": "node scripts/paketle.mjs",
+    "test:paket": "node scripts/duman-paket.mjs",
     "postinstall": "node scripts/postinstall.mjs",
     "fetch-models": "node scripts/fetch-models.mjs",
     "copy-wasm": "node scripts/copy-wasm.mjs",

@@ -21,6 +21,30 @@ export function downloadName(name, { defaultName, extension, nameMaxLength }) {
 }
 
 /**
+ * Kapanışta kaydedilmemiş değişiklik uyarısı (F9 T40, K72): kirliyse `beforeunload` iptal edilir, tarayıcı kendi
+ * "Sayfadan ayrılınsın mı?" diyaloğunu gösterir (metin özelleştirilemez). Yalnız tarayıcıda bağlanır: Electron'da
+ * kapanış onayı ana süreçte (`close` olayı); renderer'da beforeunload kapanışı sessizce engellerdi.
+ * @param {{ addEventListener: Function, removeEventListener: Function } | null | undefined} target pencere
+ * @param {() => boolean} isDirty eşzamanlı kirli denetimi (ör. tracker.check)
+ * @returns {() => void} dinleyiciyi kaldırır
+ */
+export function bindUnloadGuard(target, isDirty) {
+  const onBeforeUnload = (e) => {
+    let dirty = false;
+    try {
+      dirty = Boolean(isDirty());
+    } catch {
+      dirty = false; // denetim hatası kapanışı kilitlemesin
+    }
+    if (!dirty) return;
+    e.preventDefault();
+    e.returnValue = ''; // eski tarayıcılar
+  };
+  target?.addEventListener('beforeunload', onBeforeUnload);
+  return () => target?.removeEventListener('beforeunload', onBeforeUnload);
+}
+
+/**
  * @param {object} [env]
  * @param {Storage} [env.storage] localStorage
  * @param {Document} [env.document]

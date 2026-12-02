@@ -5,6 +5,8 @@
 //   Esc seçimi kapat · `1`-`4` önizleme görünümü (Simülasyon, Maske, Hizalama, Çıktı) · `M` ayna · Shift+`1`-`6` katman aç/kapa
 //   (Kamera…El; fiziksel `Digit1..6`, klavye düzeninden bağımsız; F8b1). `V` bağlanmaz. `Space` seçili düğümü tetikler, `R`
 //   sıfırlar (F8b2; değiştiricisiz, odak yalnız gövde/canvas: odaktaki düğmeyi Space tıklatır, Cmd+R yenileme geçer).
+// `B` karartma (F9 T36; tuş config.safety.blackout.shortcutKey): değiştiricisiz, tekrarsız; odak/diyalog kısıtı YOK (düğme, kaydırıcı,
+// canvas odağında ve açık diyalogda da çalışır), yalnız metin alanında yazım sürer. Projektör penceresi aynı eşlemeyi kullanır (projector.js).
 // Electron'da menü hızlandırıcıları MENU_SHORTCUTS'u çağırır; sayfa onları bağlamaz (çift tetiklenme olmasın). Delete,
 // F2 ve Esc menüye bağlanmaz (Delete metin alanını çalardı; F6-plan T6): her iki platformda sayfa dinler.
 // Odak düzenlenebilir alandaysa EDIT_SHORTCUTS çalışmaz (metin alanının kendi geri alı/silmesi kalır). Bir panel olayı
@@ -12,6 +14,7 @@
 // Silme kapsamı (tek kural): Delete/Backspace yalnız odak gövdede ya da Önizleme canvas'ındayken (Outliner listesi
 // tuşu kendi işler) seçili nesneyi siler; kaydırıcı, Kütüphane, düğme, onay kutusu, bağla diyaloğu vb. odaktayken
 // silmez. Açık diyalog varken seçim kısayolları çalışmaz (diyalog Esc'i kendi işler).
+import { config } from '../config.js';
 
 /** Önizleme/Vision kısayolları (F8b1): görünüm `1`-`4` (config.ui.preview.views sırası), ayna `M`, katman Shift+`1`-`6`. */
 export const VIEW_SHORTCUTS = Object.freeze(['viewSimulation', 'viewMask', 'viewAlign', 'viewOutput']);
@@ -22,7 +25,7 @@ export const PREVIEW_SHORTCUTS = Object.freeze([...VIEW_SHORTCUTS, 'toggleMirror
 export const ACTION_SHORTCUTS = Object.freeze(['triggerSelection', 'resetSelection']);
 
 /** Odak düzenlenebilir alandayken atlanan kısayollar (graph, seçim ve önizleme eylemleri). */
-export const EDIT_SHORTCUTS = Object.freeze(['undo', 'redo', 'deleteSelection', 'renameSelection', 'clearSelection', ...ACTION_SHORTCUTS, ...PREVIEW_SHORTCUTS]);
+export const EDIT_SHORTCUTS = Object.freeze(['undo', 'redo', 'deleteSelection', 'renameSelection', 'clearSelection', ...ACTION_SHORTCUTS, ...PREVIEW_SHORTCUTS, 'toggleBlackout']);
 
 /** Electron'da menü hızlandırıcısı olan kısayollar (electron/main.js Dosya/Düzen menüleri). */
 export const MENU_SHORTCUTS = Object.freeze(['undo', 'redo', 'newProject', 'openProject', 'saveProject', 'saveProjectAs']);
@@ -56,12 +59,18 @@ function digitOf(e) {
   return typeof e.key === 'string' && /^[0-9]$/.test(e.key) ? Number(e.key) : null;
 }
 
+/** Karartma tuşu mu: değiştiricisiz (Shift/Cmd/Ctrl/Alt yok), tekrar (`repeat`) değil. Projektör penceresi de bunu kullanır. */
+export function isBlackoutKey(e) {
+  if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.repeat) return false;
+  return letterOf(e) === config.safety.blackout.shortcutKey;
+}
+
 /**
  * Klavye olayı → kısayol adı ya da null.
  * @param {{ key?: string, code?: string, metaKey?: boolean, ctrlKey?: boolean, shiftKey?: boolean, altKey?: boolean }} e
  * @param {{ isMac: boolean }} opts
  * @returns {'undo'|'redo'|'newProject'|'saveProject'|'saveProjectAs'|'openProject'|'deleteSelection'|
- *   'renameSelection'|'clearSelection'|'triggerSelection'|'resetSelection'|'viewSimulation'|'viewMask'|'viewAlign'|'viewOutput'|'toggleMirror'|'toggleLayer1'..'toggleLayer6'|null}
+ *   'renameSelection'|'clearSelection'|'triggerSelection'|'resetSelection'|'viewSimulation'|'viewMask'|'viewAlign'|'viewOutput'|'toggleMirror'|'toggleLayer1'..'toggleLayer6'|'toggleBlackout'|null}
  */
 export function shortcutFor(e, { isMac }) {
   if (e.altKey) return null;
@@ -73,6 +82,7 @@ export function shortcutFor(e, { isMac }) {
       return d >= 1 && d <= VIEW_SHORTCUTS.length ? VIEW_SHORTCUTS[d - 1] : null;
     }
     if (e.shiftKey) return null;
+    if (letterOf(e) === config.safety.blackout.shortcutKey) return 'toggleBlackout';
     if (letterOf(e) === 'm') return 'toggleMirror';
     if (letterOf(e) === 'r') return 'resetSelection';
     if (e.key === ' ' || e.code === 'Space') return 'triggerSelection';
