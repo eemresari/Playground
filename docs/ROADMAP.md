@@ -7,8 +7,8 @@ kullanıcı onayıyla checkbox işaretlenir, ölçümler "Notlar" altına yazıl
 var mı bakılır. Uygun olan uygulama içinde denenir, geçerse kütüphane kataloğuna ve (efekt/operatör içeriyorsa)
 uygulamanın efekt kütüphanesine eklenir. `architect` her faz planında "kütüphane adayları" bölümü yazar.
 
-> **Devam noktası (2026-12-02):** F8b2 main'de. Sıradaki **F9 (çekirdek kesimi, yalnız macOS)**. Kapsam disiplini ADR-0026:
-> yalnız "Çekirdek" listesi yapılır, "Sonra" bekler. Token disiplini ADR-0025. Başlatmak için: `/clear` → `/faz F9`.
+> **Devam noktası (2026-12-02):** F9 main'de. Sıradaki **F9b-1 (önizleme modu + sürükle-bırak)**. Kapsam disiplini ADR-0026:
+> yalnız "Çekirdek" listesi yapılır, "Sonra" bekler. Token disiplini ADR-0025. Başlatmak için: `/clear` → `/faz F9b-1`.
 
 ---
 
@@ -205,14 +205,14 @@ Hedef: önce ana uygulama sahnede güvenle çalışsın. Telefonla ilgili işler
 - [x] F8b1: önizleme görünümleri, Vision paneli A, overlay'lar
 - [x] F8b2: kurulum sihirbazı Kamera, Projektör, Kalibrasyon adımları; Tetikle/Sıfırla; teknik kabuk düğmeleri kalkar
 - [x] F8b2: E96 kalibrasyon testi (`x0` 567/564,5, sınır 2 px; F8a'dan kalan) düzeltilir
-- [ ] F9: karartma (tek tuş siyah)
-- [ ] F9: kapanışta kaydedilmemiş değişiklik onayı
-- [ ] F9: macOS paketli uygulama testi (Windows şimdilik Sonra, 2026-12-02 kullanıcı kararı)
+- [x] F9: karartma (tek tuş siyah)
+- [x] F9: kapanışta kaydedilmemiş değişiklik onayı
+- [x] F9: macOS paketli uygulama testi (Windows şimdilik Sonra, 2026-12-02 kullanıcı kararı)
 
 **Sonra (çekirdek bitince yeniden önceliklendirilir):**
 - Windows + RTX 5070 paket testi ve Windows'a özgü konular (ekran kimliği kalıcılığı, kamera gizlilik istemi). Kullanıcı kararı
   2026-12-02: şimdilik yalnız macOS düzgün çalışsın; ADR-0009 kuralı (platforma özel kabuk komutu yok) sürer.
-- F8b2 küçük inceleme bulguları (ROADMAP notları) · E82 Electron `watchVideos` · E89/E98 flaky
+- F8b2 küçük inceleme bulguları (ROADMAP notları) · E82 Electron `watchVideos` · E89/E98/E110 flaky
 - Vision düzeni B/C/D · kalibrasyon warp'lı önizleme · F8b1 küçük inceleme bulguları (ROADMAP notları)
 - Sihirbazın Ses girişi, İnce ayar, Gecikme adımları; kurulum içe/dışa aktarma (E106) · Inspector grup başlıkları
 - Ses kaynağını hatırlama · yanıtsız kamera izninde zaman aşımı
@@ -221,12 +221,28 @@ Hedef: önce ana uygulama sahnede güvenle çalışsın. Telefonla ilgili işler
 
 ## F9: Sağlamlaştırma ("ana uygulama düzgün çalışsın") · çekirdek kesimi (ADR-0026)
 
-- [ ] Karartma (blackout): tek tuşla çıktı siyah, sahne güvenliği
-- [ ] Kapanışta kaydedilmemiş değişiklik onayı
-- [ ] macOS paketli uygulama (`npm run paketle`): kamera/model/wasm, `varlik://` + Draco, H.264, FPS, tek-örnek kilidi
+- [x] Karartma (blackout): tek tuşla çıktı siyah, sahne güvenliği
+- [x] Kapanışta kaydedilmemiş değişiklik onayı
+- [x] macOS paketli uygulama (`npm run paketle`): kamera/model/wasm, `varlik://` + Draco, H.264, FPS, tek-örnek kilidi
       (Windows + RTX 5070 → Sonra, 2026-12-02)
-- [ ] Kullanıcının fark ettiği eksikler (faz başında listelenir, ADR-0026 ölçütüyle süzülür)
+- [x] Kullanıcının fark ettiği eksikler: bu turda yok; kullanıcı testi sonrası ayrı alt kapı (F9b), ADR-0026 ölçütüyle süzülür
 - **Kabul:** her madde için e2e ya da birim testi; gerçek donanım maddeleri kullanıcı kontrolü ile (Mac).
+- **Plan (2026-12-02):** ayrıntı `docs/phases/F9-plan.md` (T35–T46, K60–K80, E111–E121). Karartma: güvenlik bileşiminde tek uniform, `B` tuşu +
+  projektör kartı, durum proje/undo/ayara girmez. Kapanış onayı: ana süreç `close` olayı (Electron) + `beforeunload` (tarayıcı). Paket: içerik
+  denetimi + paketli `--smoke` raporu + tek-örnek betiği (`npm run test:paket`); kamera/Draco/H.264/ikinci ekran kullanıcı kontrolü. ≈ 3 saat, tek kapı.
+
+## F9b: Kullanıcı testi eksikleri (2026-12-02) · alt kapılar, her biri `/faz` ile
+
+Kullanıcı kararı 2026-12-02: önce F9 kapanır, sonra sırayla. UI mevcut tasarım diliyle (yeni ekran yok, `/tasarim` turu atlanır).
+- [ ] **F9b-1 Önizleme modu + sürükle-bırak:** önizlemede görünür "Kamera / Sahne" ayrımı (Sahne modunda kamera kapalıyken
+      sahne nesneleri görünür; bugün Maske/Hizalama görünümü sahneyi hiç çizmiyor, `preview.js` previewPlan). Kütüphane
+      öğesini önizlemeye ve Outliner'a sürükleyip ekleme. Finder'dan dosyayı önizlemeye/Outliner'a bırakma (bugün yalnız
+      Kütüphane'deki küçük kutu, başka yerde sessizce yutuluyor, `main.js`). Bırakırken vurgulu çerçeve.
+- [ ] **F9b-2 Ses görselleştirici nesnesi:** gerçek dalga formu/spektrum; biçim (dalga, bar, daire), renk, kalınlık,
+      konum/boyut/döndürme. Bugün yalnız `audio` sinyali + `line` sinüsü var.
+- [ ] **F9b-3 Görsele efekt (ADR-0027):** beden efektlerinde "Kaynak" seçici: Kamera bedeni ya da sahnedeki görsel.
+- **Sonra:** F10 kütüphane genişletme (GitHub'dan lisansı uygun shader/efekt kaynakları, lib-scout + lisans taraması,
+  ISF/GLSL içe aktarma ile birlikte değerlendirilir).
 
 ## Sonraki fazlar
 
@@ -307,6 +323,13 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
   bırakma alanı 178 → 82 px). ADR-0020 içi uygulama ayrıntıları teyitli (rapor). Açık: Windows (H.264, rename/antivirüs,
   paketli `varlik://`/Draco, Explorer bırakma, 1–2 GB), model ışığı beğenisi, E85 bir kez "Execution context was
   destroyed" (kaynak eşzamanlı değişirken; kapıda geçti), depo çöp toplaması ve "varlıklarla dışa aktar" ayrı iş.
+- _F9 (2026-12-02, onaylandı):_ Plan `docs/phases/F9-plan.md` (T35–T46, K60–K80, E111–E121). Birim 1614/1614; e2e Chromium 110 geçti /
+  1 düştü / 2 skip (E89 gommage bandı flaky: 8456 > 8154, tekrar 9477 geçti; F9 dışı), Electron 7/7 (E111, E117, E119). Karartma sırasında FPS
+  Electron 119,9, Chromium 60. Paket (macOS arm64, ad-hoc imza): 326 MB, paketleme 11 s, `npm run test:paket` 10/10 (K74–K79), paketli
+  `--smoke` webgpu=true, h264=probably, FPS 119,5 (min 50), açılış 2,4 s, ağ isteği 0, ikinci örnek 0,22 s'de çıkar. 1 düzeltme turu
+  (inceleme): kirli denetimi yanıtsızsa kirli sayılır (sessiz kapanış/kayıt kaybı riski), Kaydet sonrası belirsizse açık kalır (`waitClean`
+  ve `saveSettle*` kalktı), ölçüm sürerken karartma açılınca kalibrasyon iptal, `runSmoke` her koşulda çıkar, `SingletonLock` `lstat` ile.
+  Açık: E89 eşiği, notarization yok (başka Mac'te Gatekeeper), Windows paketi Sonra, metin alanı odakta `B` çalışmaz (Karart düğmesi).
 - _F8b2 (2026-12-02, onaylandı):_ Plan `docs/phases/F8-plan.md` §2.2 (T25a–T34, K45–K59). Birim 1550/1550; e2e Chromium 101 geçti /
   2 düştü / 2 skip (E105 düzeltildi, yeniden 9/9; E89 flaky, tek başına geçer), Electron 95 geçti / 3 düştü / 32 skip (E43: açık
   Playground.app tek-örnek kilidi, ortam; E82 `window.__videos` Electron'da init script uygulanmıyor, F8b2 dışı; E98 flaky). Sihirbaz açık

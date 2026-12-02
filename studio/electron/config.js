@@ -48,6 +48,7 @@ export const shell = {
     projectorOpen: 'projector.open',
     projectorClose: 'projector.close',
     resetLayout: 'commands.resetLayout', // Görünüm › Düzeni sıfırla (F6)
+    checkDirty: 'commands.checkDirty', // kapanışta eşzamanlı kirli denetimi (F9; tracker.check() sonucu)
   },
 
   // IPC (preload ↔ ana süreç). Kanal listesi sabit; işleyiciler gönderen çerçeveyi (kontrol penceresinin ana çerçevesi,
@@ -130,7 +131,10 @@ export const shell = {
 
   // Kapanış: ana süreç pencereyi kapatmadan önce renderer'dan otomatik kaydı boşaltmasını ister ('flush' komutu) ve
   // en çok bu kadar bekler (R8).
-  close: { flushCommand: 'flush', flushTimeoutMs: 1500 },
+  // confirm: kirli projede kapanışta Kaydet/Kaydetme/Vazgeç sorulur (F9 T39).
+  // dirtyCheckTimeoutMs: kapanışta renderer'a eşzamanlı kirli denetimi (tracker gecikmesi yüzünden yansıyan bayrak eski olabilir);
+  // renderer bu sürede yanıtlamazsa kirli sayılır (onay sorulur; Kaydet sonrası yanıtsızsa pencere açık kalır, iş kaybolmaz).
+  close: { flushCommand: 'flush', flushTimeoutMs: 1500, confirm: true, dirtyCheckTimeoutMs: 400 },
 
   // Test: STUDIO_E2E=1 iken bu değişkendeki JSON ekran listesi gerçek ekranların yerine geçer
   // ([{ id, bounds: { x, y, width, height }, label?, primary? }]; hiçbiri primary değilse ilki ana ekran).
@@ -191,6 +195,27 @@ export const shell = {
   ready: {
     pollMs: 100,
     timeoutMs: 30_000, // K26: --smoke 30 s içinde 0 ile çıkmalı
+  },
+
+  // --smoke (K75–K79; paketlide de çalışır, argv ile): hazır olunca sonda koşar, stdout'a tek `[smoke] {json}` satırı yazar,
+  // başarıda 0, aksi halde 1 ile çıkar. timeoutMs tüm koşunun üst sınırı (aşımda rapor ok:false + çıkış 1).
+  smoke: {
+    fpsMin: 50, // 2 s rAF ortalaması (bilgi amaçlı eşik; gerçek sahne FPS'i değil)
+    fpsWindowMs: 2000,
+    timeoutMs: 30_000,
+    reportPrefix: '[smoke] ',
+    probe: {
+      // Yollar src/config.js'ten türer (models.wasmPath, models.hand.path, assets.decoders.dracoDir); yalnız dosya adları burada
+      wasmFile: 'vision_wasm_internal.wasm',
+      dracoFile: 'draco_decoder.wasm',
+      modelKey: 'hand', // appConfig.models[modelKey].path
+      wasmType: 'application/wasm',
+      h264Type: 'video/mp4; codecs="avc1.42E01E"',
+      h264Ok: ['probably', 'maybe'],
+      invalidAssetId: 'gecersiz-id', // varlik://depo/<id>: depoda yok → HTTP 4xx (404); ağ hatası = protokol kayıtsız
+      // netRequests: bu şemalar dışındaki (studio/varlik hariç) her istek sayılır; yerel şemalar sayılmaz
+      localSchemes: ['data:', 'blob:', 'devtools:', 'about:'],
+    },
   },
 
   // Chromium anahtarları (app.commandLine.appendSwitch, app 'ready' öncesi). [ad, değer?]

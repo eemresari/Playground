@@ -6,12 +6,14 @@ import {
   shortcutFor,
   isEditable,
   bindShortcuts,
+  isBlackoutKey,
   detectMac,
   EDIT_SHORTCUTS,
   MENU_SHORTCUTS,
   GRAPH_SHORTCUTS,
 } from '../../../src/ui/shortcuts.js';
 import { studioRoot } from '../support/scan.js';
+import { config } from '../../../src/config.js';
 
 const MAC = { isMac: true };
 const WIN = { isMac: false };
@@ -75,10 +77,11 @@ describe('U-UI-5 shortcutFor: Cmd/Ctrl kısayolları', () => {
 
 describe('U-UI-5 sabit listeler', () => {
   it('EDIT_SHORTCUTS: graph + seçim eylemleri; menü kısayolları dosya komutları + geri al/yinele', () => {
+    // F9 T36 (K66 kasıtlı değişiklik): toggleBlackout da metin alanında bastırılır
     // F8b2 (K54 kasıtlı değişiklik): Space/R (triggerSelection, resetSelection) de metin alanında bastırılır
     // F8b1 (K44 kasıtlı değişiklik): önizleme/vision kısayolları (görünüm, ayna, katman) metin alanında da bastırılır
     expect([...EDIT_SHORTCUTS].sort()).toEqual(
-      ['clearSelection', 'deleteSelection', 'redo', 'renameSelection', 'resetSelection', 'triggerSelection', 'undo', 'toggleLayer1', 'toggleLayer2', 'toggleLayer3', 'toggleLayer4', 'toggleLayer5', 'toggleLayer6', 'toggleMirror', 'viewAlign', 'viewMask', 'viewOutput', 'viewSimulation'].sort(),
+      ['clearSelection', 'deleteSelection', 'redo', 'renameSelection', 'resetSelection', 'triggerSelection', 'undo', 'toggleLayer1', 'toggleLayer2', 'toggleLayer3', 'toggleLayer4', 'toggleLayer5', 'toggleLayer6', 'toggleMirror', 'toggleBlackout', 'viewAlign', 'viewMask', 'viewOutput', 'viewSimulation'].sort(),
     );
     expect([...MENU_SHORTCUTS].sort()).toEqual(['newProject', 'openProject', 'redo', 'saveProject', 'saveProjectAs', 'undo']);
     expect([...GRAPH_SHORTCUTS]).toEqual(['undo', 'redo']);
@@ -266,5 +269,97 @@ describe('U-UI-5 bindShortcuts (sahte hedef)', () => {
     expect(s.listeners.size).toBe(1);
     s.off();
     expect(s.listeners.size).toBe(0);
+  });
+});
+
+describe('K66 karartma kısayolu (B)', () => {
+  const B = config.safety.blackout.shortcutKey;
+  const mk = (names) => {
+    const listeners = new Set();
+    const target = { addEventListener: (t, fn) => t === 'keydown' && listeners.add(fn), removeEventListener: () => {} };
+    const commands = Object.fromEntries(names.map((n) => [n, vi.fn()]));
+    const state = { active: null, dialog: false };
+    bindShortcuts({ target, commands, isMac: true, activeElement: () => state.active, dialogOpen: () => state.dialog });
+    const fire = (k, extra = {}) => {
+      const e = { ...key(k, extra), defaultPrevented: false, isComposing: false, repeat: false, ...extra };
+      e.preventDefault = vi.fn();
+      for (const fn of [...listeners]) fn(e);
+      return e;
+    };
+    return { commands, fire, state };
+  };
+
+  it('B ve b (iki platform, Caps Lock, fiziksel KeyB) → toggleBlackout; tuş config\'ten', () => {
+    expect(B).toBe('b');
+    for (const o of [MAC, WIN]) {
+      expect(shortcutFor(key('b'), o)).toBe('toggleBlackout');
+      expect(shortcutFor(key('B'), o)).toBe('toggleBlackout');
+      expect(shortcutFor(key('и', { code: 'KeyB' }), o)).toBe('toggleBlackout');
+    }
+    expect(isBlackoutKey(key('b'))).toBe(true);
+  });
+
+  it('Shift/Cmd/Ctrl/Alt+B ve repeat tetiklemez', () => {
+    for (const extra of [{ shiftKey: true }, { metaKey: true }, { ctrlKey: true }, { altKey: true }]) {
+      for (const o of [MAC, WIN]) expect(shortcutFor(key('b', extra), o)).not.toBe('toggleBlackout');
+      expect(isBlackoutKey(key('b', extra))).toBe(false);
+    }
+    expect(isBlackoutKey(key('b', { repeat: true }))).toBe(false);
+    expect(isBlackoutKey(key('n'))).toBe(false);
+  });
+
+  it('EDIT_SHORTCUTS içinde; menüde değil', () => {
+    expect(EDIT_SHORTCUTS).toContain('toggleBlackout');
+    expect(MENU_SHORTCUTS).not.toContain('toggleBlackout');
+  });
+
+  it('bindShortcuts: gövdede çağrılır ve preventDefault eder; metin alanında çağrılmaz (yazım sürer)', () => {
+    const s = mk(['toggleBlackout']);
+    const e = s.fire('b');
+    expect(s.commands.toggleBlackout).toHaveBeenCalledTimes(1);
+    expect(e.preventDefault).toHaveBeenCalled();
+    s.state.active = { tagName: 'INPUT', type: 'text', isContentEditable: false };
+    const e2 = s.fire('b');
+    expect(s.commands.toggleBlackout).toHaveBeenCalledTimes(1);
+    expect(e2.preventDefault).not.toHaveBeenCalled();
+    s.state.active = { tagName: 'TEXTAREA', isContentEditable: false };
+    s.fire('b');
+    s.state.active = { tagName: 'DIV', isContentEditable: true };
+    s.fire('b');
+    expect(s.commands.toggleBlackout).toHaveBeenCalledTimes(1);
+  });
+
+  it('düğme/kaydırıcı/canvas/liste odağında ve açık diyalogda da çalışır (Space/R gibi gövde kısıtı yok)', () => {
+    const s = mk(['toggleBlackout']);
+    for (const el of [{ tagName: 'BUTTON' }, { tagName: 'INPUT', type: 'range' }, { tagName: 'CANVAS' }, { tagName: 'UL' }, { tagName: 'INPUT', type: 'checkbox' }]) {
+      s.state.active = el;
+      s.fire('b');
+    }
+    s.state.active = { tagName: 'BUTTON' };
+    s.state.dialog = true;
+    s.fire('b');
+    expect(s.commands.toggleBlackout).toHaveBeenCalledTimes(6);
+  });
+
+  it('basılı tutma (repeat) tek kez: ikinci olay çağırmaz', () => {
+    const s = mk(['toggleBlackout']);
+    s.fire('b');
+    s.fire('b', { repeat: true });
+    expect(s.commands.toggleBlackout).toHaveBeenCalledTimes(1);
+  });
+
+  it('tüm kısayollar tekil: iki farklı olay aynı ada, bir olay iki ada çözülmez (tuş çakışması yok)', () => {
+    const events = [
+      ['toggleBlackout', key('b')], ['toggleMirror', key('m')], ['resetSelection', key('r')], ['triggerSelection', key(' ', { code: 'Space' })],
+      ['deleteSelection', key('Delete')], ['renameSelection', key('F2')], ['clearSelection', key('Escape')],
+      ['undo', key('z', { metaKey: true })], ['saveProject', key('s', { metaKey: true })], ['viewSimulation', key('1', { code: 'Digit1' })],
+      ['toggleLayer1', key('!', { code: 'Digit1', shiftKey: true })],
+    ];
+    const seen = new Set();
+    for (const [name, ev] of events) {
+      expect(shortcutFor(ev, MAC)).toBe(name);
+      expect(seen.has(name)).toBe(false);
+      seen.add(name);
+    }
   });
 });

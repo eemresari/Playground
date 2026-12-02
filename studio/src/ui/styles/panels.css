@@ -130,6 +130,19 @@
 .pj-message[hidden] { display: none; }
 .pj-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .pj-action { flex: 1 1 auto; }
+.pj-action { min-height: 32px; }
+
+/* Karart (F9 T38): acil durum düğmesi. Etkinken tehlike tonu dolgu (koyu yazı, kontrast > 7:1); odak halkası ortak .st-btn kuralından. */
+.projector-blackout { transition: background-color .12s, border-color .12s, color .12s; }
+.projector-blackout.is-active, .projector-blackout[aria-pressed="true"] { background: var(--danger); border-color: var(--danger); color: var(--bg); font-weight: 700; }
+.projector-blackout.is-active:hover:not(:disabled), .projector-blackout[aria-pressed="true"]:hover:not(:disabled) { border-color: var(--strong); }
+@media (prefers-reduced-motion: reduce) { .projector-blackout { transition: none; } }
+
+/* KARARTMA rozeti: önizleme panelinin üst köşesi; içerik üstünde küçük, tıklamayı geçirir. Host (position: relative) app.js'ten. */
+.blackout-badge { position: absolute; z-index: 3; top: var(--space-1); right: var(--space-2); pointer-events: none; user-select: none;
+  padding: 2px 8px; border-radius: var(--radius-pill); background: var(--danger); color: var(--bg);
+  font: 700 11px/16px var(--font-mono); letter-spacing: .08em; white-space: nowrap; box-shadow: 0 0 0 2px var(--bg); }
+.blackout-badge[hidden] { display: none; }
 
 /* --- Param ek durumları (T3b) --------------------------------------------------------------------------------- */
 .st-param[data-bound] .lab { color: var(--text); }

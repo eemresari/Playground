@@ -10,6 +10,10 @@
 // - Elips projektör uzayındadır (dünya birimi): dikey [-1, 1], yatay [-outAspect, outAspect], y yukarı.
 //   { cx, cy, rx, ry } — merkez ve yarıçaplar. ctx.face.world aynı değeri (x, y, rx, ry) taşır.
 //
+// - Karartma (F9 T35, F9-plan §1): projektör geçişinde SON çarpan `rgb × faceK × (1 − blackout)` → saf siyah. Durum tek boolean
+//   (createBlackout); oturum durumudur: projeye/undo'ya/ayara yazılmaz, açılışta kapalı. Yalnız projektör hedefi karartılır
+//   (`render(..., true)`); önizleme etkilenmez. Operatör ctx'ine (faceUniforms dahil) ve operatör dizinlerine açılmaz.
+//
 // Saf işlevler (clampFaceDim, faceDimFor, faceFactorAt, isEllipse) DOM/GPU'suz test edilir (U-SAFETY).
 
 import * as THREE from 'three/webgpu';
@@ -68,6 +72,41 @@ export function faceFactorAt(x, y, ellipse, dim, soft) {
   return 1 - dim * (1 - smoothstepJS(1, 1 + soft, d));
 }
 
+/**
+ * Karartma durumu (saf, DOM/GPU'suz): tek boolean + değişim abonelikleri. Açılışta kapalı.
+ * `set(on)` / `toggle()` yeni durumu döndürür; geçersiz girdi `Boolean(on)` ile boolean'a çevrilir.
+ * `subscribe(fn)`: fn(on: boolean) yalnız durum DEĞİŞTİĞİNDE çağrılır (hemen çağrılmaz); dönüş abonelikten çıkar.
+ */
+export function createBlackout() {
+  let on = false;
+  const listeners = new Set();
+  const blackout = {
+    get: () => on,
+    set(v) {
+      const next = Boolean(v);
+      if (next === on) return on;
+      on = next;
+      for (const fn of [...listeners]) {
+        try {
+          fn(on);
+        } catch (err) {
+          console.error('[blackout] abone hatası', err);
+        }
+      }
+      return on;
+    },
+    toggle: () => blackout.set(!on),
+    subscribe(fn) {
+      if (typeof fn !== 'function') throw new TypeError('blackout.subscribe: işlev bekleniyor.');
+      listeners.add(fn);
+      return () => {
+        listeners.delete(fn);
+      };
+    },
+  };
+  return Object.freeze(blackout);
+}
+
 /** Yüz yok kaynağı (F5 varsayılanı). */
 export const noFace = Object.freeze({ kind: 'none', current: () => null });
 
@@ -103,6 +142,9 @@ export function createSafetyComposite({ source, faceConfig: given }) {
     soft: uniform(faceConfig.soft),
     aspect: uniform(16 / 9),
   };
+  // Karartma: operatöre AÇILMAZ (faceUniforms'ta yok). render() her çağrıda hedefe göre ayarlar (projektör: durum, önizleme: 0).
+  const blackout = createBlackout();
+  const B = uniform(0);
 
   // Render hedefi örneklenirken v aşağıdır (satır 0 = üst; legacy engine.js'te deneyle doğrulandı).
   const q = vec2(uv().x, float(1).sub(uv().y));
@@ -113,7 +155,7 @@ export function createSafetyComposite({ source, faceConfig: given }) {
   const faceK = float(1).sub(U.dim.mul(float(1).sub(smoothstep(1, float(1).add(U.soft), fd))));
 
   const material = new THREE.MeshBasicNodeMaterial();
-  material.colorNode = vec4(light.mul(faceK), 1);
+  material.colorNode = vec4(light.mul(faceK).mul(float(1).sub(B)), 1);
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
   quad.frustumCulled = false;
   const scene = new THREE.Scene();
@@ -144,6 +186,9 @@ export function createSafetyComposite({ source, faceConfig: given }) {
       if (isEllipse(e)) U.world.value.set(e.cx, e.cy, e.rx, e.ry);
     },
 
+    /** Karartma durumu (get/set/toggle/subscribe); render çekirdeği `api.blackout` olarak açar. */
+    blackout,
+
     /** O anki kısma (ölçüm/test). */
     get dim() {
       return U.dim.value;
@@ -151,9 +196,10 @@ export function createSafetyComposite({ source, faceConfig: given }) {
 
     /**
      * Bileşimi o an seçili canvas hedefine çizer: içerik (outAspect) hedefe "contain" sığdırılır, kalan alan
-     * clearColor (siyah).
+     * clearColor (siyah). `toProjector` true ise karartma uygulanır (yalnız projektör; önizleme varsayılan false).
      */
-    render(renderer, targetAspect, outAspect) {
+    render(renderer, targetAspect, outAspect, toProjector = false) {
+      B.value = toProjector && blackout.get() ? 1 : 0;
       camera.left = -targetAspect;
       camera.right = targetAspect;
       camera.updateProjectionMatrix();

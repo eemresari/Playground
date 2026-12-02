@@ -38,7 +38,7 @@ import { createPreview } from './preview.js';
 export { createBridge } from './bridge.js';
 export { createBody } from './body.js';
 export { createPostfx } from './postfx.js';
-export { clampFaceDim, faceDimFor, faceFactorAt, isEllipse } from './safety.js';
+export { clampFaceDim, faceDimFor, faceFactorAt, isEllipse, createBlackout } from './safety.js';
 
 /**
  * @param {object} o
@@ -228,7 +228,7 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
     if (outTarget && projector.connected) {
       renderer.setCanvasTarget(outTarget);
       syncOutTarget();
-      safety.render(renderer, outAspect, outAspect);
+      safety.render(renderer, outAspect, outAspect, true); // karartma yalnız projektörde
       serviceReads('projector', projector.canvas);
     } else if (reads.some((r) => r.which === 'projector')) {
       for (const r of reads.filter((x) => x.which === 'projector')) r.reject(new Error('Projektör bağlı değil.'));
@@ -258,6 +258,12 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
 
   const api = {
     renderer,
+    /**
+     * Karartma (F9 T35): `get() → boolean`, `set(on) → boolean`, `toggle() → boolean` (dönüş yeni durum),
+     * `subscribe(fn(on: boolean)) → unsubscribe` (yalnız değişimde). Oturum durumu: projeye/undo'ya/ayara girmez, açılışta kapalı;
+     * yalnız projektör çıktısı saf siyah olur, önizleme değil. Operatöre açılmaz (ctx'te yok).
+     */
+    blackout: safety.blackout,
     backend: 'webgpu',
     /** Program sahnesi: köprü düğüm gruplarını buraya ekler. */
     scene: program.scene,

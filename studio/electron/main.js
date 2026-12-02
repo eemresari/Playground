@@ -10,13 +10,15 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shell } from './config.js';
+import { config as appConfig } from '../src/config.js';
 import { createAssetStore } from './lib/assets.js';
 import { createAssetHandler } from './lib/assetProtocol.js';
 import { effectiveEnv, isAppOrigin, isProjectorOpen, mediaCheckOk, mediaTypesOk, mimeFor, resolveAppFile, startUrl, validStartUrl } from './lib/appUrl.js';
 import { chooseDisplay, frameFor, needsReopen, onDisplaysChanged } from './lib/displays.js';
-import { flushThenClose } from './lib/closing.js';
+import { afterConfirm, decideClose, decideQuit, flushThenClose } from './lib/closing.js';
 import { registerIpc } from './lib/ipc.js';
-import { editableFocusScript, readyProbeScript, studioCallScript } from './lib/studioApi.js';
+import { editableFocusScript, readyProbeScript, studioCallScript, studioQueryScript } from './lib/studioApi.js';
+import { buildReport, createNetCounter, formatReport, probePaths, probeScript } from './lib/smokeProbe.js';
 import { parseSwitches } from './lib/switches.js';
 
 const tStart = performance.now(); // ms, süreç başlangıcına göre
@@ -241,10 +243,10 @@ function createControlWindow() {
 
   // Kapanış (R8): pencere kapanmadan renderer'dan otomatik kaydı boşaltması istenir ('flush'); yanıt ya da zaman
   // aşımından sonra gerçekten kapanır. app.quit (Cmd+Q) da bu yoldan geçer.
+  // F9 T39: kirli projede önce Kaydet/Kaydetme/Vazgeç sorulur (tek karar noktası bu olay; X, Cmd+W, Cmd+Q aynı yol).
   let flushed = false;
-  win.on('close', (e) => {
-    if (flushed || smoke) return;
-    e.preventDefault();
+  let closing = false; // diyalog ya da flush sürüyor: eşzamanlı ikinci close yutulur
+  const flushClose = () =>
     flushThenClose({
       flush: () => ipc.sendCommand(win, shell.close.flushCommand, shell.close.flushTimeoutMs),
       close: () => {
@@ -255,6 +257,50 @@ function createControlWindow() {
       log,
       fail,
     });
+  const confirmThenClose = async () => {
+    let close = false;
+    try {
+      const choice = await ipc.askUnsaved();
+      let savedClean = false;
+      if (choice === 'save') {
+        // Zaman aşımı yok (kaydet diyaloğu kullanıcıda); yansıyan bayrak temizse kapanır, iptal/hata → açık kalır.
+        await callStudio('saveProject');
+        // Kesin sonuç renderer'dan (tracker.check); yanıtsızsa temiz sayılmaz (yansıyan bayrak eski olabilir) → açık kalır.
+        savedClean = (await queryDirty(win)) === false;
+      }
+      close = afterConfirm(choice, savedClean) === 'close';
+    } catch (e) {
+      fail(`kapanış onayı: ${e?.message ?? e}`); // belirsizlikte çalışma kaybedilmez: açık kal
+    }
+    if (close) return flushClose();
+    closing = false;
+  };
+  // Kirli bayrak kesin olmalı: renderer tracker'ı gecikmeli bildirir (düzenlemeden hemen sonraki kapanışta yansıyan bayrak
+  // eski olabilir). Önce renderer'a eşzamanlı denetim yaptırılır; yanıtsızsa kirli sayılır (sormak, iş kaybetmekten iyidir).
+  const resolveDirty = async () => {
+    if (!shell.close.confirm) return false;
+    const live = await queryDirty(win);
+    if (typeof live === 'boolean') return live;
+    log('kirli denetimi yanıtsız: kirli sayılıyor, onay sorulacak');
+    return true;
+  };
+  const startClose = async () => {
+    let dirty = false;
+    try {
+      dirty = await resolveDirty();
+    } catch (e) {
+      fail(`kapanış: kirli denetimi: ${e?.message ?? e}`);
+      dirty = shell.close.confirm; // belirsizlikte sor
+    }
+    if (decideClose({ dirty, smoke, forced: false, busy: false }) === 'confirm') confirmThenClose();
+    else flushClose();
+  };
+  win.on('close', (e) => {
+    if (flushed || smoke) return;
+    e.preventDefault();
+    if (decideClose({ dirty: false, smoke, forced: false, busy: closing }) === 'ignore') return; // eşzamanlı ikinci close
+    closing = true;
+    startClose();
   });
   const wcId = win.webContents.id;
   // Yarım kalan varlık içe aktarmaları: sayfa yeniden yüklenir/gezinirse ya da renderer çökerse o pencerenin
@@ -265,7 +311,10 @@ function createControlWindow() {
     }).catch((e) => fail(`varlık oturumları iptal edilemedi: ${e.message}`));
   };
   win.webContents.on('did-start-navigation', (details) => {
-    if (details.isMainFrame && !details.isSameDocument) abortImports('gezinme');
+    if (details.isMainFrame && !details.isSameDocument) {
+      abortImports('gezinme');
+      ipc?.resetDirty(wcId);
+    }
   });
   win.webContents.on('render-process-gone', () => abortImports('renderer bitti'));
   win.on('closed', () => {
@@ -324,6 +373,28 @@ async function callStudio(name) {
   } catch (e) {
     fail(`window.studio.${shell.studioApi[name]}: ${e.message}`);
     return false;
+  }
+}
+
+/**
+ * Kontrol penceresinden kesin kirli bayrağı ister (window.studio.commands.checkDirty). Zaman aşımı, işlev yokluğu ya da
+ * hata → undefined (çağıran kirli sayar).
+ * @returns {Promise<boolean|undefined>}
+ */
+async function queryDirty(win) {
+  if (!win || win.isDestroyed()) return undefined;
+  let timer;
+  const timeout = new Promise((r) => {
+    timer = setTimeout(() => r(undefined), shell.close.dirtyCheckTimeoutMs);
+  });
+  try {
+    const v = await Promise.race([win.webContents.executeJavaScript(studioQueryScript(shell.studioApi.checkDirty), true), timeout]);
+    return typeof v === 'boolean' ? v : undefined;
+  } catch (e) {
+    log(`kirli denetimi yanıtlanmadı (${e?.message ?? e}); kirli sayılır`);
+    return undefined;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -568,6 +639,76 @@ async function autoOpenProjector() {
   if (!(await openProjector())) fail('projektör açılamadı (window.studio.projector.open yok)');
 }
 
+// --- 5b. --smoke raporu (F9 T41; K75–K79) ------------------------------------------------------------------------
+// Hazır olunca (ya da hazır olmadan / zaman aşımında) kontrol penceresinde sonda koşar, stdout'a tek `[smoke] {json}`
+// satırı yazar; ok → çıkış 0, aksi halde 1. Yalnız argv ile açılır (paketlide de çalışır); test kancası değil.
+let smokeNet = null; // studio:// ve varlik:// dışı istek sayacı (session.webRequest, sayfaya kanca yok)
+let smokeDone = false;
+const TIMED_OUT = Symbol('smoke-timeout');
+
+function installSmokeNet(ses) {
+  const own = [shell.protocol.scheme, shell.assets.scheme].map((x) => `${x}:`);
+  smokeNet = createNetCounter(own, shell.smoke.probe.localSchemes);
+  ses.webRequest.onBeforeRequest((details, callback) => {
+    smokeNet.add(details.url);
+    callback({});
+  });
+}
+
+async function runSmoke(win, ready, timedOut = false) {
+  if (smokeDone) return;
+  smokeDone = true;
+  // Her koşulda çıkılır: gövde beklenmedik biçimde atarsa süreç asılı kalmasın (smokeDone ikinci girişi engeller)
+  try {
+    await runSmokeBody(win, ready, timedOut);
+  } catch (e) {
+    fail(`smoke: ${e?.message ?? e}`);
+    console.log(formatReport({ ok: false, error: String(e?.message ?? e) }, shell.smoke.reportPrefix));
+    app.exit(1);
+  }
+}
+
+async function runSmokeBody(win, ready, timedOut) {
+  const paths = probePaths(appConfig, shell.smoke);
+  let probe = null;
+  if (ready && !timedOut && !win.isDestroyed()) {
+    // Sonda başladıktan sonra da üst sınır geçerli (K75): executeJavaScript takılırsa rapor ok:false + çıkış 1.
+    let timer;
+    const limit = new Promise((r) => {
+      timer = setTimeout(() => r(TIMED_OUT), Math.max(shell.smoke.timeoutMs - ms(), 0));
+    });
+    try {
+      const got = await Promise.race([
+        win.webContents.executeJavaScript(
+          probeScript({ paths, h264Type: shell.smoke.probe.h264Type, fpsWindowMs: shell.smoke.fpsWindowMs }),
+        ),
+        limit,
+      ]);
+      if (got === TIMED_OUT) timedOut = true;
+      else probe = got;
+    } catch (e) {
+      fail(`smoke sondası: ${e.message}`);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  const report = buildReport({
+    probe,
+    ready,
+    timedOut,
+    startUrl: START,
+    appOrigin: `${shell.protocol.scheme}://${shell.protocol.host}`,
+    netRequests: smokeNet?.external ?? 0,
+    netSchemes: smokeNet?.schemes ?? {},
+    elapsedMs: ms(),
+    packaged: app.isPackaged,
+    smoke: shell.smoke,
+    paths,
+  });
+  console.log(formatReport(report, shell.smoke.reportPrefix));
+  app.exit(report.ok ? 0 : 1);
+}
+
 // --- 6. Yaşam döngüsü ----------------------------------------------------------------------------------------
 // Tek örnek: ikinci açılış mevcut pencereyi öne getirir ve kendisi kapanır (userData başına; e2e ayrı userData kullanır).
 const gotLock = app.requestSingleInstanceLock();
@@ -575,6 +716,8 @@ if (!gotLock) {
   log('stüdyo zaten açık: mevcut pencere öne getiriliyor');
   app.quit();
 } else {
+  // --smoke üst sınırı: sonda ya da hazır olma takılırsa rapor ok:false + çıkış 1 (K75)
+  if (smoke) setTimeout(() => runSmoke(studioShell.controlWindow, false, true), shell.smoke.timeoutMs);
   app.on('second-instance', () => {
     const win = studioShell.controlWindow;
     if (!win || win.isDestroyed()) return;
@@ -586,6 +729,7 @@ if (!gotLock) {
 
 if (gotLock) app.whenReady().then(async () => {
   const ses = session.defaultSession;
+  if (smoke) installSmokeNet(ses);
   installProtocol(ses);
   installPermissionHandlers(ses);
   await installAssets(ses);
@@ -620,10 +764,20 @@ if (gotLock) app.whenReady().then(async () => {
   if (START === 'about:blank') return;
   const ok = await watchReady(win);
   if (ok) await autoOpenProjector();
-  if (smoke) app.exit(ok ? 0 : 1);
+  if (smoke) await runSmoke(win, ok);
 });
 
 app.on('window-all-closed', () => app.quit());
+// Cmd+Q / menü Çık / app.quit: tüm pencerelere close göndermek yerine yalnız kontrol penceresinin kapanış kararına
+// yönlendirilir (Vazgeç → çıktı penceresi dahil hiçbiri kapanmaz). Pencere kapanınca (kontrol `closed` projektörü de
+// kapatır) window-all-closed yeniden quit eder; o sırada kontrol penceresi yoktur → 'proceed', döngü olmaz.
+app.on('before-quit', (e) => {
+  const win = studioShell.controlWindow;
+  const action = decideQuit({ smoke, confirm: shell.close.confirm, hasControlWindow: Boolean(win) && !win.isDestroyed() });
+  if (action !== 'redirect') return;
+  e.preventDefault();
+  win.close();
+});
 // Çıkışta yarım kalan içe aktarma oturumları iptal (geçiciler silinir; kalanı açılışta init() boşaltır)
 app.on('will-quit', () => {
   assetStore?.abortAll().catch(() => {});

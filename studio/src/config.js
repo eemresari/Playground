@@ -38,6 +38,8 @@ export const config = deepFreeze({
       dimMin: 0.7, // kısmanın alt sınırı; hiçbir kaynak bunun altına indiremez
       soft: 0.35, // kısma kenarı yumuşaklığı (yarıçap oranı)
     },
+    // Karartma (F9; F9-plan §1): projektör çıktısını tek tuşla saf siyah yapar. Oturum durumu, proje/ayara yazılmaz. Kısayolu shortcuts.js bağlar.
+    blackout: { shortcutKey: 'b' },
     // Yüz elipsinin kameradan (poz-lite) türetilmesi ve fail-safe (ADR-0022). Açma/kapama anahtarı YOKTUR.
     // Yumuşatma/tutma/sönme sayıları eski `config.face` değerleridir (legacy/app/src/config.js).
     vision: {

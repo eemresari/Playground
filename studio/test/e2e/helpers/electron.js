@@ -147,8 +147,10 @@ export async function mockDialogs(app) {
     dialog.showMessageBox = async (...a) => {
       const opts = a[a.length - 1];
       g.__e2eDialog.calls.push({ type: 'message', message: opts?.message ?? null, buttons: opts?.buttons ?? null });
-      // Kuyruk boşsa 0 (eski davranış: ilk düğme). Kaydedilmemiş değişiklik diyaloğunda 0 = Kaydet, 1 = Kaydetme, 2 = Vazgeç.
-      return { response: g.__e2eDialog.message.length ? g.__e2eDialog.message.shift() : 0, checkboxChecked: false };
+      // Kuyruk boşsa: kaydedilmemiş değişiklik diyaloğunda (0 Kaydet, 1 Kaydetme, 2 Vazgeç) 1 = Kaydetme, ki kirli projede
+      // test close() takılmasın (F9 T39 kapanış onayı); diğer mesaj kutularında 0 (eski davranış).
+      const dflt = Array.isArray(opts?.buttons) && opts.buttons.includes('Kaydetme') ? 1 : 0;
+      return { response: g.__e2eDialog.message.length ? g.__e2eDialog.message.shift() : dflt, checkboxChecked: false };
     };
   });
 }

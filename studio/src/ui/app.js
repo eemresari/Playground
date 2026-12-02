@@ -127,6 +127,8 @@ const AUDIO_TEXT = { off: 'kapalı', starting: 'başlıyor', running: 'çalış�
  * @param {HTMLCanvasElement} o.canvas önizleme canvas'ı (renderer'a verilmiş olan)
  * @param {{ readonly frames: number }} [o.render] renderer (kare sayacı)
  * @param {object | (() => object|null)} [o.projector] window.studio.projector yüzü (open, close, connected, message, size?)
+ * @param {{ get(): boolean, toggle(): boolean, subscribe(fn: (on: boolean) => void): () => void }} [o.blackout] F9 T37: render çekirdeğinin
+ *   karartma yüzü (Projektör kartı `deps.blackout`; önizleme üstünde KARARTMA rozeti, önizleme kendisi karartılmaz)
  * @param {{ status: string, subscribe(fn: Function): () => void }} [o.audio] ses sağlayıcısı (ışık için)
  * @param {Partial<Record<'sahne'|'sinyaller'|'inspector', (deps: object) => { element: HTMLElement, dispose(): void,
  *   onShow?(): void }>>} [o.panels] T3 panel fabrikaları
@@ -148,6 +150,7 @@ export function mountApp({
   canvas,
   render = null,
   projector = null,
+  blackout = null,
   audio = null,
   panels = {},
   selection: givenSelection = null,
@@ -260,6 +263,7 @@ export function mountApp({
     canvas,
     render,
     projector: getProjector,
+    blackout,
     audio,
     inputs: Object.freeze({ audio }), // Inspector: ses kaynağı segmenti (ADR-0019 §3)
     output,
@@ -268,6 +272,16 @@ export function mountApp({
     visionStats,
     setupWizard,
   });
+  // KARARTMA rozeti (F9 T37, K61): önizleme paneline eklenir; önizleme içeriği karartılmaz. Stil T38'de.
+  const blackoutBadges = new Set();
+  const syncBadge = (b, on) => {
+    if (b.hidden !== !on) b.hidden = !on;
+    setText(b, on ? 'KARARTMA' : '');
+  };
+  if (blackout?.subscribe) {
+    disposers.push(blackout.subscribe((on) => blackoutBadges.forEach((b) => syncBadge(b, on))));
+  }
+
   /** Kurulu panel örnekleri (kimlik → örnek): kısayollar (F2 → sahne.startRename) için. */
   const instances = new Map();
   const factories = {
@@ -294,6 +308,14 @@ export function mountApp({
         inst.element.style.flex ||= '1 1 auto';
         inst.element.style.minHeight ||= '0';
         host.append(inst.element);
+        if (name === 'onizleme' && blackout) {
+          const badge = el('span', { className: 'blackout-badge', role: 'status', 'aria-live': 'polite', hidden: true });
+          syncBadge(badge, blackout.get());
+          blackoutBadges.add(badge);
+          badge.dataset.owner = id;
+          host.style.position ||= 'relative';
+          host.append(badge);
+        }
       } catch (err) {
         console.error(`[studio] panel kurulamadı: ${name}`, err);
         host.append(el('p', { className: 'pg-panel-error', textContent: `Panel açılamadı: ${err?.message ?? err}` }));
@@ -312,6 +334,7 @@ export function mountApp({
           console.error(`[studio] panel bırakılamadı: ${name}`, err);
         }
         if (instances.get(name) === inst) instances.delete(name);
+        for (const b of blackoutBadges) if (b.dataset.owner === id) blackoutBadges.delete(b);
         inst = null;
       },
     };
