@@ -31,6 +31,9 @@ export default {
   thumbnail,
   order: C.order,
 
+  /** Düzenle görünümü (ADR-0029 §2.6): konum x/y, boyut yalnız yükseklik (genişlik en-boydan), döndürme `rotation`. */
+  edit: { pos: ['x', 'y'], rotation: 'rotation', size: { h: 'height' } },
+
   params: {
     src: { type: 'asset', accept: C.accept, label: 'Dosya', group: 'temel' },
     x: { type: 'number', ...C.ranges.x, default: C.defaults.x, label: 'Konum X', group: 'temel', bindable: true },
@@ -164,6 +167,9 @@ export default {
         }
         if (has('src')) request(params.src); // x/y/height değişimi yeniden yükleme yapmaz
       },
+
+      /** Düzenle sınırı (dünya birimi, döndürmeden önce, (x,y) merkezli): genişlik = yükseklik x en-boy (yüklenmemişken yer tutucu oranı). */
+      bounds: () => ({ w: height * aspect, h: height }),
 
       stats: () => [{ label: 'Video', value: loaded ? 'ok' : held ? 'yükleniyor' : placeholder ? 'yer tutucu' : '-' }],
 

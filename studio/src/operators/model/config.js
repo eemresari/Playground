@@ -39,6 +39,9 @@ export const modelConfig = {
     hemisphere: { sky: '#ffffff', ground: '#555555', ratio: 0.4 },
   },
 
+  /** Düzenle sınırı (`bounds()`): dünya biriminde en küçük kenar (sıfır/NaN korunması). */
+  bounds: { min: 0.02 },
+
   /** Sınırlayıcı kutu bu değerden küçükse (dünya birimi, model uzayı) model boş sayılır. */
   minExtent: 1e-6,
 };

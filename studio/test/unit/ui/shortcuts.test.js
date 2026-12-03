@@ -81,7 +81,7 @@ describe('U-UI-5 sabit listeler', () => {
     // F8b2 (K54 kasıtlı değişiklik): Space/R (triggerSelection, resetSelection) de metin alanında bastırılır
     // F8b1 (K44 kasıtlı değişiklik): önizleme/vision kısayolları (görünüm, ayna, katman) metin alanında da bastırılır
     expect([...EDIT_SHORTCUTS].sort()).toEqual(
-      ['clearSelection', 'deleteSelection', 'redo', 'renameSelection', 'resetSelection', 'triggerSelection', 'undo', 'toggleLayer1', 'toggleLayer2', 'toggleLayer3', 'toggleLayer4', 'toggleLayer5', 'toggleLayer6', 'toggleLayer7', 'toggleMirror', 'toggleBlackout', 'viewAlign', 'viewMask', 'viewOutput', 'viewSimulation'].sort(),
+      ['clearSelection', 'deleteSelection', 'redo', 'renameSelection', 'resetSelection', 'triggerSelection', 'undo', 'toggleLayer1', 'toggleLayer2', 'toggleLayer3', 'toggleLayer4', 'toggleLayer5', 'toggleLayer6', 'toggleLayer7', 'toggleMirror', 'toggleBlackout', 'viewAlign', 'viewMask', 'viewOutput', 'viewSimulation', 'viewEdit'].sort(),
     );
     expect([...MENU_SHORTCUTS].sort()).toEqual(['newProject', 'openProject', 'redo', 'saveProject', 'saveProjectAs', 'undo']);
     expect([...GRAPH_SHORTCUTS]).toEqual(['undo', 'redo']);

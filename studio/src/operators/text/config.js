@@ -37,6 +37,12 @@ export const textConfig = {
     rotation: { min: -180, max: 180, step: 1 },
   },
 
+  /** Düzenle sınırı (`bounds()`): taban ve boş metin kutusu. */
+  bounds: {
+    min: 0.02, // dünya birimi; sınır hiçbir zaman bundan küçük/sıfır olmaz
+    emptyWidthRatio: 1, // boş metinde genişlik = size x bu
+  },
+
   /** Atlas üretimi (msdf-bmfont-xml; dev-time, çalışma anında üretim yok). */
   atlas: {
     sourceDir: 'assets-src/fonts', // TTF + OFL.txt (repoda)

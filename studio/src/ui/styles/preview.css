@@ -54,10 +54,49 @@
 .vp-chip[data-level="warn"] { color: var(--warn); }
 .vp-chip[hidden], .vp-hud[hidden], .vp-legend[hidden] { display: none; }
 
+/* --- Düzenle görünümü (F9b-3a, T67): canvas'ın üstünde SVG katmanı (.vp-edit); etkileşimi .vp-stage dinler. ------------
+   Ölçüler: görünür tutamak 10 px, vuruş alanı 20 px (>= 18). JS --vp-edit-pad verir (24px); pay bölgesi sahne zemini = saf siyah. */
+/* Canvas ve 2B overlay pay kadar içeri alınır. İkisinin de inline `inset/width/height` stili var, bu yüzden !important gerekir. */
+.vp-stage[data-view="edit"] > canvas { inset: var(--vp-edit-pad, 0px) !important;
+  width: calc(100% - 2 * var(--vp-edit-pad, 0px)) !important; height: calc(100% - 2 * var(--vp-edit-pad, 0px)) !important; }
+
+.vp-edit {
+  position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; overflow: visible; pointer-events: none; user-select: none; }
+.vp-stage[data-view="edit"] > .vp-badge { pointer-events: auto; } /* Düzenle: rozet tıklamayı yutar, seçim değişmez (edit-controller) */
+.vp-edit[hidden] { display: none; }
+/* İmleç: katman pointer-events: none olduğundan altındaki sahne imleci belirler; sahneye ve katmana birlikte verilir. */
+.vp-stage:has(> .vp-edit[data-edit-lock="true"]), .vp-stage[data-edit-lock="true"], .vp-edit[data-edit-lock="true"] { cursor: not-allowed; }
+.vp-stage:has(> .vp-edit[data-edit-hover="true"]), .vp-stage[data-edit-hover="true"], .vp-edit[data-edit-hover="true"] { cursor: move; }
+.vp-stage:has(> .vp-edit[data-edit-lock="true"][data-edit-hover="true"]), .vp-stage[data-edit-lock="true"][data-edit-hover="true"] { cursor: not-allowed; }
+
+/* Projektör sınırı (16:9): kesikli vurgu çizgisi; seçim çizgisinden kesikli olmasıyla ayrılır. */
+.vp-edit-frame { fill: none; stroke: var(--accent); stroke-width: 1px; stroke-opacity: .75; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+
+/* Izgara: ince çizgiler çok hafif, ana çizgiler biraz belirgin. */
+.vp-edit-grid { fill: none; pointer-events: none; }
+.vp-edit-grid-minor { fill: none; stroke: var(--line); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.vp-edit-grid-major { fill: none; stroke: var(--muted); stroke-opacity: .3; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+
+/* Seçili nesnenin sınır kutusu (döndürülmüş olabilir): düz vurgu çizgisi, hafif dolgu. */
+.vp-edit-sel { fill: var(--accent); fill-opacity: .08; stroke: var(--accent); stroke-width: 1.5px; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+
+/* Köşe tutamakları (3b): <g.vp-edit-handle data-handle> içinde saydam vuruş alanı + görünür kare; boyut ve konum JS'te (config.ui.edit.handleHitPx/handlePx). */
+.vp-edit-handle { pointer-events: auto; }
+.vp-edit-handle[data-handle="nw"], .vp-edit-handle[data-handle="se"] { cursor: nwse-resize; }
+.vp-edit-handle[data-handle="ne"], .vp-edit-handle[data-handle="sw"] { cursor: nesw-resize; }
+.vp-edit-handle-hit { fill: transparent; stroke: none; pointer-events: all; }
+.vp-edit-handle-box { rx: 2px; pointer-events: none;
+  fill: var(--raised); stroke: var(--accent); stroke-width: 1.5px; vector-effect: non-scaling-stroke; transition: fill .12s; }
+.vp-edit-handle:hover .vp-edit-handle-box, .vp-edit-handle:active .vp-edit-handle-box { fill: var(--accent); }
+/* Kilit: tutamaklar görünür kalır ama imleç yasak; sürükleme başlamaz (edit-controller). */
+.vp-edit[data-edit-lock="true"] .vp-edit-handle, .vp-stage[data-edit-lock="true"] .vp-edit-handle { cursor: not-allowed; }
+.vp-edit[data-edit-lock="true"] .vp-edit-handle:hover .vp-edit-handle-box,
+.vp-stage[data-edit-lock="true"] .vp-edit-handle:hover .vp-edit-handle-box { fill: var(--raised); }
+
 @media (max-width: 480px) {
   .vp-view { padding: 0 var(--space-2); }
   .vp-view-key { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .vp-view, .vp-source { transition: none; }
+  .vp-view, .vp-source, .vp-edit, .vp-edit * { transition: none; animation: none; }
 }

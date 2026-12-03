@@ -77,6 +77,38 @@ function validateParam(spec, where, assetKinds) {
   return errs;
 }
 
+const SIZE_KEYS = ['w', 'h', 's'];
+
+/**
+ * `edit` beyanı (ADR-0029 §4): `pos` iki anahtar, `rotation` (null | anahtar), `size` ({w?,h?} | {h} | {s} | {w}).
+ * Başvurulan her anahtar manifestte var olan `number` parametre olmalı. Yoksa (undefined) çağrılmaz.
+ * @param {unknown} edit
+ * @param {unknown} params
+ * @returns {string[]}
+ */
+function validateEdit(edit, params) {
+  if (!isObj(edit)) return ['edit nesne olmalı'];
+  const errs = [];
+  const isNumParam = (k) => isStr(k) && isObj(params) && Object.hasOwn(params, k) && isObj(params[k]) && params[k].type === 'number';
+  const need = (k, where) => {
+    if (!isNumParam(k)) errs.push(`edit.${where}: var olan bir number parametre olmalı (${String(k)})`);
+  };
+  if (!Array.isArray(edit.pos) || edit.pos.length !== 2) errs.push('edit.pos iki anahtarlı dizi olmalı');
+  else {
+    edit.pos.forEach((k, i) => need(k, `pos[${i}]`));
+    if (edit.pos[0] === edit.pos[1]) errs.push('edit.pos iki anahtarı farklı olmalı');
+  }
+  if (edit.rotation !== null && edit.rotation !== undefined) need(edit.rotation, 'rotation');
+  if (!isObj(edit.size)) errs.push('edit.size nesne olmalı');
+  else {
+    const keys = Object.keys(edit.size);
+    if (keys.length === 0 || keys.some((k) => !SIZE_KEYS.includes(k))) errs.push('edit.size { w?, h? } | { h } | { s } | { w } olmalı');
+    else if (keys.includes('s') && keys.length > 1) errs.push('edit.size.s tek başına olmalı (w/h ile karışmaz)');
+    else for (const k of keys) need(edit.size[k], `size.${k}`);
+  }
+  return errs;
+}
+
 /**
  * Manifesti denetler; hata iletilerini döner (boş dizi = geçerli). Fırlatmaz.
  * @param {unknown} manifest
@@ -118,6 +150,8 @@ export function validateManifest(manifest, opts = {}) {
       errs.push(...validateParam(manifest.params[key], `params.${key}`, assetKinds));
     }
   }
+
+  if (manifest.edit !== undefined) errs.push(...validateEdit(manifest.edit, manifest.params));
 
   if (manifest.kind === 'signal') {
     if (!isObj(manifest.outputs) || Object.keys(manifest.outputs).length === 0) errs.push('signal için outputs gerekli');

@@ -9,6 +9,7 @@ const rect = { x: 10, y: 0, w: 160, h: 90 };
 describe('ayna ve oturtma', () => {
   it('Çıktı görünümü hiç aynalanmaz; diğerleri ayara uyar', () => {
     expect(effectiveMirror('output', true)).toBe(false);
+    expect(effectiveMirror('edit', true)).toBe(false);
     expect(effectiveMirror('mask', true)).toBe(true);
     expect(effectiveMirror('mask', false)).toBe(false);
   });

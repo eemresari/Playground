@@ -1,15 +1,18 @@
 // shortcuts-f8b1.test.js: önizleme görünümü / ayna / katman kısayolları (F8b1 T20; U-KEY-1..4, K30, K34).
 import { describe, it, expect, vi } from 'vitest';
-import { shortcutFor, bindShortcuts, PREVIEW_SHORTCUTS } from '../../../src/ui/shortcuts.js';
+import { shortcutFor, bindShortcuts, PREVIEW_SHORTCUTS, VIEW_SHORTCUTS } from '../../../src/ui/shortcuts.js';
 import { config } from '../../../src/config.js';
 
 const WIN = { isMac: false };
 const MAC = { isMac: true };
 
 describe('U-KEY-1..2 shortcutFor: görünüm ve ayna', () => {
-  it('1-4 görünüm adları config.ui.preview.views sırasıyla; `keys` tablosu tutarlı', () => {
-    const names = ['1', '2', '3', '4'].map((k) => shortcutFor({ key: k, code: `Digit${k}` }, WIN));
-    expect(names).toEqual(['viewSimulation', 'viewMask', 'viewAlign', 'viewOutput']);
+  it('1-5 görünüm adları config.ui.preview.views sırasıyla; `keys` tablosu tutarlı (F9b-3: 5 = Düzenle)', () => {
+    const names = ['1', '2', '3', '4', '5'].map((k) => shortcutFor({ key: k, code: `Digit${k}` }, WIN));
+    expect(names).toEqual(['viewSimulation', 'viewMask', 'viewAlign', 'viewOutput', 'viewEdit']);
+    expect(config.ui.preview.views.at(-1)).toBe('edit');
+    expect(config.ui.preview.keys.edit).toBe('5');
+    expect(VIEW_SHORTCUTS).toHaveLength(5);
     const views = config.ui.preview.views;
     views.forEach((v, i) => expect(config.ui.preview.keys[v]).toBe(String(i + 1)));
     expect(names.map((n) => n.slice(4).toLowerCase())).toEqual(views);
@@ -18,8 +21,8 @@ describe('U-KEY-1..2 shortcutFor: görünüm ve ayna', () => {
     expect(config.ui.preview.keys.mirror.toLowerCase()).toBe('m');
   });
 
-  it('5 ve 0 görünüm değildir; Cmd/Ctrl/Alt ile rakam ve M kısayol değildir', () => {
-    expect(shortcutFor({ key: '5', code: 'Digit5' }, WIN)).toBeNull();
+  it('6 ve 0 görünüm değildir; Cmd/Ctrl/Alt ile rakam ve M kısayol değildir', () => {
+    expect(shortcutFor({ key: '6', code: 'Digit6' }, WIN)).toBeNull();
     expect(shortcutFor({ key: '0', code: 'Digit0' }, WIN)).toBeNull();
     expect(shortcutFor({ key: '1', code: 'Digit1', ctrlKey: true }, WIN)).toBeNull();
     expect(shortcutFor({ key: '1', code: 'Digit1', metaKey: true }, MAC)).toBeNull();

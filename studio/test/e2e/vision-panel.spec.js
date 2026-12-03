@@ -98,7 +98,7 @@ test.describe('E104 Vision paneli (düzen A)', () => {
     for (const id of ['kamera', 'kirpma', 'maske', 'kenar', 'iskelet', 'el']) if ((await layerState(s, id)).visible) await eye(s, id).click();
     const ok = await pollOverlay(s, (st) => st.draws.yuzKoruma > 0 && st.draws.kenar === 0 && st.draws.iskelet === 0 && st.ellipse);
     expect(ok.ok, `tüm katmanlar kapalıyken elips çizilmedi: ${JSON.stringify(ok.st?.draws)}`).toBe(true);
-    for (const v of ['simulation', 'mask', 'align', 'output']) {
+    for (const v of ['simulation', 'mask', 'align', 'output', 'edit']) {
       await viewBtn(s, v).click();
       const o = await pollOverlay(s, (st) => st.view === v && st.draws.yuzKoruma > 0);
       expect(o.ok, `${v}: elips her görünümde çizilmeli: ${JSON.stringify(o.st?.draws)}`).toBe(true);

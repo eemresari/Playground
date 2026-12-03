@@ -12,6 +12,11 @@ export default {
   tags: ['örnek'],
   order: C.order,
 
+  // İsteğe bağlı (ADR-0029): Düzenle görünümünde sürükle/boyutlandır. Tüm anahtarlar aşağıdaki `number` parametreler olmalı.
+  // pos: konum anahtarları; rotation: derece anahtarı ya da null; size: { w?, h? } ya da tek { s } (bu şablon: tek boyut).
+  // Konum parametresi yoksa `edit`'i hiç yazma. Yalnız boyut anahtarından türetilemeyen sınır için `bounds()` ekle (create dönüşü).
+  // edit: { pos: ['x', 'y'], rotation: null, size: { s: 'size' } },
+
   // Tek kaynak: şema, varsayılan, Inspector, bağlanabilirlik. `opacity` platformdadır, tanımlama.
   params: {
     size: { type: 'number', min: C.size.min, max: C.size.max, step: C.size.step, default: C.size.default, label: 'Boyut', group: 'temel', bindable: true },
@@ -33,6 +38,8 @@ export default {
         if (has('color')) material.color.set(params.color);
       },
       update(/* { dt, now, outAspect } */) {},
+      // İsteğe bağlı (ADR-0029): { w, h } dünya birimi, döndürmeden önce, (x, y) merkezli, sonlu pozitif; dispose sonrası fırlatma.
+      // bounds: () => ({ w: size, h: size }),
       dispose() {
         geometry.dispose();
         material.dispose();

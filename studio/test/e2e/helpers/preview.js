@@ -8,7 +8,7 @@ import { openUi } from './ui-flows.js';
 
 export const P = config.ui.preview;
 export const VZ = config.ui.vision;
-export const VIEWS = P.views; // ['simulation','mask','align','output']
+export const VIEWS = P.views; // ['simulation','mask','align','output','edit']
 export const KEY = (v) => P.keys[v]; // tek tuş
 
 export const openPreview = (studio, opts = {}) => openUi(studio, opts);

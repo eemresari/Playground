@@ -33,6 +33,9 @@ export default {
     rotation: { type: 'number', ...C.ranges.rotation, default: C.defaults.rotation, unit: '°', label: 'Döndürme', group: 'gelismis', bindable: true },
   },
 
+  // Düzenle görünümü (ADR-0029): sürükle, döndür, uzunluk tutamacı
+  edit: { pos: ['x', 'y'], rotation: 'rotation', size: { w: 'length' } },
+
   /** @param {import('../types.js').OperatorContext} ctx */
   create(ctx) {
     const geometry = createRibbonGeometry(C.segments);
@@ -67,6 +70,7 @@ export default {
 
     let phase = 0;
     let speed = C.defaults.speed;
+    const size = { w: C.defaults.length, h: C.defaults.thickness }; // bounds() için
 
     return {
       objects: [mesh],
@@ -76,8 +80,8 @@ export default {
         if (has('x') || has('y')) mesh.position.set(params.x, params.y, 0);
         if (has('rotation')) mesh.rotation.z = params.rotation * DEG;
         if (has('color')) material.color.set(params.color);
-        if (has('length')) uLength.value = params.length;
-        if (has('thickness')) uThickness.value = params.thickness;
+        if (has('length')) uLength.value = size.w = params.length;
+        if (has('thickness')) uThickness.value = size.h = params.thickness;
         if (has('amplitude')) uAmplitude.value = params.amplitude;
         if (has('waves')) uWaves.value = params.waves;
         if (has('speed')) speed = params.speed;
@@ -91,6 +95,9 @@ export default {
 
       /** Test/stats: biriken faz (tur). */
       stats: () => [{ label: 'Faz', value: phase.toFixed(3) }],
+
+      /** Düzenle sınırı (ADR-0029): w = uzunluk, h = görünür kalınlık (dalga genliği hariç). */
+      bounds: () => ({ w: size.w, h: size.h }),
 
       dispose() {
         geometry.dispose();

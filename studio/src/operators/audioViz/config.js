@@ -14,6 +14,7 @@ export const audioVizConfig = {
   fallbackSampleRate: 48000, // örnekleme hızı bilinmiyorsa (≤ 0 / sonlu değil) varsayılan (Hz)
   maxGap: 0.99, // bar boşluk oranının üst sınırı (bar genişliği sıfıra inmesin)
   epsilon: 1e-12, // dejenere teğet uzunluğu eşiği (şerit normali)
+  boundsSpan: { wave: 2, bars: 1 }, // Düzenle sınırı yüksekliği: genlik çarpanı (dalga ±sapma = 2, bar yalnız yukarı = 1)
   attackRatio: 0.2, // saldırı zaman sabiti = bırakma zaman sabiti x bu oran (yükseliş daha hızlı)
 
   forms: [

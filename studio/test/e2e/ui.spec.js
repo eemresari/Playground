@@ -702,7 +702,17 @@ test.describe('E68 yüz koruma tam arayüzle', () => {
     expect(rp.ratio, `çizgi önizleme: yüz/gövde oranı ${rp.ratio.toFixed(4)}`).toBeLessThanOrEqual(U.face.ratioMax);
     recordMetric(`${proj(studio)}.e68`, { text: round(rt.ratio, 4), line: round(rl.ratio, 4), linePreview: round(rp.ratio, 4) });
 
-    // rozet: var ve tıklanınca hiçbir şey değişmez
+    // Düzenle (F9b-3a): rozet tıklamayı yutar (pointer-events: auto + edit-controller yok sayar) → seçim değişmez
+    await s.page.locator('.vp-view[data-view="edit"]').click();
+    const editBadge = s.page.getByText('Yüz koruma açık', { exact: true });
+    await expect(editBadge).toBeVisible();
+    await ui.select(line);
+    const selBefore = await ui.hooks.selection();
+    await editBadge.click();
+    await s.api.frames(2);
+    expect(await ui.hooks.selection(), 'Düzenle: rozete tıklamak seçimi değiştirmez').toBe(selBefore);
+    // rozet: var ve tıklanınca hiçbir şey değişmez (Çıktı görünümü).
+    await s.page.locator('.vp-view[data-view="output"]').click();
     const badge = s.page.getByText('Yüz koruma açık', { exact: true });
     await expect(badge).toBeVisible();
     const snap = async () => JSON.stringify({ state: await s.api.state(), history: await ui.history(), dim: await s.api.faceDim(), sel: await ui.hooks.selection() });

@@ -9,7 +9,7 @@
 import * as THREE from 'three/webgpu';
 import { lights } from 'three/tsl';
 import { modelConfig as C } from './config.js';
-import { fitUnit } from './fit.js';
+import { fitUnit, projectExtent } from './fit.js';
 import thumbnail from './thumb.svg?raw';
 
 const DEG = Math.PI / 180;
@@ -33,6 +33,9 @@ export default {
   tags: ['temel', '3d', 'model', 'glb'],
   thumbnail,
   order: C.order,
+
+  /** Düzenle görünümü (ADR-0029 §2.6): konum x/y, boyut `size` (tek ölçek `s`), döndürme yok (model kendi X/Y dönüşüne sahip). */
+  edit: { pos: ['x', 'y'], rotation: null, size: { s: 'size' } },
 
   params: {
     src: { type: 'asset', accept: C.accept, label: 'Dosya', group: 'temel' },
@@ -71,6 +74,10 @@ export default {
     let rotY = 0; // derece (parametre)
     let spinSpeed = 0; // derece/sn
     let spinAngle = 0; // radyan, birikim
+    let dims = null; // yüklü modelin 1 birim yüksekliğe ölçeklenmiş kutu boyutu [dx, dy, dz] (model uzayı)
+    let rotXDeg = 0;
+    let boundsKey = '';
+    let boundsCache = { w: size, h: size };
     let unit = 1; // yüklü modelin 1 birim yüksekliğe ölçeği
     let token = 0; // her src isteğinde artar: geç gelen eski söz yok sayılır
     let held = '';
@@ -113,6 +120,7 @@ export default {
       for (const m of materials) m.dispose(); // düğüme özel klon; geometri/doku ctx.assets'in (paylaşımlı)
       materials = [];
       scene = null;
+      dims = null;
       rot.visible = true;
     }
 
@@ -143,6 +151,7 @@ export default {
         }
       });
       unit = f.unit;
+      dims = [(box.max.x - box.min.x) * f.unit, (box.max.y - box.min.y) * f.unit, (box.max.z - box.min.z) * f.unit];
       holder.position.set(-f.center[0], -f.center[1], -f.center[2]);
       holder.add(sc);
       scene = sc;
@@ -201,7 +210,10 @@ export default {
       setParams(params, changed) {
         const has = (key) => !changed || (changed.has ? changed.has(key) : changed.includes(key));
         if (has('x') || has('y')) root.position.set(params.x, params.y, 0);
-        if (has('rotX')) rot.rotation.x = params.rotX * DEG;
+        if (has('rotX')) {
+          rotXDeg = params.rotX;
+          rot.rotation.x = rotXDeg * DEG;
+        }
         if (has('rotY')) {
           rotY = params.rotY;
           applyRotY();
@@ -222,6 +234,22 @@ export default {
         if (spinSpeed === 0 || !scene) return;
         spinAngle = (spinAngle + spinSpeed * DEG * dt) % TAU;
         applyRotY();
+      },
+
+      /**
+       * Düzenle sınırı (dünya birimi, merkezli): modelin sınırlayıcı kutusunun X/Y dönüşüyle ekran düzlemine izdüşümü
+       * (yüklenmemişken yer tutucu ölçüsü: size·placeholderAspect x size). Anahtar (size, dönüş) değişmedikçe yeniden hesaplanmaz.
+       */
+      bounds() {
+        const ry = rot.rotation.y;
+        const key = `${scene && dims ? 1 : 0}|${size}|${rotXDeg}|${ry}`;
+        if (key !== boundsKey) {
+          boundsKey = key;
+          const e = scene && dims ? projectExtent(dims, rot.rotation.x, ry) : null;
+          const min = C.bounds.min;
+          boundsCache = e ? { w: Math.max(e.w * size, min), h: Math.max(e.h * size, min) } : { w: Math.max(size * C.placeholderAspect, min), h: Math.max(size, min) };
+        }
+        return boundsCache;
       },
 
       stats: () => [{ label: 'Model', value: scene ? 'ok' : held ? 'yükleniyor' : placeholder ? 'yer tutucu' : '-' }],

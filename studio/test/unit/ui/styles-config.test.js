@@ -199,6 +199,9 @@ describe('config.ui anahtarları ve ui modüllerinde sihirli sayı (CLAUDE.md: s
     'src/ui/layout.js': ['32', '64'],
     'src/ui/params.js': ['6', '9'],
     'src/ui/assets-model.js': ['100'],
+    'src/ui/edit/edit-geometry.js': ['9', '4'], // EPS = 1e-9 üssü · köşe sayısı (nw, ne, se, sw)
+    'src/ui/edit/edit-controller.js': ['180'], // DEG = π/180 (operatör döndürmesi derece)
+    'src/ui/edit/edit-model.js': ['6'], // MIN_EXTENT = 1e-6 üssü (sıfır boyut koruması)
   };
   it('src/ui/**/*.js: izin listesi dışı sayısal değişmez yok (sayılar config.ui\'de)', () => {
     const found = [];

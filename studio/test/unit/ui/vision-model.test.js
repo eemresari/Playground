@@ -8,7 +8,12 @@ const memSettings = (init = {}) => {
   const m = new Map(Object.entries(init).map(([k, v]) => [k, JSON.parse(JSON.stringify(v))]));
   return { get: (k) => (m.has(k) ? JSON.parse(JSON.stringify(m.get(k))) : null), set: vi.fn((k, v) => (m.set(k, JSON.parse(JSON.stringify(v))), true)), raw: m };
 };
-const make = (settings = memSettings(), onMask = vi.fn()) => ({ settings, onMask, model: createVisionModel({ settings, config, onMask, console: { warn: vi.fn() } }) });
+// F9b-3: açılış görünümü Düzenle oldu; F8b1 testleri kamera katmanını eski varsayılan (Çıktı) görünümünden sınar, görünümü açıkça ayarlar.
+const make = (settings = memSettings(), onMask = vi.fn(), view = 'output') => {
+  const model = createVisionModel({ settings, config, onMask, console: { warn: vi.fn() } });
+  if (view) model.setView(view);
+  return { settings, onMask, model };
+};
 
 describe('katman listesi', () => {
   it('8 katman, sıra Kamera, Kırpma, Maske, Kenar alanı, İskelet, El, Yüz koruma, Sahne; yalnız Yüz koruma kilitli', () => {
@@ -48,13 +53,14 @@ describe('katman listesi', () => {
 });
 
 describe('durum, seçim ve abonelik', () => {
-  it('açılış görünümü config.ui.preview.defaultView (output); geçersiz görünüm reddedilir; görünüm kalıcı değil', () => {
-    const { model, settings } = make();
-    expect(model.view()).toBe('output');
+  it('açılış görünümü config.ui.preview.defaultView (edit); geçersiz görünüm reddedilir; görünüm kalıcı değil', () => {
+    const { model, settings } = make(undefined, undefined, null);
+    expect(config.ui.preview.defaultView).toBe('edit');
+    expect(model.view()).toBe('edit');
     expect(model.setView('mask')).toBe(true);
     expect(model.setView('nope')).toBe(false);
     expect(settings.set).not.toHaveBeenCalled();
-    expect(make(settings).model.view()).toBe('output');
+    expect(make(settings, undefined, null).model.view()).toBe('edit');
   });
   it('select: bilinmeyen kimlik reddedilir; null seçimi kaldırır; seçim kalıcı değil', () => {
     const { model, settings } = make();
@@ -126,6 +132,7 @@ describe('kalıcılık', () => {
     for (const bad of [{ version: 99, layers: {} }, 'x', [], 42]) {
       const warn = vi.fn();
       const m = createVisionModel({ settings: memSettings({ [KEY]: bad }), config, console: { warn } });
+      m.setView('output'); // Düzenle'de kamera varsayılan kapalı (editCamera); eski varsayılan görünümde hepsi açık
       expect(m.layers().every((l) => l.visible)).toBe(true);
       expect(m.mirror()).toBe(true);
       expect(warn).toHaveBeenCalledTimes(1);
@@ -143,6 +150,59 @@ describe('kalıcılık', () => {
     const { model, settings } = make();
     model.setVisible('kamera', false);
     expect(settings.set).toHaveBeenCalledWith(KEY, expect.objectContaining({ version: 1 }));
+  });
+});
+
+describe('K123 Düzenle: kamera görünüm-yerel (editCamera)', () => {
+  it('varsayılan: Düzenle\'de kamera kapalı (config.ui.edit.cameraDefault), diğer görünümlerde açık; görünümler arası bağımsız', () => {
+    const { model } = make(undefined, undefined, 'edit');
+    expect(config.ui.edit.cameraDefault).toBe(false);
+    expect(model.layer('kamera').visible).toBe(false);
+    expect(model.visibility().kamera).toBe(false);
+    for (const v of ['simulation', 'mask', 'align']) {
+      model.setView(v);
+      expect(model.layer('kamera').visible).toBe(true);
+      expect(model.visibility().kamera).toBe(true);
+    }
+    model.setView('output');
+    expect(model.layer('kamera').visible).toBe(true);
+    expect(model.visibility().kamera).toBe(false); // Çıktı kamerasız (eski kural)
+  });
+  it('Düzenle\'de setVisible/toggleIndex(0) yalnız editCamera\'yı değiştirir; layers.kamera ve snapshot dışı görünümler etkilenmez', () => {
+    const { model, settings } = make(undefined, undefined, 'edit');
+    expect(model.toggleIndex(0)).toBe('kamera');
+    expect(model.layer('kamera').visible).toBe(true);
+    expect(model.visibility().kamera).toBe(true);
+    expect(model.snapshot().layers.kamera.visible).toBe(true);
+    expect(model.setVisible('kamera', true)).toBe(false);
+    expect(model.setVisible('kamera', false)).toBe(true);
+    expect(settings.raw.get(KEY)).toMatchObject({ editCamera: false });
+    expect(settings.raw.get(KEY).layers.kamera.visible).toBe(true);
+    model.setView('simulation');
+    expect(model.layer('kamera').visible).toBe(true);
+    // diğer görünümde değişiklik editCamera'yı etkilemez
+    model.setVisible('kamera', false);
+    model.setView('edit');
+    expect(model.layer('kamera').visible).toBe(false);
+    model.toggleIndex(0);
+    model.setView('mask');
+    expect(model.layer('kamera').visible).toBe(false); // layers.kamera Maske'de kapalı kaldı
+    expect(settings.raw.get(KEY).editCamera).toBe(true);
+    expect(settings.raw.get(KEY).layers.kamera.visible).toBe(false);
+  });
+  it('eski kayıt (editCamera yok) → false, uyarı yok; editCamera kaydı yeniden yüklemede korunur; geçersiz tür yok sayılır', () => {
+    const warn = vi.fn();
+    const old = { version: 1, layout: 'katman', mirror: true, scope: 'hepsi', layers: {}, mask: {} };
+    const m = createVisionModel({ settings: memSettings({ [KEY]: old }), config, console: { warn } });
+    expect(m.view()).toBe('edit');
+    expect(m.layer('kamera').visible).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
+    expect(parseStored({ ...old, editCamera: 'x' }, config.ui.vision).editCamera).toBeNull();
+    const settings = memSettings();
+    const a = make(settings, undefined, 'edit').model;
+    a.setVisible('kamera', true);
+    const b = make(settings, undefined, 'edit').model;
+    expect(b.layer('kamera').visible).toBe(true);
   });
 });
 

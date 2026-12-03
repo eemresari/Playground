@@ -15,10 +15,18 @@
 // `aria-disabled`, tıklama etkisiz) ve `.vp-stage` bırakma hedefi (dosya + Kütüphane operatörü; `deps.dropRouter`, yoksa
 // hedef takılmaz). Dockview dış dosya sürüklemesinde (panel verisi yok) kendi örtüsünü göstermez ve olayı yutmaz (v8.11 okundu).
 //
+// F9b-3a (ADR-0029): Düzenle görünümünde (`data-view="edit"`) canvas `--vp-edit-pad` kadar içeri alınır (CSS), canvas'ın üstüne SVG
+// katmanı (`ui/edit/edit-layer.js`) ve seçme/taşıma denetleyicisi (`edit-controller.js`) kurulur; başka görünümde ikisi de
+// sökülür (DOM'da `.vp-edit` kalmaz, dinleyici kalmaz). Katman GPU canvas'ına/çıktıya girmez. Çıktı oranı: `render.context.space.outAspect()`
+// (yoksa projektör/sanal boyut oranı). Seçim kutusu store/seçim değişiminde rAF ile birleşik güncellenir (+ UI saatinde yoklama).
+//
 // Config: `config.ui.viewport.statsMs`, `config.ui.preview` (meta güncelleme aralığı, ms), `config.output.virtualWidth/virtualHeight`.
 import { el, setText } from '../dom.js';
 import { bindShortcuts, LAYER_SHORTCUTS, VIEW_SHORTCUTS } from '../shortcuts.js';
 import { attachDropTarget } from '../dnd.js';
+import { createEditLayer } from '../edit/edit-layer.js';
+import { screenToWorld } from '../edit/edit-geometry.js';
+import { createEditController, selectionCorners } from '../edit/edit-controller.js';
 
 /** Görünüm kimliği → { etiket, HUD açıklaması }. */
 export const VIEW_TEXT = Object.freeze({
@@ -26,6 +34,7 @@ export const VIEW_TEXT = Object.freeze({
   mask: { label: 'Maske', hud: 'Maske: kamera + gövde maskesi' },
   align: { label: 'Hizalama', hud: 'Hizalama: kamera + kalibrasyon' },
   output: { label: 'Çıktı', hud: 'Çıktı: projektöre giden görüntü' },
+  edit: { label: 'Düzenle', hud: 'Düzenle: sahne çerçevesi ve ızgara' },
 });
 const CHIP_TEXT = 'Kalibrasyonsuz oturtma';
 /** Önizleme kaynak düğmeleri (F9b-1): vision katman kimliği → etiket. Bağımsız iki katman düğmesi (karşılıklı dışlayan mod değil). */
@@ -71,9 +80,12 @@ export function viewportMeta(size, rate) {
  * @param {{ element: HTMLElement, setView(v: string): void, tick(): void } | null} [deps.overlay] 2B overlay (canvas'ın üstüne)
  * @param {(() => { segMs?: { p50: number | null } }) | null} [deps.visionStats] vision.stats() (meta `seg ms`)
  * @param {{ handle(dt: DataTransfer): Promise<object> } | null} [deps.dropRouter] F9b-1: ui/dnd.js yönlendiricisi (bırakma hedefi)
+ * @param {object | null} [deps.store] F9b-3: graph store'u (Düzenle için; `store`, `selection`, `bridge` üçü de gerekir)
+ * @param {{ get(): string|null, set(id: string|null): boolean, subscribe(fn: Function): () => void } | null} [deps.selection]
+ * @param {{ get(id: string): object | null } | null} [deps.bridge] render köprüsü (main.js verir; örnek `bounds()` için)
  * @returns {{ element: HTMLElement, dispose(): void }}
  */
-export function createViewportPanel({ canvas, render = null, projector = null, config, ui, visionModel = null, overlay = null, visionStats = null, dropRouter = null }) {
+export function createViewportPanel({ canvas, render = null, projector = null, config, ui, visionModel = null, overlay = null, visionStats = null, dropRouter = null, store = null, selection = null, bridge = null }) {
   const statsMs = config.ui.viewport.statsMs;
   const virtual = { w: config.output.virtualWidth, h: config.output.virtualHeight };
   const getProjector = typeof projector === 'function' ? projector : () => projector;
@@ -141,13 +153,98 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
   canvas.style.display = 'block';
   const element = el('section', { className: 'vp', 'aria-label': 'Önizleme', style: 'display:flex;flex-direction:column;height:100%;min-height:0' }, head, stage);
 
+  // --- Düzenle katmanı (F9b-3a) ----------------------------------------------------------------------------------------
+  const E = config.ui.edit;
+  const canEdit = Boolean(visionModel && store && selection && bridge && E);
+  /** @type {null | { refresh(): void, poll(): void, frame(): object | null, dispose(): void }} */
+  let edit = null;
+
+  /** Çıktı en-boy oranı: render'ın projektör uzayı, yoksa projektör/sanal boyut oranı. */
+  function outAspect() {
+    const a = render?.context?.space?.outAspect?.();
+    if (typeof a === 'number' && a > 0 && Number.isFinite(a)) return a;
+    const p = getProjector();
+    const s = (p?.connected && p.size?.()) || virtual;
+    return s.w / s.h;
+  }
+
+  function enterEdit() {
+    if (edit || !canEdit) return;
+    const layer = createEditLayer({ grid: E.grid });
+    layer.mount(stage);
+    let box = null; // canvas'ın stage içindeki kutusu; yalnız boyut değişince ölçülür (işaretçi yolunda düzen okuması yok)
+    let rafHandle = null;
+    let ro = null;
+    const raf = globalThis.requestAnimationFrame?.bind(globalThis);
+    const caf = globalThis.cancelAnimationFrame?.bind(globalThis);
+
+    function measure() {
+      box = { x: canvas.offsetLeft, y: canvas.offsetTop, w: canvas.clientWidth, h: canvas.clientHeight };
+    }
+    function refresh() {
+      const corners = selectionCorners({ state: store.state, selection, registry: store.registry, bridge });
+      layer.update({ box, outAspect: outAspect(), selection: corners ? { corners } : null });
+    }
+    function schedule() {
+      if (rafHandle !== null) return;
+      if (!raf) return refresh();
+      rafHandle = raf(() => {
+        rafHandle = null;
+        refresh();
+      });
+    }
+
+    const ctl = createEditController({
+      target: stage,
+      getFrame: () => layer.frame(),
+      getOutAspect: outAspect,
+      getState: () => store.state,
+      dispatch: (cmd, opts) => store.dispatch(cmd, opts),
+      selection,
+      registry: store.registry,
+      bridge,
+      layer,
+      config,
+    });
+    const unsubs = [store.subscribe(schedule), selection.subscribe(schedule)];
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => {
+        measure();
+        schedule();
+      });
+      ro.observe(stage);
+    }
+    measure();
+    refresh();
+    ctl.attach();
+    edit = {
+      refresh,
+      frame: () => layer.frame(),
+      poll: refresh, // UI saati: projektör oranı/köprü durumu (örnek hazır oldu, boyut değişti) değişimini yakalar; update idempotent
+      dispose() {
+        ctl.detach();
+        for (const u of unsubs) u();
+        ro?.disconnect();
+        if (rafHandle !== null) caf?.(rafHandle);
+        rafHandle = null;
+        layer.unmount();
+      },
+    };
+  }
+
+  function exitEdit() {
+    if (!edit) return;
+    edit.dispose();
+    edit = null;
+  }
+
   /** Görünüm durumunu DOM'a yansıtır (model aboneliği). */
   function syncView() {
     if (!visionModel) return;
     const view = visionModel.view();
     for (const [v, b] of viewButtons) b.setAttribute('aria-pressed', String(v === view));
     mirrorBtn.setAttribute('aria-pressed', String(visionModel.mirror()));
-    mirrorBtn.dataset.inactive = String(view === 'output');
+    mirrorBtn.dataset.inactive = String(view === 'output' || view === 'edit'); // Düzenle'de ayna uygulanmaz (ADR-0029)
     for (const [layer, b] of sourceButtons) {
       b.setAttribute('aria-pressed', String(Boolean(visionModel.layer(layer)?.visible)));
       if (view === 'output') b.setAttribute('aria-disabled', 'true');
@@ -157,12 +254,25 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
     setText(legend, VIEW_TEXT[view]?.hud ?? '');
     hud.hidden = view === 'output';
     overlay?.setView?.(view);
+    // Düzenle: bir çalışma görünümü (Simülasyon gibi: ayna/kaynak düğmeleri etkin, HUD görünür); yalnız burada katman + etkileşim
+    stage.dataset.view = view;
+    stage.style.setProperty('--vp-edit-pad', `${E?.padPx ?? 0}px`);
+    if (view === 'edit') enterEdit();
+    else exitEdit();
   }
   const unsubscribe = visionModel ? visionModel.subscribe(syncView) : () => {};
   syncView();
 
   // Bırakma hedefi: Finder dosyası → importer.importDrop, Kütüphane öğesi → node.add (ui/dnd.js). Yönlendirici yoksa takılmaz.
-  const detachDrop = dropRouter ? attachDropTarget(stage, { router: dropRouter }) : () => {};
+  // Düzenle görünümünde bırakılan nokta dünya koordinatına çevrilir (F9b-3b K142; pay bölgesi çerçeve dışı, dropParams kıskaçlar).
+  function locateDrop(clientX, clientY) {
+    if (!edit) return null;
+    const frame = edit.frame();
+    if (!frame || !Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
+    const r = stage.getBoundingClientRect();
+    return screenToWorld({ x: clientX - r.left, y: clientY - r.top }, frame, outAspect());
+  }
+  const detachDrop = dropRouter ? attachDropTarget(stage, { router: dropRouter, locate: locateDrop }) : () => {};
 
   // Kısayollar: yalnız önizleme/vision adları bağlanır (diğerleri main.js'te); metin alanı/diyalog bastırması bindShortcuts'ta
   const unbindKeys = visionModel
@@ -180,6 +290,7 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
   let lastFrames = 0;
   const stop = ui.tick((now) => {
     overlay?.tick?.();
+    edit?.poll();
     if (visionModel) {
       const compose = render?.preview?.stats?.().plan === 'compose' && visionModel.view() === 'simulation';
       if (chip.hidden === compose) chip.hidden = !compose;
@@ -200,6 +311,7 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
       stop();
       unbindKeys();
       unsubscribe();
+      exitEdit();
       detachDrop();
       // Canvas main.js'e aittir: panel kapanınca DOM'dan çıkarılır ama yok edilmez (sıfırlamada yeni panele eklenir).
       if (canvas.parentNode === stage) canvas.remove();

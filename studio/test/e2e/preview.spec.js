@@ -18,14 +18,14 @@ const proj = async (s) => readOut(s, 'projector');
 const sim = (s) => s.page.evaluate(() => window.studio.test.vision.setSyntheticBody(true));
 
 test.describe('E103 önizleme görünümleri', () => {
-  test('E103 açılış output; 1-4 tuşları ve düğmeler görünümü değiştirir; role=group, tam biri pressed; düzenlenebilir alanda tuş etkisiz (K30)', async ({ studio }) => {
+  test('E103 açılış Düzenle (varsayılan); 1-5 tuşları ve düğmeler görünümü değiştirir; role=group, tam biri pressed; düzenlenebilir alanda tuş etkisiz (K30)', async ({ studio }) => {
     const s = await openPreview(studio);
     expect(await viewOf(s), 'açılış görünümü').toBe(P.defaultView);
-    expect(P.defaultView).toBe('output');
+    expect(P.defaultView).toBe('edit');
     const grp = s.page.locator('.vp-views');
     await expect(grp).toHaveAttribute('role', 'group');
     await expect(grp).toHaveAttribute('aria-label', 'Önizleme görünümü');
-    expect(await pressedViews(s), 'açılışta tam biri pressed').toEqual(['output']);
+    expect(await pressedViews(s), 'açılışta tam biri pressed').toEqual([P.defaultView]);
     await blurAll(s);
     for (const v of VIEWS) {
       await s.page.keyboard.press(KEY(v));
@@ -101,6 +101,7 @@ test.describe('E103 önizleme görünümleri', () => {
 
   test('E103 K33: sahte kamera Maske/Simülasyon\'da kamera katmanı > 0, Çıktı\'da 0; kamera kapalıyken Simülasyon = Çıktı ±1; kamera opaklığı 0 → katkı 0', async ({ studio }) => {
     const s = await openPreview(studio);
+    await viewBtn(s, 'output').click(); // açılış Düzenle: canvas padPx kadar küçük, Çıktı ile boyut eşit değil
     // kamera kapalı: Simülasyon önizlemesi = Çıktı önizlemesi (shape sahnesi)
     await s.api.addNode(e2e.scenes.shape.operator, sceneShape);
     await s.api.frames(3);

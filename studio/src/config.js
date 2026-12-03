@@ -393,13 +393,25 @@ export const config = deepFreeze({
     viewport: { statsMs: 500 }, // Önizleme başlığı meta (W×H · fps · ms) güncelleme aralığı
     // Önizleme görünümleri (F8b1; core/render/preview.js + ui/panels/viewport.js). Yalnız önizleme canvas'ını etkiler (projektör aynı kalır).
     preview: {
-      defaultView: 'output', // açılış görünümü (oturum durumu); simülasyon istenirse yalnız bu satır
-      views: ['simulation', 'mask', 'align', 'output'], // kısayol `1`–`4` ve viewport düğme sırası
-      keys: { simulation: '1', mask: '2', align: '3', output: '4', mirror: 'M' }, // tek tuş (Shift'siz); katman anahtarı Shift+Digit1..6
+      defaultView: 'edit', // açılış görünümü (oturum durumu; F9b-3: Düzenle); Çıktı istenirse yalnız bu satır
+      views: ['simulation', 'mask', 'align', 'output', 'edit'], // kısayol `1`–`5` ve viewport düğme sırası
+      keys: { simulation: '1', mask: '2', align: '3', output: '4', edit: '5', mirror: 'M' }, // tek tuş (Shift'siz); katman anahtarı Shift+Digit1..6
       simCameraDim: 0.35, // Simülasyon: kamera taban parlaklığı (çıktı üstüne toplamsal biner)
       maskTint: { rgb: [180, 140, 255], alpha: 0.5 }, // Maske görünümü tonu (sRGB 0..255) ve en yüksek opaklığı
       mirrorDefault: true, // kamera tabanlı görünümler varsayılan aynalı (Çıktı hiç aynalanmaz)
       hudMs: 500, // önizleme HUD/meta (seg ms vb.) güncelleme aralığı
+    },
+    // Düzenle görünümü (F9b-3, ADR-0029; ui/edit/**). Yalnız önizleme çerçevesi/ızgara/seçim; çıktı baytlarına girmez.
+    edit: {
+      padPx: 24, // canvas, stage'den her kenarda bu kadar küçük (çerçeve/tutamaç nefes payı)
+      cameraDefault: false, // Düzenle'de kamera katmanı varsayılanı (görünüm-yerel; diğer görünümlerin kamera ayarından bağımsız)
+      thicknessFallback: 0.05, // {w}-boyutlu nesnede bounds() yoksa sınır kutusu kalınlığı (dünya birimi)
+      grid: { step: 0.25, majorEvery: 4 }, // dünya birimi (yükseklik = 2); her 4. çizgi majör
+      hitSlopPx: 6, // nesne kutusu isabet payı
+      handlePx: 10, // köşe tutamacı çizim boyu
+      handleHitPx: 18, // köşe tutamacı isabet boyu
+      minDragPx: 3, // sürükleme eşiği (altı tıklama)
+      coalescePrefix: 'edit', // geri al birleştirme anahtarı öneki
     },
     // Vision katmanları ve paneli (F8b1; ui/vision-model.js). Kullanıcı ayarı `settingsKey` (proje dosyası ve geri al geçmişi dışı).
     vision: {
