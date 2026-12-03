@@ -250,6 +250,21 @@ export const e2e = {
     bind: { range: [0.02, 0.1], litFactorMin: 1.3, returnTol: 0.1, thickness: 0.02 }, // K115 (gain 0: yalnız kalınlık değişir)
     perf: { fpsMin: 55, sampleMs: 6_000, minFrames: 250 }, // K117; minFrames yalnız "örnek boş değil" taban, ölçüt fpsMin
   },
+  // F9b-3a Düzenle görünümü e2e'si (docs/phases/F9b3-plan.md E137-E144). Piksel/yerleşim sayıları buradadır; uygulama sayıları (padPx,
+  // minDragPx, grid) src/config.js ui.edit'ten okunur, testte yinelenmez.
+  edit: {
+    aspectTol: 0.01, // çerçeve en-boy oranı ±
+    canvasPadTolPx: 1, // canvas = stage - 2*padPx ±
+    faceTol: 2, // /255: yüz elipsi içi Düzenle önizlemesi = Çıktı önizlemesi
+    faceScale: 0.8, // elips bölgesinin küçültülmüş iç kutusu (kenar yumuşaması dışarıda)
+    worldTol: 0.01, // sürükleme sonrası konum ± (dünya birimi)
+    drag: { dxPx: 150, dyPx: 60, moves: 12, belowMinPx: 2, second: { dxPx: -90, dyPx: 40 } },
+    shapeA: { x: -0.3, y: 0.2 }, // taşınan şekil (varsayılan 0,5 × 0,5)
+    overlap: { a: { x: -0.2, y: 0 }, b: { x: -0.1, y: 0 } }, // üst üste binen iki şekil: ortak nokta x = -0.15
+    far: { x: 0.9, y: -0.6 }, // sahnenin boş köşesi (nesne yok)
+    perf: { moves: 200, fpsMin: 55, setParamsPerFrameMax: 1, idleSampleMs: 3_000 }, // K143
+    lfoRate: 0.2, // Hz: sinyale bağlı eksen kilidi testi
+  },
   // Test ses fikstürü (scripts/make-test-audio.mjs, F7 T3): 60 Hz bas darbesi, 2 Hz = 120 BPM. Çıktı gitignore'lu
   // (test/fixtures/generated/); birim testleri renderSamples ile bellekte üretir. legacy/app/lab/config.js'ten uyarlandı.
   audio: {

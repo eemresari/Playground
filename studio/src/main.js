@@ -561,7 +561,7 @@ async function boot() {
     visionStats: () => vision.stats(),
     setupWizard,
     panels: {
-      onizleme: (d) => createViewportPanel({ ...d, dropRouter }), // etkin olması için ui/app.js factories: `onizleme: panels.onizleme ?? createViewportPanel`
+      onizleme: (d) => createViewportPanel({ ...d, dropRouter, bridge }), // etkin olması için ui/app.js factories: `onizleme: panels.onizleme ?? createViewportPanel`; bridge: Düzenle katmanı (F9b-3)
       sahne: (d) => createScenePanel({ ...d, assetsView, importer, dropRouter }),
       sinyaller: createSignalsPanel,
       inspector: (d) => createInspectorPanel({ ...d, assetsView, importer }),

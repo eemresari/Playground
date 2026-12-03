@@ -22,6 +22,9 @@ export default {
   thumbnail,
   order: C.order,
 
+  /** Düzenle görünümü (ADR-0029 §2.6): konum x/y, boyut `size` (tek ölçek `s`), döndürme `rotation`. */
+  edit: { pos: ['x', 'y'], rotation: 'rotation', size: { s: 'size' } },
+
   params: {
     text: { type: 'text', default: C.defaults.text, maxLength: C.maxLength, label: 'Metin', group: 'temel' },
     font: {
@@ -69,11 +72,24 @@ export default {
     let anchor = { ax: 0, cy: 0 };
     let lineHeightPx = 1;
     let glyphs = 0;
+    let boundsCache = { w: C.bounds.min, h: C.bounds.min }; // rebuild/size değişiminde güncellenir; bounds() hesap yapmaz
+    let layoutInfo = null; // { width, lines } (atlas px)
 
     function place() {
       const s = cur.size / lineHeightPx;
       mesh.scale.set(s, -s, s); // atlas y aşağı, dünya y yukarı
       mesh.position.set(-anchor.ax * s, anchor.cy * s, 0);
+      // Gerçek ölçü: MSDF yerleşiminin genişliği (px) x ölçek; yükseklik = satır sayısı x satır yüksekliği (= size)
+      const min = C.bounds.min;
+      // ox/oy: kutu merkezinin (x,y)'ye göre yerel ofseti (döndürmeden önce). Sol hizada metin (x,y)'den sağa, sağ hizada sola uzanır;
+      // dikey hizalama hep ortalı (anchorOf.cy) → oy = 0 (ADR-0029 bounds ox/oy).
+      if (layoutInfo && glyphs > 0) {
+        const textW = layoutInfo.width * s;
+        const ox = cur.align === 'left' ? textW / 2 : cur.align === 'right' ? -textW / 2 : 0;
+        boundsCache = { w: Math.max(textW, min), h: Math.max(layoutInfo.lines * cur.size, min), ox, oy: 0 };
+      } else {
+        boundsCache = { w: Math.max(cur.size * C.bounds.emptyWidthRatio, min), h: Math.max(cur.size, min), ox: 0, oy: 0 };
+      }
     }
 
     function rebuild() {
@@ -92,6 +108,7 @@ export default {
       glyphs = next.visibleGlyphs.length;
       lineHeightPx = next.layout.lineHeight || f.font.common.lineHeight || 1;
       anchor = anchorOf(next.layout, cur.align);
+      layoutInfo = { width: next.layout.width, lines: Math.max(1, next.layout.linesTotal || 1) };
       mesh.material = f.material;
       mesh.visible = glyphs > 0; // boş geometri çizilmez
       place();
@@ -117,6 +134,9 @@ export default {
         if (has('rotation')) root.rotation.z = params.rotation * DEG;
         if (has('color')) for (const f of Object.values(fonts)) f.material.color.value.set(params.color);
       },
+
+      /** Düzenle sınırı (dünya birimi, döndürmeden önce): gerçek metin bloğu; merkez (x,y) + (ox,oy) (sol/sağ hizada ofsetli); boş metinde küçük yer tutucu kutu. */
+      bounds: () => boundsCache,
 
       /** Test/stats: çizilen glif sayısı. */
       stats: () => [{ label: 'Glif', value: String(glyphs) }],

@@ -21,3 +21,20 @@ export function fitUnit(box, minExtent) {
     center: [(box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, (box.min.z + box.max.z) / 2],
   };
 }
+
+/**
+ * Kutunun (model uzayı, merkezli, boyut [dx,dy,dz]) Euler XYZ (rx, ry; rz = 0) dönüşünden sonra ekran (x,y) düzlemindeki
+ * eksen hizalı izdüşüm boyutu. R = Rx·Ry: satır 0 = [cy, 0, sy]; satır 1 = [sx·sy, cx, -sx·cy]. Saf, kare başı maliyeti 6 çarpım.
+ * @param {[number, number, number]} dims
+ * @param {number} rx radyan
+ * @param {number} ry radyan
+ * @returns {{ w: number, h: number }}
+ */
+export function projectExtent(dims, rx, ry) {
+  const [dx, dy, dz] = dims;
+  const sx = Math.sin(rx), cx = Math.cos(rx), sy = Math.sin(ry), cy = Math.cos(ry);
+  return {
+    w: Math.abs(cy) * dx + Math.abs(sy) * dz,
+    h: Math.abs(sx * sy) * dx + Math.abs(cx) * dy + Math.abs(sx * cy) * dz,
+  };
+}

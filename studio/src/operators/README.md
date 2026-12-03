@@ -16,6 +16,7 @@ Başlamak için `_template/` klasörünü kopyala, `id`'yi klasör adıyla aynı
 | `params` | **Tek kaynak**: şema, varsayılan, Inspector, bağlanabilirlik. Aşağıda. |
 | `outputs` | Yalnız `signal`: `{ anahtar: { label, min, max } }`. |
 | `needs` | İstenen platform girdileri: `body`, `camera`, `audio`, `hand`, `pose` (F7/F8). `audio`: `ctx.inputs.audio.frame()` (skaler öznitelikler) ve `raw()` (ADR-0028: `{ wave, spectrum, sampleRate }` ya da null; sağlayıcının tamponları, salt okunur, her karede çağır, referans saklama). |
+| `edit` | İsteğe bağlı (ADR-0029): Düzenle görünümünde sürükle/boyutlandır. `{ pos: ['x','y'], rotation: 'rotation' \| null, size: { w?, h? } \| { s } }`; hepsi manifestte var olan `number` parametre (`validateManifest` denetler). Yoksa nesne yalnız Inspector'dan düzenlenir (gövde efektleri taşımaz). |
 | `create(ctx)` | Örneği kurar (async olabilir). |
 
 ### Parametre belirtimi (`params`)
@@ -49,6 +50,9 @@ frame = { dt, now, outAspect }
 - `setParams(params, changed)`: `params` donmuş düz nesne (çözülmüş değerler). İlk çağrı `create`'ten hemen sonra,
   `changed` verilmeden ya da tüm anahtarlarla. Sonra yalnız değişen anahtarlar: **yalnız onları uygula**.
   `changed` dizi ya da `Set` olabilir.
+- `bounds()` (isteğe bağlı, `edit` ile; ADR-0029): `{ w, h, ox?, oy? }` dünya biriminde, döndürmeden önce, `(x, y)` merkezli, sonlu pozitif. `ox`/`oy` (isteğe bağlı, varsayılan 0):
+  kutu merkezinin `(x, y)`'ye göre yerel ofseti (ör. sol/sağ hizalı metin); Düzenle onu döndürüp konuma ekler.
+  Yoksa platform `edit.size` anahtarlarından türetir. `dispose` sonrası fırlatmaz. Sayılar operatörün `config.js`'inde.
 - `update(frame)` her kare; `enabled: false` iken çağrılmaz. Kare başı CPU işini sınırla, GPU'da yapılabileni GPU'ya bırak.
 - `dispose()` tüm geometri, materyal ve texture'ı bırakır.
 

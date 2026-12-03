@@ -67,6 +67,9 @@ export default {
     data: { type: 'enum', options: C.data, default: C.defaults.data, label: 'Veri', group: 'gelismis' },
   },
 
+  // Düzenle görünümü (ADR-0029): sürükle, döndür, genişlik tutamacı (yükseklik genlikten türer, tutamaç yok)
+  edit: { pos: ['x', 'y'], rotation: 'rotation', size: { w: 'width' } },
+
   /** @param {import('../types.js').OperatorContext} ctx */
   create(ctx) {
     const ribbon = createGeometry(ribbonVertexCount(C.waveSegments), ribbonIndices(C.waveSegments));
@@ -171,6 +174,18 @@ export default {
         { label: 'Ses', value: live ? 'çalışıyor' : 'kapalı' },
         ...(live ? [{ label: 'Örnekleme', value: `${(sampleRate / 1000).toFixed(1)} kHz` }] : []),
       ],
+
+      /**
+       * Düzenle sınırı (ADR-0029): w = width; h: daire w (çap), bar thickness + height x gain, dalga thickness + 2 x height x gain.
+       * Bar taban çizgisi (x, y)'de olduğundan kutu yaklaşıktır (merkezli varsayılır).
+       */
+      bounds() {
+        const w = Math.max(p.width, C.epsilon);
+        let h;
+        if (p.form === 'circle') h = w;
+        else h = p.thickness + C.boundsSpan[p.form === 'bars' ? 'bars' : 'wave'] * p.height * p.gain;
+        return { w, h: Math.max(h, C.epsilon) };
+      },
 
       dispose() {
         ribbon.geometry.dispose();

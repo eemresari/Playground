@@ -88,6 +88,19 @@ describe('previewPlan', () => {
     expect(previewPlan(state('output', { visible: { sahne: false } }), ready, P).path).toBe('direct');
   });
 
+  it('K121 Düzenle: Simülasyon gibi; kamera yok/kapalı + sahne açık + opaklık 1 → direct; sahne kapalı → compose output:false; kamera açık → simülasyon çarpanı; mask hep null', () => {
+    expect(cameraFactor('edit', 1, P.simCameraDim)).toBe(cameraFactor('simulation', 1, P.simCameraDim));
+    expect(cameraFactor('edit', 0.1, P.simCameraDim)).toBe(0.1);
+    expect(previewPlan(state('edit', { visible: { kamera: false, sahne: true } }), ready, P).path).toBe('direct');
+    expect(previewPlan(state('edit', { visible: { kamera: true, sahne: true } }), none, P).path).toBe('direct'); // kamera hazır değil
+    expect(previewPlan(state('edit', { visible: { kamera: false, sahne: false } }), ready, P)).toMatchObject({ path: 'compose', output: false, camera: 0, mask: null });
+    const cam = previewPlan(state('edit', { visible: { kamera: true, sahne: true }, opacity: { kamera: 1 } }), ready, P);
+    expect(cam).toMatchObject({ path: 'compose', output: true, camera: P.simCameraDim, mask: null, mirror: false }); // Düzenle'de ayna her zaman kapalı (state.mirror=true)
+    expect(cam.camera).toBe(previewPlan(state('simulation', { visible: { kamera: true }, opacity: { kamera: 1 } }), ready, P).camera);
+    expect(previewPlan(state('edit', { visible: { kamera: false }, opacity: { sahne: 0.5 } }), ready, P)).toMatchObject({ path: 'compose', outOpacity: 0.5, mirror: false });
+    for (const vis of [{ maske: true }, { maske: false }]) expect(previewPlan(state('edit', { visible: vis }), ready, P).mask).toBeNull();
+  });
+
   it('kapsam "cikti" (tüm katmanlar görünmez) → Maske/Hizalama kamera ve ton çizmez', () => {
     const none_ = Object.fromEntries(Object.keys(on).map((k) => [k, false]));
     const p = previewPlan({ view: 'mask', mirror: true, visible: none_, opacity: op }, ready, P);

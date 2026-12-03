@@ -6,6 +6,7 @@
 //   Sahne (program çıktısı, F9b-1) her üç görünümde `visible.sahne` ile açılıp kapanır; opaklık `opacity.sahne` (outFactor). Siyah zemin üstüne toplamsal.
 //   simulation  kamera × taban (min(kamera opaklığı, simCameraDim)) + güvenlik bileşimi çıktısı. Kamera yoksa/kapalıysa DOĞRUDAN yol
 //               (= Çıktı görünümü, ayna uygulanmaz). Kalibrasyon yok: çıktı "contain" oturur (H ile oturtma yok; viewport rozeti)
+//   edit        (F9b-3) Simülasyon ile aynı bileşim (kamera tabanı + sahne; maske yok); çerçeve/ızgara DOM/SVG katmanında, canvas'a girmez
 //   mask        kamera (kamera opaklığı) + maske tonu (maske opaklığı; en çok `maskTint.alpha`); program ışığı YOK
 //   align       kamera (kamera opaklığı); kalibrasyon noktaları/çerçeve 2B overlay'da (T24)
 // Ayna (yalnız bu görünümlerde, yalnız önizleme): u → 1 − u (previewGeometry.mirrorU kuralı; GPU'da uniform).
@@ -27,13 +28,13 @@ export function srgbToLinear(c) {
 
 /**
  * Kamera katmanının parlaklık çarpanı (doğrusal ışık). Çıktı görünümünde kamera yoktur (0).
- * Simülasyonda opaklık `simCameraDim` ile sınırlanır ("taban"); Maske/Hizalama'da opaklık aynen.
+ * Simülasyonda ve Düzenle'de (F9b-3) opaklık `simCameraDim` ile sınırlanır ("taban"); Maske/Hizalama'da opaklık aynen.
  * @param {string} view @param {number} opacity [0,1] @param {number} simCameraDim
  */
 export function cameraFactor(view, opacity, simCameraDim) {
   if (view === 'output') return 0;
   const o = clamp01(opacity);
-  return view === 'simulation' ? Math.min(o, clamp01(simCameraDim)) : o;
+  return view === 'simulation' || view === 'edit' ? Math.min(o, clamp01(simCameraDim)) : o;
 }
 
 /**
@@ -66,9 +67,11 @@ export function previewPlan(s, src, cfg) {
   const tint = s.view === 'mask' && src.maskReady && s.visible?.maske ? maskTintLinear(cfg.maskTint, s.opacity?.maske ?? 0) : null;
   const mask = tint && tint.some((c) => c > 0) ? tint : null;
   // Simülasyon: kamera katkısı yok + sahne tam opak açıksa Çıktı ile aynı (K33); aksi hâlde toplamsal bileşim
-  if (s.view === 'simulation') {
+  // Düzenle (F9b-3) Simülasyon gibi: maske yok, kalibrasyon yok
+  if (s.view === 'simulation' || s.view === 'edit') {
     if (camera <= 0 && sahne && outOpacity >= 1) return direct;
-    return { path: 'compose', camera, mask: null, output: sahne, mirror: Boolean(s.mirror), outOpacity };
+    // Düzenle'de ayna kapalı: seçim kutusu/isabet/sürükleme aynasız dünyada (ADR-0029)
+    return { path: 'compose', camera, mask: null, output: sahne, mirror: s.view === 'edit' ? false : Boolean(s.mirror), outOpacity };
   }
   return { path: 'compose', camera, mask, output: sahne, mirror: Boolean(s.mirror), outOpacity };
 }

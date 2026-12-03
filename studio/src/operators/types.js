@@ -50,7 +50,18 @@
  * @property {Object<string, ParamSpec>} params   anahtar deseni ^[a-z][A-Za-z0-9_.]*$
  * @property {Object<string, {label: string, min: number, max: number}>} [outputs]   yalnız signal
  * @property {('body'|'camera'|'audio'|'hand'|'pose')[]} [needs]   F7/F8
+ * @property {OperatorEdit} [edit]   Düzenle görünümünde sürükle/boyutlandır beyanı (ADR-0029); yoksa nesne yalnız Inspector'dan düzenlenir
  * @property {(ctx: OperatorContext) => (OperatorInstance | Promise<OperatorInstance>)} create
+ */
+
+/**
+ * Düzenle görünümü beyanı (ADR-0029 §4). Tüm anahtarlar manifestte var olan `number` parametrelerdir.
+ * `pos`: dünya konumu (x, y); `rotation`: derece parametresi ya da null (döndürülmez);
+ * `size`: boyutlandırma anahtarları: `{ w?, h? }` (en/boy), `{ s }` (tek ölçek/boyut; w/h ile karışmaz).
+ * @typedef {object} OperatorEdit
+ * @property {[string, string]} pos
+ * @property {string | null} rotation
+ * @property {{ w?: string, h?: string } | { s: string }} size
  */
 
 /**
@@ -158,6 +169,8 @@
  * @property {() => void} [reset]
  * @property {() => string} [phase]   evre adı (beden efektleri; köprü `phase(id)`)
  * @property {() => ({label: string, value: string}[])} [stats]
+ * @property {() => ({ w: number, h: number, ox?: number, oy?: number })} [bounds]   isteğe bağlı (ADR-0029): dünya biriminde sınır kutusu, döndürmeden önce,
+ *   (x, y) merkezli (isteğe bağlı `ox`/`oy`: merkezin (x,y)'ye göre yerel ofseti, döndürmeden önce, varsayılan 0; ör. sol/sağ hizalı metin); yoksa platform `edit.size` anahtarlarından türetir. Sonlu pozitif; `dispose` sonrası da fırlatmaz
  * @property {() => void} dispose           geometri/materyal/texture'ın tümünü bırakır
  */
 

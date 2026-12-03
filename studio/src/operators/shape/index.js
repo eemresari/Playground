@@ -28,6 +28,9 @@ export default {
     color: { type: 'color', default: C.defaults.color, label: 'Renk', group: 'temel' },
   },
 
+  // Düzenle görünümü (ADR-0029): sürükle, döndür, genişlik/yükseklik tutamaçları
+  edit: { pos: ['x', 'y'], rotation: 'rotation', size: { w: 'width', h: 'height' } },
+
   /** @param {import('../types.js').OperatorContext} ctx */
   create(ctx) {
     const geometries = {
@@ -45,6 +48,7 @@ export default {
 
     const mesh = new THREE.Mesh(geometries.rect, material);
     mesh.frustumCulled = false;
+    const size = { w: C.defaults.width, h: C.defaults.height }; // bounds() için (dispose sonrası da okunur)
 
     return {
       objects: [mesh],
@@ -53,10 +57,17 @@ export default {
         const has = (key) => !changed || (changed.has ? changed.has(key) : changed.includes(key));
         if (has('form') && Object.hasOwn(geometries, params.form)) mesh.geometry = geometries[params.form];
         if (has('x') || has('y')) mesh.position.set(params.x, params.y, 0);
-        if (has('width') || has('height')) mesh.scale.set(params.width, params.height, 1);
+        if (has('width') || has('height')) {
+          mesh.scale.set(params.width, params.height, 1);
+          size.w = params.width;
+          size.h = params.height;
+        }
         if (has('rotation')) mesh.rotation.z = params.rotation * DEG;
         if (has('color')) material.color.set(params.color);
       },
+
+      /** Düzenle sınırı (ADR-0029): dünya birimi, döndürmeden önce, (x, y) merkezli. */
+      bounds: () => ({ w: size.w, h: size.h }),
 
       dispose() {
         geometries.rect.dispose();

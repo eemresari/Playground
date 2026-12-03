@@ -4,7 +4,10 @@
 // Durum: katman başına { visible, opacity }; `scope` (hepsi|secili|cikti), `selected` (katman kimliği | null), `view`
 // (simulation|mask|align|output; OTURUM durumu, kalıcı değil), `mirror`, `layout`, maske parametreleri (emaAlpha, invert).
 // Kalıcı (settings `config.ui.vision.settingsKey`; proje dosyası ve geri al geçmişi DIŞI):
-//   { version, layout, mirror, scope, layers: { [id]: { visible, opacity } }, mask: { emaAlpha, invert } }
+//   { version, layout, mirror, scope, layers: { [id]: { visible, opacity } }, mask: { emaAlpha, invert }, editCamera? }
+// `editCamera` (F9b-3, ADR-0029): Düzenle görünümünde kamera katmanı açık mı; görünüm-yerel, `layers.kamera`dan bağımsız. Düzenle'de
+// `layer('kamera').visible`, `setVisible('kamera')`, `toggleIndex(0)` ve `visibility()` bunu okur/yazar; diğer görünümlerde `layers.kamera`.
+// Kayıtta yoksa (eski kayıt) varsayılan `config.ui.edit.cameraDefault`, uyarı yok; sürüm artmaz.
 // `yuzKoruma` (göz güvenliği, ADR-0006/0022) KİLİTLİDİR: her zaman görünür, kapatılamaz, ne yazılır ne serileştirilir.
 // Seçim karşılıklı dışlaması (katman ↔ düğüm) modelde DEĞİL, çağıranda (Vision paneli: `selected` değişince node seçimi
 // boşaltılır, node seçilince `select(null)`).
@@ -81,6 +84,7 @@ export function parseStored(raw, cfg) {
     scope: cfg.scopes.includes(raw.scope) ? raw.scope : null,
     layers,
     mask,
+    editCamera: typeof raw.editCamera === 'boolean' ? raw.editCamera : null,
   };
 }
 
@@ -107,6 +111,16 @@ export function createVisionModel({ settings = null, config, onMask = () => {}, 
     layout: cfg.defaultLayout,
     layers: Object.fromEntries(defs.map((d) => [d.id, { visible: true, opacity: d.opacity }])),
     mask: { ...maskDefaults },
+    editCamera: Boolean(config.ui.edit?.cameraDefault), // Düzenle'ye özgü kamera görünürlüğü (F9b-3)
+  };
+  /** Bu katmanın bu görünümde etkin görünürlüğü: Düzenle'de kamera `editCamera`, aksi hâlde katman durumu. */
+  const visibleOf = (id) => (id === 'kamera' && st.view === 'edit' ? st.editCamera : st.layers[id].visible);
+  /** Katman durumu (layerVisibility girdisi); Düzenle'de kamera görünürlüğü `editCamera` ile değiştirilir. */
+  const effectiveLayers = () => (st.view === 'edit' && st.layers.kamera ? { ...st.layers, kamera: { ...st.layers.kamera, visible: st.editCamera } } : st.layers);
+  /** Katman görünürlüğünü yaz (Düzenle'de kamera → editCamera). */
+  const writeVisible = (id, on) => {
+    if (id === 'kamera' && st.view === 'edit') st.editCamera = on;
+    else st.layers[id].visible = on;
   };
 
   // ---- yükleme ----
@@ -123,6 +137,7 @@ export function createVisionModel({ settings = null, config, onMask = () => {}, 
       if (p.layout) st.layout = p.layout;
       if (p.mirror !== null) st.mirror = p.mirror;
       if (p.scope) st.scope = p.scope;
+      if (p.editCamera !== null) st.editCamera = p.editCamera;
       for (const [id, e] of Object.entries(p.layers)) Object.assign(st.layers[id], e);
       if (p.mask.emaAlpha !== undefined && p.mask.emaAlpha !== st.mask.emaAlpha) {
         st.mask.emaAlpha = p.mask.emaAlpha;
@@ -145,13 +160,14 @@ export function createVisionModel({ settings = null, config, onMask = () => {}, 
     scope: st.scope,
     layers: Object.fromEntries(toggleable.map((d) => [d.id, { visible: st.layers[d.id].visible, opacity: st.layers[d.id].opacity }])),
     mask: { emaAlpha: st.mask.emaAlpha, invert: st.mask.invert },
+    editCamera: st.editCamera,
   });
   const layerView = (d) => {
     const s = st.layers[d.id];
-    return Object.freeze({ id: d.id, label: d.label, token: d.token, locked: Boolean(d.locked), visible: d.locked ? true : s.visible, opacity: d.locked ? 1 : s.opacity });
+    return Object.freeze({ id: d.id, label: d.label, token: d.token, locked: Boolean(d.locked), visible: d.locked ? true : visibleOf(d.id), opacity: d.locked ? 1 : s.opacity });
   };
   const snapshot = () =>
-    Object.freeze({ ...serialize(), view: st.view, selected: st.selected, layers: Object.freeze(Object.fromEntries(toggleable.map((d) => [d.id, Object.freeze({ visible: st.layers[d.id].visible, opacity: st.layers[d.id].opacity })]))) });
+    Object.freeze({ ...serialize(), view: st.view, selected: st.selected, layers: Object.freeze(Object.fromEntries(toggleable.map((d) => [d.id, Object.freeze({ visible: visibleOf(d.id), opacity: st.layers[d.id].opacity })]))) });
 
   /** Durum değişti: (kalıcı ise) kaydet, abonelere bildir. */
   function changed(persist) {
@@ -179,8 +195,8 @@ export function createVisionModel({ settings = null, config, onMask = () => {}, 
     /** Kilitli/bilinmeyen kimlikte hiçbir şey değişmez. @returns {boolean} durum değişti mi */
     setVisible(id, on) {
       const d = byId.get(id);
-      if (!d || d.locked || typeof on !== 'boolean' || st.layers[id].visible === on) return false;
-      st.layers[id].visible = on;
+      if (!d || d.locked || typeof on !== 'boolean' || visibleOf(id) === on) return false;
+      writeVisible(id, on);
       changed(true);
       return true;
     },
@@ -188,7 +204,7 @@ export function createVisionModel({ settings = null, config, onMask = () => {}, 
     toggleIndex(i) {
       const d = toggleable[i];
       if (!d) return null;
-      st.layers[d.id].visible = !st.layers[d.id].visible;
+      writeVisible(d.id, !visibleOf(d.id));
       changed(true);
       return d.id;
     },
@@ -259,7 +275,7 @@ export function createVisionModel({ settings = null, config, onMask = () => {}, 
       return true;
     },
     /** Bu karenin katman görünürlüğü (`layerVisibility` ile; görünüm/kapsam/seçim dahil). */
-    visibility: () => layerVisibility(st.view, st.scope, st.selected, st.layers, defs),
+    visibility: () => layerVisibility(st.view, st.scope, st.selected, effectiveLayers(), defs),
     /** @returns {() => void} abonelikten çık */
     subscribe(fn) {
       subs.add(fn);

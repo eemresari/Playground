@@ -2,7 +2,7 @@
 //
 //   Cmd/Ctrl+Z geri al · Shift+Cmd/Ctrl+Z ya da Ctrl+Y (Mac dışı) yinele · Cmd/Ctrl+N yeni · Cmd/Ctrl+O aç ·
 //   Cmd/Ctrl+S kaydet · Shift+Cmd/Ctrl+S farklı kaydet · Delete/Backspace seçili düğümü sil · F2 yeniden adlandır ·
-//   Esc seçimi kapat · `1`-`4` önizleme görünümü (Simülasyon, Maske, Hizalama, Çıktı) · `M` ayna · Shift+`1`-`7` katman aç/kapa
+//   Esc seçimi kapat · `1`-`5` önizleme görünümü (Simülasyon, Maske, Hizalama, Çıktı, Düzenle) · `M` ayna · Shift+`1`-`7` katman aç/kapa
 //   (Kamera…El, Sahne; fiziksel `Digit1..7`, klavye düzeninden bağımsız; F8b1). `V` bağlanmaz. `Space` seçili düğümü tetikler, `R`
 //   sıfırlar (F8b2; değiştiricisiz, odak yalnız gövde/canvas: odaktaki düğmeyi Space tıklatır, Cmd+R yenileme geçer).
 // `B` karartma (F9 T36; tuş config.safety.blackout.shortcutKey): değiştiricisiz, tekrarsız; odak/diyalog kısıtı YOK (düğme, kaydırıcı,
@@ -16,8 +16,8 @@
 // silmez. Açık diyalog varken seçim kısayolları çalışmaz (diyalog Esc'i kendi işler).
 import { config } from '../config.js';
 
-/** Önizleme/Vision kısayolları (F8b1): görünüm `1`-`4` (config.ui.preview.views sırası), ayna `M`, katman Shift+`1`-`7` (7 = Sahne). */
-export const VIEW_SHORTCUTS = Object.freeze(['viewSimulation', 'viewMask', 'viewAlign', 'viewOutput']);
+/** Önizleme/Vision kısayolları (F8b1): görünüm `1`-`5` (config.ui.preview.views sırası), ayna `M`, katman Shift+`1`-`7` (7 = Sahne). */
+export const VIEW_SHORTCUTS = Object.freeze(['viewSimulation', 'viewMask', 'viewAlign', 'viewOutput', 'viewEdit']);
 export const LAYER_SHORTCUTS = Object.freeze(['toggleLayer1', 'toggleLayer2', 'toggleLayer3', 'toggleLayer4', 'toggleLayer5', 'toggleLayer6', 'toggleLayer7']);
 export const PREVIEW_SHORTCUTS = Object.freeze([...VIEW_SHORTCUTS, 'toggleMirror', ...LAYER_SHORTCUTS]);
 
@@ -70,7 +70,7 @@ export function isBlackoutKey(e) {
  * @param {{ key?: string, code?: string, metaKey?: boolean, ctrlKey?: boolean, shiftKey?: boolean, altKey?: boolean }} e
  * @param {{ isMac: boolean }} opts
  * @returns {'undo'|'redo'|'newProject'|'saveProject'|'saveProjectAs'|'openProject'|'deleteSelection'|
- *   'renameSelection'|'clearSelection'|'triggerSelection'|'resetSelection'|'viewSimulation'|'viewMask'|'viewAlign'|'viewOutput'|'toggleMirror'|'toggleLayer1'..'toggleLayer7'|'toggleBlackout'|null}
+ *   'renameSelection'|'clearSelection'|'triggerSelection'|'resetSelection'|'viewSimulation'|'viewMask'|'viewAlign'|'viewOutput'|'viewEdit'|'toggleMirror'|'toggleLayer1'..'toggleLayer7'|'toggleBlackout'|null}
  */
 export function shortcutFor(e, { isMac }) {
   if (e.altKey) return null;

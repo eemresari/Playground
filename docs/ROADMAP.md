@@ -251,6 +251,10 @@ Kullanıcı kararı 2026-12-02: önce F9 kapanır, sonra sırayla. UI mevcut tas
       bırakılan noktaya yerleşir. Simülasyon/Maske/Hizalama/Çıktı kamera ve projeksiyon kontrolü için kalır. Kullanıcı isteği 2026-12-02
       (bugün yalnız Inspector kaydırıcıları var, önizleme "kamera görüntüsünün üstüne yerleştirme" gibi). Mevcut tasarım diliyle,
       `/tasarim` turu yok (kullanıcı kararı). Sıra: F9b-2'den hemen sonra.
+      **Plan (2026-12-03):** `docs/phases/F9b3-plan.md` (T59–T75, K121–K151, E137–E148). Yeni `edit` görünümü (5. görünüm, tuş `5`, varsayılan; kamera Düzenle'de görünüm-yerel ve kapalı), çerçeve/ızgara/seçim kutusu/tutamaç
+      yalnız önizleme DOM'unda (SVG katmanı; GPU/projektör çıktısına girmez, yüz koruma ve siyah zemin değişmez). Saf modüller `ui/edit/edit-geometry.js` + `edit-model.js`; operatör sözleşmesine isteğe bağlı `edit` + `bounds()`
+      (yedi nesne operatörü); taşıma/boyutlandırma `node.setParams` + aynı `coalesceKey` = tek geri al; bırakma noktası `node.add.params`. **ADR-0029 (Önerildi, kullanıcı onayı gerekli; görevler bloklu).** İki alt kapı: **F9b-3a** (görünüm,
+      çerçeve/ızgara, seçme, taşıma; T59–T69) → **F9b-3b** (köşe tutamaçlarıyla boyutlandırma, bırakılan noktaya yerleşme; T70–T75). Yeni bağımlılık yok, Electron'a dokunulmaz. Dosya bırakma konumu, Esc iptali, ızgaraya yapışma Sonra.
 - [ ] **F9b-4 Görsele efekt (ADR-0027):** beden efektlerinde "Kaynak" seçici: Kamera bedeni ya da sahnedeki görsel.
 - **Sonra:** F10 kütüphane genişletme (GitHub'dan lisansı uygun shader/efekt kaynakları, lib-scout + lisans taraması,
   ISF/GLSL içe aktarma ile birlikte değerlendirilir).
