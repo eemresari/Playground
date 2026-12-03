@@ -59,9 +59,9 @@ export function checkAudioFile(input, cfg) {
 }
 
 /**
- * Operatörlere verilen salt okunur cephe (ADR-0019 §3): { status, source, frame() }. useMic/useFile/stop/dispose/
- * subscribe yoktur; operatör kaynağı değiştiremez.
- * @param {{ status: string, source: string, frame(): object | null }} provider
+ * Operatörlere verilen salt okunur cephe (ADR-0019 §3, ADR-0028): { status, source, frame(), raw() }. useMic/useFile/stop/
+ * dispose/subscribe yoktur; operatör kaynağı değiştiremez.
+ * @param {{ status: string, source: string, frame(): object | null, raw(): object | null }} provider
  */
 export function audioView(provider) {
   return Object.freeze({
@@ -72,6 +72,7 @@ export function audioView(provider) {
       return provider.source;
     },
     frame: () => provider.frame(),
+    raw: () => provider.raw(),
   });
 }
 
@@ -125,6 +126,8 @@ export function createAudioInput({
   let prev = new Uint8Array(0);
   let td = new Float32Array(0);
   let havePrev = false;
+  /** raw() sonucu: tek nesne, alanları kaynak değişiminde (start) yeniden atanır (ADR-0028). */
+  let rawOut = Object.freeze({ wave: td, spectrum: bytes, sampleRate: 0 }); // ADR-0028: salt okunur cephe, kaynak değişince yeniden kurulur
 
   const emit = () => {
     for (const fn of listeners) {
@@ -303,6 +306,7 @@ export function createAudioInput({
       bytes = new Uint8Array(analyser.frequencyBinCount);
       prev = new Uint8Array(analyser.frequencyBinCount);
       td = new Float32Array(analyser.fftSize);
+      rawOut = Object.freeze({ wave: td, spectrum: bytes, sampleRate: ac.sampleRate });
 
       // BPM (worklet): başarısızlık ölümcül değil; öznitelikler çalışır, beat/bpm 0 kalır
       bpmStatus = 'loading';
@@ -496,6 +500,15 @@ export function createAudioInput({
     /** Son kare öznitelikleri: null (running değil) | donmuş { level, bass, mid, treble, flux, onset, beat, bpm }. */
     frame() {
       return status === 'running' ? latest : null;
+    },
+
+    /**
+     * Ham veri (ADR-0028): null (running değil) | { wave: Float32Array(fftSize, -1..1), spectrum: Uint8Array(fftSize/2,
+     * 0..255), sampleRate }. Diziler ve sonuç nesnesi sağlayıcının mevcut tamponlarıdır (kopya yok; aynı kare içinde aynı
+     * nesneler); salt okunur, referans saklanmaz (kaynak değişince tamponlar yeniden ayrılır). Son update()'ten sonra geçerli.
+     */
+    raw() {
+      return status === 'running' && rig ? rawOut : null;
     },
 
     /** Her şeyi bırakır (sayfa kapanışı/test). */

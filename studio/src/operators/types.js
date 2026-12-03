@@ -95,7 +95,10 @@
  * `frame()` null (bağlı parametreler taban değerde, ADR-0019 §1). Koordinatlar kamera uzayı [0,1] (u sağa, v aşağı), 1€ filtreli,
  * kare başına bir kez hesaplanır, donmuş.
  * @typedef {object} OperatorInputs
- * @property {object} [audio]   ses sağlayıcısı (ADR-0019 §2)
+ * @property {{ status: string, source: string, frame: () => (null | object),
+ *   raw: () => (null | { wave: Float32Array, spectrum: Uint8Array, sampleRate: number }) }} [audio]
+ *   ses sağlayıcısı (ADR-0019 §2). `raw()` (ADR-0028): null (running değil) | dalga formu (-1..1, fftSize) + spektrum
+ *   (bayt 0..255, fftSize/2 kutu) + sampleRate; sağlayıcının tamponlarıdır: salt okunur, her karede çağır, referans saklama
  * @property {{ status: string, size: { width: number, height: number } | null }} [camera]
  *   yalnız durum ve boyut; video öğesi operatöre verilmez
  * @property {{ frame: () => (null | { hands: { handedness: string, score: number, landmarks: { x: number, y: number, z: number }[] }[] }) }} [hand]

@@ -113,7 +113,8 @@
 .vp-title { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .vp-meta { font: var(--type-meta); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .vp-stage { background: var(--out-black); }
-.vp-stage canvas { background: var(--out-black); }
+/* Yalnız WebGPU canvas'ı: 2B overlay (.vp-overlay) saydam kalmalı, yoksa önizlemeyi siyahla örter. */
+.vp-stage canvas:not(.vp-overlay) { background: var(--out-black); }
 .vp-badge { position: absolute; left: var(--space-2); top: var(--space-2); display: inline-flex; padding: 4px 8px; border-radius: var(--radius-sm); background: var(--bg);
   color: var(--muted); font: 500 11px/16px var(--font-mono); pointer-events: none; user-select: none; }
 

@@ -44,3 +44,4 @@ Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
 | [0025](0025-token-butcesi-ve-agent-disiplini.md) | Token bütçesi ve agent disiplini | Kabul | 2026-12-01 |
 | [0026](0026-cekirdek-once-kapsam.md) | Çekirdek önce kapsam disiplini | Kabul | 2026-12-01 |
 | [0027](0027-efekt-kaynagi-secici.md) | Efekt kaynağı seçici (kamera bedeni ya da sahnedeki görsel) | Kabul | 2026-12-02 |
+| [0028](0028-ses-ham-veri-cephesi.md) | Ses ham veri cephesi (`raw()`): dalga formu ve spektrum operatörlere açılır | Kabul | 2026-12-02 |

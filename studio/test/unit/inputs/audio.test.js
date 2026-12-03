@@ -595,7 +595,7 @@ describe('audioView: operatöre salt okunur cephe (inceleme #3)', () => {
     const { input, env } = setup({ mediaDevices: okDevices() });
     const view = audioView(input);
     expect(Object.isFrozen(view)).toBe(true);
-    expect(Object.keys(view).sort()).toEqual(['frame', 'source', 'status']);
+    expect(Object.keys(view).sort()).toEqual(['frame', 'raw', 'source', 'status']);
     for (const k of ['useMic', 'useFile', 'stop', 'dispose', 'subscribe', 'update', 'stats', 'error', 'bpm']) {
       expect(view[k], k).toBeUndefined();
     }
@@ -609,6 +609,97 @@ describe('audioView: operatöre salt okunur cephe (inceleme #3)', () => {
     input.update({ now: 0, dt: 1 / 60 });
     expect(view.frame()).toBe(input.frame());
     expect(view.frame().level).toBeCloseTo(0.5, 6);
+  });
+});
+
+describe('raw() ham veri cephesi (ADR-0028, K98-K99)', () => {
+  async function running() {
+    const ctx = setup({ mediaDevices: okDevices() });
+    await ctx.input.useMic();
+    return { ...ctx, an: ctx.env.last().analyser };
+  }
+
+  it('K98 running değilken null; running iken { wave, spectrum, sampleRate } ve değerler analizörden gelir', async () => {
+    const { input, an, env } = await running();
+    await input.stop();
+    expect(input.raw()).toBeNull();
+    const ctx = await running();
+    ctx.an.time.fill(0.5);
+    ctx.an.freq.fill(77);
+    ctx.input.update({ now: 0, dt: 1 / 60 });
+    const r = ctx.input.raw();
+    expect(r.wave).toBeInstanceOf(Float32Array);
+    expect(r.spectrum).toBeInstanceOf(Uint8Array);
+    expect(r.wave.length).toBe(FFT);
+    expect(r.spectrum.length).toBe(FFT / 2);
+    expect(r.sampleRate).toBe(48_000);
+    expect(r.wave[0]).toBe(0.5);
+    expect(r.spectrum[0]).toBe(77);
+    void an; void env;
+  });
+
+  it('K98 başlatmadan önce ve hata durumunda null', async () => {
+    const { input } = setup({ mediaDevices: { getUserMedia: vi.fn(async () => { throw domError('NotAllowedError'); }) } });
+    expect(input.raw()).toBeNull();
+    await input.useMic();
+    expect(input.status).toBe('denied');
+    expect(input.raw()).toBeNull();
+  });
+
+  it('K98 ek hesap yok: raw() çağrısı analizöre okuma yapmaz; aynı karede iki çağrı aynı nesneleri döndürür', async () => {
+    const { input, an } = await running();
+    input.update({ now: 1, dt: 1 / 60 });
+    const reads = an.reads;
+    const a = input.raw();
+    const b = input.raw();
+    expect(an.reads).toBe(reads);
+    expect(b).toBe(a);
+    expect(b.wave).toBe(a.wave);
+    expect(b.spectrum).toBe(a.spectrum);
+  });
+
+  it('K98 ardışık karelerde aynı dizi nesneleri, değerler yeni kareyle güncellenir (kopya yok)', async () => {
+    const { input, an } = await running();
+    an.time.fill(0.1);
+    input.update({ now: 1, dt: 1 / 60 });
+    const a = input.raw();
+    const wave = a.wave;
+    const spectrum = a.spectrum;
+    expect(wave[10]).toBeCloseTo(0.1, 6);
+    an.time.fill(0.3);
+    an.freq.fill(200);
+    input.update({ now: 2, dt: 1 / 60 });
+    const b = input.raw();
+    expect(b.wave).toBe(wave);
+    expect(b.spectrum).toBe(spectrum);
+    expect(wave[10]).toBeCloseTo(0.3, 6);
+    expect(spectrum[5]).toBe(200);
+  });
+
+  it('K98 kaynak değişiminde tamponlar yeniden ayrılır; raw() yeni analizörün dizilerini verir', async () => {
+    const { input, env } = await running();
+    const first = input.raw().wave;
+    await input.useMic();
+    const an2 = env.last().analyser;
+    an2.time.fill(0.2);
+    input.update({ now: 5, dt: 1 / 60 });
+    const r = input.raw();
+    expect(r.wave).not.toBe(first);
+    expect(r.wave[0]).toBeCloseTo(0.2, 6);
+  });
+
+  it('K99 audioView: raw var ve provider.raw()\'ya düşer; kaynak değiştiren yöntemler yok, görünüm donmuş', async () => {
+    const { input, env } = setup({ mediaDevices: okDevices() });
+    const view = audioView(input);
+    expect(typeof view.raw).toBe('function');
+    expect(Object.isFrozen(view)).toBe(true);
+    for (const k of ['useMic', 'useFile', 'stop', 'dispose', 'subscribe']) expect(view[k], k).toBeUndefined();
+    expect(view.raw()).toBeNull();
+    await input.useMic();
+    env.last().analyser.time.fill(0.5);
+    input.update({ now: 0, dt: 1 / 60 });
+    expect(view.raw()).toBe(input.raw());
+    expect(view.raw().wave[0]).toBeCloseTo(0.5, 6);
   });
 });
 

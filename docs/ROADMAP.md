@@ -7,8 +7,8 @@ kullanıcı onayıyla checkbox işaretlenir, ölçümler "Notlar" altına yazıl
 var mı bakılır. Uygun olan uygulama içinde denenir, geçerse kütüphane kataloğuna ve (efekt/operatör içeriyorsa)
 uygulamanın efekt kütüphanesine eklenir. `architect` her faz planında "kütüphane adayları" bölümü yazar.
 
-> **Devam noktası (2026-12-02):** F9b-1 main'de. Sıradaki **F9b-2 (ses görselleştirici nesnesi)**. Kapsam disiplini ADR-0026:
-> yalnız "Çekirdek" listesi yapılır, "Sonra" bekler. Token disiplini ADR-0025. Başlatmak için: `/clear` → `/faz F9b-2`.
+> **Devam noktası (2026-12-03):** F9b-2 main'de. Sıradaki **F9b-3 (önizleme = çalışma alanı)**. Kapsam disiplini ADR-0026:
+> yalnız "Çekirdek" listesi yapılır, "Sonra" bekler. Token disiplini ADR-0025. Başlatmak için: `/clear` → `/faz F9b-3`.
 
 ---
 
@@ -240,9 +240,18 @@ Kullanıcı kararı 2026-12-02: önce F9 kapanır, sonra sırayla. UI mevcut tas
       Kütüphane'deki küçük kutu, başka yerde sessizce yutuluyor, `main.js`). Bırakırken vurgulu çerçeve.
       **Plan (2026-12-02):** `docs/phases/F9b1-plan.md` (T47–T53, K81–K97, E122–E128). Kamera/Sahne = iki bağımsız katman düğmesi (yeni `sahne`
       katmanı, Shift+7, `previewPlan` sahneyi Maske/Hizalama'da da çizer); yerel HTML5 DnD (yeni bağımlılık yok); Electron'a dokunulmaz.
-- [ ] **F9b-2 Ses görselleştirici nesnesi:** gerçek dalga formu/spektrum; biçim (dalga, bar, daire), renk, kalınlık,
+- [x] **F9b-2 Ses görselleştirici nesnesi:** gerçek dalga formu/spektrum; biçim (dalga, bar, daire), renk, kalınlık,
       konum/boyut/döndürme. Bugün yalnız `audio` sinyali + `line` sinüsü var.
-- [ ] **F9b-3 Görsele efekt (ADR-0027):** beden efektlerinde "Kaynak" seçici: Kamera bedeni ya da sahnedeki görsel.
+      **Plan (2026-12-02):** `docs/phases/F9b2-plan.md` (T54–T58, K98–K120, E129–E136). Yeni `audioViz` nesne operatörü (`needs: ['audio']`,
+      biçim Dalga/Bar/Daire); veri yolu: mevcut `AnalyserNode` tamponları → `ctx.inputs.audio.raw()` (ADR-0028, **Kabul 2026-12-02**;
+      sessizde sessiz çizim, bar tabandan yukarı, radyal bar Sonra) → operatör içi saf biçimlendirme + dinamik geometri. Yeni bağımlılık yok, Electron'a dokunulmaz.
+- [ ] **F9b-3 Önizleme = çalışma alanı:** önizleme kamera merkezli değil, kamerasız da çalışan açık bir sahne paleti olmalı. Yeni
+      "Düzenle" görünümü (varsayılan): projektör çerçevesi (16:9 sınır) ve hafif ızgara, kamera kapalı başlar; nesneyi tıklayıp seçme,
+      sürükleyip taşıma, köşe tutamaçlarıyla boyutlandırma (Inspector ile senkron, undo tek adım); Kütüphane'den bırakılan nesne
+      bırakılan noktaya yerleşir. Simülasyon/Maske/Hizalama/Çıktı kamera ve projeksiyon kontrolü için kalır. Kullanıcı isteği 2026-12-02
+      (bugün yalnız Inspector kaydırıcıları var, önizleme "kamera görüntüsünün üstüne yerleştirme" gibi). Mevcut tasarım diliyle,
+      `/tasarim` turu yok (kullanıcı kararı). Sıra: F9b-2'den hemen sonra.
+- [ ] **F9b-4 Görsele efekt (ADR-0027):** beden efektlerinde "Kaynak" seçici: Kamera bedeni ya da sahnedeki görsel.
 - **Sonra:** F10 kütüphane genişletme (GitHub'dan lisansı uygun shader/efekt kaynakları, lib-scout + lisans taraması,
   ISF/GLSL içe aktarma ile birlikte değerlendirilir).
 
@@ -325,6 +334,9 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
   bırakma alanı 178 → 82 px). ADR-0020 içi uygulama ayrıntıları teyitli (rapor). Açık: Windows (H.264, rename/antivirüs,
   paketli `varlik://`/Draco, Explorer bırakma, 1–2 GB), model ışığı beğenisi, E85 bir kez "Execution context was
   destroyed" (kaynak eşzamanlı değişirken; kapıda geçti), depo çöp toplaması ve "varlıklarla dışa aktar" ayrı iş.
+- _F9b-2 (2026-12-03, onaylandı):_ Plan `docs/phases/F9b2-plan.md` (T54–T58, K98–K120, E129–E136). Yeni `audioViz` nesne operatörü
+  (Dalga/Bar/Daire), `ctx.inputs.audio.raw()` (ADR-0028). Birim 1717/1717 (kapanışta koşuldu). E2E ve ölçüm ayrıntısı faz oturumunda kaldı,
+  buraya aktarılmadı. Electron'a dokunulmadı.
 - _F9b-1 (2026-12-02, onaylandı):_ Plan `docs/phases/F9b1-plan.md` (T47–T53, K81–K97, E122–E128). Birim 1662/1662; e2e Chromium 123 geçti /
   2 düştü / 2 skip (E104 ×2: 8. katman `sahne` ve Shift+7 = Sahne nedeniyle eski beklenti; güncellendi, yeniden 5/5), `dnd.spec` 12/12,
   E122/E123 geçti. Electron koşulmadı (dokunulmadı). Sürükleme sırasında FPS 60,2 (250 dragover), önizleme FPS 60, UI p95 0,3–0,4 ms.
