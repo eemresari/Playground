@@ -60,6 +60,7 @@ import { mountApp } from './ui/app.js';
 import { createScenePanel } from './ui/panels/scene.js';
 import { createViewportPanel } from './ui/panels/viewport.js';
 import { createDropRouter } from './ui/dnd.js';
+import { dropParams } from './ui/edit/edit-model.js';
 import { createSignalsPanel } from './ui/panels/signals.js';
 import { createInspectorPanel } from './ui/panels/inspector.js';
 import { createSelection } from './ui/selection.js';
@@ -442,7 +443,12 @@ async function boot() {
   });
   const assetsView = r.assetsView;
   // Sürükle-bırak (F9b-1): önizleme, Outliner ve Kütüphane tek yönlendiriciyi paylaşır (ui/dnd.js; ADR-0017 komut yolu).
-  const dropRouter = createDropRouter({ store, importer, selection, notify });
+  // Düzenle görünümünde bırakılan operatör bırakılan noktaya iner (F9b-3b K142): edit.pos bildiren operatör için x/y, yoksa {}.
+  const placeParams = (op, at) => {
+    const e = store.registry.entry(op);
+    return e ? dropParams(e, at, r.context.space.outAspect(), e.specs) : {};
+  };
+  const dropRouter = createDropRouter({ store, importer, selection, notify, placeParams });
 
   // Bırakma alanı dışına düşen dosya sayfayı dosyaya yönlendirmesin (Electron/tarayıcı varsayılanı); bırakma hedefleri
   // (önizleme, Outliner, Kütüphane; ui/dnd.js) olayı işleyip preventDefault yapar (defaultPrevented → kalkan dokunmaz),

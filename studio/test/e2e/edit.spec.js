@@ -1,8 +1,12 @@
+// F9b-3b: E145 tutamaçlar, E146 boyutlandırma, E147 Kütüphane bırakma, E148 zorunlu kontroller.
 // F9b-3a Düzenle görünümü e2e (T69, ADR-0029): E137 açılış/DOM, E138 piksel, E139 seçme, E140 taşıma, E141 minDrag + sinyal kilidi,
 // E142 görünüm-yerel kamera, E143 sürükleme performansı, E144 zorunlu kontroller. Yalnız Chromium (faz Electron'a dokunmadı).
 // Sürükleme page.mouse ile gerçek işaretçi olayıdır. Sayılar src/config.js ui.edit + e2e.config.js edit.
+import { readFileSync } from 'node:fs';
 import { test, expect, waitReady } from './helpers/studio.js';
+import { fixturePath } from './helpers/assets.js';
 import { e2e } from './e2e.config.js';
+import { config } from '../../src/config.js';
 import { whole, cropContain, cornerPatches, stats } from './helpers/pixels.js';
 import { readOut, expectPureBlack, sampleFrames, round } from './helpers/scene.js';
 import { uiOf } from './helpers/ui-flows.js';
@@ -352,5 +356,296 @@ test.describe('E144 zorunlu kontroller', () => {
     expectPureBlack(await readOut(s, 'projector'), 'silindikten sonra projektör');
     expect(s.errors, 'konsol hatası/pageerror').toEqual([]);
     expect(s.external, 'dış ağ isteği').toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------- F9b-3b
+const handleBox = (s, n, part = 'hit') => s.page.evaluate(([name, p]) => {
+  const e = document.querySelector(`.vp-edit g.vp-edit-handle[data-handle="${name}"] rect.vp-edit-handle-${p}`);
+  if (!e) return null;
+  const r = e.getBoundingClientRect();
+  return { x: r.x, y: r.y, w: r.width, h: r.height, cx: r.x + r.width / 2, cy: r.y + r.height / 2 };
+}, [n, part]);
+const handleCount = (s) => s.page.locator('.vp-edit g.vp-edit-handle').count();
+const hWorld = async (s, n) => { const b = await handleBox(s, n); const f = await frameBox(s); const k = f.h / 2; return { x: (b.cx - f.x - f.w / 2) / k, y: -(b.cy - f.y - f.h / 2) / k }; };
+const lockAttr = (s) => s.page.evaluate(() => [...document.querySelectorAll('.vp-stage, .vp-edit')].some((e) => e.getAttribute('data-edit-lock') === 'true'));
+const clickSel = async (s, wx, wy) => { const p = await toPage(s, wx, wy); await s.page.mouse.click(p.x, p.y); await s.api.frames(3); };
+const hist = (s) => s.api.get('store.history');
+const near = (a, b, tol, msg) => expect(Math.abs(a - b), `${msg}: ${a} vs ${b}`).toBeLessThanOrEqual(tol);
+
+test.describe('E145 tutamaçlar', () => {
+  test('E145 seçili shape 4 tutamaç, boyutlar; kenara yakın nesnede stage içinde; seçimsiz ve gommage seçiliyken yok', async ({ studio }) => {
+    const s = await openPreview(studio);
+    const id = await shape(s, ET.shapeA.x, ET.shapeA.y);
+    await s.api.frames(3);
+    expect(await handleCount(s), 'seçimsiz: tutamaç yok').toBe(0);
+    await clickSel(s, ET.shapeA.x, ET.shapeA.y);
+    expect(await selectionId(s)).toBe(id);
+    expect(await handleCount(s)).toBe(4);
+    for (const n of ['nw', 'ne', 'se', 'sw']) {
+      const b = await handleBox(s, n, 'box'), h = await handleBox(s, n, 'hit');
+      expect(b.w, `${n} box w`).toBeGreaterThanOrEqual(EC.handlePx - 0.5);
+      expect(b.h, `${n} box h`).toBeGreaterThanOrEqual(EC.handlePx - 0.5);
+      expect(h.w, `${n} hit w`).toBeGreaterThanOrEqual(EC.handleHitPx - 0.5);
+      expect(h.h, `${n} hit h`).toBeGreaterThanOrEqual(EC.handleHitPx - 0.5);
+    }
+    await s.shot('e145-tutamac', 'control').catch(() => {});
+    // çerçeve kenarında
+    const f0 = await frameBox(s);
+    const a = f0.w / f0.h;
+    const E = await shape(s, a - 0.05, 0.9, { width: 0.2, height: 0.2 });
+    await s.api.frames(3);
+    await clickSel(s, a - 0.05, 0.9);
+    expect(await selectionId(s)).toBe(E);
+    const st = await stageBox(s);
+    for (const n of ['nw', 'ne', 'se', 'sw']) {
+      const h = await handleBox(s, n, 'hit');
+      expect(h.x, `${n} sol`).toBeGreaterThanOrEqual(st.x - 0.5);
+      expect(h.y, `${n} üst`).toBeGreaterThanOrEqual(st.y - 0.5);
+      expect(h.x + h.w, `${n} sağ`).toBeLessThanOrEqual(st.x + st.w + 0.5);
+      expect(h.y + h.h, `${n} alt`).toBeLessThanOrEqual(st.y + st.h + 0.5);
+    }
+    // seçimi kaldır → yok
+    const far = await toPage(s, ET.far.x, ET.far.y);
+    await s.page.mouse.click(far.x, far.y);
+    expect(await selectionId(s)).toBeNull();
+    await s.api.frames(3);
+    expect(await handleCount(s)).toBe(0);
+    // gommage Outliner'dan seçilince yok
+    const ui = uiOf(s);
+    const G = await s.api.addNode(e2e.body.scenes.gommageBody.operator, e2e.body.scenes.gommageBody.params);
+    await s.api.frames(3);
+    await ui.openScene();
+    await ui.row(G).click();
+    await expect.poll(() => selectionId(s)).toBe(G);
+    await s.api.frames(3);
+    expect(await handleCount(s), 'gommage seçiliyken tutamaç yok').toBe(0);
+  });
+});
+
+test.describe('E146 boyutlandırma', () => {
+  test('E146 se köşe: nw sabit, Shift oran, image oran, rotation, Inspector, undo, sinyal kilidi', async ({ studio }) => {
+    const s = await openPreview(studio);
+    const ui = uiOf(s);
+    const tol = ET.worldTol;
+    const sizeDrag = async (dx, dy, { shift = false, release = true } = {}) => {
+      const hb = await handleBox(s, 'se');
+      if (shift) await s.page.keyboard.down('Shift');
+      await dragBy(s, { x: hb.cx, y: hb.cy }, dx, dy, ET.drag.moves, { release });
+      if (release) { if (shift) await s.page.keyboard.up('Shift'); await s.api.frames(2); }
+    };
+    // 1) serbest se sürükleme
+    const id = await shape(s, -0.2, 0.2, { width: 0.6, height: 0.3 });
+    await s.api.frames(3);
+    await clickSel(s, -0.2, 0.2);
+    expect(await selectionId(s)).toBe(id);
+    const nw0 = await hWorld(s, 'nw');
+    const p0 = await nodeParams(s, id);
+    const h0 = await hist(s);
+    await sizeDrag(100, 40);
+    let p1 = await nodeParams(s, id);
+    console.log(`[e2e] E146 boyut ${p0.width}x${p0.height} → ${p1.width.toFixed(3)}x${p1.height.toFixed(3)}`);
+    expect(p1.width, 'width büyüdü').toBeGreaterThan(p0.width + 0.05);
+    expect(p1.height, 'height büyüdü').toBeGreaterThan(p0.height + 0.02);
+    const nw1 = await hWorld(s, 'nw');
+    near(nw1.x, nw0.x, tol, 'nw x'); near(nw1.y, nw0.y, tol, 'nw y');
+    near(await ui.slider('Genişlik').value(), p1.width, tol, 'Inspector Genişlik');
+    expect((await hist(s)).undo - h0.undo, 'tek oturum = tek undo').toBe(1);
+    await s.api.storeUndo();
+    const u = await nodeParams(s, id);
+    expect([u.x, u.y, u.width, u.height], 'undo boyut+konum').toEqual([p0.x, p0.y, p0.width, p0.height]);
+    await s.api.storeRedo();
+    // 2) Shift oran
+    const r0 = p1.width / p1.height; // redo sonrası
+    await s.api.setParam(id, 'width', 0.6); await s.api.setParam(id, 'height', 0.3);
+    await s.api.frames(3);
+    await sizeDrag(120, 10, { shift: true });
+    const p2 = await nodeParams(s, id);
+    near(p2.width / p2.height, 2, tol, 'Shift oranı (2)');
+    expect(p2.width, 'Shift: büyüdü').toBeGreaterThan(0.65);
+    void r0;
+    // 3) taşıma + boyut = 2 undo adımı
+    await s.api.setParam(id, 'width', 0.5); await s.api.setParam(id, 'height', 0.5);
+    await s.api.frames(3);
+    const q0 = await nodeParams(s, id);
+    const c = await toPage(s, q0.x, q0.y);
+    await dragBy(s, c, 60, 30);
+    await s.api.frames(2);
+    const q1 = await nodeParams(s, id);
+    expect(q1.x).not.toBe(q0.x);
+    await sizeDrag(50, 50);
+    const q2 = await nodeParams(s, id);
+    expect(q2.width).toBeGreaterThan(q1.width);
+    await s.api.storeUndo();
+    let uu = await nodeParams(s, id);
+    expect([uu.x, uu.y, uu.width, uu.height], '1. undo yalnız boyut').toEqual([q1.x, q1.y, q1.width, q1.height]);
+    await s.api.storeUndo();
+    uu = await nodeParams(s, id);
+    expect([uu.x, uu.y, uu.width, uu.height], '2. undo taşıma').toEqual([q0.x, q0.y, q0.width, q0.height]);
+    // 4) rotation=30: karşı köşe sabit
+    await s.api.setParam(id, 'rotation', 30);
+    await s.api.frames(3);
+    const nwR = await hWorld(s, 'nw');
+    await sizeDrag(60, 40);
+    const nwR1 = await hWorld(s, 'nw');
+    near(nwR1.x, nwR.x, tol, 'rot nw x'); near(nwR1.y, nwR.y, tol, 'rot nw y');
+    expect((await nodeParams(s, id)).width, 'rot: boyut değişti').not.toBe(q0.width);
+    // 5) image: oran sabit
+    const im = await s.api.addNode('image', { x: 0.4, y: -0.2 });
+    await s.api.frames(3);
+    await clickSel(s, 0.4, -0.2);
+    expect(await selectionId(s), 'image seçildi').toBe(im);
+    const ratioPx = async () => { const a = await handleBox(s, 'nw'), b = await handleBox(s, 'ne'), d = await handleBox(s, 'sw'); return Math.hypot(b.cx - a.cx, b.cy - a.cy) / Math.hypot(d.cx - a.cx, d.cy - a.cy); };
+    const ir0 = await ratioPx();
+    const ih0 = (await nodeParams(s, im)).height;
+    await sizeDrag(40, 40);
+    const ih1 = (await nodeParams(s, im)).height;
+    expect(ih1, 'image height değişti').not.toBe(ih0);
+    near(await ratioPx(), ir0, 0.01, 'image oranı');
+    // 6) sinyal kilidi
+    const L = await shape(s, -0.6, -0.4, { width: 0.4, height: 0.4 });
+    const lfo = await s.api.addNode('lfo');
+    await s.api.setParam(lfo, 'rate', ET.lfoRate / 20);
+    await s.api.dispatchOk({ type: 'connection.add', from: { node: lfo, output: 'value' }, to: { node: L, param: 'width' } });
+    await s.api.frames(3);
+    await clickSel(s, -0.6, -0.4);
+    await expect.poll(() => selectionId(s)).toBe(L);
+    const wb = (await nodeParams(s, L)).width;
+    const hb4 = (await nodeParams(s, L)).height;
+    await sizeDrag(60, 60, { release: false });
+    const locked = await lockAttr(s);
+    await s.page.mouse.up();
+    await s.api.frames(2);
+    const aft = await nodeParams(s, L);
+    expect(aft.width, 'bağlı width yazılmadı').toBe(wb);
+    expect(locked, 'data-edit-lock="true"').toBe(true);
+    console.log(`[e2e] E146 kilit: height ${hb4} → ${aft.height}`);
+    await s.shot('e146-boyut', 'control').catch(() => {});
+  });
+});
+
+const dropAt = async (s, spec, cx, cy) => {
+  const dt = await s.page.evaluateHandle(({ spec, mime }) => {
+    const t = new DataTransfer();
+    if (spec.operator !== undefined) t.setData(mime, spec.operator);
+    for (const f of spec.files ?? []) t.items.add(new File([Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0))], f.name, { type: f.type }));
+    return t;
+  }, { spec, mime: config.ui.dnd.operatorMime });
+  const loc = s.page.locator('.vp-stage');
+  for (const t of ['dragenter', 'dragover', 'drop']) await loc.dispatchEvent(t, { dataTransfer: dt, clientX: cx, clientY: cy });
+  await dt.dispose();
+  await s.api.frames(3);
+};
+const nodeCnt = async (s) => Object.keys((await s.api.state()).nodes).length;
+const lastNode = async (s) => { const st = await s.api.state(); const id = st.order.at(-1); return { id, params: st.nodes[id].params }; };
+
+test.describe('E147 Kütüphane bırakma', () => {
+  test('E147 Düzenle: shape/audioViz/text bırakılan noktaya; pay bölgesi kıskaç; tek undo; Çıktı ve gommage varsayılan', async ({ studio }) => {
+    const s = await openPreview(studio);
+    const ui = uiOf(s);
+    const W = { x: 0.4, y: -0.3 };
+    for (const op of ['shape', 'audioViz', 'text']) {
+      const n0 = await nodeCnt(s);
+      const h0 = await hist(s);
+      const p = await toPage(s, W.x, W.y);
+      await dropAt(s, { operator: op }, p.x, p.y);
+      expect(await nodeCnt(s), `${op} +1`).toBe(n0 + 1);
+      const { id, params } = await lastNode(s);
+      near(params.x, W.x, ET.worldTol, `${op} x`); near(params.y, W.y, ET.worldTol, `${op} y`);
+      expect(await selectionId(s), `${op} seçili`).toBe(id);
+      expect((await hist(s)).undo - h0.undo, `${op} tek adım`).toBe(1);
+      await s.api.storeUndo();
+      expect(await nodeCnt(s), `${op} undo`).toBe(n0);
+    }
+    // pay bölgesi (sağ alt, stage içinde çerçeve dışı)
+    const f = await frameBox(s);
+    const a = f.w / f.h;
+    await dropAt(s, { operator: 'shape' }, f.x + f.w + 12, f.y + f.h + 12);
+    const e = (await lastNode(s)).params;
+    console.log(`[e2e] E147 pay bırakma → (${e.x}, ${e.y}); çerçeve a=${a.toFixed(3)}`);
+    expect(e.x, 'x çerçeveye kıskaçlı').toBeLessThanOrEqual(a + ET.worldTol);
+    expect(e.y, 'y çerçeveye kıskaçlı').toBeGreaterThanOrEqual(-1 - ET.worldTol);
+    expect(e.x, 'x varsayılana düşmedi').toBeGreaterThan(0.5 * a);
+    expect(e.y).toBeLessThan(-0.5);
+    // Çıktı görünümünde varsayılan konum
+    await viewBtn(s, 'output').click();
+    await s.api.frames(3);
+    const stg = await stageBox(s);
+    await dropAt(s, { operator: 'shape' }, stg.x + stg.w * 0.8, stg.y + stg.h * 0.8);
+    const o = (await lastNode(s)).params;
+    expect([o.x, o.y], 'Çıktı: varsayılan konum').toEqual([e2e.scenes.shape.params.x, e2e.scenes.shape.params.y]);
+    await dropAt(s, { operator: 'gommage' }, stg.x + stg.w * 0.8, stg.y + stg.h * 0.8);
+    const gOut = (await lastNode(s)).params;
+    // gommage Düzenle'de varsayılan
+    await viewBtn(s, 'edit').click();
+    await s.api.frames(3);
+    const p = await toPage(s, W.x, W.y);
+    const n1 = await nodeCnt(s);
+    await dropAt(s, { operator: 'gommage' }, p.x, p.y);
+    expect(await nodeCnt(s)).toBe(n1 + 1);
+    expect((await lastNode(s)).params, 'gommage Düzenle: varsayılan').toEqual(gOut);
+    void ui;
+  });
+});
+
+test.describe('E148 zorunlu kontroller (3b)', () => {
+  test('E148 dosya bırakma eski davranış; boş sahne siyah; yüz elipsi; B; boyut FPS; konsol temiz', async ({ studio }) => {
+    const s = await openPreview(studio);
+    expectPureBlack(await readOut(s, 'preview'), 'önizleme boş');
+    expectPureBlack(await readOut(s, 'projector'), 'projektör boş');
+    // dosya bırakma
+    const p = await toPage(s, 0.4, -0.3);
+    const n0 = await nodeCnt(s);
+    const h0 = await hist(s);
+    const b64 = readFileSync(fixturePath('dort-renk.png')).toString('base64');
+    await dropAt(s, { files: [{ name: 'dort-renk.png', type: 'image/png', b64 }] }, p.x, p.y);
+    await expect.poll(() => nodeCnt(s), { timeout: 15000 }).toBe(n0 + 1);
+    expect((await hist(s)).undo - h0.undo, 'dosya: tek adım').toBe(1);
+    await s.api.storeUndo();
+    expect(await nodeCnt(s)).toBe(n0);
+    // yüz elipsi Düzenle ≡ Çıktı
+    await shape(s, 0, 0.3);
+    await s.api.setFace(e2e.scenes.faceEllipse);
+    await s.api.frames(4);
+    const prevEdit = (await pollPreview(s, (i) => litCountPrev(i) > 0)).img;
+    await viewBtn(s, 'output').click();
+    await s.api.frames(4);
+    const prevOut = await readOut(s, 'preview');
+    const A = 16 / 9;
+    const inE = faceMax(cropContain(prevEdit, A)), inO = faceMax(cropContain(prevOut, A));
+    console.log(`[e2e] E148 yüz elipsi içi: Düzenle ${inE} Çıktı ${inO}`);
+    expect(whole(cropContain(prevEdit, A)).max, 'pozitif kontrol').toBeGreaterThan(0);
+    near(inE, inO, ET.faceTol, 'yüz elipsi Düzenle ≡ Çıktı');
+    await viewBtn(s, 'edit').click();
+    await s.api.frames(3);
+    // B karartma
+    await blurAll(s);
+    await s.page.keyboard.press('b');
+    await s.api.frames(4);
+    expect(await s.page.evaluate(() => window.studio.blackout.get()), 'B karartma açık').toBe(true);
+    expect(whole(await readOut(s, 'projector')).max, 'karartma: projektör 0').toBe(0);
+    await s.page.keyboard.press('b');
+    await s.api.frames(4);
+    expect(await s.page.evaluate(() => window.studio.blackout.get())).toBe(false);
+    // boyut sürüklemesi FPS
+    const id = await shape(s, -0.5, -0.2);
+    await s.api.frames(10);
+    await clickSel(s, -0.5, -0.2);
+    expect(await selectionId(s)).toBe(id);
+    const hb = await handleBox(s, 'se');
+    const m = s.page.mouse;
+    await m.move(hb.cx, hb.cy);
+    await m.down();
+    const f0 = await s.page.evaluate(() => ({ f: window.studio.test.frames, t: performance.now() }));
+    const N = ET.perf.moves;
+    for (let i = 1; i <= N; i++) await m.move(hb.cx + (100 * i) / N, hb.cy + 60 * Math.sin((i / N) * Math.PI));
+    const f1 = await s.page.evaluate(() => ({ f: window.studio.test.frames, t: performance.now() }));
+    await m.up();
+    const fps = ((f1.f - f0.f) / (f1.t - f0.t)) * 1000;
+    console.log(`[e2e] E148 boyut sürükleme FPS ${fps.toFixed(1)} (${(f1.t - f0.t).toFixed(0)} ms)`);
+    recordMetric('chromium.E148.resizeFps', { fps: round(fps, 1) });
+    expect(f1.t - f0.t).toBeGreaterThan(100);
+    expect(fps, `boyut FPS ${fps}`).toBeGreaterThanOrEqual(ET.perf.fpsMin);
+    expect(s.errors, 'konsol hatası').toEqual([]);
   });
 });

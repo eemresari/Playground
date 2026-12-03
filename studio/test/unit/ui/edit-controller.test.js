@@ -221,6 +221,103 @@ describe('taşıma', () => {
   });
 });
 
+describe('boyutlandırma (köşe tutamacı)', () => {
+  const handleTarget = (name) => ({ closest: (sel) => (sel.includes('vp-edit-handle') ? { getAttribute: () => name } : null) });
+  const selectA = (t) => {
+    t.fire('pointerdown', t.at(0, 0));
+    t.fire('pointerup', t.at(0, 0));
+  };
+  const grab = (t, name, wx, wy, extra = {}) => t.fire('pointerdown', { ...t.at(wx, wy), target: handleTarget(name), ...extra });
+
+  it('se tutamacı: width/height büyür, karşı köşe (nw) sabit, tek coalesceKey', () => {
+    const t = setup();
+    selectA(t);
+    const nw0 = t.ctl.selectionCorners()[0];
+    grab(t, 'se', 0.2, -0.2);
+    expect(t.ctl.isDragging()).toBe(true);
+    for (let i = 1; i <= 8; i++) {
+      t.fire('pointermove', { ...t.at(0.2 + 0.025 * i, -0.2 - 0.025 * i), shiftKey: false });
+      t.frameTick();
+    }
+    t.fire('pointerup', t.at(0.4, -0.4));
+    const p = t.state.nodes.a.params;
+    expect(p.width).toBeCloseTo(0.6, 6);
+    expect(p.height).toBeCloseTo(0.6, 6);
+    const nw1 = t.ctl.selectionCorners()[0];
+    expect(Math.abs(nw1.x - nw0.x)).toBeLessThan(1e-6);
+    expect(Math.abs(nw1.y - nw0.y)).toBeLessThan(1e-6);
+    expect(t.calls.length).toBeGreaterThan(0);
+    expect(t.calls.length).toBeLessThanOrEqual(8);
+    expect(new Set(t.calls.map((c) => c.key)).size).toBe(1);
+    expect(t.calls[0].key).toMatch(/^edit:a:\d+$/);
+    expect(t.selection.get()).toBe('a');
+  });
+  it('nw tutamacı: karşı köşe (se) sabit', () => {
+    const t = setup();
+    selectA(t);
+    const se0 = t.ctl.selectionCorners()[2];
+    grab(t, 'nw', -0.2, 0.2);
+    t.fire('pointermove', t.at(-0.4, 0.3));
+    t.frameTick();
+    t.fire('pointerup', t.at(-0.4, 0.3));
+    const se1 = t.ctl.selectionCorners()[2];
+    expect(Math.abs(se1.x - se0.x)).toBeLessThan(1e-6);
+    expect(Math.abs(se1.y - se0.y)).toBeLessThan(1e-6);
+    expect(t.state.nodes.a.params.width).toBeCloseTo(0.6, 6);
+    expect(t.state.nodes.a.params.height).toBeCloseTo(0.5, 6);
+  });
+  it('taşıma sonrası boyutlandırma farklı coalesceKey (ayrı geri al adımı)', () => {
+    const t = setup();
+    t.fire('pointerdown', t.at(0, 0));
+    t.fire('pointermove', t.at(0.1, 0));
+    t.frameTick();
+    t.fire('pointerup', t.at(0.1, 0));
+    grab(t, 'se', 0.3, -0.2);
+    t.fire('pointermove', t.at(0.5, -0.4));
+    t.frameTick();
+    t.fire('pointerup', t.at(0.5, -0.4));
+    const keys = t.calls.map((c) => c.key);
+    expect(new Set(keys).size).toBe(2);
+    expect(keys[0]).not.toBe(keys[keys.length - 1]);
+  });
+  it('kilitli width: komut yok, data-edit-lock=true', () => {
+    const t = setup({ locked: ['width'] });
+    selectA(t);
+    grab(t, 'se', 0.2, -0.2);
+    t.fire('pointermove', t.at(0.4, -0.4));
+    t.frameTick();
+    expect(t.calls.length).toBe(0);
+    expect(t.attrs['data-edit-lock']).toBe('true');
+    t.fire('pointerup', t.at(0.4, -0.4));
+  });
+  it('minDragPx altı komut üretmez', () => {
+    const t = setup();
+    selectA(t);
+    grab(t, 'se', 0.2, -0.2);
+    t.fire('pointermove', t.at(0.2 + 0.01, -0.2 - 0.01));
+    t.frameTick();
+    expect(t.calls.length).toBe(0);
+    t.fire('pointerup', t.at(0.21, -0.21));
+  });
+  it('Shift: başlangıç en-boy oranı korunur', () => {
+    const t = setup();
+    selectA(t);
+    t.state.nodes.a.params.height = 0.2; // 2:1
+    grab(t, 'se', 0.2, -0.1);
+    t.fire('pointermove', { ...t.at(0.6, -0.1), shiftKey: true });
+    t.frameTick();
+    t.fire('pointerup', { ...t.at(0.6, -0.1), shiftKey: true });
+    const p = t.state.nodes.a.params;
+    expect(p.width / p.height).toBeCloseTo(2, 6);
+    expect(p.width).toBeGreaterThan(0.4);
+  });
+  it('seçim yokken tutamaç hedefi oturum açmaz', () => {
+    const t = setup();
+    grab(t, 'se', 0.2, -0.2);
+    expect(t.ctl.isDragging()).toBe(false);
+  });
+});
+
 describe('kilit ve hover', () => {
   it('taşınabilir üstünde hover, kilitli üstünde lock, dışarıda ikisi de yok', () => {
     const t = setup();

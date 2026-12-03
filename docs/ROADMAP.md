@@ -7,8 +7,8 @@ kullanıcı onayıyla checkbox işaretlenir, ölçümler "Notlar" altına yazıl
 var mı bakılır. Uygun olan uygulama içinde denenir, geçerse kütüphane kataloğuna ve (efekt/operatör içeriyorsa)
 uygulamanın efekt kütüphanesine eklenir. `architect` her faz planında "kütüphane adayları" bölümü yazar.
 
-> **Devam noktası (2026-12-03):** F9b-2 main'de. Sıradaki **F9b-3 (önizleme = çalışma alanı)**. Kapsam disiplini ADR-0026:
-> yalnız "Çekirdek" listesi yapılır, "Sonra" bekler. Token disiplini ADR-0025. Başlatmak için: `/clear` → `/faz F9b-3`.
+> **Devam noktası (2026-12-03):** F9b-3 main'de. Sıradaki **F9b-4 (görsele efekt, ADR-0027)**. Kapsam disiplini ADR-0026:
+> yalnız "Çekirdek" listesi yapılır, "Sonra" bekler. Token disiplini ADR-0025. Başlatmak için: `/clear` → `/faz F9b-4`.
 
 ---
 
@@ -245,7 +245,7 @@ Kullanıcı kararı 2026-12-02: önce F9 kapanır, sonra sırayla. UI mevcut tas
       **Plan (2026-12-02):** `docs/phases/F9b2-plan.md` (T54–T58, K98–K120, E129–E136). Yeni `audioViz` nesne operatörü (`needs: ['audio']`,
       biçim Dalga/Bar/Daire); veri yolu: mevcut `AnalyserNode` tamponları → `ctx.inputs.audio.raw()` (ADR-0028, **Kabul 2026-12-02**;
       sessizde sessiz çizim, bar tabandan yukarı, radyal bar Sonra) → operatör içi saf biçimlendirme + dinamik geometri. Yeni bağımlılık yok, Electron'a dokunulmaz.
-- [ ] **F9b-3 Önizleme = çalışma alanı:** önizleme kamera merkezli değil, kamerasız da çalışan açık bir sahne paleti olmalı. Yeni
+- [x] **F9b-3 Önizleme = çalışma alanı:** önizleme kamera merkezli değil, kamerasız da çalışan açık bir sahne paleti olmalı. Yeni
       "Düzenle" görünümü (varsayılan): projektör çerçevesi (16:9 sınır) ve hafif ızgara, kamera kapalı başlar; nesneyi tıklayıp seçme,
       sürükleyip taşıma, köşe tutamaçlarıyla boyutlandırma (Inspector ile senkron, undo tek adım); Kütüphane'den bırakılan nesne
       bırakılan noktaya yerleşir. Simülasyon/Maske/Hizalama/Çıktı kamera ve projeksiyon kontrolü için kalır. Kullanıcı isteği 2026-12-02
@@ -253,7 +253,7 @@ Kullanıcı kararı 2026-12-02: önce F9 kapanır, sonra sırayla. UI mevcut tas
       `/tasarim` turu yok (kullanıcı kararı). Sıra: F9b-2'den hemen sonra.
       **Plan (2026-12-03):** `docs/phases/F9b3-plan.md` (T59–T75, K121–K151, E137–E148). Yeni `edit` görünümü (5. görünüm, tuş `5`, varsayılan; kamera Düzenle'de görünüm-yerel ve kapalı), çerçeve/ızgara/seçim kutusu/tutamaç
       yalnız önizleme DOM'unda (SVG katmanı; GPU/projektör çıktısına girmez, yüz koruma ve siyah zemin değişmez). Saf modüller `ui/edit/edit-geometry.js` + `edit-model.js`; operatör sözleşmesine isteğe bağlı `edit` + `bounds()`
-      (yedi nesne operatörü); taşıma/boyutlandırma `node.setParams` + aynı `coalesceKey` = tek geri al; bırakma noktası `node.add.params`. **ADR-0029 (Önerildi, kullanıcı onayı gerekli; görevler bloklu).** İki alt kapı: **F9b-3a** (görünüm,
+      (yedi nesne operatörü); taşıma/boyutlandırma `node.setParams` + aynı `coalesceKey` = tek geri al; bırakma noktası `node.add.params`. **ADR-0029 (Kabul).** İki alt kapı: **F9b-3a** (görünüm,
       çerçeve/ızgara, seçme, taşıma; T59–T69) → **F9b-3b** (köşe tutamaçlarıyla boyutlandırma, bırakılan noktaya yerleşme; T70–T75). Yeni bağımlılık yok, Electron'a dokunulmaz. Dosya bırakma konumu, Esc iptali, ızgaraya yapışma Sonra.
 - [ ] **F9b-4 Görsele efekt (ADR-0027):** beden efektlerinde "Kaynak" seçici: Kamera bedeni ya da sahnedeki görsel.
 - **Sonra:** F10 kütüphane genişletme (GitHub'dan lisansı uygun shader/efekt kaynakları, lib-scout + lisans taraması,
@@ -338,6 +338,12 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
   bırakma alanı 178 → 82 px). ADR-0020 içi uygulama ayrıntıları teyitli (rapor). Açık: Windows (H.264, rename/antivirüs,
   paketli `varlik://`/Draco, Explorer bırakma, 1–2 GB), model ışığı beğenisi, E85 bir kez "Execution context was
   destroyed" (kaynak eşzamanlı değişirken; kapıda geçti), depo çöp toplaması ve "varlıklarla dışa aktar" ayrı iş.
+- _F9b-3 (2026-12-03, onaylandı):_ Plan `docs/phases/F9b3-plan.md` (T59–T75, K121–K151, E137–E148), iki alt kapı (3a görünüm/seçme/taşıma,
+  3b köşe tutamacı boyutlandırma + bırakma noktası), ADR-0029. 3b: birim 1859/1859; e2e Chromium tam koşu 145 geçti / 2 skip / 1 düştü
+  (E89 gommage parçacık sayısı 8628,6 > izin 8154,3; tek başına geçti, flaky, 3b'den bağımsız), `edit.spec` son kodla 12/12. Boyut sürüklemesi
+  FPS 60,0; yüz elipsi Düzenle ≡ Çıktı (108/108). İnceleme düzeltmeleri: kıskaç sonrası kayan nokta sınır aşımı, tutma ofseti, kilit sıfırlama.
+  Electron'a dokunulmadı. Açık: genişlik ya da yükseklik sinyale bağlıysa köşe boyutlandırma tümden kilitli (tercih); E89 eşiği;
+  K145–K151 kullanıcı kontrolü (tutamaç hissi, Retina, projektör, gerçek fareyle bırakma); Esc iptali/ızgaraya yapışma/ok itme Sonra.
 - _F9b-2 (2026-12-03, onaylandı):_ Plan `docs/phases/F9b2-plan.md` (T54–T58, K98–K120, E129–E136). Yeni `audioViz` nesne operatörü
   (Dalga/Bar/Daire), `ctx.inputs.audio.raw()` (ADR-0028). Birim 1717/1717 (kapanışta koşuldu). E2E ve ölçüm ayrıntısı faz oturumunda kaldı,
   buraya aktarılmadı. Electron'a dokunulmadı.

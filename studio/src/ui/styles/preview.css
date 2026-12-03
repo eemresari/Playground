@@ -60,7 +60,7 @@
 .vp-stage[data-view="edit"] > canvas { inset: var(--vp-edit-pad, 0px) !important;
   width: calc(100% - 2 * var(--vp-edit-pad, 0px)) !important; height: calc(100% - 2 * var(--vp-edit-pad, 0px)) !important; }
 
-.vp-edit { --vp-edit-handle: 10px; --vp-edit-hit: 20px;
+.vp-edit {
   position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; overflow: visible; pointer-events: none; user-select: none; }
 .vp-stage[data-view="edit"] > .vp-badge { pointer-events: auto; } /* Düzenle: rozet tıklamayı yutar, seçim değişmez (edit-controller) */
 .vp-edit[hidden] { display: none; }
@@ -80,15 +80,18 @@
 /* Seçili nesnenin sınır kutusu (döndürülmüş olabilir): düz vurgu çizgisi, hafif dolgu. */
 .vp-edit-sel { fill: var(--accent); fill-opacity: .08; stroke: var(--accent); stroke-width: 1.5px; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; }
 
-/* Köşe tutamakları (3b): görünür 10 px kare; JS x/y ile merkezler (-5). Vuruş alanı .vp-edit-handle-hit (20 px, görünmez, kardeş öğe). */
-.vp-edit-handle { width: var(--vp-edit-handle, 10px); height: var(--vp-edit-handle, 10px); rx: 2px;
-  fill: var(--bg); stroke: var(--accent); stroke-width: 1.5px; vector-effect: non-scaling-stroke; pointer-events: auto; }
-.vp-edit-handle-hit { width: var(--vp-edit-hit, 20px); height: var(--vp-edit-hit, 20px); fill: none; stroke: none; pointer-events: all; }
-.vp-edit-handle[data-handle="nw"], .vp-edit-handle[data-handle="se"],
-.vp-edit-handle-hit[data-handle="nw"], .vp-edit-handle-hit[data-handle="se"] { cursor: nwse-resize; }
-.vp-edit-handle[data-handle="ne"], .vp-edit-handle[data-handle="sw"],
-.vp-edit-handle-hit[data-handle="ne"], .vp-edit-handle-hit[data-handle="sw"] { cursor: nesw-resize; }
-.vp-edit-handle:hover { fill: var(--accent); }
+/* Köşe tutamakları (3b): <g.vp-edit-handle data-handle> içinde saydam vuruş alanı + görünür kare; boyut ve konum JS'te (config.ui.edit.handleHitPx/handlePx). */
+.vp-edit-handle { pointer-events: auto; }
+.vp-edit-handle[data-handle="nw"], .vp-edit-handle[data-handle="se"] { cursor: nwse-resize; }
+.vp-edit-handle[data-handle="ne"], .vp-edit-handle[data-handle="sw"] { cursor: nesw-resize; }
+.vp-edit-handle-hit { fill: transparent; stroke: none; pointer-events: all; }
+.vp-edit-handle-box { rx: 2px; pointer-events: none;
+  fill: var(--raised); stroke: var(--accent); stroke-width: 1.5px; vector-effect: non-scaling-stroke; transition: fill .12s; }
+.vp-edit-handle:hover .vp-edit-handle-box, .vp-edit-handle:active .vp-edit-handle-box { fill: var(--accent); }
+/* Kilit: tutamaklar görünür kalır ama imleç yasak; sürükleme başlamaz (edit-controller). */
+.vp-edit[data-edit-lock="true"] .vp-edit-handle, .vp-stage[data-edit-lock="true"] .vp-edit-handle { cursor: not-allowed; }
+.vp-edit[data-edit-lock="true"] .vp-edit-handle:hover .vp-edit-handle-box,
+.vp-stage[data-edit-lock="true"] .vp-edit-handle:hover .vp-edit-handle-box { fill: var(--raised); }
 
 @media (max-width: 480px) {
   .vp-view { padding: 0 var(--space-2); }

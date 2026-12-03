@@ -39,6 +39,18 @@ export function createEditLayer(opts = {}) {
   gridEl.appendChild(minorEl);
   gridEl.appendChild(majorEl);
   const selEl = mk('polygon', 'vp-edit-sel'); // seçim yokken DOM'da yok
+  // Köşe tutamaçları (F9b-3b T71): seçim yokken DOM'da yok; her biri <g data-handle> içinde geniş saydam vuruş alanı + görünür kutu
+  const handleCfg = config.ui.edit;
+  const handleEls = {};
+  for (const name of ['nw', 'ne', 'se', 'sw']) {
+    const g = mk('g', 'vp-edit-handle');
+    g.setAttribute('data-handle', name);
+    const hit = mk('rect', 'vp-edit-handle-hit');
+    const box = mk('rect', 'vp-edit-handle-box');
+    g.appendChild(hit);
+    g.appendChild(box);
+    handleEls[name] = { g, hit, box };
+  }
   el.appendChild(gridEl);
   el.appendChild(frameEl);
 
@@ -77,6 +89,7 @@ export function createEditLayer(opts = {}) {
     if (!pts) {
       lastSel = '';
       if (selEl.parentNode) el.removeChild(selEl);
+      for (const h of Object.values(handleEls)) if (h.g.parentNode) el.removeChild(h.g);
       return;
     }
     const str = `${fmt(pts.nw.x)},${fmt(pts.nw.y)} ${fmt(pts.ne.x)},${fmt(pts.ne.y)} ${fmt(pts.se.x)},${fmt(pts.se.y)} ${fmt(pts.sw.x)},${fmt(pts.sw.y)}`;
@@ -84,6 +97,20 @@ export function createEditLayer(opts = {}) {
     if (str !== lastSel) {
       lastSel = str;
       selEl.setAttribute('points', str);
+    }
+    for (const name of ['nw', 'ne', 'se', 'sw']) {
+      const h = handleEls[name];
+      if (!h.g.parentNode) el.appendChild(h.g);
+      const hitPx = handleCfg.handleHitPx;
+      const boxPx = handleCfg.handlePx;
+      setIf(h.hit, 'x', fmt(pts[name].x - hitPx / 2));
+      setIf(h.hit, 'y', fmt(pts[name].y - hitPx / 2));
+      setIf(h.hit, 'width', hitPx);
+      setIf(h.hit, 'height', hitPx);
+      setIf(h.box, 'x', fmt(pts[name].x - boxPx / 2));
+      setIf(h.box, 'y', fmt(pts[name].y - boxPx / 2));
+      setIf(h.box, 'width', boxPx);
+      setIf(h.box, 'height', boxPx);
     }
   }
 

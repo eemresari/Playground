@@ -4,7 +4,7 @@
 // (`<önek>:<düğüm>:<oturumNo>`) → tek geri al adımı. Ağır hesap (isabet, yama, dispatch) rAF'ta; olay işleyicisi yalnız konum saklar.
 
 import { screenToWorld } from './edit-geometry.js';
-import { nodeBounds, nodeCorners, hitTest, movePatch, lockedKeys } from './edit-model.js';
+import { nodeBounds, nodeCorners, hitTest, movePatch, resizePatch, lockedKeys, HANDLE_SIGN } from './edit-model.js';
 
 const DEG = Math.PI / 180;
 // Stage içindeki etkileşimli/bilgi öğeleri (rozet, HUD, düğme, bağlantı, girdi): tıklama seçimi değiştirmez.
@@ -12,6 +12,7 @@ const CHROME_SELECTOR = 'button, a, input, select, textarea, [role="button"], .v
 const isChromeTarget = (t) => typeof t?.closest === 'function' && t.closest(CHROME_SELECTOR) !== null;
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 
+const HANDLE_ORDER = ['nw', 'ne', 'se', 'sw']; // nodeCorners sırası
 let sessionSeq = 0; // modül genelinde artar: denetleyici yeniden kurulsa da anahtarlar çakışmaz
 
 /** Köprü girdisinden örnek `bounds()` (yoksa/hata → null; hata yok sayılır). */
@@ -26,7 +27,7 @@ function instanceBoundsOf(bridgeEntry) {
 }
 
 /**
- * Düğümün Düzenle öğesi: { id, center (konum + döndürülmüş bounds ofseti), bounds, rot, entry, node } ya da null (edit yok, devre dışı, hazır değil, kutu yok).
+ * Düğümün Düzenle öğesi: { id, center (konum + döndürülmüş bounds ofseti), bounds, rot, offset {ox,oy} (bounds() yerel ofseti), entry, node } ya da null (edit yok, devre dışı, hazır değil, kutu yok).
  * `rot` radyan (manifest `edit.rotation` parametresi derece).
  */
 export function editItem(id, { state, registry, bridge }) {
@@ -55,7 +56,7 @@ export function editItem(id, { state, registry, bridge }) {
   const c = Math.cos(rot);
   const sn = Math.sin(rot);
   const center = { x: cx + ox * c - oy * sn, y: cy + ox * sn + oy * c };
-  return { id, center, bounds, rot, entry, node };
+  return { id, center, bounds, rot, offset: { ox, oy }, entry, node };
 }
 
 /**
@@ -96,7 +97,7 @@ export function createEditController(o) {
   const cfg = config.ui.edit;
 
   let attached = false;
-  let session = null; // { pointerId, id, startScreen, startWorld, startPos, key, moved, last: {x,y}|null }
+  let session = null; // taşıma: { pointerId, id, startScreen, startWorld, startPos, key, moved }; boyut: { kind:'resize', handle, start, shift, ... }
   let pending = null; // son ham işaretçi konumu {clientX, clientY} (düzen okuması rAF'ta, K137)
   let rafHandle = null;
   let warned = false;
@@ -169,6 +170,7 @@ export function createEditController(o) {
       warned = true;
       warn('[studio] düzenle: taşıma işlenemedi; oturum kapatıldı.', err);
     }
+    setHover(null); // kilit/hover gösterimi takılı kalmasın
     endSession();
   }
 
@@ -187,6 +189,7 @@ export function createEditController(o) {
       if (!s.moved && Math.hypot(pt.x - s.startScreen.x, pt.y - s.startScreen.y) < cfg.minDragPx) return;
       const w = toWorld(pt);
       if (!w) return;
+      if (s.kind === 'resize') return flushResize(s, it, w);
       const patch = movePatch(it.entry, it.node.params, s.startPos, { x: w.x - s.startWorld.x, y: w.y - s.startWorld.y }, it.entry.specs, lockedOf(it));
       const keys = Object.keys(patch);
       if (keys.length === 0) return;
@@ -203,6 +206,56 @@ export function createEditController(o) {
     }
   }
 
+  /** Boyut oturumu karesi: yama boşsa (boyut kilitli) kilit gösterimi, değilse en çok 1 dispatch. */
+  function flushResize(s, it, w) {
+    // Tutma ofseti: tutamaç vuruş alanının neresinden tutulduysa köşe ilk karede imlece zıplamasın
+    const aim = s.grab ? { x: w.x + s.grab.x, y: w.y + s.grab.y } : w;
+    const patch = resizePatch(it.entry, s.start, s.handle, aim, s.specs, { shift: s.shift, locked: lockedOf(it) });
+    const keys = Object.keys(patch);
+    if (keys.length === 0) return setHover('lock');
+    setHover(null);
+    if (!s.moved) {
+      s.moved = true;
+      sessionSeq += 1;
+      s.key = `${cfg.coalescePrefix}:${s.id}:${sessionSeq}`;
+    }
+    if (keys.every((k) => it.node.params[k] === patch[k])) return;
+    const r = dispatch({ type: 'node.setParams', id: s.id, values: patch }, { coalesceKey: s.key });
+    if (r && r.ok === false) fail(r.error);
+  }
+
+  /** Köşe tutamacında pointerdown → boyut oturumu; ele alındıysa true (isabet testi/seçim değişmez). */
+  function startResize(ev, handleEl) {
+    const handle = handleEl.getAttribute?.('data-handle');
+    if (!HANDLE_SIGN[handle]) return false;
+    const id = selection.get();
+    if (id == null) return true;
+    const it = editItem(id, deps());
+    if (!it) return true;
+    const pt = screenPoint(ev);
+    const corner = nodeCorners(it.center, it.bounds, it.rot)[HANDLE_ORDER.indexOf(handle)];
+    const w0 = toWorld(pt);
+    session = {
+      kind: 'resize',
+      grab: w0 && corner ? { x: corner.x - w0.x, y: corner.y - w0.y } : null,
+      pointerId: ev.pointerId,
+      id,
+      handle,
+      startScreen: pt,
+      start: { center: { ...it.center }, bounds: { ...it.bounds }, rot: it.rot, offset: { ...it.offset }, params: { ...it.node.params } },
+      specs: it.entry.specs,
+      shift: !!ev.shiftKey,
+      key: null,
+      moved: false,
+    };
+    try {
+      target.setPointerCapture?.(ev.pointerId);
+    } catch {
+      /* yakalama yoksa pencere dışı sürükleme kaybolur; oturum yine çalışır */
+    }
+    return true;
+  }
+
   function schedule() {
     if (rafHandle === null) rafHandle = raf(flush);
   }
@@ -210,6 +263,8 @@ export function createEditController(o) {
   function onDown(ev) {
     try {
       if (ev.button !== 0 || ev.isPrimary === false || session) return;
+      const handleEl = typeof ev.target?.closest === 'function' ? ev.target.closest('.vp-edit-handle[data-handle]') : null;
+      if (handleEl && startResize(ev, handleEl)) return;
       if (isChromeTarget(ev.target)) return; // rozet/HUD/düğme tıklaması seçimi değiştirmez
       const pt = screenPoint(ev);
       const it = hitAt(pt);
@@ -241,6 +296,7 @@ export function createEditController(o) {
   function onMove(ev) {
     if (session && ev.pointerId !== session.pointerId) return;
     pending = { clientX: ev.clientX, clientY: ev.clientY };
+    if (session?.kind === 'resize') session.shift = !!ev.shiftKey;
     schedule();
   }
 
@@ -259,6 +315,7 @@ export function createEditController(o) {
     if (!session || ev.pointerId !== session.pointerId) return;
     pending = null;
     endSession();
+    setHover(null);
   }
 
   function onLeave() {

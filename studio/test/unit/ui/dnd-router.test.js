@@ -110,7 +110,86 @@ function fakeEl() {
 const dt = (types) => ({ types, dropEffect: 'none' });
 const lit = (el) => el.classList.contains(OVER) && el.getAttribute('data-drop-over') === 'true';
 
+describe('createDropRouter: bırakılan nokta (F9b-3b K142)', () => {
+  const AT = { x: 0.5, y: -0.25 };
+  function withPlace(placeParams) {
+    const base = setup();
+    return { ...base, router: createDropRouter({ store: base.store, importer: base.importer, selection: base.selection, notify: base.notify, placeParams }) };
+  }
+  it('at + placeParams: tek node.add, params x/y', async () => {
+    const placeParams = vi.fn((op, at) => ({ x: at.x, y: at.y }));
+    const { router, store, selection } = withPlace(placeParams);
+    const res = await router.handle(dtOperator('shape'), { at: AT });
+    expect(res).toEqual({ kind: 'operator', added: ['n1'] });
+    expect(placeParams).toHaveBeenCalledWith('shape', AT);
+    expect(store.dispatch).toHaveBeenCalledTimes(1);
+    expect(store.dispatch).toHaveBeenCalledWith({ type: 'node.add', operator: 'shape', params: { x: 0.5, y: -0.25 } });
+    expect(selection.set).toHaveBeenCalledWith('n1');
+  });
+  it('at null: varsayılan konum, placeParams çağrılmaz', async () => {
+    const placeParams = vi.fn(() => ({ x: 9, y: 9 }));
+    const { router, store } = withPlace(placeParams);
+    await router.handle(dtOperator('shape'), { at: null });
+    await router.handle(dtOperator('shape'));
+    expect(placeParams).not.toHaveBeenCalled();
+    expect(store.dispatch).toHaveBeenNthCalledWith(1, { type: 'node.add', operator: 'shape' });
+    expect(store.dispatch).toHaveBeenNthCalledWith(2, { type: 'node.add', operator: 'shape' });
+  });
+  it('placeParams {} (edit.pos yok): varsayılan konum', async () => {
+    const { router, store } = withPlace(() => ({}));
+    await router.handle(dtOperator('shape'), { at: AT });
+    expect(store.dispatch).toHaveBeenCalledWith({ type: 'node.add', operator: 'shape' });
+  });
+  it('placeParams verilmemiş: at yok sayılır', async () => {
+    const { router, store } = setup();
+    await router.handle(dtOperator('shape'), { at: AT });
+    expect(store.dispatch).toHaveBeenCalledWith({ type: 'node.add', operator: 'shape' });
+  });
+  it('dosya bırakma at\'tan etkilenmez', async () => {
+    const placeParams = vi.fn(() => ({ x: 1, y: 1 }));
+    const { router, importer, store } = withPlace(placeParams);
+    const f = [{ name: 'a.png' }];
+    const res = await router.handle(dtFiles(f), { at: AT });
+    expect(importer.importDrop).toHaveBeenCalledWith(f);
+    expect(res).toEqual({ kind: 'files', added: ['i-a.png'] });
+    expect(placeParams).not.toHaveBeenCalled();
+    expect(store.dispatch).not.toHaveBeenCalled();
+  });
+  it('bilinmeyen id: düğüm yok + uyarı, placeParams çağrılmaz', async () => {
+    const placeParams = vi.fn(() => ({ x: 1, y: 1 }));
+    const { router, store, notify } = withPlace(placeParams);
+    const res = await router.handle(dtOperator('yok'), { at: AT });
+    expect(res).toEqual({ kind: 'operator', added: [] });
+    expect(store.dispatch).not.toHaveBeenCalled();
+    expect(placeParams).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith('warn', expect.any(String));
+  });
+});
+
 describe('attachDropTarget', () => {
+  it('drop: locate clientX/Y ile çağrılır, sonuç { at } olarak iletilir', () => {
+    const { router } = setup();
+    const spy = vi.spyOn(router, 'handle');
+    const locate = vi.fn(() => ({ x: 0.1, y: 0.2 }));
+    const el = fakeEl();
+    attachDropTarget(el, { router, locate });
+    const d = dt([MIME]);
+    el.fire('dragenter', { dataTransfer: d });
+    el.fire('drop', { dataTransfer: d, clientX: 120, clientY: 45 });
+    expect(locate).toHaveBeenCalledWith(120, 45);
+    expect(spy).toHaveBeenCalledWith(d, { at: { x: 0.1, y: 0.2 } });
+  });
+  it('drop: locate null/fırlatırsa at null (bırakma yine işlenir)', () => {
+    for (const locate of [() => null, () => { throw new Error('x'); }]) {
+      const { router } = setup();
+      const spy = vi.spyOn(router, 'handle');
+      const el = fakeEl();
+      attachDropTarget(el, { router, locate });
+      const d = dt([MIME]);
+      el.fire('drop', { dataTransfer: d, clientX: 1, clientY: 2 });
+      expect(spy).toHaveBeenCalledWith(d, { at: null });
+    }
+  });
   it('kabul edilen türde preventDefault + dropEffect=copy + vurgu', () => {
     const { router } = setup();
     const el = fakeEl();
@@ -167,7 +246,7 @@ describe('attachDropTarget', () => {
     const ev = el.fire('drop', { dataTransfer: d });
     expect(ev.preventDefault).toHaveBeenCalled();
     expect(lit(el)).toBe(false);
-    expect(spy).toHaveBeenCalledWith(d);
+    expect(spy).toHaveBeenCalledWith(d, { at: null });
   });
   it('window dragend ve Esc vurguyu kaldırır; dinleyiciler temizlenir', () => {
     const { router } = setup();

@@ -25,6 +25,7 @@ import { el, setText } from '../dom.js';
 import { bindShortcuts, LAYER_SHORTCUTS, VIEW_SHORTCUTS } from '../shortcuts.js';
 import { attachDropTarget } from '../dnd.js';
 import { createEditLayer } from '../edit/edit-layer.js';
+import { screenToWorld } from '../edit/edit-geometry.js';
 import { createEditController, selectionCorners } from '../edit/edit-controller.js';
 
 /** Görünüm kimliği → { etiket, HUD açıklaması }. */
@@ -155,7 +156,7 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
   // --- Düzenle katmanı (F9b-3a) ----------------------------------------------------------------------------------------
   const E = config.ui.edit;
   const canEdit = Boolean(visionModel && store && selection && bridge && E);
-  /** @type {null | { refresh(): void, poll(): void, dispose(): void }} */
+  /** @type {null | { refresh(): void, poll(): void, frame(): object | null, dispose(): void }} */
   let edit = null;
 
   /** Çıktı en-boy oranı: render'ın projektör uzayı, yoksa projektör/sanal boyut oranı. */
@@ -218,6 +219,7 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
     ctl.attach();
     edit = {
       refresh,
+      frame: () => layer.frame(),
       poll: refresh, // UI saati: projektör oranı/köprü durumu (örnek hazır oldu, boyut değişti) değişimini yakalar; update idempotent
       dispose() {
         ctl.detach();
@@ -262,7 +264,15 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
   syncView();
 
   // Bırakma hedefi: Finder dosyası → importer.importDrop, Kütüphane öğesi → node.add (ui/dnd.js). Yönlendirici yoksa takılmaz.
-  const detachDrop = dropRouter ? attachDropTarget(stage, { router: dropRouter }) : () => {};
+  // Düzenle görünümünde bırakılan nokta dünya koordinatına çevrilir (F9b-3b K142; pay bölgesi çerçeve dışı, dropParams kıskaçlar).
+  function locateDrop(clientX, clientY) {
+    if (!edit) return null;
+    const frame = edit.frame();
+    if (!frame || !Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
+    const r = stage.getBoundingClientRect();
+    return screenToWorld({ x: clientX - r.left, y: clientY - r.top }, frame, outAspect());
+  }
+  const detachDrop = dropRouter ? attachDropTarget(stage, { router: dropRouter, locate: locateDrop }) : () => {};
 
   // Kısayollar: yalnız önizleme/vision adları bağlanır (diğerleri main.js'te); metin alanı/diyalog bastırması bindShortcuts'ta
   const unbindKeys = visionModel

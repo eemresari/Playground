@@ -1,6 +1,7 @@
 // edit-layer.test.js: F9b-3a T64 Düzenle SVG katmanı (sahte DOM; jsdom yok): mount/unmount, sınıflar, çerçeve konumu, seçim, idempotent update.
 import { describe, it, expect } from 'vitest';
 import { createEditLayer } from '../../../src/ui/edit/edit-layer.js';
+import { config } from '../../../src/config.js';
 
 function fakeNode(tag) {
   return {
@@ -112,5 +113,32 @@ describe('createEditLayer', () => {
     expect(find(l.el, 'vp-edit-sel')).toBeNull();
     l.update({ box: null, outAspect: NaN });
     expect(l.frame()).toBeNull();
+  });
+
+  it('seçimde 4 köşe tutamacı: data-handle, hit/box kenarı config\'ten; seçim kalkınca yok; idempotent', () => {
+    const l = make();
+    const box = { x: 0, y: 0, w: 1920, h: 1080 };
+    l.update({ box, outAspect: A, selection: null });
+    const handles = () => l.el.children.filter((c) => c.getAttribute('class') === 'vp-edit-handle');
+    expect(handles()).toHaveLength(0);
+    const sel = { corners: quad(0.3, 0.2) };
+    l.update({ box, outAspect: A, selection: sel });
+    expect(handles().map((g) => g.getAttribute('data-handle')).sort()).toEqual(['ne', 'nw', 'se', 'sw']);
+    const pts = l.handlePoints();
+    for (const g of handles()) {
+      const name = g.getAttribute('data-handle');
+      const hit = find(g, 'vp-edit-handle-hit');
+      const bx = find(g, 'vp-edit-handle-box');
+      expect(num(hit, 'width')).toBe(config.ui.edit.handleHitPx);
+      expect(num(hit, 'height')).toBe(config.ui.edit.handleHitPx);
+      expect(num(bx, 'width')).toBe(config.ui.edit.handlePx);
+      expect(num(bx, 'x') + config.ui.edit.handlePx / 2).toBeCloseTo(pts[name].x, 2);
+      expect(num(hit, 'y') + config.ui.edit.handleHitPx / 2).toBeCloseTo(pts[name].y, 2);
+    }
+    const w = total(l.el);
+    l.update({ box, outAspect: A, selection: sel });
+    expect(total(l.el)).toBe(w);
+    l.update({ box, outAspect: A, selection: null });
+    expect(handles()).toHaveLength(0);
   });
 });

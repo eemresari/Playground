@@ -1,9 +1,12 @@
 // dnd.js: sürükle-bırak yönlendirici ve hedef bağlayıcı (F9b-1, ADR-0017 komut yolu, ADR-0026).
-//   createDropRouter({ store, importer, selection, notify }) → { handle(dataTransfer) → Promise<{ kind, added }> }
+//   createDropRouter({ store, importer, selection, notify, placeParams? }) → { handle(dataTransfer, { at }?) → Promise<{ kind, added }> }
 //     operator: `node.add` (Kütüphane "Sahneye ekle" ile aynı komut, tek geri al) + yeni düğüm seçilir.
+//       `at` (dünya noktası, F9b-3b K142) ve `placeParams(operatorId, at)` varsa params aynı tek komuta girer (bırakılan nokta);
+//       `at` null / placeParams yok / `{}` → varsayılan konum (K88).
 //     files   : `importer.importDrop(File[])` (mevcut içe aktarma; reddedilen dosya iletisini içe aktarıcı verir).
 //     none / bilinmeyen id / boş taşıma: `notify('warn', …)`, düğüm yok.
-//   attachDropTarget(el, { router, accept?, onOver? }) → detach()
+//   attachDropTarget(el, { router, locate?, accept?, onOver? }) → detach()
+//     locate(clientX, clientY) → { x, y } | null: bırakma noktasının dünya karşılığı (yalnız drop anında çağrılır); sonuç `{ at }` olarak iletilir.
 //     accept(kind) → boolean (varsayılan: kind !== 'none'); onOver(over: boolean, kind) vurgu değişiminde.
 //     Vurgu: config.ui.dnd.overClass + data-drop-over="true". dragover yalnız sınıf/öznitelik yazar (düzen okuması yok).
 // `three`/`core/render` içe aktarılmaz; renk yok (stil CSS'te).
@@ -16,11 +19,12 @@ import { classifyDragTypes, resolveOperator } from './dnd-model.js';
  * @param {{ importDrop?: Function }|null} [o.importer]
  * @param {{ set?: (id: string|null) => void }|null} [o.selection]
  * @param {(level: string, message: string) => void} [o.notify]
+ * @param {((operatorId: string, at: { x: number, y: number }) => Record<string, number>) | null} [o.placeParams]
  */
-export function createDropRouter({ store, importer = null, selection = null, notify = () => {} }) {
+export function createDropRouter({ store, importer = null, selection = null, notify = () => {}, placeParams = null }) {
   const mime = config.ui.dnd.operatorMime;
 
-  async function handle(dt) {
+  async function handle(dt, { at = null } = {}) {
     const kind = classifyDragTypes(dt?.types, mime);
     try {
       if (kind === 'operator') {
@@ -30,7 +34,10 @@ export function createDropRouter({ store, importer = null, selection = null, not
           notify('warn', `Bilinmeyen nesne türü: ${typeof raw === 'string' && raw.trim() ? raw.trim() : 'boş'}`);
           return { kind, added: [] };
         }
-        const r = store.dispatch({ type: 'node.add', operator: id });
+        const params = at && placeParams ? placeParams(id, at) : null;
+        const cmd = { type: 'node.add', operator: id };
+        if (params && Object.keys(params).length > 0) cmd.params = params;
+        const r = store.dispatch(cmd);
         if (!r.ok) {
           notify('warn', `Eklenemedi: ${r.error?.message ?? ''}`);
           return { kind, added: [] };
@@ -63,10 +70,10 @@ export function createDropRouter({ store, importer = null, selection = null, not
 
 /**
  * @param {HTMLElement} el
- * @param {{ router: { handle: Function }, accept?: (kind: string) => boolean, onOver?: (over: boolean, kind: string) => void }} o
+ * @param {{ router: { handle: Function }, locate?: (clientX: number, clientY: number) => ({ x: number, y: number } | null), accept?: (kind: string) => boolean, onOver?: (over: boolean, kind: string) => void }} o
  * @returns {() => void}
  */
-export function attachDropTarget(el, { router, accept = (k) => k !== 'none', onOver = null }) {
+export function attachDropTarget(el, { router, locate = null, accept = (k) => k !== 'none', onOver = null }) {
   const { operatorMime, overClass } = config.ui.dnd;
   const win = el.ownerDocument?.defaultView ?? globalThis.window ?? null;
   let depth = 0;
@@ -131,7 +138,13 @@ export function attachDropTarget(el, { router, accept = (k) => k !== 'none', onO
     e.preventDefault();
     clear();
     // router hata yollarını kendisi bildirir (notify); burada yalnız işlenmemiş ret kalmasın
-    Promise.resolve(router.handle(e.dataTransfer)).catch(() => {});
+    let at = null;
+    try {
+      at = locate?.(e.clientX, e.clientY) ?? null;
+    } catch {
+      at = null;
+    }
+    Promise.resolve(router.handle(e.dataTransfer, { at })).catch(() => {});
   }
 
   el.addEventListener('dragenter', onEnter);
