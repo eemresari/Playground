@@ -16,7 +16,7 @@
 import { el } from '../dom.js';
 import { createControl, createSegmented, createToggle } from '../controls/index.js';
 import { createBindMenu } from '../bind/menu.js';
-import { chipLabel, connectionFor, describeMap, isBindable, outputLevel, signalColorOf, sourceLabel } from '../bind/model.js';
+import { chipLabel, connectionFor, describeMap, isBindable, needsAudio, outputLevel, signalColorOf, sourceLabel } from '../bind/model.js';
 import { formatValue, uiSettings } from '../params.js';
 import { createVisionInspector } from './vision-inspector.js';
 
@@ -324,11 +324,12 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     if (!entry) {
       body.append(el('p', { className: 'st-hint', textContent: `"${node.type}" operatörü yüklü değil; düğüm korunuyor, düzenlenemez.` }));
     } else {
+      // Ses Kaynak seçicisi: manifest `needs` 'audio' içeren her düğümde (ses sinyali, görselleştirici); sinyal çıkışları yalnız sinyalde
+      if (needsAudio(registry.get(node.type))) {
+        parts.audio = buildAudioSource();
+        if (parts.audio) body.append(parts.audio.element);
+      }
       if (node.kind === 'signal' && Object.keys(entry.outputs).length) {
-        if (node.type === 'audio') {
-          parts.audio = buildAudioSource();
-          if (parts.audio) body.append(parts.audio.element);
-        }
         parts.outputs = buildSignalOutputs(node, entry);
         body.append(parts.outputs.element);
       }

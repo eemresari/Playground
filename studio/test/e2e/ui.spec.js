@@ -332,7 +332,7 @@ test.describe('E63 sinyal şeridi', () => {
     expect(perSec, `şerit ≤ ${U.strip.liveHzMax} güncelleme/s`).toBeLessThanOrEqual(U.strip.liveHzMax);
 
     // --- ses dosyası (Inspector Kaynak › Dosya…) ----------------------------------------------------------------------------
-    const audio = await ui.addFromLibrary('Ses');
+    const audio = await ui.addFromLibrary('audio');
     await ui.chooseAudioFile(resolve(e2e.appRoot, e2e.audio.fixture.file));
     await s.page.waitForFunction(() => window.studio.inputs.audio.status === 'running', null, { timeout: e2e.signals.runningMs });
     await ui.select(O.names.shape);

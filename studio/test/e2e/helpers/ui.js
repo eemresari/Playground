@@ -374,7 +374,7 @@ export function createUi(s) {
       const isId = /^[a-z][a-z0-9-]*$/.test(nameOrOperator);
       const item = isId
         ? page.locator(`[role=option][data-operator="${nameOrOperator}"]`).first()
-        : page.getByRole('option').filter({ hasText: nameOrOperator }).first();
+        : page.getByRole('option').filter({ hasText: new RegExp(nameOrOperator) /* büyük/küçük harf duyarlı: 'Görsel' ≠ 'Ses görselleştirici' */ }).first();
       const added = await diffAdded('nodes', async () => {
         const n = (await nodeIds()).length; // tıklamadan ÖNCE (sonra okunursa ekleme zaten sayılmış olur)
         await item.click();
@@ -391,7 +391,7 @@ export function createUi(s) {
       const isId = /^[a-z][a-z0-9-]*$/.test(nameOrOperator);
       await (isId
         ? page.locator(`[role=option][data-operator="${nameOrOperator}"]`).first()
-        : page.getByRole('option').filter({ hasText: nameOrOperator }).first()
+        : page.getByRole('option').filter({ hasText: new RegExp(nameOrOperator) /* büyük/küçük harf duyarlı: 'Görsel' ≠ 'Ses görselleştirici' */ }).first()
       ).click();
     },
     /** Kütüphane öğesine çift tık = ekle (K1 alternatifi). */
@@ -400,7 +400,7 @@ export function createUi(s) {
       await search.fill(nameOrOperator);
       const added = await diffAdded('nodes', async () => {
         const n = (await nodeIds()).length;
-        await page.getByRole('option').filter({ hasText: nameOrOperator }).first().dblclick();
+        await page.getByRole('option').filter({ hasText: new RegExp(nameOrOperator) /* büyük/küçük harf duyarlı: 'Görsel' ≠ 'Ses görselleştirici' */ }).first().dblclick();
         await page.waitForFunction((c) => Object.keys(window.studio.store.state.nodes).length > c, n);
       });
       return added[0];

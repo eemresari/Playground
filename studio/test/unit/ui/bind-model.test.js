@@ -12,6 +12,7 @@ import {
   describeMap,
   isBindable,
   msToSmooth,
+  needsAudio,
   outputLevel,
   readMapForm,
   signalColorOf,
@@ -22,6 +23,7 @@ import {
 import { uiSettings } from '../../../src/ui/params.js';
 import { createStore } from '../../../src/core/graph/index.js';
 import { config, registry } from '../core/fixtures.js';
+import { operators } from '../../../src/operators/registry.js';
 
 const S = uiSettings(config);
 const add = (store, operator, extra = {}) => {
@@ -195,5 +197,16 @@ describe('form ve özet', () => {
     expect(outputLevel(5, { min: 0, max: 1 })).toBe(1);
     expect(outputLevel(NaN, { min: 0, max: 1 })).toBe(0);
     expect(outputLevel(1, { min: 1, max: 1 })).toBe(0);
+  });
+});
+
+describe('K100 needsAudio: Inspector ses Kaynak seçicisi koşulu (manifest needs)', () => {
+  it('needs içinde audio olan her manifest true (ses sinyali, görselleştirici); diğerleri false', () => {
+    expect(needsAudio({ id: 'x', needs: ['audio'] })).toBe(true);
+    expect(needsAudio({ id: 'x', needs: ['body', 'audio'] })).toBe(true);
+    expect(needsAudio(operators.get('audio'))).toBe(true);
+    expect(needsAudio(operators.get('shape'))).toBe(false);
+    expect(needsAudio({ id: 'x', needs: ['hand'] })).toBe(false);
+    for (const bad of [{ id: 'x' }, { needs: 'audio' }, { needs: null }, null, undefined]) expect(needsAudio(bad), String(bad)).toBe(false);
   });
 });

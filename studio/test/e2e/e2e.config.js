@@ -236,6 +236,20 @@ export const e2e = {
     missingChar: '\u{1F600}', // atlasta olmayan karakter → tek warn, hata yok
   },
 
+  // F9b-2 Ses görselleştirici e2e'si (docs/phases/F9b2-plan.md K106-K117, E129-E136). Sayılar buradadır, testte sabit yok.
+  audioViz: {
+    name: 'Ses görselleştirici', // Kütüphane/Outliner görünen adı
+    litLevel: 32, // /255: bbox/oran ölçümlerinde "yanıyor" (ui.lit.luma ile aynı)
+    beat: { levelMin: 0.2, levelMinAfter: 0.1, maxTries: 40, pollTimeoutMs: 4000 }, // vuruş karesi: okumadan önce ≥ levelMin, sonra ≥ levelMinAfter
+    bboxMargin: 8, // px: bbox dışı siyahlık denetiminde halka payı
+    wave: { heightRatioMin: 3, maxDiffMin: 32 }, // K109
+    bars: { leftRightRatioMin: 3, stopDropMin: 0.7, stopPolls: 60 }, // K110
+    circle: { centerTolPx: 2, deviationRatioMin: 2 }, // K111 (merkez tol. sanal 1920 pikseli)
+    params: { shift: 0.3, rotationDeg: 90, rotationTol: 0.1, thicknessFactor: 2, thicknessLitMin: 1.6, widthFactor: 2, widthTol: 0.1, shiftTolPx: 2, red: { hex: '#ff0000', rMin: 200, gbMax: 40 }, base: { width: 1, thickness: 0.06 }, opacity: 0.5, opacityTol: 0.12 }, // K112, K113
+    face: { y: 0.3, width: 2.4, thickness: 0.5, outsideLitMin: 5000 }, // K114: elipsi (scenes.faceEllipse) kesen kalın dalga/bar
+    bind: { range: [0.02, 0.1], litFactorMin: 1.3, returnTol: 0.1, thickness: 0.02 }, // K115 (gain 0: yalnız kalınlık değişir)
+    perf: { fpsMin: 55, sampleMs: 6_000, minFrames: 250 }, // K117; minFrames yalnız "örnek boş değil" taban, ölçüt fpsMin
+  },
   // Test ses fikstürü (scripts/make-test-audio.mjs, F7 T3): 60 Hz bas darbesi, 2 Hz = 120 BPM. Çıktı gitignore'lu
   // (test/fixtures/generated/); birim testleri renderSamples ile bellekte üretir. legacy/app/lab/config.js'ten uyarlandı.
   audio: {

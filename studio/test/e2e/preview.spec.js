@@ -3,7 +3,7 @@
 import { test, expect, waitReady } from './helpers/studio.js';
 import { e2e } from './e2e.config.js';
 import { config } from '../../src/config.js';
-import { whole } from './helpers/pixels.js';
+import { whole, decodePng } from './helpers/pixels.js';
 import { readOut, expectPureBlack, sampleFrames, round } from './helpers/scene.js';
 import { uiOf } from './helpers/ui-flows.js';
 import { pollUntil } from './helpers/vision.js';
@@ -315,5 +315,19 @@ test.describe('E122/E123 Sahne kaynağı (F9b-1)', () => {
     await waitReady(s.page);
     expect(await layerVis(s, 'sahne'), 'sahne kapalı ayarı yenilemede kalıcı').toBe(false);
     await expect(srcBtn(s)).toHaveAttribute('aria-pressed', 'false');
+  });
+});
+
+// Regresyon (2026-12-02): `.vp-stage canvas` siyah zemini 2B overlay canvas'ına da uyup WebGPU önizlemesini ekranda örtüyordu.
+// readOutput canvas'ın kendi piksellerini okur, bunu göremez: burada ekranda BİRLEŞMİŞ görüntü (sayfa ekran görüntüsü) ölçülür.
+test.describe('Önizleme ekranda görünür (overlay örtmez)', () => {
+  test('sahnedeki şekil .vp-stage ekran görüntüsünde yanar; overlay canvas saydam', async ({ studio }) => {
+    const s = await openPreview(studio);
+    await s.api.addNode(e2e.scenes.shape.operator, e2e.scenes.shape.params);
+    await s.api.frames(4);
+    const bg = await s.page.locator('.vp-stage canvas.vp-overlay').evaluate((e) => getComputedStyle(e).backgroundColor);
+    expect(bg, 'overlay canvas arka planı saydam olmalı').toBe('rgba(0, 0, 0, 0)');
+    const img = decodePng(await s.page.locator('.vp-stage canvas:not(.vp-overlay)').screenshot());
+    expect(litCountPrev(img), 'ekranda birleşmiş önizlemede şekil pikseli').toBeGreaterThan(0);
   });
 });

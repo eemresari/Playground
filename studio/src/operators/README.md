@@ -15,7 +15,7 @@ Başlamak için `_template/` klasörünü kopyala, `id`'yi klasör adıyla aynı
 | `name`, `description`, `tags`, `order`, `thumbnail` | Kütüphane kartı. `thumbnail`: `import t from './thumb.svg?raw'` (200x96). |
 | `params` | **Tek kaynak**: şema, varsayılan, Inspector, bağlanabilirlik. Aşağıda. |
 | `outputs` | Yalnız `signal`: `{ anahtar: { label, min, max } }`. |
-| `needs` | İstenen platform girdileri: `body`, `camera`, `audio`, `hand`, `pose` (F7/F8). |
+| `needs` | İstenen platform girdileri: `body`, `camera`, `audio`, `hand`, `pose` (F7/F8). `audio`: `ctx.inputs.audio.frame()` (skaler öznitelikler) ve `raw()` (ADR-0028: `{ wave, spectrum, sampleRate }` ya da null; sağlayıcının tamponları, salt okunur, her karede çağır, referans saklama). |
 | `create(ctx)` | Örneği kurar (async olabilir). |
 
 ### Parametre belirtimi (`params`)

@@ -98,6 +98,9 @@ export function candidateSources(state, registry, nodeId, param, settings) {
   return groups;
 }
 
+/** Manifest ses girdisi istiyor mu (`needs` içinde 'audio'): Inspector'da ses Kaynak seçicisi (ADR-0028, F9b-2). */
+export const needsAudio = (manifest) => Array.isArray(manifest?.needs) && manifest.needs.includes('audio');
+
 /** Sahneye eklenebilecek sinyal operatörleri (sinyal yokken "Ses ekle" / "LFO ekle"), `order` sırasıyla. */
 export function signalOperators(registry) {
   return registry
