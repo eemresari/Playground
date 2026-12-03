@@ -290,11 +290,14 @@ describe('U-BODY-2/5 köprü + gövde (needs filtresi, derleme, E86 öncülü)',
   it('U-BODY-5 K13 needs:[\'body\'] olmayan operatör ctx.body/builtin almaz; olan alır ve donmuş ctx.body gelir', async () => {
     const { add, beden, duz, bodyApi } = bridgeSetup();
     add('duz');
-    add('beden');
+    const bedenId = add('beden');
     await tick();
     expect(duz.made[0].ctx.body).toBeUndefined();
     expect(duz.made[0].ctx.builtin).toBeUndefined();
-    expect(beden.made[0].ctx.body).toBe(bodyApi.body.ctx);
+    // F9b-4 T78: her beden düğümü kendi görünümünün ctx'ini alır (paylaşımlı body.ctx değil)
+    expect(beden.made[0].ctx.body).toBe(bodyApi.body.viewFor(bedenId).ctx);
+    expect(beden.made[0].ctx.body).not.toBe(bodyApi.body.ctx);
+    expect(Object.isFrozen(beden.made[0].ctx.body)).toBe(true);
     expect(beden.made[0].ctx.builtin).toBe(bodyApi.body.builtin);
   });
 
@@ -324,5 +327,127 @@ describe('U-BODY-2/5 köprü + gövde (needs filtresi, derleme, E86 öncülü)',
     add('beden');
     await tick();
     expect(beden.made[0].ctx.body).toBeUndefined();
+  });
+});
+
+describe('U-BODY-6 düğüm başına görünüm (F9b-4 T78)', () => {
+  const CTX_KEYS = ['maskUV', 'maskTex', 'distTex', 'mask', 'maskLo', 'maskHi', 'camAspect', 'time', 'store', 'dist', 'perlin',
+    'maskToWorld', 'maskDirToWorld', 'snapToEdge', 'faceContains', 'maskThreshold', 'camAspectValue', 'outAspect'];
+  const H = [0.5, 0, 0.25, 0, 0.5, 0.25, 0, 0, 1];
+  const cam = () => makeBody({ calibration: { Heff: H, HinvEff: [2, 0, -0.5, 0, 2, -0.5, 0, 0, 1] }, inputs: { camAspect: () => 2 } });
+
+  it('viewFor aynı kimlikte aynı görünümü verir; ctx donmuş, bugünkü ctx ile aynı anahtarlar, düğümler paylaşımlı olandan ayrı', () => {
+    const { body } = makeBody();
+    const a = body.viewFor('a');
+    expect(body.viewFor('a')).toBe(a);
+    const b = body.viewFor('b');
+    expect(Object.keys(a.ctx).sort()).toEqual(Object.keys(body.ctx).sort());
+    for (const k of CTX_KEYS) expect(Object.keys(a.ctx), k).toContain(k);
+    expect(Object.isFrozen(a.ctx)).toBe(true);
+    expect(() => { a.ctx.mask = 1; }).toThrow(TypeError);
+    expect(a.ctx.maskTex).not.toBe(body.ctx.maskTex);
+    expect(a.ctx.maskTex).not.toBe(b.ctx.maskTex);
+    expect(a.ctx.camAspect).not.toBe(b.ctx.camAspect);
+    expect(a.ctx.maskLo).toBe(body.ctx.maskLo); // eşik platformun, paylaşımlı
+    expect(body.stats().views).toBe(2);
+  });
+
+  it('kamera kaynaklı görünüm: H, camAspect ve doku değerleri body.update ile paylaşımlı kamerayla aynı; CPU erişimcileri aynı sonuç', () => {
+    const { body } = cam();
+    body.setNodes([{ id: 'a', ...light(), opacity: uniform(1) }]);
+    const v = body.viewFor('a');
+    body.update({ outAspect: 2 });
+    expect(v.uniforms.H0.value.toArray()).toEqual(body.uniforms.H0.value.toArray());
+    expect(v.uniforms.H1.value.toArray()).toEqual(body.uniforms.H1.value.toArray());
+    expect(v.uniforms.H2.value.toArray()).toEqual(body.uniforms.H2.value.toArray());
+    expect(v.uniforms.camAspect.value).toBe(body.uniforms.camAspect.value);
+    expect(v.maskTex.value).toBe(body.ctx.maskTex.value);
+    expect(v.distTex.value).toBe(body.ctx.distTex.value);
+    expect(v.ctx.camAspectValue()).toBe(2);
+    const o1 = { x: 0, y: 0 };
+    const o2 = { x: 0, y: 0 };
+    expect(v.ctx.maskToWorld(0.3, 0.6, o1)).toBe(body.maskToWorld(0.3, 0.6, o2));
+    expect(o1).toEqual(o2);
+    expect(v.ctx.maskThreshold()).toBe(body.maskThreshold());
+    expect(v.ctx.store.width).toBe(4);
+    expect(v.ctx.dist.scale).toBe(0.5);
+  });
+
+  it('bayat vision kamera görünümlerinin gain\'ini 0 yapar; kareler dönünce 1', () => {
+    let last = 0;
+    const { body, clock } = makeBody({ inputs: { lastFrameAt: () => last } });
+    body.setNodes([{ id: 'a', ...light(), opacity: uniform(1) }]);
+    const v = body.viewFor('a');
+    clock.t = 100;
+    body.update({});
+    expect(v.gain.value).toBe(1);
+    clock.t = 100000;
+    body.update({});
+    expect(v.gain.value).toBe(0);
+    last = clock.t;
+    body.update({});
+    expect(v.gain.value).toBe(1);
+  });
+
+  it('quad per-view: ışık görünümüyle derlenir; görünüm değişince yeniden derlenir; aynı küme derlemez; bağlama derlemez', () => {
+    const { body } = makeBody();
+    const l = light();
+    body.viewFor('a');
+    body.setNodes([{ id: 'a', ...l, opacity: uniform(1) }]);
+    expect(body.stats().rebuilds).toBe(1);
+    body.setNodes([{ id: 'a', ...l, opacity: uniform(0.5) }]);
+    expect(body.stats().rebuilds).toBe(1);
+    // başka kaynağa bağlama: doku .value + uniform ataması, derleme yok
+    const v = body.viewFor('a');
+    const tx = new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat, THREE.UnsignedByteType);
+    const img = {
+      kind: 'image',
+      mask: () => makeMask(2, 2),
+      dist: () => makeDist(2, 2),
+      H: () => [2, 0, 0, 0, 2, 0, 0, 0, 1],
+      Hinv: () => [0.5, 0, 0, 0, 0.5, 0, 0, 0, 1],
+      aspect: () => 1.5,
+      faceEllipse: () => null,
+      textures: () => ({ mask: tx, dist: tx, distOut: tx }),
+    };
+    v.bind(img);
+    expect(v.maskTex.value).toBe(tx);
+    expect(v.uniforms.H0.value.toArray()).toEqual([2, 0, 0]);
+    expect(v.ctx.camAspectValue()).toBe(1.5);
+    expect(v.ctx.store.width).toBe(2);
+    expect(v.ctx.faceContains(0.5, 0.5)).toBe(false);
+    body.setNodes([{ id: 'a', ...l, opacity: uniform(1) }]);
+    expect(body.stats().rebuilds).toBe(1);
+    // bağlı kaynak kamera değilse bayat kamera gain'i 0'lamaz
+    const { body: b2, clock } = makeBody({ inputs: { lastFrameAt: () => 0 } });
+    const v2 = b2.viewFor('x');
+    v2.bind(img);
+    b2.setNodes([{ id: 'x', ...light(), opacity: uniform(1) }]);
+    clock.t = 100000;
+    b2.update({});
+    expect(v2.gain.value).toBe(1);
+    expect(b2.uniforms.gain.value).toBe(0);
+  });
+
+  it('releaseView görünümü bırakır; sonra aynı kimlik yeni görünüm alır; dispose hepsini bırakır', () => {
+    const { body } = makeBody();
+    const a = body.viewFor('a');
+    body.releaseView('a');
+    expect(a.disposed).toBe(true);
+    expect(body.stats().views).toBe(0);
+    expect(body.viewFor('a')).not.toBe(a);
+    body.releaseView('yok'); // sessiz
+    const b = body.viewFor('b');
+    body.dispose();
+    expect(b.disposed).toBe(true);
+  });
+
+  it('köprü: düğüm kalkınca görünüm bırakılır', async () => {
+    const { add, store, bodyApi } = bridgeSetup();
+    const id = add('beden');
+    await tick();
+    expect(bodyApi.body.stats().views).toBe(1);
+    expect(store.dispatch({ type: 'node.remove', id }).ok).toBe(true);
+    expect(bodyApi.body.stats().views).toBe(0);
   });
 });

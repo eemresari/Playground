@@ -5,10 +5,13 @@
 // Yükleme hattı: boyut → JSON.parse → format → sürüm (taşıma) → normalleştirme (eksik parametre = varsayılan,
 // bilinmeyen parametre atılır + uyarı) → şema (graph/schema.js, store ile aynı) → çalışma durumu.
 // Eksik operatörlü düğüm reddedilmez: olduğu gibi tutulur, uyarı olarak listelenir, kaydedince değişmeden yazılır.
+// `node` parametreleri (F9b-4): geçersiz başvuru ('' olmayan, olmayan/uygunsuz/kendisi) '' yapılır + `dangling-ref` uyarısı
+// (kural 10 yine güvenlik ağı); eksik parametre '' olur, sürüm artmaz.
 // Varlık tablosu (sürüm 2, ADR-0020 §8): tüm girdiler şemayla doğrulanır; başvurulmayan girdi sonra sessizce atılır.
 import { config as defaultConfig } from '../../config.js';
 import { getModel, toFileObject, fromFileObject, referencedAssetIds } from '../graph/model.js';
 import { specDefault } from '../graph/spec.js';
+import { checkNodeParams } from '../graph/rules.js';
 import { graphSizeError, isPlainObject, runSchema } from '../graph/schema.js';
 import { migrate, migrations as defaultMigrations } from './migrate.js';
 
@@ -47,6 +50,8 @@ function utf8Length(text) {
 function normalize(file, model, warnings) {
   const keyRe = new RegExp(model.config.project.paramKeyPattern);
   if (Array.isArray(file.nodes)) {
+    const byId = new Map();
+    for (const n of file.nodes) if (isPlainObject(n) && typeof n.id === 'string' && !byId.has(n.id)) byId.set(n.id, n);
     file.nodes = file.nodes.map((node, i) => {
       if (!isPlainObject(node) || !isPlainObject(node.params)) return node;
       const entry = model.registry.entry(node.type);
@@ -67,7 +72,18 @@ function normalize(file, model, warnings) {
           pairs.push([k, node.params[k]]); // desene uymayan anahtar (ör. __proto__) kalır, şema reddeder
         }
       }
-      return { ...node, params: Object.fromEntries(pairs) };
+      const params = Object.fromEntries(pairs);
+      if (Object.keys(entry.nodeParams).length > 0) {
+        for (const e of checkNodeParams(params, entry.nodeParams, node.id, (id) => byId.get(id), model.registry.entry)) {
+          params[e.key] = '';
+          warnings.push({
+            code: 'dangling-ref',
+            message: `"${node.name}" düğümünün "${e.key}" başvurusu geçersiz (${e.message}); Kamera bedeni olarak sıfırlandı`,
+            path: `nodes.${i}.params.${e.key}`,
+          });
+        }
+      }
+      return { ...node, params };
     });
   }
   if (Array.isArray(file.connections)) {

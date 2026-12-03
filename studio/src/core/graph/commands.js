@@ -13,10 +13,13 @@
 // Varlıklar (ADR-0020 §7): `asset.register { id, kind, name, mime, bytes }` tabloya ekler; aynı kimlik varsa boş işlem
 // (yama yok → geçmişe girmez, ad değişmez). İçe aktarma `asset.register` + `node.setParam`/`node.add`'i aynı
 // `coalesceKey` ile gönderir → tek geri al adımı. `asset` parametresine yazımda kural 9 (rules.js checkAssetParams).
+//
+// `node` parametreleri (F9b-4, kural 10): yazımda checkNodeParams; `node.remove` aynı tarifte, silinen düğüme başvuran
+// tüm `node` parametrelerini '' yapar (tek geri al adımı).
 import * as v from 'valibot';
 import { GraphError } from './model.js';
 import { nodeSchema, runSchema, PARSE_CONFIG, issuesToErrors, isPlainObject } from './schema.js';
-import { own, checkConnection, checkAssetParams, createsCycle, signalEdges } from './rules.js';
+import { own, checkConnection, checkAssetParams, checkNodeParams, createsCycle, signalEdges } from './rules.js';
 
 export const COMMAND_TYPES = Object.freeze([
   'node.add',
@@ -140,6 +143,13 @@ function checkAssets(state, entry, nodeId, params) {
   if (e) throw new GraphError(e.code, e.message, `nodes.${nodeId}.params.${e.key}`);
 }
 
+/** Kural 10: düğümün `node` parametreleri durumdaki düğümlere göre. Hata yolu `nodes.<id>.params.<key>`. */
+function checkNodeRefs(state, model, entry, nodeId, params) {
+  if (Object.keys(entry.nodeParams).length === 0) return;
+  const [e] = checkNodeParams(params, entry.nodeParams, nodeId, (id) => own(state.nodes, id), model.registry.entry);
+  if (e) throw new GraphError(e.code, e.message, `nodes.${nodeId}.params.${e.key}`);
+}
+
 function checkIndex(i, max, path) {
   if (i < 0 || i > max) throw new GraphError('out-of-range', `sıra 0..${max} aralığında olmalı`, path);
 }
@@ -191,6 +201,7 @@ const prepare = {
     const node = { id, type: entry.type, kind: entry.kind, name: cmd.name ?? defaultName(state, entry), enabled: true, params };
     validateEntity(nodeSchema(model.base, entry), node, `nodes.${id}`);
     checkAssets(state, entry, id, params);
+    checkNodeRefs(state, model, entry, id, params);
     const len = state.order.length;
     const index = cmd.index ?? len;
     checkIndex(index, len, 'index');
@@ -204,15 +215,25 @@ const prepare = {
     };
   },
 
-  'node.remove'(state, cmd) {
+  'node.remove'(state, cmd, model) {
     const { id } = needNode(state, cmd.id);
     // Kural 7: giren/çıkan bağlantılar aynı işlemde (tek geri al adımı)
     const linked = Object.keys(state.connections).filter((cid) => {
       const c = state.connections[cid];
       return c.from.node === id || c.to.node === id;
     });
+    // Kural 10: silinen düğüme başvuran `node` parametreleri '' olur ("Kamera bedeni"); aynı geri al adımı
+    const refs = [];
+    for (const nid of state.order) {
+      if (nid === id) continue;
+      const other = state.nodes[nid];
+      const nodeParams = model.registry.entry(other.type)?.nodeParams;
+      if (!nodeParams) continue;
+      for (const key of Object.keys(nodeParams)) if (own(other.params, key) === id) refs.push([nid, key]);
+    }
     return {
       recipe(draft) {
+        for (const [nid, key] of refs) draft.nodes[nid].params[key] = '';
         for (const cid of linked) delete draft.connections[cid];
         delete draft.nodes[id];
         draft.order = state.order.filter((x) => x !== id);
@@ -242,6 +263,7 @@ const prepare = {
     }
     validateEntity(nodeSchema(model.base, entry), { ...node, params }, `nodes.${node.id}`);
     checkAssets(state, entry, node.id, params);
+    checkNodeRefs(state, model, entry, node.id, params);
     const keys = Object.keys(cmd.values);
     return {
       recipe(draft) {

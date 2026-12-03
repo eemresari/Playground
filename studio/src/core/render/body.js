@@ -8,6 +8,11 @@
 //   - Yüz kısması burada UYGULANMAZ: güvenlik bileşimi (safety.js) son geçiştir ve tüm program görüntüsünü kısar (ADR-0018 §4).
 //   - Bayat vision (ADR-0022 B2): `inputs.lastFrameAt()` `staleMs`ten eskiyse gövde ışığı 0 (tek uyarı), kareler dönünce geri.
 //   - ctx.body + ctx.builtin (operatöre; köprü yalnız `needs: ['body']` olana verir) ve maskToWorld ailesi.
+//   - Düğüm başına görünüm (F9b-4 T78, bodyView.js): `viewFor(id)` her beden düğümüne kendi ctx.body'sini (kendi H uniform'ları,
+//     camAspect, doku düğümleri, inside, gain) verir; görünüm bir kaynağa bağlanır: kamera (varsayılan) ya da görsel düğümü
+//     (T79, bodySources.js; `setNodes` girdisindeki `source`). Gövde quad'ı Σ (light × opacity × view.inside × view.gain).
+//     Paylaşımlı kamera düğümleri (`ctx`, projParts, outsideDist) postfx için kalır. Bayat kamera yalnız kamera kaynaklı
+//     görünümün gain'ini 0 yapar; görsel kaynaklı görünüm kamerasız çalışır.
 // CPU işi (uzaklık alanı, doku yükleme) yalnız beden düğümü varken yapılır (ADR-0021 §2 öneri A).
 //
 // Kaynaklar (mask, dist, calibration, inputs) enjekte edilir; createBody onları üretmez (T5/T4 ve main.js). Beklenen arayüz:
@@ -20,72 +25,32 @@
 
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, float, uniform, dot, step, smoothstep, time } from 'three/tsl';
+import { createField } from './bodyFields.js';
+import { createBodySources } from './bodySources.js';
+import {
+  applyHomography,
+  maskToWorldPoint,
+  ellipseContains,
+  snapToEdgeOnMask,
+  makeStoreView,
+  makeDistView,
+  createBodyView,
+} from './bodyView.js';
+
+// Saf eşlemeler bodyView.js'e taşındı (F9b-4 T78); import yolları değişmesin diye buradan da dışa aktarılır.
+export { applyHomography, maskToWorldPoint, ellipseContains, snapToEdgeOnMask };
 
 const IDENTITY = Object.freeze([1, 0, 0, 0, 1, 0, 0, 0, 1]);
-const DIR_EPS = 1e-3; // yön dönüşümü için sonlu fark adımı (maske uzayı; legacy ile aynı)
+const DIR_EPS = 1e-3; // yön dönüşümü için sonlu fark adımı (maske uzayı; legacy ile aynı; bodyView.js ile aynı değer)
 const BODY_RENDER_ORDER = -1000; // gövde quad'ı her düğüm grubunun altında (Group.renderOrder = sıra ≥ 0)
 const BUILTIN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/; // uygulama içi varlık adı: yol/URL yok
 const BUILTIN_DIR = Object.freeze({ texture: 'textures', gltf: 'models' });
 
 // --- Saf mantık ------------------------------------------------------------------------------------
 
-/** H·(x, y, 1) → out {x, y, w}. w ≤ 0 ise nokta "arkada" (geçersiz). (legacy calib/homography.js applyH ile aynı) */
-export function applyHomography(H, x, y, out = { x: 0, y: 0, w: 1 }) {
-  const w = H[6] * x + H[7] * y + H[8];
-  out.w = w;
-  out.x = (H[0] * x + H[1] * y + H[2]) / w;
-  out.y = (H[3] * x + H[4] * y + H[5]) / w;
-  return out;
-}
-
-/**
- * Maske uzayı (u sağa, v aşağı) → projektör dünyası (H⁻¹ ile; dikey [-1, 1] y yukarı, yatay [-outAspect, outAspect]).
- * @returns {boolean} nokta projektörün önünde mi (w > 0)
- */
-export function maskToWorldPoint(Hinv, outAspect, u, v, out, scratch = { x: 0, y: 0, w: 1 }) {
-  applyHomography(Hinv, u, v, scratch);
-  if (!(scratch.w > 0)) return false;
-  out.x = (2 * scratch.x - 1) * outAspect;
-  out.y = 1 - 2 * scratch.y;
-  return true;
-}
-
-/** (u, v) maske uv'si kamera uzayı elipsinin (1 + margin) katı içinde mi? rx en-boy düzeltilmiş (kare yüksekliği birimi). */
-export function ellipseContains(e, u, v, aspect, margin = 0) {
-  if (!e || !(e.rx > 0) || !(e.ry > 0)) return false;
-  const dx = ((u - e.cx) * aspect) / e.rx;
-  const dy = (v - e.cy) / e.ry;
-  const k = 1 + margin;
-  return dx * dx + dy * dy < k * k;
-}
-
 /** Bayat vision: hiç kare yoksa (null) bayat sayılmaz (kamera hiç başlamadı; maske de boş). */
 export function isStale(now, lastAt, staleMs) {
   return typeof lastAt === 'number' && Number.isFinite(lastAt) && now - lastAt > staleMs;
-}
-
-/**
- * Noktayı dışa normal boyunca tam çözünürlüklü maskede yürüterek silüet sınırına taşır (+ outsetPx kadar dışarı).
- * n: en-boy düzeltilmiş birim normal (dist.outward). Sınır bulunamazsa false. (legacy snapToEdge ile aynı)
- */
-export function snapToEdgeOnMask(mask, thr, u, v, n, aspect, outsetPx, maxPx, out) {
-  const mw = mask.width;
-  const mh = mask.height;
-  const cpu = mask.cpu;
-  const du = n.x / (mh * aspect);
-  const dv = n.y / mh; // 1 maske pikseli
-  for (let k = 0; k <= maxPx; k++) {
-    const x = Math.floor((u + du * k) * mw);
-    const y = Math.floor((v + dv * k) * mh);
-    if (x < 0 || y < 0 || x >= mw || y >= mh) return false; // kadraj kenarı: gerçek sınır değil
-    if (cpu[y * mw + x] <= thr) {
-      const t = Math.max(0, k - 0.5 + outsetPx); // k: ilk dış piksel → sınır ≈ k - 0.5
-      out.u = u + du * t;
-      out.v = v + dv * t;
-      return true;
-    }
-  }
-  return false;
 }
 
 // --- Boş kaynaklar (kamera/vision bağlanmadan) --------------------------------------------------------
@@ -106,58 +71,6 @@ function emptyDist() {
       out.x = 0;
       out.y = 0;
       return out;
-    },
-  };
-}
-
-// --- GPU dokusu (R8) --------------------------------------------------------------------------------
-
-function makeR8(data, w, h) {
-  const tex = new THREE.DataTexture(data, w, h, THREE.RedFormat, THREE.UnsignedByteType);
-  tex.minFilter = THREE.LinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.generateMipmaps = false;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/** Boyut/veri dizisi değişince yeni doku (eskisi gecikmeli bırakılır), aynı dizide sürüm değişince needsUpdate. */
-function createField(schedule, delayMs) {
-  let tex = makeR8(new Uint8Array(1), 1, 1);
-  let version = null;
-  const pending = new Map(); // zamanlayıcı → bırakılmayı bekleyen eski doku
-  return {
-    get texture() {
-      return tex;
-    },
-    /** @returns {boolean} doku nesnesi değişti mi (texture düğümünün .value'su güncellenmeli) */
-    sync(w, h, data, ver) {
-      const img = tex.image;
-      if (data !== img.data || w !== img.width || h !== img.height) {
-        const old = tex;
-        tex = makeR8(data, w, h);
-        version = ver;
-        const t = schedule(() => {
-          pending.delete(t);
-          old.dispose();
-        }, delayMs);
-        pending.set(t, old);
-        return true;
-      }
-      if (ver !== version) {
-        version = ver;
-        tex.needsUpdate = true;
-      }
-      return false;
-    },
-    /** Bekleyen zamanlayıcılar iptal edilir; bekleyen eski dokular ve geçerli doku hemen bırakılır. */
-    dispose(cancel) {
-      for (const [t, old] of pending) {
-        cancel(t);
-        old.dispose();
-      }
-      pending.clear();
-      tex.dispose();
     },
   };
 }
@@ -212,7 +125,8 @@ async function loadBuiltinTextureDefault(url, repeat) {
  * @param {object} [o.inputs] { camAspect, faceEllipse, lastFrameAt }
  * @param {(level: string, msg: string) => void} [o.notify] kullanıcıya uyarı (bayat vision: tek)
  * @param {() => number} [o.clock] ms saati (inputs.lastFrameAt ile aynı saat)
- * @param {object} [o.loaders] { perlin(url), texture(url, repeat), gltf(url), schedule, cancel } (testte/entegrasyonda enjekte)
+ * @param {object} [o.loaders] { perlin(url), texture(url, repeat), gltf(url), schedule, cancel, rasterize(img, cfg), buildField(rgba, config, {thr}) } (testte/entegrasyonda enjekte)
+ * @param {{ acquire: Function } | null} [o.assets] varlık kirası (render/assets.js `acquire`): görsel kaynaklı beden maskesi için; yoksa görsel kaynak 'missing'
  * @param {string} [o.baseUrl] varlık taban adresi (varsayılan BASE_URL)
  */
 export function createBody({
@@ -225,6 +139,7 @@ export function createBody({
   notify = (level, msg) => console.warn(msg),
   clock = () => performance.now(),
   loaders = {},
+  assets = null,
   baseUrl,
 }) {
   let mask = maskIn ?? emptyMask();
@@ -243,7 +158,8 @@ export function createBody({
   let stale = false;
   let staleWarned = false;
   let nodes = []; // { id, light, opacity } (açık beden düğümleri)
-  let lights = []; // light'ı olanlar (derleme anahtarı)
+  let lights = []; // light'ı olanlar (derleme anahtarı): { id, light, opacity, view }
+  const views = new Map(); // düğüm kimliği → bodyView
   let distVersion = -1;
   let distThr = NaN;
   let distGen = 0; // dist.update sayısı: uzaklık dokuları her güncellemede yeniden yüklenir
@@ -311,7 +227,7 @@ export function createBody({
   }
 
   function sameLights(a, b) {
-    return a.length === b.length && a.every((l, i) => l.id === b[i].id && l.light === b[i].light);
+    return a.length === b.length && a.every((l, i) => l.id === b[i].id && l.light === b[i].light && l.view === b[i].view);
   }
 
   function rebuildQuad() {
@@ -323,12 +239,13 @@ export function createBody({
       return;
     }
     ensureQuad();
+    // Her ışık kendi görünümünün kapsamı ve kapısıyla çarpılır; görünümü olmayan (viewFor çağrılmamış) paylaşımlı kamerayı kullanır.
     let sum = null;
     for (const l of lights) {
-      const t = l.light.mul(l.opacity);
+      const t = l.light.mul(l.opacity).mul(l.view ? l.view.inside : inside).mul(l.view ? l.view.gain : U.gain);
       sum = sum ? sum.add(t) : t;
     }
-    material.colorNode = sum.mul(inside).mul(U.gain);
+    material.colorNode = sum;
     material.needsUpdate = true;
     rebuilds++;
     if (!attached) {
@@ -410,57 +327,8 @@ export function createBody({
   // ---- Operatöre salt okunur görünümler: ham Mask/DistanceField örneği (update, setFrozen, fillTestMask, emaAlpha ...)
   // verilmez; yalnız okuma alanları ve örnekleme işlevleri. Getter'lar kaynak değişse/yeniden boyutlansa da güncel kalır.
   // (Float32Array/Uint8Array içerikleri JS'te dondurulamaz: dizileri yazmamak sözleşmedir, ADR-0021 §3.)
-  const bboxView = Object.freeze({
-    get empty() {
-      return mask.bbox.empty;
-    },
-    get x0() {
-      return mask.bbox.x0;
-    },
-    get y0() {
-      return mask.bbox.y0;
-    },
-    get x1() {
-      return mask.bbox.x1;
-    },
-    get y1() {
-      return mask.bbox.y1;
-    },
-  });
-  const storeView = Object.freeze({
-    get width() {
-      return mask.width;
-    },
-    get height() {
-      return mask.height;
-    },
-    get cpu() {
-      return mask.cpu;
-    },
-    get version() {
-      return mask.version;
-    },
-    get hasMask() {
-      return mask.hasMask;
-    },
-    bbox: bboxView,
-  });
-  const distView = Object.freeze({
-    get width() {
-      return dist.width;
-    },
-    get height() {
-      return dist.height;
-    },
-    get dist() {
-      return dist.dist;
-    },
-    get scale() {
-      return dist.scale;
-    },
-    sample: (u, v) => dist.sample(u, v),
-    outward: (u, v, aspect, out) => dist.outward(u, v, aspect, out),
-  });
+  const storeView = makeStoreView(() => mask);
+  const distView = makeDistView(() => dist);
 
   // ---- ctx.body (operatöre; donmuş; getter'lar kaynak değişse de güncel kalır)
   const ctx = Object.freeze({
@@ -478,6 +346,80 @@ export function createBody({
     camAspectValue: camAspectValue,
     outAspect: () => outAspect,
   });
+
+  // ---- Kamera kaynağı + düğüm başına görünümler (bodyView.js)
+  // Kamera alanları (mask/dist dokuları, H) body.update'te güncellenir; kameraya bağlı görünümler her karede bunları kendi
+  // uniform/doku düğümlerine atar (`view.sync()`). Görünümler doku sahibi değildir (kamera dokuları paylaşılır).
+  const cameraSource = Object.freeze({
+    kind: 'camera',
+    mask: () => mask,
+    dist: () => dist,
+    H: () => calibration.Heff ?? IDENTITY,
+    Hinv,
+    aspect: camAspectValue,
+    faceEllipse: () => inputs.faceEllipse?.() ?? null,
+    textures: () => ({ mask: maskField.texture, dist: distField.texture, distOut: distOutField.texture }),
+  });
+
+  /** Bayat kamera yalnız kamera kaynaklı görünümü kapatır (kurulum/bağlama anında da uygulanır: ilk karede bayat ışık yok). */
+  const gainFor = (v) => (v.source.kind === 'camera' && stale ? 0 : 1);
+
+  /** Düğümün görünümü (yoksa kameraya bağlı olarak kurulur; aynı kimlik aynı görünümü verir). */
+  function viewFor(nodeId) {
+    let v = views.get(nodeId);
+    if (!v || v.disposed) {
+      v = createBodyView({
+        id: nodeId,
+        shared: { maskLo: U.maskLo, maskHi: U.maskHi },
+        defaultAspect,
+        spawnMargin: vision.spawnMargin,
+        outAspect: () => outAspect,
+        perlin: () => perlin,
+        source: cameraSource,
+      });
+      views.set(nodeId, v);
+      v.gain.value = gainFor(v);
+    }
+    return v;
+  }
+  // Görsel kaynakları (bodySources.js): görsel düğümü başına bir kaynak, çok görünüm paylaşır; bırakma gecikmeli.
+  const sources = createBodySources({
+    config,
+    assets,
+    outAspect: () => outAspect,
+    notify,
+    schedule,
+    cancel,
+    ...(loaders.rasterize ? { rasterize: loaders.rasterize } : {}),
+    ...(loaders.buildField ? { build: loaders.buildField } : {}),
+  });
+
+  /**
+   * Görünümü kaynağa bağlar: görsel (`{ kind: 'image', ... }`) ya da kamera (`null`). Yalnız doku/uniform ataması (derleme yok).
+   * Görsel kaynak hazır değilken ('loading' | 'missing') boş maske verir; kameraya DÖNÜLMEZ.
+   */
+  function applySource(nodeId, spec) {
+    if (spec && spec.kind === 'image') {
+      const v = viewFor(nodeId);
+      v.bind(sources.use(nodeId, spec));
+      v.gain.value = gainFor(v);
+      return;
+    }
+    const v = views.get(nodeId);
+    if (!v || v.disposed) return;
+    sources.drop(nodeId);
+    v.bind(cameraSource);
+    v.gain.value = gainFor(v);
+  }
+
+  /** Düğüm kalkınca (köprü): görünüm bırakılır. Gövde quad'ı bir sonraki setNodes'ta (listede yok) yeniden derlenir. */
+  function releaseView(nodeId) {
+    sources.drop(nodeId);
+    const v = views.get(nodeId);
+    if (!v) return;
+    views.delete(nodeId);
+    v.dispose();
+  }
 
   // ---- Kare
   function setHomography() {
@@ -523,8 +465,19 @@ export function createBody({
   }
 
   return {
-    /** Operatöre verilen ctx.body (donmuş). Köprü yalnız `needs: ['body']` düğümlerine verir. */
+    /** Paylaşımlı kamera ctx.body (donmuş): görünümü olmayan çağıranlar ve testler için. Köprü düğümlere `viewFor(id).ctx` verir. */
     ctx,
+    /** Düğüm başına görünüm: `{ id, ctx, inside, gain, maskTex, distTex, distOutTex, bind(source), sync(), source, dispose() }`. */
+    viewFor(nodeId) {
+      return viewFor(nodeId);
+    },
+    releaseView,
+    /** Görünümün kaynak durumu: 'camera' | 'ready' | 'loading' | 'missing' | null (görünüm yok). */
+    sourceStatus(nodeId) {
+      const v = views.get(nodeId);
+      if (!v || v.disposed) return null;
+      return v.source.kind === 'image' ? (sources.status(nodeId) ?? 'missing') : 'camera';
+    },
     /** Operatöre verilen ctx.builtin (donmuş). */
     builtin,
     /** Paylaşılan düğüm yardımcıları (postfx). */
@@ -548,13 +501,23 @@ export function createBody({
     },
 
     /**
-     * Açık beden düğümleri (köprü; her değişimde): `[{ id, light?: Node, opacity: Node }]`, graph sırasıyla.
+     * Açık beden düğümleri (köprü; her değişimde, dönüşüm animasyonunda kare başı da olabilir: ucuz yol):
+     * `[{ id, light?: Node, opacity: Node, source?: ImageSourceSpec | null }]`, graph sırasıyla.
      * `light`'lı kümenin kimliği/sırası değişince gövde quad'ı yeniden derlenir; yalnız opaklık değişimi derlemez.
+     * `source` (görünümün maske kaynağı; çözümleyici köprüde, T82):
+     *   - `null`: kamera (varsayılan beden); görsel kaynaktan dönülürse görünüm kameraya yeniden bağlanır;
+     *   - `{ kind: 'image', nodeId, assetId, x, y, height, rotation? }`: görsel düğümünün maskesi. `nodeId` kaynak kimliğidir
+     *     (aynı `nodeId` aynı kaynağı paylaşır); `assetId` değişince alan yeniden üretilir; `x, y, height, rotation` (dünya
+     *     birimi/derece) her çağrıda yalnız H/Hinv'i günceller. `assetId` boş/çözülemezse kaynak 'missing' (boş maske,
+     *     kameraya dönülmez, tek uyarı). Görünümü olmayan düğüm için görünüm kurulur;
+     *   - `undefined` (anahtar yok): bağlama değişmez (eski çağıranlar).
+     * Durum: `sourceStatus(id)`.
      */
     setNodes(list) {
       if (disposed) return;
       nodes = list.slice();
-      const next = nodes.filter((n) => n.light).map((n) => ({ id: n.id, light: n.light, opacity: n.opacity }));
+      for (const n of nodes) if (n.source !== undefined) applySource(n.id, n.source);
+      const next = nodes.filter((n) => n.light).map((n) => ({ id: n.id, light: n.light, opacity: n.opacity, view: views.get(n.id) ?? null }));
       if (sameLights(lights, next)) return;
       lights = next;
       rebuildQuad();
@@ -580,6 +543,7 @@ export function createBody({
       const now = clock();
       stale = isStale(now, inputs.lastFrameAt?.() ?? null, vision.staleMs);
       U.gain.value = stale ? 0 : 1;
+      for (const v of views.values()) v.gain.value = gainFor(v);
       if (stale && nodes.length > 0 && !staleWarned) {
         staleWarned = true;
         notify('warn', 'Kamera kareleri kesildi: beden ışığı kapatıldı (kareler dönünce açılır).');
@@ -591,11 +555,12 @@ export function createBody({
       setHomography();
       U.camAspect.value = camAspectValue();
       syncTextures();
+      for (const v of views.values()) v.sync();
     },
 
     /** Teşhis/test: yeniden derleme sayısı, açık düğüm ve ışık sayısı, bayatlık. */
     stats() {
-      return { rebuilds, nodes: nodes.length, lights: lights.length, stale, attached };
+      return { rebuilds, nodes: nodes.length, lights: lights.length, stale, attached, views: views.size, sources: sources.stats() };
     },
 
     /** Test/teşhis: homografi uniform'ları ve opaklık kapısı. */
@@ -612,6 +577,9 @@ export function createBody({
       disposed = true;
       if (attached) program.scene.remove(quad);
       attached = false;
+      for (const v of views.values()) v.dispose();
+      views.clear();
+      sources.dispose();
       quad?.geometry.dispose();
       material?.dispose();
       maskField.dispose(cancel);

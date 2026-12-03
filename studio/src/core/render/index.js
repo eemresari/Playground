@@ -112,6 +112,7 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
     program,
     ...bodySources,
     loaders: { gltf: assets.builtinGltf, ...bodySources.loaders },
+    assets: { acquire: assets.acquire }, // görsel kaynaklı beden maskesi: varlık kirası (F9b-4)
   });
   // Son işlem: ilk gereken karede kurulur (beden düğümü yokken hiç oluşturulmaz)
   let postfx = null;

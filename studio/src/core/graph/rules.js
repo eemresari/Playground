@@ -76,6 +76,46 @@ export function checkAssetParams(params, assetParams, assetOf) {
 }
 
 /**
+ * `accept` değerine göre hedef düğüm kaynak olabilir mi (`maskSource` = manifest beyanı taşır). Hedefin operatörü kayıtlı
+ * değilse (eksik operatörlü düğüm) tür yargılanamaz: başvuru korunur (eksik operatör değişmeden yazılır ilkesi).
+ */
+function acceptsNode(accept, target, entryOf) {
+  const entry = entryOf(target.type);
+  if (!entry) return true;
+  if (accept === 'maskSource') return Boolean(entry.manifest?.maskSource);
+  return false;
+}
+
+/**
+ * Kural 10 (F9b-4): `node` parametresinin değeri '' ya da var olan, `accept`'e uyan (`maskSource` taşıyan), kendisi
+ * olmayan bir düğümün kimliğidir. Komutlar (node.add, node.setParam(s)) ve dosya yüklemesi (checkGraph) kullanır.
+ * @param {object} params  düğüm parametreleri
+ * @param {Readonly<Record<string, string>>} nodeParams  kayıt girdisinin `nodeParams`'ı (anahtar → accept)
+ * @param {string} selfId  parametresi denetlenen düğümün kimliği
+ * @param {(id: string) => object|undefined} nodeOf
+ * @param {(type: string) => object|undefined} entryOf
+ * @returns {{ code: 'node-unknown' | 'node-kind' | 'node-self', message: string, key: string }[]}
+ */
+export function checkNodeParams(params, nodeParams, selfId, nodeOf, entryOf) {
+  const errors = [];
+  for (const key of Object.keys(nodeParams)) {
+    const value = own(params, key);
+    if (typeof value !== 'string' || value === '') continue; // tür/biçim hatası şemanın işi
+    if (value === selfId) {
+      errors.push({ code: 'node-self', message: `"${key}" düğümün kendisine başvuramaz`, key });
+      continue;
+    }
+    const target = nodeOf(value);
+    if (!target) {
+      errors.push({ code: 'node-unknown', message: `düğüm yok: ${value}`, key });
+    } else if (!acceptsNode(nodeParams[key], target, entryOf)) {
+      errors.push({ code: 'node-kind', message: `"${key}" ${nodeParams[key]} olabilen bir düğüm bekliyor, ${value} değil`, key });
+    }
+  }
+  return errors;
+}
+
+/**
  * Sinyal bağımlılık grafiği kenarları: kaynak → hedef, yalnız hedef bir sinyal düğümüyse (nesneler çıkış vermez,
  * döngüye giremez).
  * @param {Iterable<object>} connections
@@ -177,7 +217,8 @@ export function stronglyConnected(adj) {
 
 /**
  * Tam graph bütünlüğü (dosya yüklemesi): yinelenen kimlikler, bağlantı kuralları, çift bağlama, döngü, varlık tablosu
- * (yinelenen kimlik) ve kural 9 (bilinen operatörün `asset` değeri tabloda ve türü uygun).
+ * (yinelenen kimlik), kural 9 (bilinen operatörün `asset` değeri tabloda ve türü uygun) ve kural 10 (`node` değeri
+ * var olan, kaynak olabilen, kendisi olmayan düğüm).
  * Bağlantı kuralları ve çift bağlama dosya sırasıyla denetlenir (komutlarla aynı işlevler; ikinci bağlama hatalıdır).
  * Döngü tek geçişte (Tarjan, O(V + E)): her döngülü bileşen için bir hata, bileşendeki dosya sırasıyla SON bağlantıda
  * (artımlı denetimde döngüyü kapatan bağlantı). Komutlardaki artımlı denetim `createsCycle` ile kalır.
@@ -206,6 +247,13 @@ export function checkGraph(file, entryOf) {
     }
   });
   const nodeOf = (id) => nodes.get(id);
+  file.nodes.forEach((n, i) => {
+    const entry = entryOf(n.type);
+    if (!entry?.nodeParams) return;
+    for (const e of checkNodeParams(n.params, entry.nodeParams, n.id, nodeOf, entryOf)) {
+      errors.push({ code: e.code, message: e.message, path: ['nodes', i, 'params', e.key] });
+    }
+  });
   const seen = new Set();
   const bound = new Set();
   const adj = new Map();

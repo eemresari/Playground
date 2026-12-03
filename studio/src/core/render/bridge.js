@@ -214,7 +214,8 @@ export function createBridge({
       opacity: entry.opacity,
       ...(entry.assets ? { assets: entry.assets.api } : {}),
       ...(Object.keys(wanted).length ? { inputs: Object.freeze(wanted) } : {}),
-      ...(entry.needsBody ? { body: body.ctx, builtin: body.builtin } : {}),
+      // Her beden düğümü kendi görünümünü alır (F9b-4 T78); viewFor'u olmayan (sahte) gövde paylaşımlı ctx'e düşer.
+      ...(entry.needsBody ? { body: typeof body.viewFor === 'function' ? body.viewFor(node.id).ctx : body.ctx, builtin: body.builtin } : {}),
     });
     const create = () => {
       let result;
@@ -264,6 +265,7 @@ export function createBridge({
     entry.outputs = null;
     entry.status = 'removed';
     syncBody();
+    if (entry.needsBody) body.releaseView?.(id); // quad görünümsüz kümeyle yeniden derlendikten sonra
     // Operatör kendi bırakmalarını yaptıktan sonra: kalan varlık başvuruları ve yer tutucular
     if (entry.assets) {
       try {

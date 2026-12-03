@@ -7,8 +7,8 @@ kullanıcı onayıyla checkbox işaretlenir, ölçümler "Notlar" altına yazıl
 var mı bakılır. Uygun olan uygulama içinde denenir, geçerse kütüphane kataloğuna ve (efekt/operatör içeriyorsa)
 uygulamanın efekt kütüphanesine eklenir. `architect` her faz planında "kütüphane adayları" bölümü yazar.
 
-> **Devam noktası (2026-12-03):** F9b-3 main'de. Sıradaki **F9b-4 (görsele efekt, ADR-0027)**. Kapsam disiplini ADR-0026:
-> yalnız "Çekirdek" listesi yapılır, "Sonra" bekler. Token disiplini ADR-0025. Başlatmak için: `/clear` → `/faz F9b-4`.
+> **Devam noktası (2026-12-03):** F9b-4a (motor) main'de. Sıradaki **F9b-4b (Kaynak seçici ve bağlama, T82–T86; ADR-0027)**. Kapsam disiplini ADR-0026:
+> yalnız "Çekirdek" listesi yapılır, "Sonra" bekler. Token disiplini ADR-0025. Başlatmak için: `/clear` → `/faz F9b-4b`.
 
 ---
 
@@ -256,6 +256,12 @@ Kullanıcı kararı 2026-12-02: önce F9 kapanır, sonra sırayla. UI mevcut tas
       (yedi nesne operatörü); taşıma/boyutlandırma `node.setParams` + aynı `coalesceKey` = tek geri al; bırakma noktası `node.add.params`. **ADR-0029 (Kabul).** İki alt kapı: **F9b-3a** (görünüm,
       çerçeve/ızgara, seçme, taşıma; T59–T69) → **F9b-3b** (köşe tutamaçlarıyla boyutlandırma, bırakılan noktaya yerleşme; T70–T75). Yeni bağımlılık yok, Electron'a dokunulmaz. Dosya bırakma konumu, Esc iptali, ızgaraya yapışma Sonra.
 - [ ] **F9b-4 Görsele efekt (ADR-0027):** beden efektlerinde "Kaynak" seçici: Kamera bedeni ya da sahnedeki görsel.
+      **Plan (2026-12-03):** `docs/phases/F9b4-plan.md` (T76–T86, K152–K179, E149–E156). Yeni `node` parametre türü (`accept:'maskSource'`, `''` = Kamera bedeni; kural 10, `node.remove` aynı reçetede başvuruyu temizler, geri al tutarlı);
+      görsel alfa (yoksa parlaklık) maskesi + uzaklık alanı mevcut `Mask`/`DistanceField` ile CPU'da bir kez (en uzun kenar 512'ye küçültülür), maske uzayı görselin `x/y/height/rotation`'ından homografi; her beden efekti düğümü kendi `ctx.body` görünümünü alır
+      (kaynak değişince derleme/yeniden kurulum yok, kamera çıktısı bayt aynı); `source` parametresi yalnız `_legacy/bridge.js`'te (5 efekt); Inspector'da mevcut select deseni (yeni tasarım yok). Yeni bağımlılık ve yeni ADR yok, Electron'a dokunulmaz, video yok.
+      İki alt kapı: **F9b-4a "Motor"** (T76–T81) → **F9b-4b "Seçici ve bağlama"** (T82–T86).
+  - [x] **F9b-4a Motor** (T76–T81, 2026-12-03 onaylandı)
+  - [ ] **F9b-4b Seçici ve bağlama** (T82–T86)
 - **Sonra:** F10 kütüphane genişletme (GitHub'dan lisansı uygun shader/efekt kaynakları, lib-scout + lisans taraması,
   ISF/GLSL içe aktarma ile birlikte değerlendirilir).
 
@@ -338,6 +344,12 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
   bırakma alanı 178 → 82 px). ADR-0020 içi uygulama ayrıntıları teyitli (rapor). Açık: Windows (H.264, rename/antivirüs,
   paketli `varlik://`/Draco, Explorer bırakma, 1–2 GB), model ışığı beğenisi, E85 bir kez "Execution context was
   destroyed" (kaynak eşzamanlı değişirken; kapıda geçti), depo çöp toplaması ve "varlıklarla dışa aktar" ayrı iş.
+- _F9b-4a (2026-12-03, onaylandı):_ Plan `docs/phases/F9b4-plan.md` T76–T81. `node` param türü (kural 10, `node.remove` cascade, eksik operatöre başvuru korunur),
+  `bodyImage.js` (alfa/parlaklık maskesi, `imageHomography` + `valid`), `bodyView.js`/`bodyFields.js` (düğüm başına `ctx.body`), `bodySources.js` (görsel kaynak kira/önbellek).
+  Görünen değişiklik yok. Birim 1942/1942. e2e Chromium 145 geçti / 1 düştü / 2 skip (E89 gommage flaky: 8959,6 > 8154,3; main'de de 5'te 3 düşüyor; düzeltme sonrası
+  `body-effects.spec` 10/10). FPS 60. 512² maske üretimi ~2 ms (Node, sahte tuval; tarayıcı ölçümü 4b E155). İnceleme: kritik/orta yok; 3 düşük bulgu 1 turda düzeltildi
+  (bayat kamerada yeni görünüm gain 0, geçersiz dönüşümde ışık 0, eksik operatöre başvuru korunur). 4b'ye açık: gerçek görsel piksel okuma (tarayıcı/Electron protokolü),
+  `assetId` değişiminde kısa boş maske, ilk yüklemede `missing` olan kaynağın yeniden denenmesi, görsel-yalnız sahnede haloK=1 piksel kontrolü.
 - _F9b-3 (2026-12-03, onaylandı):_ Plan `docs/phases/F9b3-plan.md` (T59–T75, K121–K151, E137–E148), iki alt kapı (3a görünüm/seçme/taşıma,
   3b köşe tutamacı boyutlandırma + bırakma noktası), ADR-0029. 3b: birim 1859/1859; e2e Chromium tam koşu 145 geçti / 2 skip / 1 düştü
   (E89 gommage parçacık sayısı 8628,6 > izin 8154,3; tek başına geçti, flaky, 3b'den bağımsız), `edit.spec` son kodla 12/12. Boyut sürüklemesi
