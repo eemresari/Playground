@@ -99,7 +99,8 @@ describe('T7b gommage: şema ve config', () => {
 
   it('varsayılanlar eski config ile birebir (K21): görünen her anahtar eşit, gizli olanlar yalnız panelde olmayanlar', () => {
     const all = leaves(gommageConfig);
-    const defaults = paramDefaults(gommage);
+    const { source, ...defaults } = paramDefaults(gommage); // `source` (F9b-4, K166) eski config'te yok
+    expect(source).toBe('');
     const keys = Object.keys(defaults);
     for (const k of keys) expect(defaults[k], k).toEqual(all[k]);
     expect(keys.length + hiddenKeys.length).toBe(Object.keys(all).length);

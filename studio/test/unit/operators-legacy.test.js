@@ -9,6 +9,11 @@ import { config } from '../../src/config.js';
 import { fromLegacyEffect, legacyParams, buildLegacyContext } from '../../src/operators/_legacy/bridge.js';
 import glow from '../../src/operators/silhouetteGlow/index.js';
 import legacyGlow from '../../src/operators/silhouetteGlow/effect.js';
+import image from '../../src/operators/image/index.js';
+import cyberScan from '../../src/operators/cyberScan/index.js';
+import hologram from '../../src/operators/hologram/index.js';
+import neonGlitch from '../../src/operators/neonGlitch/index.js';
+import gommage from '../../src/operators/gommage/index.js';
 import { glowConfig, ranges as glowRanges } from '../../src/operators/silhouetteGlow/config.js';
 
 const vopts = (folder) => ({ folder, reservedKeys: reservedParamKeys, keyPattern: config.project.paramKeyPattern });
@@ -59,8 +64,10 @@ describe('T7a fromLegacyEffect: şema', () => {
   });
 
   it('varsayılanlar eski config ile birebir (K21)', () => {
-    expect(paramDefaults(glow)).toEqual(glowConfig);
-    expect(Object.keys(glow.params).sort()).toEqual(Object.keys(glowConfig).sort());
+    const { source, ...rest } = paramDefaults(glow); // `source` (K166) eski config'te yok
+    expect(source).toBe('');
+    expect(rest).toEqual(glowConfig);
+    expect(Object.keys(glow.params).filter((k) => k !== 'source').sort()).toEqual(Object.keys(glowConfig).sort());
   });
 
   it('aralık/adım eski basic kontrollerinden ve ranges\'ten; group temel/gelismis', () => {
@@ -181,5 +188,44 @@ describe('T7a silhouetteGlow build/update/dispose', () => {
   it('effect.js eski efektle aynı kimlik ve varsayılanı taşır', () => {
     expect(legacyGlow.id).toBe(glow.id);
     expect(legacyGlow.defaults()).toEqual(glowConfig);
+  });
+});
+
+describe('K166 beden efektlerinde source (node) parametresi', () => {
+  const efektler = { silhouetteGlow: glow, cyberScan, hologram, neonGlitch, gommage };
+
+  it('5 efektte source ilk anahtar; node/maskSource/Kaynak/temel; default yok; manifest geçerli', () => {
+    for (const [id, m] of Object.entries(efektler)) {
+      expect(Object.keys(m.params)[0], id).toBe('source');
+      expect(m.params.source, id).toEqual({ type: 'node', accept: 'maskSource', label: 'Kaynak', group: 'temel' });
+      expect(Object.hasOwn(m.params.source, 'default'), id).toBe(false);
+      expect(paramDefaults(m).source, id).toBe('');
+      expect(validateManifest(m, vopts(id)), id).toEqual([]);
+    }
+  });
+
+  it('setParams source\'u legacy params\'a yazmaz, applyParams\'ı yine çağırır, yeniden kurmaz', () => {
+    const live = { v: 1 };
+    let applied = 0;
+    let created = 0;
+    const fx = fromLegacyEffect({
+      id: 'k', name: 'K', description: 'd', defaults: () => ({ v: 1 }), ranges: { v: [0, 2, 0.1] }, basic: [], advanced: [],
+      create: () => { created++; return { params: live, objects: [], applyParams() { applied++; } }; },
+    });
+    expect(Object.keys(fx.params)).toEqual(['source', 'v']);
+    const inst = fx.create(makeCtx());
+    inst.setParams({ source: 'img1', v: 2 }, new Set(['source', 'v']));
+    expect(live).toEqual({ v: 2 });
+    inst.setParams({ source: 'img2', v: 2 }, new Set(['source']));
+    expect(live).toEqual({ v: 2 });
+    expect(Object.hasOwn(live, 'source')).toBe(false);
+    expect(created).toBe(1);
+    expect(applied).toBe(2);
+  });
+
+  it('image manifesti maskSource taşır ve geçerli', () => {
+    expect(image.maskSource).toEqual({ asset: 'src' });
+    expect(image.params.src.type).toBe('asset');
+    expect(validateManifest(image, vopts('image'))).toEqual([]);
   });
 });

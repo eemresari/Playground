@@ -11,6 +11,8 @@
 //   inputs.audio: ses sağlayıcısı (core/inputs/audio.js: useMic, useFile, stop, status, source, error, subscribe).
 //   assetsView: varlık durumu (render köprüsü; { status(nodeId), revision }, F6b S5) · importer: içe aktarma denetleyicisi
 //   (ui/import.js createImportController; `asset` satırındaki "Dosya seç…"). İkisi de isteğe bağlı; main.js sarmalayıcıyla verir.
+//   bodySources: beden kaynağı durumu (F9b-4b; { status(efektDüğümKimliği) → 'camera'|'ready'|'loading'|'missing'|null }); `node`
+//   satırında 'missing' iken satır data-status="missing" + ipucu gösterir. İsteğe bağlı (yoksa durum gösterilmez).
 // Graph'a yalnız store.dispatch ile yazar (geri al): kaydırıcı sürüklemesi ve metin düzenleme oturumu tek adım
 // (coalesceKey `param:<id>:<anahtar>:<oturum>`). Stil T1'de (src/ui/styles); burada yalnız sınıf adı + ARIA.
 import { el } from '../dom.js';
@@ -18,6 +20,7 @@ import { createControl, createSegmented, createToggle } from '../controls/index.
 import { createBindMenu } from '../bind/menu.js';
 import { chipLabel, connectionFor, describeMap, isBindable, needsAudio, outputLevel, signalColorOf, sourceLabel } from '../bind/model.js';
 import { formatValue, uiSettings } from '../params.js';
+import { groupParamKeys, nodeRefModel } from '../controls/noderef.js';
 import { createVisionInspector } from './vision-inspector.js';
 
 const own = (obj, key) => (obj != null && typeof key === 'string' && Object.hasOwn(obj, key) ? obj[key] : undefined);
@@ -41,12 +44,13 @@ const AUDIO_SOURCE_NAME = { none: 'kaynak yok', mic: 'Mikrofon', file: 'Dosya' }
  * @param {{ tick(fn: Function): (() => void) | void }} [o.ui] T2 UI saati
  * @param {{ audio?: object }} [o.inputs]
  * @param {{ status(nodeId: string): object|null, readonly revision: number }} [o.assetsView]
+ * @param {{ status(effectNodeId: string): string|null, readonly revision?: number }} [o.bodySources] F9b-4b: `node` satırı durumu
  * @param {object} [o.importer] createImportController sonucu
  * @param {{ trigger?(id: string): unknown, reset?(id: string): unknown, canTrigger?(id: string): boolean, canReset?(id: string): boolean }} [o.commands]
  *   F8b2: Tetikle/Sıfırla düğmeleri (canTrigger/canReset desteği ve durumu söyler; tıklama history'ye yazmaz)
  * @param {object} [o.visionModel] F8b1: katman seçiliyken düğüm yerine katman ayarı gösterilir (vision-inspector.js)
  */
-export function createInspectorPanel({ store, selection, signals = null, config, platform = null, ui = null, inputs = {}, assetsView = null, importer = null, visionModel = null, commands = null }) {
+export function createInspectorPanel({ store, selection, signals = null, config, platform = null, ui = null, inputs = {}, assetsView = null, bodySources = null, importer = null, visionModel = null, commands = null }) {
   const registry = store.registry;
   const settings = uiSettings(config);
   const audio = inputs?.audio ?? null;
@@ -86,16 +90,8 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     );
   }
 
-  /** Parametre anahtarları gruplara: temel (önce opacity, sonra manifest sırası) ve gelişmiş. */
-  function groupKeys(entry) {
-    const keys = [...entry.keys];
-    const i = keys.indexOf('opacity');
-    if (i > 0) keys.unshift(...keys.splice(i, 1));
-    const basic = [];
-    const advanced = [];
-    for (const k of keys) (entry.specs[k].group === 'gelismis' ? advanced : basic).push(k);
-    return { basic, advanced };
-  }
+  /** Parametre anahtarları gruplara: temel (önce `node` türü, opacity, manifest sırası) ve gelişmiş. */
+  const groupKeys = (entry) => groupParamKeys(entry.keys, entry.specs);
 
   function buildParamRow(node, key, spec) {
     const label = spec.label ?? key;
@@ -120,7 +116,38 @@ export function createInspectorPanel({ store, selection, signals = null, config,
       el('span', { className: 'lab', textContent: label }),
       el('div', { className: 'st-param-control' }, control.element),
     );
-    return { key, spec, label, control, element, bindline: null, bindSig: null, conn: null, meter: null, meterW: '' };
+    return { key, spec, label, control, element, bindline: null, bindSig: null, conn: null, meter: null, meterW: '', hintEl: null, status: undefined };
+  }
+
+  /**
+   * `node` satırı (F9b-4b): aday listesi (store durumundan), değer, K169 durumu (`data-status`) ve ipucu. Hepsi
+   * idempotent: aday imzası ve durum değişmedikçe DOM'a yazılmaz.
+   */
+  function syncNodeRef(state, node, row) {
+    const m = nodeRefModel({
+      state,
+      entryOf: (type) => registry.entry(type),
+      selfId: node.id,
+      accept: row.spec.accept,
+      value: node.params[row.key],
+      status: bodySources?.status?.(node.id) ?? null,
+    });
+    row.control.setOptions(m.candidates);
+    row.control.set(node.params[row.key]);
+    row.status = m.status;
+    if (m.status) {
+      if (row.element.dataset.status !== m.status) row.element.dataset.status = m.status;
+    } else delete row.element.dataset.status;
+    if (m.hint) {
+      if (!row.hintEl) {
+        row.hintEl = el('p', { className: 'st-hint', role: 'note' });
+        row.element.append(row.hintEl);
+      }
+      if (row.hintEl.textContent !== m.hint) row.hintEl.textContent = m.hint;
+    } else if (row.hintEl) {
+      row.hintEl.remove();
+      row.hintEl = null;
+    }
   }
 
   /** Bağ satırı imzası: değişmedikçe satır yeniden kurulmaz. */
@@ -362,7 +389,10 @@ export function createInspectorPanel({ store, selection, signals = null, config,
         parts.audio?.dispose();
       },
     };
-    for (const row of rows.values()) renderBindline(state, node, row);
+    for (const row of rows.values()) {
+      renderBindline(state, node, row);
+      if (row.spec.type === 'node') syncNodeRef(state, node, row);
+    }
     syncAssets(state, true);
     tick();
   }
@@ -405,6 +435,10 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     view.enabled.set(node.enabled);
     for (const row of view.rows.values()) {
       if (row.spec.type === 'asset') continue; // varlık satırı syncAssets'te (tablo + durum + ilerleme birlikte)
+      if (row.spec.type === 'node') {
+        syncNodeRef(state, node, row);
+        continue;
+      }
       row.control.set(node.params[row.key]);
       renderBindline(state, node, row);
     }
@@ -445,6 +479,15 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     }
     view.actions?.sync();
     syncAssets(store.state);
+    if (bodySources?.status) {
+      // beden kaynağı durumu (ucuz arama): yalnız değişince satır eşitlenir
+      const st = bodySources.status(view.id) ?? null;
+      for (const row of view.rows.values()) {
+        if (row.spec.type !== 'node' || row.status === st) continue;
+        const node = own(store.state.nodes, view.id);
+        if (node) syncNodeRef(store.state, node, row);
+      }
+    }
     if (!signals) return;
     let resolved = null;
     let resolvedRead = false;

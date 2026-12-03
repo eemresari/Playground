@@ -76,8 +76,10 @@ describe.each(CASES)('T7c %s', (id, m, cfg, ranges) => {
   it('varsayılanlar eski config ile birebir (K21); yalnız haloRing panelde yok', () => {
     const expected = flat(cfg);
     delete expected.haloRing;
-    expect(paramDefaults(m)).toEqual(expected);
-    expect(Object.keys(m.params).sort()).toEqual(Object.keys(expected).sort());
+    const { source, ...defaults } = paramDefaults(m); // `source` (F9b-4, K166) eski config'te yok
+    expect(source).toBe('');
+    expect(defaults).toEqual(expected);
+    expect(Object.keys(m.params).filter((k) => k !== 'source').sort()).toEqual(Object.keys(expected).sort());
   });
 
   it('eski ranges aralıkları şemaya taşınır', () => {

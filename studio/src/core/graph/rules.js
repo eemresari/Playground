@@ -79,7 +79,7 @@ export function checkAssetParams(params, assetParams, assetOf) {
  * `accept` değerine göre hedef düğüm kaynak olabilir mi (`maskSource` = manifest beyanı taşır). Hedefin operatörü kayıtlı
  * değilse (eksik operatörlü düğüm) tür yargılanamaz: başvuru korunur (eksik operatör değişmeden yazılır ilkesi).
  */
-function acceptsNode(accept, target, entryOf) {
+export function acceptsNode(accept, target, entryOf) {
   const entry = entryOf(target.type);
   if (!entry) return true;
   if (accept === 'maskSource') return Boolean(entry.manifest?.maskSource);
