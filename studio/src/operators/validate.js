@@ -3,12 +3,16 @@
 // (varsayılan anahtar deseni ve ayrılmış anahtarlar registry.js'ten, config.js'ten, verilir).
 // `asset` türü (ADR-0020 §7): `accept` varlık türlerinden biri (config `assets.kinds`), `default` YAZILMAZ (her zaman
 // ''), `bindable` yok sayılır (bağlanamaz).
+// `node` türü (F9b-4): `accept: 'maskSource'`, `default` YAZILMAZ (her zaman '' = Kamera bedeni), bağlanamaz.
+// `maskSource: { asset }` beyanı: bu nesne başka düğümlerin beden maskesi kaynağı olabilir; `asset` aynı manifestteki
+// `accept: 'image'` varlık parametresidir ve `edit` (`pos` + `size.h`) şarttır.
 import { config } from '../config.js';
 
 export const KINDS = ['object', 'signal', 'operator'];
 export const NEEDS = ['body', 'camera', 'audio', 'hand', 'pose'];
 export const GROUPS = ['temel', 'gelismis'];
-const PARAM_TYPES = ['number', 'bool', 'color', 'enum', 'text', 'asset'];
+const PARAM_TYPES = ['number', 'bool', 'color', 'enum', 'text', 'asset', 'node'];
+export const NODE_ACCEPTS = ['maskSource'];
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const FALLBACK_KEY_PATTERN = '^[a-z][A-Za-z0-9_.]*$';
 
@@ -73,6 +77,10 @@ function validateParam(spec, where, assetKinds) {
       if (!assetKinds.includes(spec.accept)) errs.push(`${where}: accept ${assetKinds.join('|')} olmalı`);
       if (Object.hasOwn(spec, 'default')) errs.push(`${where}: asset için default yazılmaz (her zaman '')`);
       break;
+    case 'node':
+      if (!NODE_ACCEPTS.includes(spec.accept)) errs.push(`${where}: accept ${NODE_ACCEPTS.join('|')} olmalı`);
+      if (Object.hasOwn(spec, 'default')) errs.push(`${where}: node için default yazılmaz (her zaman '')`);
+      break;
   }
   return errs;
 }
@@ -105,6 +113,29 @@ function validateEdit(edit, params) {
     if (keys.length === 0 || keys.some((k) => !SIZE_KEYS.includes(k))) errs.push('edit.size { w?, h? } | { h } | { s } | { w } olmalı');
     else if (keys.includes('s') && keys.length > 1) errs.push('edit.size.s tek başına olmalı (w/h ile karışmaz)');
     else for (const k of keys) need(edit.size[k], `size.${k}`);
+  }
+  return errs;
+}
+
+/**
+ * `maskSource` beyanı (F9b-4): `{ asset }`; `asset` manifestte var olan `accept: 'image'` varlık parametresi; `edit` beyanı
+ * `pos` (iki anahtar) ve `size.h` taşımalı (görselin dünya dönüşümü bu iki beyandan okunur). Yoksa çağrılmaz.
+ * @param {unknown} maskSource
+ * @param {unknown} params
+ * @param {unknown} edit
+ * @returns {string[]}
+ */
+function validateMaskSource(maskSource, params, edit) {
+  if (!isObj(maskSource)) return ['maskSource nesne olmalı'];
+  const errs = [];
+  for (const k of Object.keys(maskSource)) if (k !== 'asset') errs.push(`maskSource.${k}: bilinmeyen alan`);
+  const a = maskSource.asset;
+  const spec = isStr(a) && isObj(params) && Object.hasOwn(params, a) ? params[a] : undefined;
+  if (!isObj(spec) || spec.type !== 'asset' || spec.accept !== 'image') {
+    errs.push(`maskSource.asset: accept 'image' olan bir asset parametresi olmalı (${String(a)})`);
+  }
+  if (!isObj(edit) || !Array.isArray(edit.pos) || !isObj(edit.size) || !isStr(edit.size.h)) {
+    errs.push('maskSource için edit (pos ve size.h) gerekli');
   }
   return errs;
 }
@@ -152,6 +183,7 @@ export function validateManifest(manifest, opts = {}) {
   }
 
   if (manifest.edit !== undefined) errs.push(...validateEdit(manifest.edit, manifest.params));
+  if (manifest.maskSource !== undefined) errs.push(...validateMaskSource(manifest.maskSource, manifest.params, manifest.edit));
 
   if (manifest.kind === 'signal') {
     if (!isObj(manifest.outputs) || Object.keys(manifest.outputs).length === 0) errs.push('signal için outputs gerekli');
@@ -175,12 +207,12 @@ export function assertManifest(manifest, opts) {
 }
 
 /**
- * Manifestin varsayılan parametre değerleri (düz nesne, her çağrıda yeni). `asset` için ''.
+ * Manifestin varsayılan parametre değerleri (düz nesne, her çağrıda yeni). `asset` ve `node` için ''.
  * @param {{ params: Object<string, {type: string, default?: any}> }} manifest
  * @returns {Object<string, number|boolean|string>}
  */
 export function paramDefaults(manifest) {
   const out = {};
-  for (const [key, spec] of Object.entries(manifest.params)) out[key] = spec.type === 'asset' ? '' : spec.default;
+  for (const [key, spec] of Object.entries(manifest.params)) out[key] = spec.type === 'asset' || spec.type === 'node' ? '' : spec.default;
   return out;
 }

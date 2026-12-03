@@ -5,20 +5,26 @@
 // bağlanabilirlik buradaki girdiden okunur. Manifestlerin tam denetimi (`validateManifest`) operators/validate.js'te
 // (T5); burada yalnız graph'ın dayandığı en küçük denetim yapılır, bozuk manifest "eksik operatör" sayılır.
 //
+// `node` türü (F9b-4, plan §2.1): değer '' ("Kamera bedeni") ya da başka düğümün kimliği; belirtimde `default` yazılmaz,
+// varsayılan her zaman ''; `accept: 'maskSource'` = hedef düğümün manifesti `maskSource` taşır (kural 10, rules.js).
+// Bağlanamaz.
+//
 // `asset` türü (ADR-0020 §7): değer '' (varlık yok) ya da varlık kimliği (`config.assets.idPattern`); belirtimde
 // `default` yazılmaz, varsayılan her zaman ''. Bağlanamaz (rules.js kural 4 yalnız `number`'a izin verir).
 import * as v from 'valibot';
 import { config as defaultConfig } from '../../config.js';
 
 export const KINDS = ['object', 'signal', 'operator'];
-const PARAM_TYPES = ['number', 'bool', 'color', 'enum', 'text', 'asset'];
+const PARAM_TYPES = ['number', 'bool', 'color', 'enum', 'text', 'asset', 'node'];
+/** `node` parametresinin geçerli `accept` değerleri (hedefin manifest beyanı). */
+export const NODE_ACCEPTS = Object.freeze(['maskSource']);
 export const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 const REGISTRY = Symbol('graph.registry');
 
 const isPlainObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
-/** Parametrenin varsayılan değeri (`asset` için her zaman ''). */
-export const specDefault = (spec) => (spec.type === 'asset' ? '' : spec.default);
+/** Parametrenin varsayılan değeri (`asset` ve `node` için her zaman ''). */
+export const specDefault = (spec) => (spec.type === 'asset' || spec.type === 'node' ? '' : spec.default);
 
 /**
  * ParamSpec → değer şeması. Mesajlar Türkçe ve açık.
@@ -54,6 +60,14 @@ export function paramSchema(spec, config = defaultConfig) {
         v.check((x) => x === '' || re.test(x), 'boş ya da 64 haneli küçük onaltılık varlık kimliği olmalı'),
       );
     }
+    case 'node': {
+      const re = new RegExp(config.project.idPattern);
+      const max = config.project.idMaxLength;
+      return v.pipe(
+        v.string('düğüm kimliği metin olmalı'),
+        v.check((x) => x === '' || (x.length <= max && re.test(x)), 'boş ya da geçerli bir düğüm kimliği olmalı'),
+      );
+    }
     default:
       throw new TypeError(`bilinmeyen parametre türü: ${spec.type}`);
   }
@@ -71,6 +85,7 @@ function manifestProblem(manifest, type, reserved, assetKinds) {
     if (!isPlainObject(spec) || !PARAM_TYPES.includes(spec.type)) return `params.${key}: geçersiz belirtim`;
     if (spec.type === 'enum' && !(Array.isArray(spec.options) && spec.options.length > 0)) return `params.${key}: options yok`;
     if (spec.type === 'asset' && !assetKinds.includes(spec.accept)) return `params.${key}: geçersiz accept: ${spec.accept}`;
+    if (spec.type === 'node' && !NODE_ACCEPTS.includes(spec.accept)) return `params.${key}: geçersiz accept: ${spec.accept}`;
   }
   if (manifest.kind === 'signal' && !isPlainObject(manifest.outputs)) return 'signal için outputs yok';
   return null;
@@ -91,6 +106,8 @@ function buildEntry(manifest, config) {
   const paramSchemas = Object.fromEntries(specEntries.map(([key, spec]) => [key, paramSchema(spec, config)]));
   // `asset` parametreleri (kural 9 ve başvurulan varlık kümesi için): anahtar → accept
   const assetParams = Object.freeze(Object.fromEntries(specEntries.filter(([, spec]) => spec.type === 'asset').map(([key, spec]) => [key, spec.accept])));
+  // `node` parametreleri (kural 10 için): anahtar → accept
+  const nodeParams = Object.freeze(Object.fromEntries(specEntries.filter(([, spec]) => spec.type === 'node').map(([key, spec]) => [key, spec.accept])));
   const outputs = Object.freeze({ ...(manifest.outputs ?? {}) });
   return Object.freeze({
     type: manifest.id,
@@ -102,6 +119,7 @@ function buildEntry(manifest, config) {
     outputs,
     paramSchemas,
     assetParams,
+    nodeParams,
     /** Varsayılan parametreler, belirtim sırasıyla (her çağrıda yeni nesne). */
     defaults: () => Object.fromEntries(specEntries.map(([key, spec]) => [key, specDefault(spec)])),
   });

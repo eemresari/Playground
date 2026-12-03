@@ -3,7 +3,7 @@
 /**
  * Parametre belirtimi. Tek kaynak: şema, varsayılan, Inspector ve bağlanabilirlik bundan okunur.
  * Sayılar operatörün config.js'inden gelir.
- * @typedef {NumberParam | BoolParam | ColorParam | EnumParam | TextParam | AssetParam} ParamSpec
+ * @typedef {NumberParam | BoolParam | ColorParam | EnumParam | TextParam | AssetParam | NodeParam} ParamSpec
  *
  * @typedef {object} NumberParam
  * @property {'number'} type
@@ -37,6 +37,23 @@
  */
 
 /**
+ * Düğüm başvurusu (F9b-4). Değer '' ("Kamera bedeni") ya da başka bir düğümün kimliği. `default` YAZILMAZ (her zaman ''),
+ * bağlanamaz. Kural 10: değer var olan, `accept`'e uyan (`maskSource` = hedef manifesti `maskSource` taşır), kendisi
+ * olmayan düğüm olmalı; hedef silinirse başvuru kendiliğinden '' olur.
+ * @typedef {object} NodeParam
+ * @property {'node'} type
+ * @property {'maskSource'} accept
+ * @property {string} label @property {'temel'|'gelismis'} [group]
+ */
+
+/**
+ * Beden maskesi kaynağı beyanı (F9b-4): nesne, başka düğümlerin `node` (`accept:'maskSource'`) parametresinde seçilebilir.
+ * `asset` = aynı manifestteki `accept:'image'` varlık parametresinin anahtarı; `edit` (`pos`, `size.h`) şarttır.
+ * @typedef {object} MaskSource
+ * @property {string} asset
+ */
+
+/**
  * Operatör tanımı (operators/<id>/index.js default export).
  * `opacity` platformun ortak parametresidir (core config `objectParams`); operatör aynı adı tanımlayamaz.
  * @typedef {object} OperatorManifest
@@ -50,6 +67,7 @@
  * @property {Object<string, ParamSpec>} params   anahtar deseni ^[a-z][A-Za-z0-9_.]*$
  * @property {Object<string, {label: string, min: number, max: number}>} [outputs]   yalnız signal
  * @property {('body'|'camera'|'audio'|'hand'|'pose')[]} [needs]   F7/F8
+ * @property {MaskSource} [maskSource]   bu nesne beden maskesi kaynağı olabilir (F9b-4; `edit` şart)
  * @property {OperatorEdit} [edit]   Düzenle görünümünde sürükle/boyutlandır beyanı (ADR-0029); yoksa nesne yalnız Inspector'dan düzenlenir
  * @property {(ctx: OperatorContext) => (OperatorInstance | Promise<OperatorInstance>)} create
  */

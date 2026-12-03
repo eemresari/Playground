@@ -30,7 +30,11 @@ Anahtarlar düz ve `^[a-z][A-Za-z0-9_.]*$` desenine uyar (iç içe nesne yok; gr
 | `color` | `default: '#rrggbb'`, `label`, `group?` |
 | `enum` | `options: [{ value, label }]`, `default` (seçeneklerden biri), `label`, `group?` |
 | `text` | `default`, `maxLength`, `label`, `group?` |
+| `node` | `accept: 'maskSource'`, `label`, `group?`. `default` yazılmaz (her zaman `''` = "Kamera bedeni"), bağlanamaz. Değer `''` ya da başka bir düğümün kimliği; kural 10 düğümün var olmasını, manifestinde `maskSource` taşımasını ve kendisi olmamasını ister (`node-unknown` / `node-kind` / `node-self`). Hedef silinince başvuru aynı geri al adımında `''` olur; dosya yüklemede geçersiz başvuru `''` + `dangling-ref` uyarısı |
 | `asset` | `accept: 'image' \| 'video' \| 'model'`, `label`, `group?`. `default` yazılmaz (her zaman `''`), bağlanamaz. Değer `''` ya da varlık kimliği (sha256); kural 9 kimliğin projenin `assets` tablosunda ve doğru türde olmasını ister (ADR-0020 §7) |
+
+Manifestin üst düzey `maskSource: { asset }` beyanı (isteğe bağlı) nesnenin beden maskesi kaynağı olabildiğini söyler:
+`asset` aynı manifestteki `accept: 'image'` varlık parametresidir ve `edit` (`pos` + `size.h`) şarttır (plan F9b-4 §2.2).
 
 `group`: `'temel'` (5-8 anlaşılır ayar) ya da `'gelismis'`. Etiketler Türkçe.
 **`opacity` ortak parametredir**: platform her `object` düğümüne ekler (core config `objectParams`); operatör aynı adı

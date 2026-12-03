@@ -204,6 +204,14 @@ export const config = deepFreeze({
     outsideRange: 0.5, // silüet DIŞI uzaklık dokusunun kapsadığı en büyük uzaklık (kare yüksekliği); postfx.haloRadius'tan büyük olmalı
   },
 
+  // Görsel → beden maskesi (core/render/bodyImage.js; F9b-4, ADR-0027): görsel bir kez küçültülüp maske + uzaklık alanına çevrilir
+  bodySource: {
+    maxSide: 512, // küçültülmüş tuvalin en uzun kenarı (px); 4K görselde bile üretim süresini sınırlar
+    alphaMinFraction: 0.005, // piksellerin en az bu oranı saydam (alfa < alphaOpaque) ise maske = alfa; değilse parlaklık
+    alphaOpaque: 250, // 0..255: bunun altı "saydam" sayılır
+    luma: [0.2126, 0.7152, 0.0722], // Rec.709 parlaklık ağırlıkları (R, G, B)
+  },
+
   // Kamera ↔ projektör kalibrasyonu (core/calib/; legacy birebir, storageKey hariç). Noktalar [0,1] uzayında (u sağa, v aşağı).
   // Kayıt yeri `setup.settingsKey` (ADR-0023): legacy storageKey ('gommage.calibration') taşınmadı.
   calibration: {
