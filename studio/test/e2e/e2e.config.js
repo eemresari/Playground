@@ -250,6 +250,23 @@ export const e2e = {
     bind: { range: [0.02, 0.1], litFactorMin: 1.3, returnTol: 0.1, thickness: 0.02 }, // K115 (gain 0: yalnız kalınlık değişir)
     perf: { fpsMin: 55, sampleMs: 6_000, minFrames: 250 }, // K117; minFrames yalnız "örnek boş değil" taban, ölçüt fpsMin
   },
+  // F9b-4b görsel maske kaynağı e2e'si (E150-E156, ADR-0027). Disk: sayfa içinde canvas'tan (fikstür yok). Halka/uzak oranları disk yarıçapına göredir.
+  imageSource: {
+    okMs: 10_000, // varlık 'ok' bekleme
+    disk: { size: 512, radius: 0.3 }, // varsayılan alfalı disk (görsel boyutunun oranı)
+    image: { height: 1 }, // görsel düğüm yüksekliği (dünya birimi; 2 = ekran)
+    ring: { inner: 0.85, outer: 1.2, far: 6 }, // kenar bandı = yarıçapın [0.85, 1.2]x (glow çizgisi ~1.0-1.1 yarıçap); uzak = >= 6x (glow halesi ~4 yarıçapa kadar sıfırdan farklı, ölçüldü)
+    farDisk: { x: -1.2 }, // E151: disk sol kenarda, uzak bölge sağ taraf
+    sliderSteps: 20, // E152: Inspector kaydırıcısında ArrowRight sayısı
+    avgFrames: 12, // E156: kare gürültüsü (±1-2/255) için ortalama
+    bandLumaMin: 40, // /255: halkada en az bu parlaklıkta piksel (pozitif kontrol; ölçümden sonra sabitlenir)
+    bandPixelsMin: 200, // halkada yanan piksel sayısı tabanı
+    trackTolPx: 3, // x/y/rotation izleme ±
+    lostPixelsMax: 20, // Kamera bedeni'ne dönünce halkada kalabilecek yanan piksel
+    face: { tol: 2, ratioMax: 0.2 }, // /255 yüz elipsi içi tolerans + yüz/gövde oranı
+    perf: { fpsMin: 55, lastBuildMsMax: 16, sampleMs: 3_000, big: 4096, imagesMany: 3, effectsMany: 3 }, // E155
+    persistTol: 1, // /255: kaydet → aç bant eşitliği
+  },
   // F9b-3a Düzenle görünümü e2e'si (docs/phases/F9b3-plan.md E137-E144). Piksel/yerleşim sayıları buradadır; uygulama sayıları (padPx,
   // minDragPx, grid) src/config.js ui.edit'ten okunur, testte yinelenmez.
   edit: {

@@ -168,6 +168,10 @@ export function installTestHooks({ store, renderer, bridge, audio, ui, vision, o
     phase: (id) => bridge.phase(id),
     /** { updateMs, orderBuilds, budgetMs, signalOrder } */
     signalStats: () => ({ ...bridge.stats(), signalOrder: [...bridge.signalOrder()] }),
+    /** Gövde katmanı teşhisi (body.stats()): `sources = { count, builds, lastBuildMs, ... }` dahil (F9b-4 e2e). */
+    bodyStats: () => renderer.body?.stats?.() ?? null,
+    /** Beden efekti düğümünün maske kaynağı durumu: 'camera'|'ready'|'loading'|'missing'|null. */
+    bodySourceStatus: (id) => bridge.bodySourceView?.status(id) ?? null,
     /** Ses sağlayıcısının son kare öznitelikleri ya da null. */
     audioFrame: () => audio.frame(),
     /** Ses sağlayıcısı update() süresi, son config.inputs.audio.statsWindow karenin p95'i (ms). */

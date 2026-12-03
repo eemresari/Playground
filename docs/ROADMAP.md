@@ -7,8 +7,8 @@ kullanıcı onayıyla checkbox işaretlenir, ölçümler "Notlar" altına yazıl
 var mı bakılır. Uygun olan uygulama içinde denenir, geçerse kütüphane kataloğuna ve (efekt/operatör içeriyorsa)
 uygulamanın efekt kütüphanesine eklenir. `architect` her faz planında "kütüphane adayları" bölümü yazar.
 
-> **Devam noktası (2026-12-03):** F9b-4a (motor) main'de. Sıradaki **F9b-4b (Kaynak seçici ve bağlama, T82–T86; ADR-0027)**. Kapsam disiplini ADR-0026:
-> yalnız "Çekirdek" listesi yapılır, "Sonra" bekler. Token disiplini ADR-0025. Başlatmak için: `/clear` → `/faz F9b-4b`.
+> **Devam noktası (2026-12-03):** F9b tamam (F9b-4b kaynak seçici main'de). Sıradaki: "Sonra" listesinin (F10 kütüphane genişletme vb.) ADR-0026
+> ölçütüyle yeniden önceliklendirilmesi ve kullanıcı kontrolleri (K176–K179). Token disiplini ADR-0025. Başlatmak için: `/clear` → `/faz`.
 
 ---
 
@@ -255,13 +255,13 @@ Kullanıcı kararı 2026-12-02: önce F9 kapanır, sonra sırayla. UI mevcut tas
       yalnız önizleme DOM'unda (SVG katmanı; GPU/projektör çıktısına girmez, yüz koruma ve siyah zemin değişmez). Saf modüller `ui/edit/edit-geometry.js` + `edit-model.js`; operatör sözleşmesine isteğe bağlı `edit` + `bounds()`
       (yedi nesne operatörü); taşıma/boyutlandırma `node.setParams` + aynı `coalesceKey` = tek geri al; bırakma noktası `node.add.params`. **ADR-0029 (Kabul).** İki alt kapı: **F9b-3a** (görünüm,
       çerçeve/ızgara, seçme, taşıma; T59–T69) → **F9b-3b** (köşe tutamaçlarıyla boyutlandırma, bırakılan noktaya yerleşme; T70–T75). Yeni bağımlılık yok, Electron'a dokunulmaz. Dosya bırakma konumu, Esc iptali, ızgaraya yapışma Sonra.
-- [ ] **F9b-4 Görsele efekt (ADR-0027):** beden efektlerinde "Kaynak" seçici: Kamera bedeni ya da sahnedeki görsel.
+- [x] **F9b-4 Görsele efekt (ADR-0027):** beden efektlerinde "Kaynak" seçici: Kamera bedeni ya da sahnedeki görsel.
       **Plan (2026-12-03):** `docs/phases/F9b4-plan.md` (T76–T86, K152–K179, E149–E156). Yeni `node` parametre türü (`accept:'maskSource'`, `''` = Kamera bedeni; kural 10, `node.remove` aynı reçetede başvuruyu temizler, geri al tutarlı);
       görsel alfa (yoksa parlaklık) maskesi + uzaklık alanı mevcut `Mask`/`DistanceField` ile CPU'da bir kez (en uzun kenar 512'ye küçültülür), maske uzayı görselin `x/y/height/rotation`'ından homografi; her beden efekti düğümü kendi `ctx.body` görünümünü alır
       (kaynak değişince derleme/yeniden kurulum yok, kamera çıktısı bayt aynı); `source` parametresi yalnız `_legacy/bridge.js`'te (5 efekt); Inspector'da mevcut select deseni (yeni tasarım yok). Yeni bağımlılık ve yeni ADR yok, Electron'a dokunulmaz, video yok.
       İki alt kapı: **F9b-4a "Motor"** (T76–T81) → **F9b-4b "Seçici ve bağlama"** (T82–T86).
   - [x] **F9b-4a Motor** (T76–T81, 2026-12-03 onaylandı)
-  - [ ] **F9b-4b Seçici ve bağlama** (T82–T86)
+  - [x] **F9b-4b Seçici ve bağlama** (T82–T86, 2026-12-03 onaylandı)
 - **Sonra:** F10 kütüphane genişletme (GitHub'dan lisansı uygun shader/efekt kaynakları, lib-scout + lisans taraması,
   ISF/GLSL içe aktarma ile birlikte değerlendirilir).
 
@@ -344,6 +344,13 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
   bırakma alanı 178 → 82 px). ADR-0020 içi uygulama ayrıntıları teyitli (rapor). Açık: Windows (H.264, rename/antivirüs,
   paketli `varlik://`/Draco, Explorer bırakma, 1–2 GB), model ışığı beğenisi, E85 bir kez "Execution context was
   destroyed" (kaynak eşzamanlı değişirken; kapıda geçti), depo çöp toplaması ve "varlıklarla dışa aktar" ayrı iş.
+- _F9b-4b (2026-12-03, onaylandı):_ Plan `docs/phases/F9b4-plan.md` T82–T86. 5 beden efektine ilk parametre `source` (`node`, `accept:'maskSource'`; `_legacy/bridge.js`,
+  legacy params'a yazılmaz, yeniden kurulum yok), `image` manifesti `maskSource:{asset:'src'}`; köprü `sourceOf`/`syncBody` (çözülmüş `applied ?? params`, görsel kaynak varken kare başı izleme,
+  bayat kamera yalnız kamera kaynaklı grubu kapatır, `bridge.bodySourceView.status`); Inspector `controls/noderef.js` (Kaynak = Görünür'den sonra ilk param satırı, canlı aday listesi,
+  "Sahnede görsel yok", `data-status="missing"` + "Görsel dosyası bulunamadı"). Birim 1965/1965. e2e `image-source.spec` 7/7; tam Chromium (düzeltme öncesi) 152 geçti / 1 düştü (E89 flaky) / 2 skip.
+  FPS 60 (4096² + 1 efekt; 3×3), `lastBuildMs` 11–13,5 ms (4096² için 42 ms idi: `createImageBitmap` resize ile eşzamansız ön küçültme), E154 elips dışı fark 0/255, E156 bant farkı 0/255.
+  2 düzeltme turu (Kaynak satırı sırası, `stats().sources.count/lastBuildMs` + test kancaları, ölü `revision`, noderef odak, 4K ön küçültme). Açık: bağlanma anında bir kare atlama (33 ms),
+  `enabled:false` görselin bağlı dönüşümü donar (risk 4, kabul), görsel kaynak varken kare başı tam `syncBody` (küçük GC), Electron'da piksel okuma ve K176–K179 kullanıcı kontrolü.
 - _F9b-4a (2026-12-03, onaylandı):_ Plan `docs/phases/F9b4-plan.md` T76–T81. `node` param türü (kural 10, `node.remove` cascade, eksik operatöre başvuru korunur),
   `bodyImage.js` (alfa/parlaklık maskesi, `imageHomography` + `valid`), `bodyView.js`/`bodyFields.js` (düğüm başına `ctx.body`), `bodySources.js` (görsel kaynak kira/önbellek).
   Görünen değişiklik yok. Birim 1942/1942. e2e Chromium 145 geçti / 1 düştü / 2 skip (E89 gommage flaky: 8959,6 > 8154,3; main'de de 5'te 3 düşüyor; düzeltme sonrası

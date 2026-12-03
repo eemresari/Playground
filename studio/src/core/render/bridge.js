@@ -91,18 +91,60 @@ export function createBridge({
     return Number.isFinite(v) ? v : opacityDefault;
   }
 
+  const finiteOr = (v, d) => (Number.isFinite(v) ? v : d);
+
+  /**
+   * Beden düğümünün maske kaynağı (F9b-4 T82; ADR-0027): `params.source` boş/yok ya da çözülemezse `null` (kamera);
+   * değilse hedef görsel düğümün manifest beyanlarından (`maskSource.asset`, `edit.pos/rotation/size.h`; anahtar adı
+   * sabit yazılmaz) `{ kind:'image', nodeId, assetId, x, y, height, rotation }`. Dönüşüm değerleri çözülmüş
+   * (`applied`, sinyale bağlıysa izlenen) parametrelerden; hedef `enabled:false` olsa da kaynak kullanılır (K167).
+   * Not: `entry.applied` kapalı düğümde yalnız mağaza değişiminde (update → apply) yenilenir; kapalı görselin sinyale
+   * bağlı x/y/rotation'ı kare başı izlenmez (kabul: kapalı düğüm donar), taban değerler yine geçerlidir.
+   */
+  function sourceOf(e) {
+    const ref = e.node.params?.source;
+    if (typeof ref !== 'string' || ref === '' || !state || !has(state.nodes, ref)) return null;
+    const target = state.nodes[ref];
+    const m = registry.get(target.type);
+    const ms = m?.maskSource;
+    const edit = m?.edit;
+    if (!ms || !edit?.pos || !edit.size?.h || m.kind !== target.kind) return null;
+    const params = entries.get(ref)?.applied ?? target.params ?? {};
+    return {
+      kind: 'image',
+      nodeId: ref,
+      assetId: params[ms.asset],
+      x: finiteOr(params[edit.pos[0]], 0),
+      y: finiteOr(params[edit.pos[1]], 0),
+      height: finiteOr(params[edit.size.h], 0),
+      rotation: edit.rotation ? finiteOr(params[edit.rotation], 0) : 0,
+    };
+  }
+
+  /** En az bir açık beden düğümü görsel kaynaklı mı (son syncBody'den; kare başı dönüşüm izlemesinin şartı). */
+  let imageSources = 0;
+
   /**
    * Açık, hazır beden düğümlerini (graph sırasıyla) gövde katmanına bildirir. Gövde quad'ı yalnız `light`'lı kümenin
-   * kimliği değişince derlenir; opaklık değişimi (uniform) buradan geçmez.
+   * kimliği değişince derlenir; opaklık değişimi ve kaynak dönüşümü (x/y/yükseklik/dönme) buradan geçse de derlemez.
    */
   function syncBody() {
     if (!body || disposed || !state) return;
     const list = [];
+    let images = 0;
     for (const id of state.order) {
       const e = entries.get(id);
-      if (!e || !e.needsBody || e.status !== 'ready' || !e.node.enabled) continue;
-      list.push({ id, light: e.instance?.light ?? null, opacity: e.opacity });
+      if (!e || !e.needsBody) continue;
+      if (e.status !== 'ready' || !e.node.enabled) {
+        e.imageSource = false;
+        continue;
+      }
+      const source = sourceOf(e);
+      e.imageSource = source !== null;
+      if (e.imageSource) images++;
+      list.push({ id, light: e.instance?.light ?? null, opacity: e.opacity, source });
     }
+    imageSources = images;
     body.setNodes(list);
   }
 
@@ -188,6 +230,7 @@ export function createBridge({
       opacity: uniform(0),
       assets: null, // düğüme bağlı ctx.assets sarmalayıcısı (context.assets.forNode)
       needsBody: false, // manifest needs 'body' ve gövde katmanı bağlı
+      imageSource: false, // görsel kaynaklı beden düğümü (bayat kamera grubu kapatmaz; syncBody günceller)
     };
     entry.opacity.value = opacityOf(entry);
     entries.set(node.id, entry);
@@ -403,7 +446,18 @@ export function createBridge({
     return Boolean(e && e.status === 'ready' && e.node.enabled && typeof e.instance[name] === 'function');
   }
 
+  // Kaynak durum görünümü (Inspector, salt okunur): durum gövdeden; panel ui.tick'te status() okur.
+  const bodySourceView = Object.freeze({
+    /** Beden efekt düğümünün maske kaynağı durumu: 'camera' | 'ready' | 'loading' | 'missing' | null (beden düğümü değil / görünüm yok). */
+    status(effectNodeId) {
+      const e = typeof effectNodeId === 'string' ? entries.get(effectNodeId) : undefined;
+      if (!body || !e || !e.needsBody || typeof body.sourceStatus !== 'function') return null;
+      return body.sourceStatus(effectNodeId) ?? null;
+    },
+  });
+
   return {
+    bodySourceView,
     /**
      * Kare (ADR-0019 §1): sinyaller topolojik sırada (gelen bağlantıları çöz → setParams → update → read) →
      * nesneler state.order sırasında (çöz → setParams → update). Zincir aynı karede yayılır. Girdi sağlayıcılarının
@@ -425,11 +479,12 @@ export function createBridge({
         e.outputs = e.status === 'ready' ? readOutputs(e) : null;
       }
       // Bayat vision (ADR-0022 B2): gövde quad'ının ışığı gain 0 ile kapanır (body.js); beden operatörlerinin kendi nesneleri
-      // (parçacıklar vb.) de gizlenir. Kareler dönünce (body.stale false) kendiliğinden geri görünür.
+      // (parçacıklar vb.) de gizlenir. Kareler dönünce (body.stale false) kendiliğinden geri görünür. Kaynak bazlı (K164):
+      // yalnız kamera kaynaklı düğümler kapanır; görsel kaynaklı düğüm bayat/yok kamerada görünür kalır.
       if (body) {
         const stale = body.stale === true;
         for (const e of entries.values()) {
-          if (e.needsBody && e.status === 'ready') e.group.visible = e.node.enabled && !stale;
+          if (e.needsBody && e.status === 'ready') e.group.visible = e.node.enabled && !(stale && !e.imageSource);
         }
       }
       for (const id of state.order) {
@@ -438,6 +493,9 @@ export function createBridge({
         if (needsResolve(e)) apply(e, dt);
         runUpdate(e, frame);
       }
+      // Görsel kaynaklı beden düğümü varken: görselin çözülmüş (sinyale bağlı olabilen) dönüşümü kare başı gövdeye iner
+      // (setNodes ucuz yol; quad yalnız light kümesi değişince derlenir). Görsel kaynak yokken ek iş yok.
+      if (imageSources > 0) syncBody();
       updateMs = clock() - t0;
     },
 

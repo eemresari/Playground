@@ -82,6 +82,38 @@ function make(over = {}) {
 const spec = (over = {}) => ({ kind: 'image', nodeId: 'img1', assetId: ID_A, x: 0, y: 0, height: 1, rotation: 0, ...over });
 
 describe('bodySources: durumlar ve alan üretimi', () => {
+  it('stats: count canlı kaynak sayısı; lastBuildMs son üretimin süresi (enjekte saat)', async () => {
+    let t = 100;
+    const { sources, assets } = make({ extra: { now: () => (t += 7) } });
+    expect(sources.stats()).toMatchObject({ count: 0, lastBuildMs: 0 });
+    sources.use('v1', spec());
+    expect(sources.stats().count).toBe(1);
+    assets.calls[0].resolve();
+    await flush();
+    expect(sources.stats()).toMatchObject({ count: 1, entries: 1, builds: 1, lastBuildMs: 7 });
+  });
+
+  it('eşzamansız ön küçültme (E155): rasterize küçük bitmap alır, bitmap kapatılır; reddedilirse özgün görselle üretir', async () => {
+    const small = { width: 4, height: 2, close: vi.fn() };
+    const seen = [];
+    const ok = make({ rasterize: (img) => (seen.push(img), fakeRgba()), extra: { prepare: () => Promise.resolve(small) } });
+    ok.sources.use('v1', spec());
+    ok.assets.calls[0].resolve();
+    await flush();
+    expect(seen).toEqual([small]);
+    expect(small.close).toHaveBeenCalledTimes(1);
+    expect(ok.sources.status('v1')).toBe('ready');
+
+    const seen2 = [];
+    const bad = make({ rasterize: (img) => (seen2.push(img), fakeRgba()), extra: { prepare: () => Promise.reject(new Error('x')) } });
+    bad.sources.use('v1', spec());
+    bad.assets.calls[0].resolve();
+    await flush();
+    expect(seen2).toHaveLength(1);
+    expect(seen2[0]).not.toBe(small);
+    expect(bad.sources.status('v1')).toBe('ready');
+  });
+
   it('loading → ready: boş maske sonra gerçek maske; aspect, H, dokular, yüz yok', async () => {
     const { sources, assets } = make();
     const src = sources.use('v1', spec());

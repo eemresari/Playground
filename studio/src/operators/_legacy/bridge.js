@@ -162,7 +162,7 @@ export function buildLegacyContext(ctx) {
 
 /**
  * Eski efekt tanımını (`defaults/basic/advanced/ranges/create`) yeni operatör manifestine çevirir (ADR-0018 §7).
- *  - kind 'object', needs ['body']; params düz anahtarlar (legacyParams).
+ *  - kind 'object', needs ['body']; params düz anahtarlar (legacyParams) + ilk sırada `source` (node, maskSource; efekte geçmez).
  *  - create(ctx): buildLegacyContext ile eski create çağrılır; setParams düz değerleri canlı params'a yazıp applyParams()'ı
  *    çağırır; light/objects/update/trigger/reset/stats/phase/dispose aynen geçer.
  * @param {object} effectManifest  eski EffectManifest
@@ -173,8 +173,11 @@ export function buildLegacyContext(ctx) {
  */
 export function fromLegacyEffect(effectManifest, portConfig = {}) {
   const e = effectManifest;
-  const params = legacyParams(e, portConfig);
-  const keys = new Set(Object.keys(params));
+  const legacy = legacyParams(e, portConfig);
+  // `keys` yalnız eski efektin bildiği anahtarlar: `source` (F9b-4, K166) legacy params'a yazılmaz, efekti yeniden kurmaz.
+  const keys = new Set(Object.keys(legacy));
+  // Beden maskesi kaynağı (ADR-0027): ilk anahtar (Inspector sırası), varsayılan '' = Kamera bedeni, default yazılmaz.
+  const params = { source: { type: 'node', accept: 'maskSource', label: 'Kaynak', group: 'temel' }, ...legacy };
 
   const wrap = (inst, frameAspect) => {
     const live = inst.params;

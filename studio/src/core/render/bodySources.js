@@ -11,7 +11,21 @@
 // Saf mantık bodyImage.js'te; bu dosya zamanlama/kira/önbellek ve doku sahipliğidir. Yüz koruma burada YOKTUR (platform, son geçiş).
 
 import { createField } from './bodyFields.js';
-import { rasterizeImage, buildImageField, imageHomography } from './bodyImage.js';
+import { rasterizeImage, buildImageField, imageHomography, fitSize } from './bodyImage.js';
+
+/**
+ * Büyük görseli `maxSide`'a eşzamansız küçültür (`createImageBitmap` resize: çözme + ölçekleme ana iş parçacığı dışında; 4K
+ * görselde eşzamanlı `drawImage` tek kareye sığmıyordu, E155). Ortamda yoksa ya da küçültme gerekmiyorsa görselin kendisi döner.
+ * `premultiplyAlpha: 'none'`: parlaklık yolu için renkler alfa ile çarpılmaz (bodyImage `alfa × parlaklık` kendisi yapar).
+ */
+function prepareImage(img, cfg) {
+  if (typeof createImageBitmap !== 'function') return img;
+  const w = img.naturalWidth || img.width || 1;
+  const h = img.naturalHeight || img.height || 1;
+  const { width, height } = fitSize(w, h, cfg.maxSide);
+  if (width === w && height === h) return img;
+  return createImageBitmap(img, { resizeWidth: width, resizeHeight: height, resizeQuality: 'medium', premultiplyAlpha: 'none' });
+}
 
 const IDENTITY = Object.freeze([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 // Geçersiz dönüşümde (height/aspect/outAspect ≤ 0 ...): her projektör noktasını maske uv'sinin [0,1] dışına (2,2) atan H →
@@ -57,7 +71,9 @@ const EMPTY_DIST = Object.freeze({
  * @param {(level: string, msg: string) => void} [o.notify] kullanıcıya uyarı (missing: entry başına tek)
  * @param {(fn: () => void, ms: number) => any} [o.schedule] zamanlayıcı (testte enjekte)
  * @param {(t: any) => void} [o.cancel]
+ * @param {() => number} [o.now] ms saati (lastBuildMs ölçümü; testte sahte)
  * @param {(img: any, cfg: object) => { data: ArrayLike<number>, width: number, height: number }} [o.rasterize] piksel okuma (testte sahte)
+ * @param {(img: any, cfg: object) => any} [o.prepare] eşzamansız ön küçültme (Promise<ImageBitmap>) ya da görselin kendisi (eşzamanlı yol)
  * @param {(rgba: object, config: object, o: { thr: number }) => { mask: object, dist: object, aspect: number }} [o.build] alan üretimi (testte sahte)
  */
 export function createBodySources({
@@ -67,7 +83,9 @@ export function createBodySources({
   notify = (level, msg) => console.warn(msg),
   schedule = (fn, ms) => setTimeout(fn, ms),
   cancel = (t) => clearTimeout(t),
+  now = () => performance.now(),
   rasterize = (img, cfg) => rasterizeImage(img, cfg),
+  prepare = prepareImage,
   build = buildImageField,
 }) {
   const delayMs = config.mask.disposeDelayMs;
@@ -76,6 +94,7 @@ export function createBodySources({
   const viewers = new Map(); // görünüm kimliği → entry (bir görünüm en çok bir kaynak kullanır)
   let disposed = false;
   let builds = 0;
+  let lastBuildMs = 0;
 
   function makeEntry(nodeId) {
     const e = {
@@ -174,9 +193,40 @@ export function createBodySources({
     lease.promise.then(
       (res) => {
         if (disposed || e.gen !== gen) return;
+        const img = res?.texture?.image;
+        // Ön küçültme (eşzamansız, ana iş parçacığı dışında): büyük görselin çözülmesi/küçültülmesi kareyi bloklamaz.
+        // Başarısızsa özgün görselle eşzamanlı yola düşülür.
+        let pre = img;
+        if (img) {
+          try {
+            pre = prepare(img, config.bodySource);
+          } catch {
+            pre = img;
+          }
+        }
+        if (pre && pre !== img && typeof pre.then === 'function') {
+          pre.then(
+            (small) => finish(small ?? img, small !== img),
+            () => finish(img, false),
+          );
+        } else {
+          finish(pre, false);
+        }
+      },
+      (err) => {
+        if (disposed || e.gen !== gen) return;
+        e.state = 'missing';
+        warnMissing(e, err?.message ?? String(err));
+      },
+    );
+
+    /** Piksel okuma + alan üretimi (ana iş parçacığı; `lastBuildMs` bu kısmı ölçer). `owned`: ön küçültme bitmap'i kapatılır. */
+    function finish(img, owned) {
+      try {
+        if (disposed || e.gen !== gen) return;
         try {
-          const img = res?.texture?.image;
           if (!img) throw new Error('görsel verisi yok');
+          const t0 = now();
           const rgba = rasterize(img, config.bodySource);
           const f = build(rgba, config, { thr });
           e.field = { mask: f.mask, dist: f.dist, aspect: f.aspect };
@@ -186,18 +236,16 @@ export function createBodySources({
           e.hKey = null;
           e.state = 'ready';
           builds++;
+          lastBuildMs = now() - t0;
         } catch (err) {
           clearField(e);
           e.state = 'missing';
           warnMissing(e, err?.message ?? String(err));
         }
-      },
-      (err) => {
-        if (disposed || e.gen !== gen) return;
-        e.state = 'missing';
-        warnMissing(e, err?.message ?? String(err));
-      },
-    );
+      } finally {
+        if (owned) img?.close?.();
+      }
+    }
   }
 
   function disposeEntry(e) {
@@ -274,9 +322,9 @@ export function createBodySources({
     status(viewId) {
       return viewers.get(viewId)?.state ?? null;
     },
-    /** Teşhis/test. */
+    /** Teşhis/test: count = canlı kaynak sayısı, lastBuildMs = son maske+uzaklık üretimi süresi (ms; ölçüm kare/yazma dahil). */
     stats() {
-      return { entries: entries.size, viewers: viewers.size, builds };
+      return { entries: entries.size, viewers: viewers.size, builds, count: entries.size, lastBuildMs };
     },
     dispose() {
       if (disposed) return;

@@ -33,6 +33,9 @@ export default {
   /** Düzenle görünümü (ADR-0029 §2.6): konum x/y, boyut yalnız yükseklik (genişlik en-boydan), döndürme `rotation`. */
   edit: { pos: ['x', 'y'], rotation: 'rotation', size: { h: 'height' } },
 
+  /** Beden maskesi kaynağı olabilir (ADR-0027): maske bu görselin alfasından (`src` varlığı) üretilir. */
+  maskSource: { asset: 'src' },
+
   params: {
     src: { type: 'asset', accept: C.accept, label: 'Dosya', group: 'temel' },
     x: { type: 'number', ...C.ranges.x, default: C.defaults.x, label: 'Konum X', group: 'temel', bindable: true },
