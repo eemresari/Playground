@@ -6,9 +6,12 @@
 // `node` türü (F9b-4): `accept: 'maskSource'`, `default` YAZILMAZ (her zaman '' = Kamera bedeni), bağlanamaz.
 // `maskSource: { asset }` beyanı: bu nesne başka düğümlerin beden maskesi kaynağı olabilir; `asset` aynı manifestteki
 // `accept: 'image'` varlık parametresidir ve `edit` (`pos` + `size.h`) şarttır.
+// `fx` türü (ADR-0030): `fx: { black: 'zero'|'halo'|'lifts', feedback?: boolean }` zorunlu; `needs`, `edit`, `maskSource` yasak;
+// platform parametresi `mix` (config `fxParams`) ve `opacity` operatörce tanımlanamaz; `fx` alanı başka türde yasak.
 import { config } from '../config.js';
 
-export const KINDS = ['object', 'signal', 'operator'];
+export const KINDS = ['object', 'signal', 'operator', 'fx'];
+export const FX_BLACK = ['zero', 'halo', 'lifts'];
 export const NEEDS = ['body', 'camera', 'audio', 'hand', 'pose'];
 export const GROUPS = ['temel', 'gelismis'];
 const PARAM_TYPES = ['number', 'bool', 'color', 'enum', 'text', 'asset', 'node'];
@@ -141,17 +144,32 @@ function validateMaskSource(maskSource, params, edit) {
 }
 
 /**
+ * `fx` beyanı (ADR-0030 §1): `{ black, feedback? }`; başka alan yok.
+ * @param {unknown} fx
+ * @returns {string[]}
+ */
+function validateFx(fx) {
+  if (!isObj(fx)) return ['fx kind için fx: { black } beyanı gerekli'];
+  const errs = [];
+  if (!FX_BLACK.includes(fx.black)) errs.push(`fx.black ${FX_BLACK.join('|')} olmalı`);
+  if (fx.feedback !== undefined && typeof fx.feedback !== 'boolean') errs.push('fx.feedback boolean olmalı');
+  for (const k of Object.keys(fx)) if (k !== 'black' && k !== 'feedback') errs.push(`fx.${k}: bilinmeyen alan`);
+  return errs;
+}
+
+/**
  * Manifesti denetler; hata iletilerini döner (boş dizi = geçerli). Fırlatmaz.
  * @param {unknown} manifest
- * @param {{ folder?: string, reservedKeys?: string[], keyPattern?: string, assetKinds?: readonly string[] }} [opts]
+ * @param {{ folder?: string, reservedKeys?: string[], fxReservedKeys?: string[], keyPattern?: string, assetKinds?: readonly string[] }} [opts]
  *   folder: klasör adı (id ile aynı olmalı); reservedKeys: platform parametreleri (ör. 'opacity'),
- *   operatör bunları tanımlayamaz; keyPattern: anahtar deseni (varsayılan ADR-0018 §1);
+ *   operatör bunları tanımlayamaz; fxReservedKeys: yalnız `fx` türüne eklenen platform parametreleri (varsayılan config
+ *   `fxParams` anahtarları, ör. 'mix'); `fx` türü `reservedKeys` ve object ortak parametrelerini de reddeder (`opacity` fx'te yasak); keyPattern: anahtar deseni (varsayılan ADR-0018 §1);
  *   assetKinds: `asset` belirtiminde geçerli `accept` değerleri (varsayılan config `assets.kinds`).
  * @returns {string[]}
  */
 export function validateManifest(manifest, opts = {}) {
   if (!isObj(manifest)) return ['manifest nesne değil'];
-  const { folder, reservedKeys = [], keyPattern = FALLBACK_KEY_PATTERN, assetKinds = config.assets.kinds } = opts;
+  const { folder, reservedKeys = [], fxReservedKeys = Object.keys(config.fxParams ?? {}), keyPattern = FALLBACK_KEY_PATTERN, assetKinds = config.assets.kinds } = opts;
   const errs = [];
   const id = manifest.id;
   if (!isStr(id)) errs.push('id (dize) gerekli');
@@ -172,18 +190,25 @@ export function validateManifest(manifest, opts = {}) {
       errs.push(`needs ${NEEDS.join('|')} dizisi olmalı`);
   }
 
+  const isFx = manifest.kind === 'fx';
+  const reserved = isFx ? [...reservedKeys, ...Object.keys(config.objectParams ?? {}), ...fxReservedKeys] : reservedKeys;
   const keyRe = new RegExp(keyPattern);
   if (!isObj(manifest.params)) errs.push('params nesne olmalı');
   else {
     for (const key of Object.keys(manifest.params)) {
       if (!keyRe.test(key)) errs.push(`params.${key}: anahtar ${keyPattern} desenine uymuyor`);
-      else if (reservedKeys.includes(key)) errs.push(`params.${key}: platform parametresi, operatör tanımlayamaz`);
+      else if (reserved.includes(key)) errs.push(`params.${key}: platform parametresi, operatör tanımlayamaz`);
       errs.push(...validateParam(manifest.params[key], `params.${key}`, assetKinds));
     }
   }
 
-  if (manifest.edit !== undefined) errs.push(...validateEdit(manifest.edit, manifest.params));
-  if (manifest.maskSource !== undefined) errs.push(...validateMaskSource(manifest.maskSource, manifest.params, manifest.edit));
+  if (isFx) {
+    errs.push(...validateFx(manifest.fx));
+    for (const k of ['needs', 'edit', 'maskSource']) if (manifest[k] !== undefined) errs.push(`${k} fx için yasak (ADR-0030)`);
+  } else if (manifest.fx !== undefined) errs.push('fx alanı yalnız kind: fx içindir');
+
+  if (manifest.edit !== undefined && !isFx) errs.push(...validateEdit(manifest.edit, manifest.params));
+  if (manifest.maskSource !== undefined && !isFx) errs.push(...validateMaskSource(manifest.maskSource, manifest.params, manifest.edit));
 
   if (manifest.kind === 'signal') {
     if (!isObj(manifest.outputs) || Object.keys(manifest.outputs).length === 0) errs.push('signal için outputs gerekli');

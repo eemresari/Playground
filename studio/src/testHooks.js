@@ -160,6 +160,11 @@ export function installTestHooks({ store, renderer, bridge, audio, ui, vision, o
     get frames() {
       return renderer.frames;
     },
+    /** Çıktı efekti teşhisi (F10a1 e2e): fx çizilen kare sayısı ve zincir sayaçları ({ builds, active, skipped } | null). */
+    get fxFrames() {
+      return renderer.fxFrames ?? 0;
+    },
+    fxStats: () => renderer.fx?.stats?.() ?? null,
     /** Düğümün çözülmüş (bağlama uygulanmış, donmuş) parametreleri ya da null; taban için `state`. */
     resolved: (id) => bridge.resolved(id),
     /** Sinyal düğümünün bu kareki çıkışları ya da null. */

@@ -15,7 +15,7 @@ import { createVisionPanel } from './vision.js';
 import { outlinerWarning } from '../assets-model.js';
 import { attachDropTarget } from '../dnd.js';
 import {
-  outlinerRows, sceneTitle, displayIds, moveIndexFor, gapFromPointer, dropIndicator, sanitizeName, uniqueName,
+  outlinerRows, fxRows, fxIds, moveIndexForAsc, sceneTitle, displayIds, moveIndexFor, gapFromPointer, dropIndicator, sanitizeName, uniqueName,
   stepSelection, audioFooterText, outputFooterText,
 } from '../outliner-model.js';
 
@@ -25,6 +25,7 @@ const ICON_PATHS = {
   shape: ['M2 3h12v10H2z'],
   line: ['M1 9c2-5 3-5 5 0s3 5 5 0 3-5 4-2'],
   text: ['M3 3h10', 'M8 3v10', 'M6 13h4'],
+  fx: ['M2 5h12', 'M2 8h12', 'M2 11h12', 'M5 3v4', 'M10 6v4', 'M7 9v4'], // çıktı efekti: üç kaydırıcı (karışım)
   _: ['M3 3h10v10H3z', 'M6 6h4v4H6z'],
 };
 
@@ -152,8 +153,13 @@ export function createScenePanel({ store, registry, selection, config, platform,
   const listbox = el('div', { className: 'outliner-list', role: 'listbox', tabindex: '0', 'aria-label': 'Sahne nesneleri' });
   const emptyHint = el('p', { className: 'outliner-empty', hidden: true }, 'Sahne boş. Kütüphane’den nesne ekle.');
   const addBtn = el('button', { type: 'button', className: 'btn btn-dashed outliner-add' }, '+ Nesne ekle');
+  // Çıktı efektleri bölümü (ADR-0030, F10a1): uygulanma sırasıyla yukarıdan aşağı; fx yoksa gizli. Nesne listesinden ayrı listbox.
+  const fxCount = el('span', { className: 'outliner-section-count' });
+  const fxHead = el('div', { className: 'outliner-section-head' }, el('span', { className: 'outliner-section-title' }, 'Çıktı efektleri'), fxCount);
+  const fxListbox = el('div', { className: 'outliner-list outliner-fx-list', role: 'listbox', tabindex: '0', 'aria-label': 'Çıktı efektleri' });
+  const fxSection = el('div', { className: 'outliner-section', role: 'group', 'aria-label': 'Çıktı efektleri', hidden: true }, fxHead, fxListbox);
   const scenePane = el('div', { className: 'tabpanel outliner', role: 'tabpanel', id: 'sol-panel-sahne', 'aria-labelledby': 'sol-tab-sahne' },
-    meta, listbox, emptyHint, addBtn);
+    meta, listbox, emptyHint, fxSection, addBtn);
 
   const library = createLibraryPanel({
     store, registry: reg, selection, platform, config, importer,
@@ -206,6 +212,8 @@ export function createScenePanel({ store, registry, selection, config, platform,
     dropRouter, listbox, tabScene, springLoadMs: C.dnd?.springLoadMs ?? 0,
     isSceneOpen: () => tab === 'scene', openScene: () => setTab('scene'),
   }));
+  // Kütüphane'den sürüklenen fx bölüme de bırakılabilir (konumsuz, sona eklenir: node.add)
+  if (dropRouter) disposers.push(attachDropTarget(fxSection, { router: dropRouter }));
 
   // --- Outliner satırları ----------------------------------------------------------------------------------------------
   /** id → { row, nameEl, metaEl, sig } */
@@ -218,7 +226,7 @@ export function createScenePanel({ store, registry, selection, config, platform,
     return d;
   }
 
-  function createRow(r) {
+  function createRow(r, iconKey = r.type) {
     const nameEl = el('span', { className: 'outliner-name' });
     const metaEl = el('span', { className: 'outliner-row-meta' });
     const row = el('div', {
@@ -228,7 +236,7 @@ export function createScenePanel({ store, registry, selection, config, platform,
       draggable: true,
       'aria-selected': 'false',
       dataset: { nodeId: r.id },
-    }, el('span', { className: 'outliner-icon' }, icon(r.type)), nameEl, metaEl);
+    }, el('span', { className: 'outliner-icon' }, icon(iconKey)), nameEl, metaEl);
     row.addEventListener('click', () => selection.set(r.id));
     row.addEventListener('dblclick', () => beginRename(r.id));
     row.addEventListener('dragstart', (e) => {
@@ -295,21 +303,32 @@ export function createScenePanel({ store, registry, selection, config, platform,
     const title = sceneTitle(state);
     if (meta.textContent !== title) meta.textContent = title;
     emptyHint.hidden = models.length > 0;
+    const fxModels = fxRows(state, {
+      hasOperator: (type) => reg.has?.(type) ?? Boolean(reg.entry(type)),
+      signalColors: cfg.signalColors,
+      maxDots: cfg.maxDots,
+    });
+    fxSection.hidden = fxModels.length === 0;
+    const fxTotal = String(fxModels.length);
+    if (fxCount.textContent !== fxTotal) fxCount.textContent = fxTotal;
     const seen = new Set();
     const created = new Set(); // bu turda eklenen satırlar: seçiliyse görünüre kaydırılır
-    models.forEach((r, i) => {
-      let item = rows.get(r.id);
-      if (!item) {
-        item = createRow(r);
-        rows.set(r.id, item);
-        created.add(r.id);
-      }
-      updateRow(item, r);
-      syncWarn(item, r.id, r);
-      seen.add(r.id);
-      const at = listbox.children[i] ?? null;
-      if (at !== item.row) listbox.insertBefore(item.row, at);
-    });
+    const place = (box, list, iconKey) =>
+      list.forEach((r, i) => {
+        let item = rows.get(r.id);
+        if (!item) {
+          item = createRow(r, iconKey);
+          rows.set(r.id, item);
+          created.add(r.id);
+        }
+        updateRow(item, r);
+        syncWarn(item, r.id, r);
+        seen.add(r.id);
+        const at = box.children[i] ?? null;
+        if (at !== item.row) box.insertBefore(item.row, at);
+      });
+    place(listbox, models);
+    place(fxListbox, fxModels, 'fx');
     for (const [id, item] of rows) {
       if (seen.has(id)) continue;
       if (renamingId === id) renamingId = null;
@@ -328,11 +347,12 @@ export function createScenePanel({ store, registry, selection, config, platform,
       item.row.classList.toggle('is-selected', on);
     }
     const sel = cur ? rows.get(cur) : null;
-    if (sel) {
-      listbox.setAttribute('aria-activedescendant', sel.row.id);
-      // Store değişiminde (kaydırıcı sürükleme vb.) liste atlamasın: yalnız seçim değişince ya da satır yeni eklenince
-      if (scroll === true || (scroll instanceof Set && scroll.has(cur))) sel.row.scrollIntoView?.({ block: 'nearest' });
-    } else listbox.removeAttribute('aria-activedescendant');
+    for (const box of [listbox, fxListbox]) {
+      if (sel && box.contains(sel.row)) box.setAttribute('aria-activedescendant', sel.row.id);
+      else box.removeAttribute('aria-activedescendant');
+    }
+    // Store değişiminde (kaydırıcı sürükleme vb.) liste atlamasın: yalnız seçim değişince ya da satır yeni eklenince
+    if (sel && (scroll === true || (scroll instanceof Set && scroll.has(cur)))) sel.row.scrollIntoView?.({ block: 'nearest' });
   }
 
   // --- yeniden adlandırma ----------------------------------------------------------------------------------------------
@@ -380,9 +400,9 @@ export function createScenePanel({ store, registry, selection, config, platform,
   }
 
   // --- klavye (liste odaktayken) ---------------------------------------------------------------------------------------
-  listbox.addEventListener('keydown', (e) => {
-    if (e.target !== listbox) return;
-    const ids = displayIds(store.state);
+  const attachKeys = (box, idsOf) => box.addEventListener('keydown', (e) => {
+    if (e.target !== box) return;
+    const ids = idsOf(store.state);
     const cur = selection.get();
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const next = stepSelection(ids, cur, e.key === 'ArrowDown' ? 1 : -1);
@@ -402,6 +422,8 @@ export function createScenePanel({ store, registry, selection, config, platform,
     e.preventDefault();
     e.stopPropagation();
   });
+  attachKeys(listbox, displayIds);
+  attachKeys(fxListbox, fxIds);
 
   // --- sürükle-bırak (node.move) ---------------------------------------------------------------------------------------
   let drag = null; // { id }
@@ -416,40 +438,48 @@ export function createScenePanel({ store, registry, selection, config, platform,
     clearIndicator();
     for (const { row } of rows.values()) row.classList.remove('is-dragging');
   }
-  function currentGap(clientY) {
-    const display = displayIds(store.state);
-    const mids = display.map((id) => {
-      const rect = rows.get(id).row.getBoundingClientRect();
-      return rect.top + rect.height / 2;
+  /**
+   * Bir liste için sıralama bırakma hedefi. `display(state)`: görünen kimlik sırası; `moveIndex`: aralık → node.move dizini.
+   * Sürüklenen satır başka listeden ise (nesne ↔ fx) hedef kabul etmez: nesne ve fx listeleri birbirine karışmaz.
+   */
+  function attachReorder(box, display, moveIndex) {
+    const currentGap = (clientY) => {
+      const ids = display(store.state);
+      const mids = ids.map((id) => {
+        const rect = rows.get(id).row.getBoundingClientRect();
+        return rect.top + rect.height / 2;
+      });
+      return { ids, gap: gapFromPointer(mids, clientY, { from: ids.indexOf(drag.id), tie: cfg.dropTiePx }) };
+    };
+    box.addEventListener('dragover', (e) => {
+      if (!drag || !display(store.state).includes(drag.id)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      const cg = currentGap(e.clientY);
+      gap = cg.gap;
+      clearIndicator();
+      if (moveIndex({ order: store.state.order, display: cg.ids, id: drag.id, gap }) === null) return;
+      const ind = dropIndicator(gap, cg.ids.length);
+      const target = ind && rows.get(cg.ids[ind.row]);
+      if (target) target.row.classList.add(ind.edge === 'above' ? 'drop-above' : 'drop-below');
     });
-    return { display, gap: gapFromPointer(mids, clientY, { from: display.indexOf(drag.id), tie: cfg.dropTiePx }) };
+    box.addEventListener('dragleave', (e) => {
+      if (!box.contains(e.relatedTarget)) clearIndicator();
+    });
+    box.addEventListener('drop', (e) => {
+      if (!drag || !display(store.state).includes(drag.id)) return;
+      e.preventDefault();
+      const cg = currentGap(e.clientY);
+      const index = moveIndex({ order: store.state.order, display: cg.ids, id: drag.id, gap: cg.gap });
+      const id = drag.id;
+      endDrag();
+      if (index === null) return;
+      const r = store.dispatch({ type: 'node.move', id, index });
+      if (!r.ok) notify('warn', `Taşınamadı: ${r.error.message}`);
+    });
   }
-  listbox.addEventListener('dragover', (e) => {
-    if (!drag || !store.state.nodes[drag.id]) return;
-    e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-    const cg = currentGap(e.clientY);
-    gap = cg.gap;
-    clearIndicator();
-    if (moveIndexFor({ order: store.state.order, display: cg.display, id: drag.id, gap }) === null) return;
-    const ind = dropIndicator(gap, cg.display.length);
-    const target = ind && rows.get(cg.display[ind.row]);
-    if (target) target.row.classList.add(ind.edge === 'above' ? 'drop-above' : 'drop-below');
-  });
-  listbox.addEventListener('dragleave', (e) => {
-    if (!listbox.contains(e.relatedTarget)) clearIndicator();
-  });
-  listbox.addEventListener('drop', (e) => {
-    if (!drag) return;
-    e.preventDefault();
-    const cg = currentGap(e.clientY);
-    const index = moveIndexFor({ order: store.state.order, display: cg.display, id: drag.id, gap: cg.gap });
-    const id = drag.id;
-    endDrag();
-    if (index === null) return;
-    const r = store.dispatch({ type: 'node.move', id, index });
-    if (!r.ok) notify('warn', `Taşınamadı: ${r.error.message}`);
-  });
+  attachReorder(listbox, displayIds, moveIndexFor);
+  attachReorder(fxListbox, fxIds, moveIndexForAsc);
 
   // --- alt bilgi (canlı; UI saati) -------------------------------------------------------------------------------------
   function syncFooter() {

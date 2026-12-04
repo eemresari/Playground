@@ -517,4 +517,29 @@ export const e2e = {
     sampleMs: 3_000, // K56
     storageKey: 'studyo.kurulum',
   },
+  // F10a1 çıktı efekti e2e'si (docs/phases/F10-plan.md K180-K199, E157-E164). Sayılar test beklentisi, uygulama sözleşmesi değil.
+  fx: {
+    ops: ['bloomFx', 'izFx', 'rgbKaydirFx', 'filmGrenFx'], // K194: kütüphane kart sayısı = 4
+    // Uç parametreler (K188/K189): siyah korumanın en zorlandığı ayarlar, mix = 1
+    extreme: {
+      bloomFx: { strength: 3, radius: 1, threshold: 0 },
+      izFx: { damp: 0.98 },
+      rgbKaydirFx: { amount: 0.05, angle: 45 },
+      filmGrenFx: { intensity: 1 },
+    },
+    smallBright: { form: 'rect', x: 0, y: 0, width: 0.12, height: 0.12, color: '#ffffff' }, // K189/K197: tek küçük parlak nesne
+    bloomStrong: { strength: 3, radius: 1, threshold: 0 }, // K197: belirgin eklenen ışık
+    addedLightMin: 1.05, // K197: Bloom açıkken toplam çıktı ışığı (sRGB) / kapalı ≥ bu oran
+    orderThreshold: 0.5, // K183 sıra testi: Bloom eşiği (öteleme-değişmez işlemler değişmeli olduğundan eşik doğrusalsızlığı gerekir)
+    orderDiffMin: 1, // K183: A→B ile B→A farkı > 1/255
+    faceTol: 2, // K190: yüz elipsi çekirdeğinde fx açık/kapalı fark ≤ 2/255
+    previewTol: 2, // K191: fx açıkken önizleme-projektör hücre farkının fx'siz tabana göre değişimi (/255)
+    previewCells: { cols: 8, rows: 4 },
+    rgbSeparationPx: 1, // K197
+    settleFrames: 6, // fx eklenip çıktı oturana dek
+    iz: { frames: 30 }, // K188/K189: geri beslemeli fx'in birikmesi için bekleme
+    lfo: { rate: 2, samples: 24, minDistinct: 4, strength: { min: 0, max: 3 } }, // K182/K185
+    perf: { fpsMin: 55, sampleMs: 4_000, fxMsBudget: 4 }, // K199
+    names: { fxGroup: 'Çıktı efektleri', objects: 'Sahne nesneleri' },
+  },
 };

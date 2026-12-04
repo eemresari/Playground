@@ -140,6 +140,8 @@ describe('U-BOUND (K3) katman sınırları', () => {
       // F6a K19: metin glif yerleşimi için three-msdf-text-utils yalnız `src/` ESM alt modülleriyle (ana giriş
       // paketlenmiş ikinci three kopyası getirir; ana giriş ve build/ yasak)
       if (resolved === null && /^three-msdf-text-utils\/src\/[\w/.-]+\.js$/.test(spec)) return null;
+      // F10a1 ADR-0030: çıktı efektleri three 0.181'in kendi TSL son işlem düğümlerini kullanır (yalnız tsl/display; yeni bağımlılık yok)
+      if (resolved === null && /^three\/addons\/tsl\/display\/\w+\.js$/.test(spec)) return null;
       if (resolved === null) return ['three', 'three/tsl', 'three/webgpu'].includes(spec) ? null : 'izinli olmayan paket';
       const own = file.split('/').slice(0, 3).join('/');
       if (isUnder(resolved, own) || resolved === 'src/operators/types.js') return null;

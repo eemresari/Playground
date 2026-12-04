@@ -33,6 +33,7 @@ import { createAssets } from './assets.js';
 import { createBody } from './body.js';
 import { createPostfx } from './postfx.js';
 import { createPattern } from './pattern.js';
+import { createFx } from './fx.js';
 import { createPreview } from './preview.js';
 
 export { createBridge } from './bridge.js';
@@ -117,6 +118,24 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
   // Son işlem: ilk gereken karede kurulur (beden düğümü yokken hiç oluşturulmaz)
   let postfx = null;
   let postfxFrames = 0;
+  // Çıktı efekti zinciri (fx.js, ADR-0030): ilk boş olmayan listede kurulur (fx düğümü yokken hiç oluşturulmaz, çıktı bayt bayt aynı)
+  let fx = null;
+  let fxFrames = 0;
+  const fxLayer = Object.freeze({
+    /** Köprü kare başında çağırır (`createBridge({ fx: r.fx })`). */
+    setChain(list) {
+      if (!fx) {
+        if (!list.length) return;
+        fx = createFx({ config, program });
+      }
+      fx.setChain(list);
+    },
+    update(frame) {
+      fx?.update(frame);
+    },
+    /** Teşhis: `{ builds, active, skipped }`; zincir hiç kurulmadıysa null. */
+    stats: () => fx?.stats() ?? null,
+  });
   const pattern = createPattern();
   // Önizleme görünümleri (F8b1): durum/kamera main.js'ten `api.preview.setSources`; ilk kullanıma dek GPU nesnesi yok
   const preview = createPreview({ config, mask: bodySources.mask });
@@ -197,6 +216,8 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
         renderer.setRenderTarget(null);
         // 2b) son işlem (yalnız açık beden düğümü varken)
         if (body.active) runPostfx();
+        // 2b') çıktı efektleri (ADR-0030): postfx'ten sonra, desenden önce; zincir boşsa hiçbir şey çizilmez
+        if (fx?.active) runFx();
         // 2c) kalibrasyon deseni (ADR-0023 §6): kapalıyken çizmez; açıkken güvenlik bileşiminin gerisinde, program içeriğinin önünde
         pattern.render(renderer, program);
       },
@@ -220,6 +241,18 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
     postfx.render(renderer);
     renderer.setCanvasTarget(previewTarget);
     postfxFrames++;
+  }
+
+  /** 2b') program hedefi → fx zinciri → program hedefi (postfx emsali: aktif canvas hedefi). */
+  function runFx() {
+    const out = outTarget && projector.connected;
+    if (out) {
+      renderer.setCanvasTarget(outTarget);
+      syncOutTarget();
+    }
+    fx.render(renderer);
+    renderer.setCanvasTarget(previewTarget);
+    fxFrames++;
   }
 
   /** 3)–4) güvenlik bileşimi → projektör ve önizleme. */
@@ -282,6 +315,15 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
      * `stats() → { compose, direct, plan }`. Yalnız önizleme canvas'ını etkiler; projektör yolu değişmez.
      */
     preview: Object.freeze({ setSources: (s) => preview.setSources(s), stats: () => preview.stats() }),
+    /**
+     * Çıktı efekti zinciri alıcısı (fx.js): köprüye `createBridge({ fx: r.fx })`; köprü her karede `setChain` + `update` çağırır.
+     * `stats() → { builds, active, skipped } | null`.
+     */
+    fx: fxLayer,
+    /** Çıktı efektinin çizildiği kare sayısı (fx düğümü yokken artmaz). */
+    get fxFrames() {
+      return fxFrames;
+    },
     /** Son işlemin çizildiği kare sayısı (E101: beden düğümü yokken artmaz). */
     get postfxFrames() {
       return postfxFrames;
@@ -352,6 +394,7 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
       reads = [];
       assets.dispose();
       postfx?.dispose();
+      fx?.dispose();
       pattern.dispose();
       preview.dispose();
       body.dispose();

@@ -106,7 +106,7 @@ export function createNodeRef({ label, value, candidates = [], onCommit }) {
 
 /**
  * Parametre anahtarlarını Temel / Gelişmiş gruplara ayırır (Inspector). Temel grupta önce `node` türü (Kaynak, K168),
- * sonra opacity, sonra manifest sırası; `node` parametresi yoksa sıra eskisi gibi (opacity önce).
+ * sonra opacity (fx: `mix`), sonra manifest sırası; `node` parametresi yoksa sıra eskisi gibi (opacity önce).
  * @param {string[]} keys manifest sırası
  * @param {Record<string, { type: string, group?: string }>} specs
  */
@@ -114,6 +114,9 @@ export function groupParamKeys(keys, specs) {
   const list = [...keys];
   const i = list.indexOf('opacity');
   if (i > 0) list.unshift(...list.splice(i, 1));
+  // fx (ADR-0030): platform parametresi `mix` temel grubun ilk satırı (K196); `mix` yalnız fx'te ayrılmıştır
+  const m = list.indexOf('mix');
+  if (m > 0 && specs.mix.group === 'temel') list.unshift(...list.splice(m, 1));
   const nodes = list.filter((k) => specs[k].type === 'node');
   if (nodes.length) list.splice(0, list.length, ...nodes, ...list.filter((k) => specs[k].type !== 'node'));
   const basic = [];

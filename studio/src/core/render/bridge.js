@@ -21,6 +21,10 @@
 //     doku düğümleri, CPU maske/uzaklık, maskToWorld ailesi, perlin) ve ctx.builtin (uygulama içi doku/model) eklenir;
 //     create'ten önce perlin yüklenir (async). Açık beden düğümlerinin `light` düğümleri gövde quad'ına toplanır
 //     (body.setNodes: eklenince/silinince/enabled değişince/hata olunca yeniden derleme; opaklık uniform).
+//   - Çıktı efekti (`kind: 'fx'`, ADR-0030): ctx'siz `create({ assets })` (assets yalnız köprü sarmalayıcısı varsa); grup sahneye
+//     eklenmez, nesne üretmez. Kare başında (update, bir kez) açık + hazır fx düğümleri `state.order` sırasıyla
+//     `fx.setChain([{ id, instance, enabled, mix (çözülmüş), black, feedback }])` ile `o.fx` alıcısına verilir; ardından `fx.update(frame)`
+//     (örnek update'ini fx.js yürütür, köprü çağırmaz). Hiç fx düğümü yoksa alıcıya dokunulmaz. Örnek dispose'u köprüde.
 //   - trigger(id) / reset(id) / phase(id): düğümün örneğine (yoksa güvenle reddedilir); canTrigger/canReset(id): saf erişimci (F8b2).
 // Değişiklikler immer'in yapısal paylaşımıyla (referans eşitliği) bulunur; yamalar okunmaz.
 //
@@ -56,6 +60,8 @@ function cameraView(src) {
  * @param {() => number} [o.clock] ms saati (bridge.stats; testte sahte)
  * @param {Record<string, object>} [o.inputs] girdi sağlayıcıları ({ audio, hand, pose, camera }); yalnız manifest `needs`
  *   ile isteyen operatörün ctx.inputs'una girer (ADR-0019 §2). `camera` salt okunur { status, size } görünümüne daraltılır
+ * @param {{ setChain(list: object[]): void, update(frame: object): void } | null} [o.fx] çıktı efekti zinciri alıcısı
+ *   (render/index.js `r.fx`; tembel: ilk boş olmayan listeye dek GPU nesnesi yok). Yoksa fx düğümleri kurulur ama zincire girmez
  * @param {object | null} [o.body] gövde katmanı (render/body.js createBody): ctx.body/builtin, load(), setNodes(). Yoksa
  *   `needs: ['body']` operatörleri ctx.body almaz (kurulumları kendi create'lerinde hata verir, yalıtılır)
  */
@@ -69,6 +75,7 @@ export function createBridge({
   clock = () => performance.now(),
   inputs = {},
   body = null,
+  fx = null,
 }) {
   /** @type {Map<string, Entry>} */
   const entries = new Map();
@@ -234,7 +241,8 @@ export function createBridge({
     };
     entry.opacity.value = opacityOf(entry);
     entries.set(node.id, entry);
-    scene.add(group);
+    const isFx = node.kind === 'fx';
+    if (!isFx) scene.add(group); // fx çıktı geçişidir: sahneye nesne eklenmez
 
     const manifest = node.kind === 'operator' ? undefined : registry.get(node.type);
     if (!manifest || manifest.kind !== node.kind) return entry; // eksik operatör / ayrılmış tür: çizilmez
@@ -252,14 +260,16 @@ export function createBridge({
         onRetry: () => scheduleRetry(node.id),
       });
     }
-    const ctx = Object.freeze({
-      ...context,
-      opacity: entry.opacity,
-      ...(entry.assets ? { assets: entry.assets.api } : {}),
-      ...(Object.keys(wanted).length ? { inputs: Object.freeze(wanted) } : {}),
-      // Her beden düğümü kendi görünümünü alır (F9b-4 T78); viewFor'u olmayan (sahte) gövde paylaşımlı ctx'e düşer.
-      ...(entry.needsBody ? { body: typeof body.viewFor === 'function' ? body.viewFor(node.id).ctx : body.ctx, builtin: body.builtin } : {}),
-    });
+    const ctx = isFx
+      ? Object.freeze({ ...(entry.assets ? { assets: entry.assets.api } : {}) }) // ADR-0030 §1: yalnız { assets }
+      : Object.freeze({
+        ...context,
+        opacity: entry.opacity,
+        ...(entry.assets ? { assets: entry.assets.api } : {}),
+        ...(Object.keys(wanted).length ? { inputs: Object.freeze(wanted) } : {}),
+        // Her beden düğümü kendi görünümünü alır (F9b-4 T78); viewFor'u olmayan (sahte) gövde paylaşımlı ctx'e düşer.
+        ...(entry.needsBody ? { body: typeof body.viewFor === 'function' ? body.viewFor(node.id).ctx : body.ctx, builtin: body.builtin } : {}),
+      });
     const create = () => {
       let result;
       try {
@@ -427,6 +437,37 @@ export function createBridge({
     }
   }
 
+  /**
+   * Çıktı efekti zinciri (ADR-0030): `state.order` sırasında hazır `fx` düğümleri; `enabled` ve çözülmüş `mix` halka listesine girer
+   * (atlama kararı fx.js'te). Kare başına BİR kez çağrılır (derleme en çok 1/kare). Hiç fx yokken alıcıya dokunulmaz; son fx silinince
+   * bir kez boş liste gider (zincir boşalır). Dönüş: gönderilen halka sayısı.
+   */
+  let fxPushed = false;
+  function pushFx(dt) {
+    if (!fx || !state) return 0;
+    const list = [];
+    for (const id of state.order) {
+      const e = entries.get(id);
+      if (!e || e.node.kind !== 'fx' || e.status !== 'ready') continue;
+      if (e.node.enabled && needsResolve(e)) apply(e, dt);
+      if (e.status !== 'ready') continue; // setParams attı
+      const m = (e.applied ?? e.node.params)?.mix;
+      const manifest = registry.get(e.node.type);
+      list.push({
+        id,
+        instance: e.instance,
+        enabled: e.node.enabled,
+        mix: Number.isFinite(m) ? m : (config.fxParams?.mix?.default ?? 1),
+        black: manifest.fx.black,
+        feedback: manifest.fx.feedback === true,
+      });
+    }
+    if (list.length === 0 && !fxPushed) return 0;
+    fx.setChain(list);
+    fxPushed = list.length > 0;
+    return list.length;
+  }
+
   function callAction(id, name, needsEnabled) {
     const e = typeof id === 'string' ? entries.get(id) : undefined;
     if (!e || e.status !== 'ready' || typeof e.instance[name] !== 'function') return false;
@@ -493,6 +534,8 @@ export function createBridge({
         if (needsResolve(e)) apply(e, dt);
         runUpdate(e, frame);
       }
+      // Çıktı efektleri: çözülmüş parametreler + sıra zincire; ardından örnek update'leri (fx.js yürütür)
+      if (pushFx(dt) > 0) fx.update(frame);
       // Görsel kaynaklı beden düğümü varken: görselin çözülmüş (sinyale bağlı olabilen) dönüşümü kare başı gövdeye iner
       // (setNodes ucuz yol; quad yalnız light kümesi değişince derlenir). Görsel kaynak yokken ek iş yok.
       if (imageSources > 0) syncBody();
@@ -584,6 +627,8 @@ export function createBridge({
       unsubscribe();
       clear();
       body?.setNodes?.([]);
+      if (fxPushed) fx.setChain([]); // örnekler yukarıda dispose edildi: zincir kendi kaynaklarını bırakır
+      fxPushed = false;
     },
   };
 }

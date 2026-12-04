@@ -1,4 +1,5 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { execSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
@@ -100,11 +101,32 @@ export function stampPlugin() {
   };
 }
 
+/**
+ * Sürüm etiketi (2026-12-05 kullanıcı isteği: açık uygulamanın hangi sürüm olduğu görünsün): package.json sürümü · git kısa kimliği
+ * (commit edilmemiş değişiklik varsa `+`) · derleme zamanı. Git yoksa yalnız sürüm + zaman. Arayüzde başlığın yanında (ui/app.js).
+ */
+export function versionLabel(now = new Date()) {
+  const { version } = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
+  let rev = '';
+  try {
+    const git = (cmd) => execSync(cmd, { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    rev = git('git rev-parse --short HEAD') + (git('git status --porcelain') ? '+' : '');
+  } catch {
+    rev = '';
+  }
+  const p = (n) => String(n).padStart(2, '0');
+  const at = `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())} ${p(now.getHours())}:${p(now.getMinutes())}`;
+  return { version, rev, at };
+}
+
 // `vite build --mode paket` (scripts/paketle.mjs): test kancası kodu derlemeden çıkar (ADR-0016 §3 "paketli sürümde hiç").
 // `__STUDIO_TEST_HOOKS__` sabittir; main.js `if (__STUDIO_TEST_HOOKS__ && ...)` ağaç sallamayla dalı ve dinamik içe
 // aktarmayı düşürür. Dev, Vitest ve varsayılan derleme (e2e) için true.
 export default defineConfig(({ mode }) => ({
-  define: { __STUDIO_TEST_HOOKS__: JSON.stringify(buildKind(mode, shell.build.packMode) !== shell.build.packMode) },
+  define: {
+    __STUDIO_TEST_HOOKS__: JSON.stringify(buildKind(mode, shell.build.packMode) !== shell.build.packMode),
+    __STUDIO_VERSION__: JSON.stringify(versionLabel()),
+  },
   base: './',
   plugins: [decodersPlugin(), wasmPlugin(), cspPlugin(), stampPlugin()],
   server: {

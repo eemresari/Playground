@@ -19,6 +19,7 @@ a { color: var(--accent); }
   border-bottom: 1px solid var(--line); background: var(--panel); min-width: 0; }
 .st-brand, .app-brand { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .st-brand strong, .app-title { font: var(--type-title); color: var(--strong); }
+.app-version { font: 500 11px/16px var(--font-mono); color: var(--muted); white-space: nowrap; }
 .st-project, .app-project { font: var(--type-meta); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 36ch; }
 .st-dirty { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
 .app-dirty { color: var(--warn); font: 700 18px/1 var(--font-ui); }

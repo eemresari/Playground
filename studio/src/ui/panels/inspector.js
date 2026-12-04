@@ -22,6 +22,7 @@ import { chipLabel, connectionFor, describeMap, isBindable, needsAudio, outputLe
 import { formatValue, uiSettings } from '../params.js';
 import { groupParamKeys, nodeRefModel } from '../controls/noderef.js';
 import { createVisionInspector } from './vision-inspector.js';
+import { fxLimitHint } from '../outliner-model.js';
 
 const own = (obj, key) => (obj != null && typeof key === 'string' && Object.hasOwn(obj, key) ? obj[key] : undefined);
 
@@ -372,9 +373,13 @@ export function createInspectorPanel({ store, selection, signals = null, config,
         body.append(el('details', { className: 'st-group st-group-adv' }, el('summary', { className: 'st-group-h', textContent: 'Gelişmiş' }), ...section(advanced)));
       }
     }
+    // fx (ADR-0030): `config.fx.maxActive` aşıldıysa tek ipucu satırı (aktif sayısı graph'tan; render'dan bilgi beklenmez)
+    const fxHint = node.kind === 'fx' ? el('p', { className: 'st-hint st-hint-fx', hidden: true, dataset: { hint: 'fx-limit' }, role: 'status' }) : null;
+    if (fxHint) body.append(fxHint);
     element.replaceChildren(header, body);
     view = {
       id: node.id,
+      fxHint,
       type: node.type,
       name,
       enabled,
@@ -394,7 +399,16 @@ export function createInspectorPanel({ store, selection, signals = null, config,
       if (row.spec.type === 'node') syncNodeRef(state, node, row);
     }
     syncAssets(state, true);
+    syncFxHint(state);
     tick();
+  }
+
+  function syncFxHint(state) {
+    const hint = view?.fxHint;
+    if (!hint) return;
+    const text = fxLimitHint(state, config.fx?.maxActive) ?? '';
+    if (hint.textContent !== text) hint.textContent = text;
+    hint.hidden = text === '';
   }
 
   // --- eşitleme ---------------------------------------------------------------------------------------------------
@@ -443,6 +457,7 @@ export function createInspectorPanel({ store, selection, signals = null, config,
       renderBindline(state, node, row);
     }
     syncAssets(state, true);
+    syncFxHint(state);
     menu?.refresh(state);
   }
 

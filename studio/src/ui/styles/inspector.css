@@ -81,3 +81,5 @@ button.st-chip:focus-visible { outline: var(--focus-ring); outline-offset: 2px; 
 .st-chip.st-chip-btn::before { display: none; }
 .st-chip.st-chip-btn:hover { border-color: var(--c); }
 .st-chip.st-chip-btn[aria-pressed="true"] { background: var(--c); border-color: var(--c); color: var(--sig-ink); }
+.st-hint-fx { color: var(--warn); }
+.st-hint-fx[hidden] { display: none; }

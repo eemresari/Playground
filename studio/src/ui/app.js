@@ -191,7 +191,7 @@ export function mountApp({
   const bar = el(
     'header',
     { className: 'app-bar' },
-    el('div', { className: 'app-brand' }, el('span', { className: 'app-title', textContent: ui.appTitle }), projectName, dirtyMark),
+    el('div', { className: 'app-brand' }, el('span', { className: 'app-title', textContent: ui.appTitle }), versionTag(), projectName, dirtyMark),
     el('div', { className: 'app-spacer', style: 'flex:1 1 0' }),
     statusMsg,
     setupBtn,
@@ -526,4 +526,12 @@ export function mountApp({
       root.replaceChildren();
     },
   };
+}
+
+/** Sürüm etiketi (vite.config.js `__STUDIO_VERSION__`: { version, rev, at }); derleme dışı ortamda (Vitest/node) boş. */
+function versionTag() {
+  const v = typeof __STUDIO_VERSION__ !== 'undefined' ? __STUDIO_VERSION__ : null;
+  if (!v) return null;
+  const short = `v${v.version}${v.rev ? ` · ${v.rev}` : ''}`;
+  return el('span', { className: 'app-version', textContent: short, title: `Sürüm ${v.version}${v.rev ? ` (${v.rev})` : ''}, derleme ${v.at}`, dataset: { version: v.version } });
 }

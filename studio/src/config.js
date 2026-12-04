@@ -90,6 +90,34 @@ export const config = deepFreeze({
     opacity: { type: 'number', min: 0, max: 1, default: 1, label: 'Opaklık' },
   },
 
+  // Her çıktı efekti (`kind: 'fx'`) düğümünün ortak parametresi (ADR-0030 §1): `mix(girdi, efekt çıktısı, mix)`, siyah sınıfı
+  // korumasından SONRA uygulanır. 0 = halka atlanır (derleme dışı), 1 = tam efekt. Operatör aynı adı tanımlayamaz;
+  // `opacity` fx'te yoktur. Bağlanabilir (sayı). Arayüzde ilk (temel) grupta görünür.
+  fxParams: {
+    mix: { type: 'number', min: 0, max: 1, step: 0.01, default: 1, label: 'Karışım', group: 'temel' },
+  },
+
+  // Çıktı efekti zinciri (core/render/fx.js; ADR-0030): program (+ beden varsa postfx) çıktısı üstünde sıralı son işlem.
+  // Güvenlik bileşiminden ÖNCE çalışır; yüz koruma ve karartma fx çıktısını da kısar (fx bunlara erişemez).
+  fx: {
+    // Aynı anda uygulanan en çok fx (sıradaki `enabled` ve `mix > 0` halkalar sayılır); fazlası atlanır, `stats().skipped` artar
+    // ve Inspector'da tek satır ipucu çıkar. K199 4 fx ister; kare süresi ölçümüne göre T95'te ayarlanır.
+    maxActive: 6,
+    // `halo` sınıfı (ışık yayanlar): efektin EKLEDİĞİ ışıktan çıkarılır, `out = in + max(out - in - blackFloor, 0)`
+    // (lineer; postfx.blackFloor emsali, bloom kuyruğu köşede ~0,002). Ölçümle T88/T95'te kesinleşir.
+    blackFloor: 0.006,
+    // `lifts` sınıfı (siyahı kaldırabilenler): girdi parlaklığı (maks. bileşen) bu değerin altında çıktı 0'a doğru karışır:
+    // `smoothstep(0, blackEps, max(r, g, b))`. Lineer birim. Ölçümle kesinleşir.
+    blackEps: 0.004,
+    // K189 sınaması: tek küçük parlak nesne + uç halo ayarında, nesneden bu uzaklıktan (çıktı kare yüksekliği) uzakta her piksel
+    // tam (0,0,0) olmalı (yalnız test/ölçüm; çalışma anı mantığı kullanmaz).
+    haloCheckDistance: 0.5,
+    // Zincir ara hedefinin ve `feedback: true` fx'in önceki-kare hedefinin doku tipi (ADR-0030 §5): 'half-float' (three
+    // `HalfFloatType`; HDR ara değer, saf siyah korunur) ya da 'unsigned-byte'. T90 bu adı three tipine çevirir (config three içe aktarmaz).
+    targetType: 'half-float',
+    feedbackType: 'half-float',
+  },
+
   // Sinyal bağlantısı eşlemesi (ADR-0017 §1): eğri adları ve smooth aralığı (core/graph şeması)
   connection: {
     curves: ['linear', 'ease-in', 'ease-out', 'ease-in-out'],
