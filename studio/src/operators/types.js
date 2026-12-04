@@ -55,10 +55,11 @@
 
 /**
  * Operatör tanımı (operators/<id>/index.js default export).
- * `opacity` platformun ortak parametresidir (core config `objectParams`); operatör aynı adı tanımlayamaz.
+ * `opacity` platformun `object` parametresidir (core config `objectParams`), `mix` platformun `fx` parametresidir
+ * (core config `fxParams`, ADR-0030); operatör aynı adları tanımlayamaz (`fx` için `opacity` de yok).
  * @typedef {object} OperatorManifest
  * @property {string} id            klasör adıyla aynı; düğümün `type`'ı; sonradan değişmez
- * @property {'object'|'signal'|'operator'} kind
+ * @property {'object'|'signal'|'operator'|'fx'} kind   `operator` ayrılmış (Node görünümü, örneği yok); `fx` = çıktı efekti (ADR-0030)
  * @property {string} name          kütüphane kartı adı (Türkçe)
  * @property {string} description   bir cümle
  * @property {string[]} [tags]
@@ -67,9 +68,43 @@
  * @property {Object<string, ParamSpec>} params   anahtar deseni ^[a-z][A-Za-z0-9_.]*$
  * @property {Object<string, {label: string, min: number, max: number}>} [outputs]   yalnız signal
  * @property {('body'|'camera'|'audio'|'hand'|'pose')[]} [needs]   F7/F8
+ * @property {FxDeclaration} [fx]   yalnız `kind: 'fx'` (zorunlu): siyah sınıfı ve geri besleme; `fx` için `needs`, `edit`, `maskSource` yasak (ADR-0030)
  * @property {MaskSource} [maskSource]   bu nesne beden maskesi kaynağı olabilir (F9b-4; `edit` şart)
  * @property {OperatorEdit} [edit]   Düzenle görünümünde sürükle/boyutlandır beyanı (ADR-0029); yoksa nesne yalnız Inspector'dan düzenlenir
- * @property {(ctx: OperatorContext) => (OperatorInstance | Promise<OperatorInstance>)} create
+ * @property {(ctx: OperatorContext) => (OperatorInstance | Promise<OperatorInstance>)} create   `fx` için bağlam `{ assets }`
+ *   (renderer, opacity, face, inputs, body yok); dönüş `FxInstance`
+ */
+
+/**
+ * `fx` manifest beyanı (ADR-0030 §1, §4, §5). `black`: siyah girdide çıktının nasıl korunacağı: `zero` = piksel başı siyah → siyah
+ * (platform dokunmaz, test kanıtlar), `halo` = ışık yayar (eklenen ışıktan `config.fx.blackFloor` çıkarılır), `lifts` = siyahı
+ * kaldırabilir (girdi parlaklığı ≈ 0 iken `config.fx.blackEps` ile 0'a doğru karıştırılır). `feedback`: true ise platform fx başına
+ * bir önceki-kare hedefi verir (`env.previous`).
+ * @typedef {object} FxDeclaration
+ * @property {'zero'|'halo'|'lifts'} black
+ * @property {boolean} [feedback]
+ */
+
+/**
+ * `fx` örneğinin `build` ortamı (ADR-0030 §1). Renderer, çıktı hedefleri, yüz uniform'ları ve safety YOKTUR.
+ * @typedef {object} FxEnv
+ * @property {import('three/webgpu').Node} time      saniye (TSL düğümü)
+ * @property {import('three/webgpu').Node} aspect    çıktı en/boy (TSL düğümü)
+ * @property {import('three/webgpu').Node} size      çıktı piksel boyutu, vec2 (TSL düğümü)
+ * @property {import('three/webgpu').Node} [previous] yalnız `feedback: true`: önceki karenin (koruma sonrası) doku düğümü
+ */
+
+/**
+ * `kind: 'fx'` örneği (`create` dönüşü; ADR-0030 §1). Sıra: `build` zincir kurulurken (kimlik/tür/enabled/sıra değişince), `setParams` parametre
+ * değişince (yalnız uniform; derleme yok), `update` her kare (isteğe bağlı), `dispose` düğüm silinince ya da zincirden çıkınca.
+ * `build`/`update` atarsa platform o halkayı atlar ve bir kez `console.warn` verir.
+ * @typedef {object} FxInstance
+ * @property {(input: import('three/webgpu').Node, env: FxEnv) => import('three/webgpu').Node} build
+ *   `input`: önceki halkanın çıktısı (TSL doku düğümü, vec4); dönüş efekt çıktısı (vec4). Platform siyah sınıfı korumasını ve `mix`'i uygular
+ * @property {(params: Readonly<Record<string, any>>, changed?: string[] | Set<string>) => void} setParams
+ *   `mix` dahil çözülmüş değerler; ilk çağrı `create`'ten hemen sonra; sonra yalnız değişenler
+ * @property {(frame: Frame) => void} [update]
+ * @property {() => void} dispose
  */
 
 /**

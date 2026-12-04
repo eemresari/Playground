@@ -9,12 +9,17 @@
 // varsayılan her zaman ''; `accept: 'maskSource'` = hedef düğümün manifesti `maskSource` taşır (kural 10, rules.js).
 // Bağlanamaz.
 //
+// `fx` türü (ADR-0030): çıktı efekti düğümü. Platform parametresi `mix` (config `fxParams`) eklenir, `opacity` eklenmez;
+// object/signal'in aksine konumu yoktur, sırası `state.order`'daki göreli sıradır (`node.move`). Proje sürümü değişmez.
+//
 // `asset` türü (ADR-0020 §7): değer '' (varlık yok) ya da varlık kimliği (`config.assets.idPattern`); belirtimde
 // `default` yazılmaz, varsayılan her zaman ''. Bağlanamaz (rules.js kural 4 yalnız `number`'a izin verir).
 import * as v from 'valibot';
 import { config as defaultConfig } from '../../config.js';
 
-export const KINDS = ['object', 'signal', 'operator'];
+export const KINDS = ['object', 'signal', 'operator', 'fx'];
+/** `fx` manifest beyanındaki geçerli siyah sınıfları (ADR-0030 §4). */
+export const FX_BLACK = Object.freeze(['zero', 'halo', 'lifts']);
 const PARAM_TYPES = ['number', 'bool', 'color', 'enum', 'text', 'asset', 'node'];
 /** `node` parametresinin geçerli `accept` değerleri (hedefin manifest beyanı). */
 export const NODE_ACCEPTS = Object.freeze(['maskSource']);
@@ -74,7 +79,7 @@ export function paramSchema(spec, config = defaultConfig) {
 }
 
 /** Graph'ın dayandığı en küçük manifest denetimi; sorun varsa açıklama, yoksa null. */
-function manifestProblem(manifest, type, reserved, assetKinds) {
+function manifestProblem(manifest, type, reserved, assetKinds, fxReserved = {}) {
   if (!isPlainObject(manifest)) return 'manifest nesne değil';
   if (manifest.id !== type) return `id (${manifest.id}) tür adıyla (${type}) aynı değil`;
   if (!KINDS.includes(manifest.kind)) return `geçersiz kind: ${manifest.kind}`;
@@ -82,25 +87,31 @@ function manifestProblem(manifest, type, reserved, assetKinds) {
   for (const [key, spec] of Object.entries(manifest.params)) {
     if (key in Object.prototype) return `params.${key}: ayrılmış ad`;
     if (manifest.kind === 'object' && Object.hasOwn(reserved, key)) return `params.${key}: platform parametresi`;
+    if (manifest.kind === 'fx' && (Object.hasOwn(fxReserved, key) || key === 'opacity')) return `params.${key}: platform parametresi`;
     if (!isPlainObject(spec) || !PARAM_TYPES.includes(spec.type)) return `params.${key}: geçersiz belirtim`;
     if (spec.type === 'enum' && !(Array.isArray(spec.options) && spec.options.length > 0)) return `params.${key}: options yok`;
     if (spec.type === 'asset' && !assetKinds.includes(spec.accept)) return `params.${key}: geçersiz accept: ${spec.accept}`;
     if (spec.type === 'node' && !NODE_ACCEPTS.includes(spec.accept)) return `params.${key}: geçersiz accept: ${spec.accept}`;
   }
   if (manifest.kind === 'signal' && !isPlainObject(manifest.outputs)) return 'signal için outputs yok';
+  if (manifest.kind === 'fx' && !(isPlainObject(manifest.fx) && FX_BLACK.includes(manifest.fx.black))) {
+    return `fx.black ${FX_BLACK.join('|')} olmalı`;
+  }
   return null;
 }
 
 /** Tür başına derlenmiş girdi: etkin belirtimler (manifest sırası + platform), şemalar, varsayılanlar. */
 function buildEntry(manifest, config) {
   const reserved = config.objectParams ?? {};
-  const problem = manifestProblem(manifest, manifest?.id, reserved, config.assets?.kinds ?? []);
+  const fxReserved = config.fxParams ?? {};
+  const problem = manifestProblem(manifest, manifest?.id, reserved, config.assets?.kinds ?? [], fxReserved);
   if (problem) {
     console.warn(`[graph] operatör "${manifest?.id}" kullanılamaz: ${problem}`);
     return null;
   }
   const specEntries = Object.entries(manifest.params);
   if (manifest.kind === 'object') specEntries.push(...Object.entries(reserved));
+  if (manifest.kind === 'fx') specEntries.push(...Object.entries(fxReserved));
   const specs = Object.freeze(Object.fromEntries(specEntries));
   const keys = Object.freeze(specEntries.map(([key]) => key));
   const paramSchemas = Object.fromEntries(specEntries.map(([key, spec]) => [key, paramSchema(spec, config)]));

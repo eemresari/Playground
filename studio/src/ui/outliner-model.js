@@ -19,6 +19,50 @@ export function displayIds(state) {
 }
 
 /**
+ * Çıktı efekti sırası (ADR-0030, F10a1): `fx` düğümleri uygulanma sırasıyla, yukarıdan aşağı (= `state.order` artan; ilk uygulanan
+ * en üstte). `object` listesine karışmaz (`displayIds` yalnız object kalır).
+ */
+export function fxIds(state) {
+  return state.order.filter((id) => state.nodes[id]?.kind === 'fx');
+}
+
+/**
+ * Aktif fx sayısı (graph'tan; render'dan bilgi beklenmez). Render ile aynı kural (fx.js `fxEligible`): yalnız `enabled` sayılır;
+ * `mix` derlemeyi ve `maxActive` sınırını etkilemez.
+ */
+export function activeFxCount(state) {
+  return fxIds(state).filter((id) => state.nodes[id].enabled).length;
+}
+
+/**
+ * `config.fx.maxActive` aşıldıysa tek satır ipucu, değilse null. Zincirde ilk `maxActive` etkin halka uygulanır, sonrakiler atlanır
+ * (ADR-0030 §3).
+ */
+export function fxLimitHint(state, maxActive) {
+  if (!(maxActive > 0)) return null;
+  const n = activeFxCount(state);
+  if (n <= maxActive) return null;
+  return `${n} aktif çıktı efekti var; en çok ${maxActive} uygulanır, sıradaki fazlası atlanır.`;
+}
+
+/**
+ * Artan sıralı liste (fx) için bırakma aralığı → `node.move` dizini. `display` = `fxIds`; aralık g: g. satırın üstü
+ * (g = N: son satırın altı). `order` tam sıradır (nesne/sinyal düğümleri araya karışmış olabilir; yalnız göreli sıra korunur).
+ * @returns {number | null} yer değişmiyorsa null
+ */
+export function moveIndexForAsc({ order, display, id, gap }) {
+  const from = display.indexOf(id);
+  if (from < 0 || !Number.isInteger(gap) || gap < 0 || gap > display.length) return null;
+  const rest = display.filter((x) => x !== id);
+  const p = gap - (from < gap ? 1 : 0);
+  if (p === from || rest.length === 0) return null;
+  const without = order.filter((x) => x !== id);
+  const index = p < rest.length ? without.indexOf(rest[p]) : without.indexOf(rest[rest.length - 1]) + 1;
+  if (index < 0) return null;
+  return index === order.indexOf(id) ? null : index;
+}
+
+/**
  * Bırakma aralığı (gap) → `node.move` dizini. Aralık g: görünen listede g. satırın üstü (g = N: son satırın altı).
  * `order` tam sıradır (sinyal düğümleri araya karışmış olabilir); nesnelerin göreli sırası görünenin tersidir.
  * @returns {number | null} `node.move` indeksi (id çıkarıldıktan sonraki sıradaki konum); yer değişmiyorsa null
@@ -97,7 +141,16 @@ export function sceneTitle(state) {
  * @returns {{ id: string, name: string, type: string, enabled: boolean, missing: boolean, dots: string[] }[]}
  *   dots: bağlı sinyallerin renk token adları (tekrarsız, bağlantı kimliği sırasıyla, en çok maxDots)
  */
-export function outlinerRows(state, { hasOperator, signalColors, maxDots }) {
+export function outlinerRows(state, o) {
+  return buildRows(state, displayIds(state), o);
+}
+
+/** Çıktı efekti satırları (uygulanma sırasıyla, yukarıdan aşağı); satır biçimi `outlinerRows` ile aynı. */
+export function fxRows(state, o) {
+  return buildRows(state, fxIds(state), o);
+}
+
+function buildRows(state, ids, { hasOperator, signalColors, maxDots }) {
   const byTarget = new Map();
   for (const cid of Object.keys(state.connections).sort()) {
     const c = state.connections[cid];
@@ -105,7 +158,7 @@ export function outlinerRows(state, { hasOperator, signalColors, maxDots }) {
     list.push(c);
     byTarget.set(c.to.node, list);
   }
-  return displayIds(state).map((id) => {
+  return ids.map((id) => {
     const n = state.nodes[id];
     const dots = [];
     for (const c of byTarget.get(id) ?? []) {
@@ -149,6 +202,7 @@ export function foldText(s) {
 export const LIBRARY_GROUPS = Object.freeze([
   Object.freeze({ id: 'objects', label: 'Nesneler', kind: 'object' }),
   Object.freeze({ id: 'signals', label: 'Sinyaller', kind: 'signal' }),
+  Object.freeze({ id: 'fx', label: 'Çıktı efektleri', kind: 'fx' }),
 ]);
 
 /**

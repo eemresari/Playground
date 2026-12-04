@@ -44,6 +44,12 @@
   border-radius: 1px; background: var(--accent); pointer-events: none; }
 .outliner-row.drop-above::before { top: -2px; }
 .outliner-row.drop-below::after { bottom: -2px; }
+/* Çıktı efektleri bölümü (ADR-0030, F10a1): nesne listesinin altında, kütüphane grup başlığıyla aynı yazı stili. Satırlar `.outliner-row` (40 px ≥ 28 px). */
+.outliner-section { display: flex; flex-direction: column; gap: 2px; margin-top: var(--space-2); }
+.outliner-section[hidden] { display: none; }
+.outliner-section-head { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 8px; }
+.outliner-section-title { font: var(--type-heading); color: var(--strong); }
+.outliner-section-count { font: var(--type-meta); color: var(--muted); }
 .outliner-rename { flex: 1; min-width: 0; height: calc(var(--control-h) - 10px); padding: 0 var(--space-1); border-radius: var(--radius-sm); border: 1px solid var(--accent);
   background: var(--bg); color: var(--strong); font: inherit; outline: none; }
 .outliner-add { margin-top: 8px; width: 100%; color: var(--text); }

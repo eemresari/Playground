@@ -405,6 +405,7 @@ async function boot() {
     config,
     inputs: operatorInputs,
     body: r.body,
+    fx: r.fx,
   });
 
   // El modeli yalnız bir el düğümü varken çalışır (segmentasyon ve poz her zaman: yüz koruma yedek elipsi maske kutusundan türer)

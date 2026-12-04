@@ -11,7 +11,7 @@ import { fixturePath } from './helpers/assets.js';
 
 const D = config.ui.dnd;
 const stage = (s) => s.page.locator('.vp-stage');
-const list = (s) => s.page.locator('.outliner-list');
+const list = (s) => s.page.locator('.outliner-list[aria-label="Sahne nesneleri"]'); // F10a1: Çıktı efektleri listesi de .outliner-list
 const tabScene = (s) => s.page.locator('#sol-tab-sahne');
 const nodeCount = async (s) => Object.keys((await s.api.state()).nodes).length;
 const selected = (s) => s.page.evaluate(() => window.studio.test.ui.selection());

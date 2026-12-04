@@ -46,3 +46,4 @@ Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
 | [0027](0027-efekt-kaynagi-secici.md) | Efekt kaynağı seçici (kamera bedeni ya da sahnedeki görsel) | Kabul | 2026-12-02 |
 | [0028](0028-ses-ham-veri-cephesi.md) | Ses ham veri cephesi (`raw()`): dalga formu ve spektrum operatörlere açılır | Kabul | 2026-12-02 |
 | [0029](0029-duzenle-gorunumu-ve-operator-edit.md) | Düzenle görünümü ve operatör `edit` beyanı (etkileşimli çalışma alanı) | Kabul | 2026-12-03 |
+| [0030](0030-cikti-efekti-fx-turu.md) | Çıktı efekti (`fx`) türü: program çıktısı üstünde sıralı son işlem zinciri | Kabul | 2026-12-03 |

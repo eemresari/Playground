@@ -262,8 +262,22 @@ Kullanıcı kararı 2026-12-02: önce F9 kapanır, sonra sırayla. UI mevcut tas
       İki alt kapı: **F9b-4a "Motor"** (T76–T81) → **F9b-4b "Seçici ve bağlama"** (T82–T86).
   - [x] **F9b-4a Motor** (T76–T81, 2026-12-03 onaylandı)
   - [x] **F9b-4b Seçici ve bağlama** (T82–T86, 2026-12-03 onaylandı)
-- **Sonra:** F10 kütüphane genişletme (GitHub'dan lisansı uygun shader/efekt kaynakları, lib-scout + lisans taraması,
-  ISF/GLSL içe aktarma ile birlikte değerlendirilir).
+- **Sonra → F10'a alındı (kullanıcı kararı 2026-12-03):** kütüphane genişletme aşağıdaki F10 bölümünde. ISF/GLSL **içe aktarma** (kullanıcı dosyası) hâlâ Sonra.
+
+## F10: Kütüphane genişletme · alt kapılar, her biri `/faz` ile (dal `faz/10-kutuphane-genisletme`)
+
+Kullanıcı kararı 2026-12-03: beş madde de kapsamda (ADR-0026 "Sonra" listesinden açıkça öne alındı). Ayrıntı: `docs/phases/F10-plan.md`
+(T87–T141, K180–K294, E157–E193); araştırma `docs/libraries/notes/F10-*.md`. Yalnız macOS. Electron'a dokunulmaz (F10e2 `assets` spec'i hariç).
+**Her yeni operatör için zorunlu:** yüz koruma (`safety.js`/`output.js` diff boş, elips içi ±2/255, `B`) + saf siyah zemin + konsol temiz (plan "genel kural").
+- [x] **F10a1 Çıktı efekti platformu (T87–T95, K180–K203, E157–E164, ~3 saat):** yeni `fx` türü (**ADR-0030 Kabul**): Kütüphane "Çıktı efektleri" grubu, sıralı zincir (`node.move`), güvenlik bileşimi son, siyah zemin sınıfları; 4 fx (Bloom, İz, RGB kaydır, Film gren).
+- [ ] **F10a2 Çıktı efektleri koleksiyonu (T96–T100, K204–K213, E165–E168, ~3 saat):** 11 fx daha (toplam 15): kromatik, Sobel, nokta ekran, Gauss/yön bulanıklığı, anamorfik, ışık halesi, sepya, bleach, piksel, LUT. (ADR-0030 Kabul)
+- [ ] **F10b Üretken dokular + ISF (T101–T108, K214–K228, E169–E172, ~3 saat):** tsl-textures lab (geçerse `/add-library`) + `uretkenDoku`; ISF 6 efekt elle TSL (Worley, Hyperspace nesne; Kaleidoscope, Bad TV, Comet Tails, Circular Feedback Mask fx; lisans başlığı tek tek). ADR-0030 Kabul.
+- [ ] **F10c1 Parçacık/sim A (T110–T117, K229–K242, E173–E177, ~3 saat):** r181 TSL compute örneklerinden parçacık alanı, kar/yağmur, boids; ortak el/beden etkileşim yardımcısı.
+- [ ] **F10c2 Sim B (T118–T124, K243–K254, E178–E181, ~3 saat):** sıvı/duman ızgarası, physarum, reaksiyon-difüzyon (kendi TSL); ping-pong yardımcısı.
+- [ ] **F10d Fizik (T125–T129, K255–K266, E182–E185, ~2,5 saat):** matter-js (lab + `/add-library`), el/beden maskesiyle itilebilir top/kutu/parçalar.
+- [ ] **F10e1 Varlık paketi A (T130–T135, K267–K280, E186–E189, ~3 saat):** Node indirme betiği, ~15 CC0 model (≤ 40 MB), Kütüphane "Hazır varlıklar", tembel içe aktarma (ADR-0020), THIRD_PARTY/atıf, paket boyutu ölçümü.
+- [ ] **F10e2 Varlık paketi B (T136–T141, K281–K294, E190–E193, ~3 saat):** 5–6 HDRI (`model.ortam`, arka plan siyah), SVG şekil/ikon (PNG'ye rasterize), 5 OFL font (MSDF, Türkçe glif).
+- **Açık sorular:** `docs/phases/F10-plan.md` §12 (ADR-0030 onayı, outliner bölümü için `/tasarim` atlansın mı, `hdri` türü ADR gerektirir mi, sıra, kesme kuralları, matter-js yedeği, Kenney seçimi).
 
 ## Sonraki fazlar
 
@@ -403,3 +417,10 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
   K6 2,59e-4 (aynı ortamda legacy 2,6e-4, eşik 3e-4); K2 hologram/cyberScan A/B kısma %84,7–87,6; el present 924 ms σ 0.
   Paket +~43 MB (wasm 29, model 14). Açık: gerçek webcam/projektör/Windows, el-poz eşikleri, fikstür fotoğraf lisansı,
   gommage Inspector alt grupları, cyber ortak kodu 3 kopya, yanıtsız izin isteminde zaman aşımı yok.
+- **F10a1 (2026-12-05, onaylandı):** `fx` türü + `core/render/fx.js` (halka başına ara hedef, ping-pong) + 4 fx (Bloom, İz, RGB kaydır,
+  Film gren). Birim 2070/2070; e2e Chromium 155 geçti + `dnd.spec` seçici düzeltmesi sonrası 12/12 (tam paket yeniden koşulmadı);
+  Electron koşulmadı (dokunulmadı). Headless Mac: 4 fx + 1 nesne 60 FPS, beden + postfx + fx Bloom 60 FPS, LFO'lu Bloom builds 1→1;
+  lab: 15 düğüm kullanılabilir, 16'lı zincir 1,44 ms (640×360). Düzeltilen: E161 yüz koruma (HDR Bloom elipsi 255'e doyuruyordu →
+  halka çıktısı [0,1] kıskacı; elips 108=108), `mix` derleme anahtarından çıktı, bozuk halka maxActive'i doldurmaz, negatif kıskaç.
+  Kural: operatör içe aktarma sınırına `three/addons/tsl/display/*.js` eklendi. Sürüm etiketi (`v0.10.0 · <git>`) başlıkta.
+  Açık: bozuk fx için Inspector ipucu yok; bulanıklık için yeni siyah sınıfı (F10a2); film gren `env.time` değil; gerçek GPU fx ms ölçülmedi.

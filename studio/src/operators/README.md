@@ -11,7 +11,7 @@ Başlamak için `_template/` klasörünü kopyala, `id`'yi klasör adıyla aynı
 | Alan | Açıklama |
 |---|---|
 | `id` | Klasör adıyla aynı. Düğümün `type`'ı; **sonradan değişmez** (proje dosyaları buna bağlı). |
-| `kind` | `object` (sahnede çizilen), `signal` (sayı üreten), `operator` (ayrılmış, F5-F8'de örnek yok). |
+| `kind` | `object` (sahnede çizilen), `signal` (sayı üreten), `fx` (program çıktısını işleyen çıktı efekti; aşağıda "fx"), `operator` (ayrılmış, örnek yok). |
 | `name`, `description`, `tags`, `order`, `thumbnail` | Kütüphane kartı. `thumbnail`: `import t from './thumb.svg?raw'` (200x96). |
 | `params` | **Tek kaynak**: şema, varsayılan, Inspector, bağlanabilirlik. Aşağıda. |
 | `outputs` | Yalnız `signal`: `{ anahtar: { label, min, max } }`. |
@@ -37,18 +37,48 @@ Manifestin üst düzey `maskSource: { asset }` beyanı (isteğe bağlı) nesneni
 `asset` aynı manifestteki `accept: 'image'` varlık parametresidir ve `edit` (`pos` + `size.h`) şarttır (plan F9b-4 §2.2).
 
 `group`: `'temel'` (5-8 anlaşılır ayar) ya da `'gelismis'`. Etiketler Türkçe.
-**`opacity` ortak parametredir**: platform her `object` düğümüne ekler (core config `objectParams`); operatör aynı adı
-tanımlayamaz (`validateManifest` reddeder). Varsayılan değerleri `paramDefaults(manifest)` verir.
+**`opacity` ortak parametredir**: platform her `object` düğümüne ekler (core config `objectParams`), `fx` düğümüne `mix` ekler
+(`fxParams`); operatör aynı adları tanımlayamaz (`validateManifest` reddeder). Varsayılan değerleri `paramDefaults(manifest)` verir.
 
 `validateManifest(manifest, { folder, reservedKeys, keyPattern })` hata iletileri dizisi döner (boş = geçerli);
 `assertManifest` fırlatır. Kontroller: `id` = klasör, `kind`, `min < max`, varsayılan aralıkta, enum varsayılanı
-seçeneklerde, ayrılmış anahtar yok, `signal` için `outputs`.
+seçeneklerde, ayrılmış anahtar yok, `signal` için `outputs`, `fx` için `fx.black` (ve `needs`/`edit` yok).
+
+## fx (çıktı efekti, ADR-0030)
+
+`kind: 'fx'`: program çıktısını (nesneler dahil) okuyup işleyen son işlem halkası. Girdi okumayıp kendi başına görüntü üreten `object`
+(quad), girdiyi işleyen `fx`'tir. Konumu/boyutu yoktur; sırası graph'ta (`state.order`) fx düğümlerinin göreli sırasıdır (Sahne panelinde
+sürükle = `node.move`), önce gelen önce uygulanır. Zincir: program → (beden varsa `postfx`) → **fx zinciri** → kalibrasyon deseni → güvenlik
+bileşimi (yüz koruma, karartma). Güvenlik hiçbir fx'e açık değildir; fx onu kapatamaz.
+
+Manifest alanları: `kind: 'fx'`, `params` (sayılar `config.js`'te, `bindable`), **zorunlu** `fx: { black, feedback? }`, `create({ assets })`.
+- `needs`, `edit`, `maskSource` **yasak**. `opacity` yoktur; platform her fx düğümüne ortak **`mix`** (0..1, "Karışım"; core config `fxParams`)
+  ekler, operatör `mix` (ya da `opacity`) tanımlayamaz. `mix = 0` ya da `enabled: false` halkayı atlar.
+- `fx.black`: siyah sınıfı (platform sınıfa göre koruma uygular, sonra `mix(girdi, çıktı, mix)`):
+  - `zero`: piksel başı siyah → siyah (RGB kayması, sepya, gren…); platform dokunmaz, test kanıtlar.
+  - `halo`: ışık yayar (bloom, bulanıklık, anamorfik, iz); eklenen ışıktan `config.fx.blackFloor` çıkarılır.
+  - `lifts`: siyahı kaldırabilir (LUT, bleach bypass); girdi parlaklığı ≈ 0 olan pikselde çıktı 0'a doğru karıştırılır (`config.fx.blackEps`).
+  - Zorunlu sınama: tümüyle siyah girdi → varsayılan ve uç parametrelerde tümüyle `(0,0,0)` çıktı.
+- `fx.feedback: true`: platform fx başına bir önceki-kare hedefi verir (`env.previous`); boyut değişince sıfırlanır. Three'nin kendi durumlu
+  düğümleri (AfterImage) kendi tamponunu yönetir, `feedback` gerekmez.
+
+```
+fx: { build(input, env), setParams(params, changed), update?(frame), dispose() }
+env = { time, aspect, size, previous? }   // TSL düğümleri; previous yalnız feedback: true
+```
+- `build(input, env)` → TSL düğümü (vec4). `input`: önceki halkanın çıktısı (doku düğümü). Zincir anahtarı (kimlik, tür, `enabled`, sıra) değişince
+  yeniden çağrılır; parametre değişimi yalnız `setParams` (uniform; yeniden derleme yok), bu yüzden değişen değerler `uniform()` ile okunmalı.
+- `setParams`/`update`/`dispose` `object` ile aynı kuralda. `build`/`update` atarsa halka atlanır, bir kez `console.warn`, zincir sürer.
+- Yasaklar: `renderer`, çıktı hedefleri, `setRenderTarget`, yüz uniform'ları ve safety'ye erişim yok (`env`'de ve `create` bağlamında bulunmaz);
+  `ui/` ve `platform/` içe aktarılmaz; renk/sayı sabiti koda gömülmez (`config.js`). `config.fx.maxActive` aşılırsa fazlası atlanır.
+- Proje dosyası: düğümün `kind`'ı `fx` olur; sürüm artmaz (fx'siz eski dosyalar aynen açılır).
 
 ## Örnek (`create` dönüşü)
 
 ```
 object: { objects?, light?, update?(frame), setParams(params, changed), trigger?(), reset?(), stats?(), dispose() }
 signal: { update?(frame), read(), setParams(params, changed), dispose() }
+fx: { build(input, env), setParams(params, changed), update?(frame), dispose() }   (ayrıntı: "fx")
 frame = { dt, now, outAspect }
 ```
 - `setParams(params, changed)`: `params` donmuş düz nesne (çözülmüş değerler). İlk çağrı `create`'ten hemen sonra,
@@ -84,7 +114,8 @@ frame = { dt, now, outAspect }
 5. **WebGPU sınırı:** instanced nesnede en fazla 8 vertex buffer; yeni veriyi mevcut vec4'lere paketle.
 6. **Çevrimdışı:** varlıklar yerelde. Dışarıdan kod/shader alırsan kaynağı ve lisansı `THIRD_PARTY.md`'ye ve
    `docs/libraries/CATALOG.md`'ye yaz.
-7. **İçe aktarma sınırı (ADR-0016 §2):** yalnız `three`, `three/tsl`, `three/webgpu`, `core/render`'ın operatöre açtığı
+7. **İçe aktarma sınırı (ADR-0016 §2):** yalnız `three`, `three/tsl`, `three/webgpu`, `three/addons/tsl/display/*.js` (ADR-0030;
+   three'nin kendi TSL son işlem düğümleri, three'nin diğer addons'u yok), `core/render`'ın operatöre açtığı
    yardımcılar ve kendi klasörün. `legacy/`, `platform/`, `ui/` yok.
 8. TSL/three API'sini `node_modules/three` `.d.ts` ve örneklerinden doğrula; three'yi yükseltme.
 

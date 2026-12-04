@@ -11,23 +11,25 @@ export { validateManifest, assertManifest, paramDefaults } from './validate.js';
 
 /** Platformun tüm object düğümlerine eklediği ortak parametre anahtarları (ADR-0017 §1: operatör tanımlayamaz). */
 export const reservedParamKeys = Object.keys(config.objectParams);
+/** Platformun her fx düğümüne eklediği ortak parametre anahtarları (ADR-0030 §1: `mix`; operatör tanımlayamaz). */
+export const reservedFxParamKeys = Object.keys(config.fxParams ?? {});
 
 /**
  * Modül haritasından (glob çıktısı biçimi: { './shape/index.js': { default: manifest } }) kayıt kurar.
  * Saf ve test edilebilir; glob'dan bağımsız.
  * @param {Record<string, { default?: any }>} modules
- * @param {{ reservedKeys?: string[], keyPattern?: string, warn?: (msg: string) => void }} [opts]
+ * @param {{ reservedKeys?: string[], fxReservedKeys?: string[], keyPattern?: string, warn?: (msg: string) => void }} [opts]
  * @returns {{ operators: Map<string, import('./types.js').OperatorManifest>,
  *             list: import('./types.js').OperatorManifest[], errors: { path: string, errors: string[] }[] }}
  */
 export function collectOperators(modules, opts = {}) {
-  const { reservedKeys = reservedParamKeys, keyPattern = config.project.paramKeyPattern, warn = console.warn } = opts;
+  const { reservedKeys = reservedParamKeys, fxReservedKeys = reservedFxParamKeys, keyPattern = config.project.paramKeyPattern, warn = console.warn } = opts;
   const found = [];
   const errors = [];
   for (const [path, mod] of Object.entries(modules)) {
     const folder = path.split('/')[1];
     if (folder.startsWith('_')) continue;
-    const errs = validateManifest(mod?.default, { folder, reservedKeys, keyPattern });
+    const errs = validateManifest(mod?.default, { folder, reservedKeys, fxReservedKeys, keyPattern });
     if (errs.length) {
       errors.push({ path, errors: errs });
       warn(`[operatör] ${path} atlandı: ${errs.join('; ')}`);
