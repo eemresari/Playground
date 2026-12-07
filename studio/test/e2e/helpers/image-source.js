@@ -57,26 +57,13 @@ export const addEffect = (s, operator, source = '', params = {}) => s.api.addNod
 /** Köprünün kaynak durumu: 'camera' | 'ready' | 'loading' | 'missing' | null (window.studio.test.bodySourceStatus). */
 export const sourceStatus = (s, effectId) => s.page.evaluate((id) => window.studio.test.bodySourceStatus(id), effectId);
 
-/** window.studio.test.bodyStats().sources ({ count, builds, lastBuildMs, entries, viewers }). */
-export const sourceStats = (s) => s.page.evaluate(() => window.studio.test.bodyStats()?.sources);
-
 // --- Piksel ölçümleri -----------------------------------------------------------------------------------------------
 /** Dünya (x,y; y yukarı) → çıktı pikseli (dikey [-1,1] = h piksel; yatay aynı ölçek). */
 export const worldToPx = (img, wx, wy) => ({ x: img.w / 2 + (wx * img.h) / 2, y: img.h / 2 - (wy * img.h) / 2 });
 
-/** Maks. kanalı `level` üstü piksellerin sayısı ve ağırlık merkezi (piksel) ve maks. */
-export function litCentroidPx(img, level = e2e.thresholds.litLevel) {
-  let n = 0, sx = 0, sy = 0, max = 0;
-  for (let y = 0; y < img.h; y++) {
-    for (let x = 0; x < img.w; x++) {
-      const i = (y * img.w + x) * 4;
-      const m = Math.max(img.data[i], img.data[i + 1], img.data[i + 2]);
-      if (m > max) max = m;
-      if (m <= level) continue;
-      n++; sx += x + 0.5; sy += y + 0.5;
-    }
-  }
-  return { n, max, x: n ? sx / n : NaN, y: n ? sy / n : NaN };
+/** Sahneyi boşaltır (Yeni proje kirli projede onay ister; düğümleri silmek yeterli). */
+export async function clearScene(s) {
+  for (const id of Object.keys((await s.api.state()).nodes)) await s.api.removeNode(id);
 }
 
 /** Diskin çevresindeki halka (merkez piksel, yarıçap piksel; iç/dış oranlar) ve uzak bölge istatistiği. */
@@ -93,44 +80,4 @@ export function ringStats(img, center, radiusPx, { inner = IS.ring.inner, outer 
     inside: (xn, yn) => Math.hypot(xn * img.w - center.x, yn * img.h - center.y) / radiusPx >= far,
   };
   return { ring: stats(img, ring, e2e.thresholds.litLevel), away: stats(img, away, 0) };
-}
-
-// --- Dosya akışı (Chromium: indirme + dosya seçici) --------------------------------------------------------------------
-/** Projeyi kaydeder (indirme) → dosya metni. */
-export async function saveText(s) {
-  const [dl] = await Promise.all([s.page.waitForEvent('download'), s.api.saveProjectAs()]);
-  const path = await dl.path();
-  const { readFileSync } = await import('node:fs');
-  return readFileSync(path, 'utf8');
-}
-/** Dosyayı açar (dosya seçici) → openProject sonucu { ok, warnings, missingAssets }. */
-export async function openFile(s, path) {
-  const fc = s.page.waitForEvent('filechooser');
-  const open = s.api.openProject();
-  await (await fc).setFiles(path);
-  return open;
-}
-
-/** `ms` boyunca rAF aralıklarının en büyüğü (ms): kaynak derleme takılmasının vekil ölçüsü (kanca yoksa). */
-export function maxFrameGap(s, action, ms = 1500) {
-  return s.page.evaluate(
-    async ({ action, ms }) => {
-      const gaps = [];
-      let last = performance.now();
-      let stop = false;
-      const tick = (t) => { gaps.push(t - last); last = t; if (!stop) requestAnimationFrame(tick); };
-      requestAnimationFrame(tick);
-      const st = window.studio.store;
-      st.dispatch(action);
-      await new Promise((r) => setTimeout(r, ms));
-      stop = true;
-      return Math.max(...gaps);
-    },
-    { action, ms },
-  );
-}
-
-/** Sahneyi boşaltır (Yeni proje kirli projede onay ister; düğümleri silmek yeterli). */
-export async function clearScene(s) {
-  for (const id of Object.keys((await s.api.state()).nodes)) await s.api.removeNode(id);
 }

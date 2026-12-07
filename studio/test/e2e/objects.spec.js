@@ -6,10 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect } from './helpers/studio.js';
 import { e2e } from './e2e.config.js';
-import { cornerPatches, stats, worldRect } from './helpers/pixels.js';
-import { ADD_CLICK_SRC, blackCheck, cellsLit, centroidShiftPx, framesUntilLit, litCentroid, litColumnRuns, litInRegion, maxDiff, pixelAt, ribbonRegion } from './helpers/ui.js';
+import { stats, worldRect, cornerPatches } from './helpers/pixels.js';
+import { ADD_CLICK_SRC, cellsLit, framesUntilLit, litCentroid, litColumnRuns, litInRegion, ribbonRegion } from './helpers/ui.js';
 import { openUi, readStable, uiOf } from './helpers/ui-flows.js';
-import { round, sampleFrames } from './helpers/scene.js';
 import { recordMetric } from './helpers/metrics.js';
 import { queueOpen, queueSave } from './helpers/electron.js';
 
@@ -107,144 +106,6 @@ test.describe('E56 ekle → görünür', () => {
     console.log(`[e2e] E56 ${proj(studio)}: kare ${JSON.stringify(result.frames)}; lit oranlar ${JSON.stringify(Object.fromEntries(Object.entries(result).filter(([k]) => /\./.test(k) && k !== 'frames')))}; glif öbeği ${result.glyphRuns}`);
     recordMetric(`${proj(studio)}.e56`, result);
     await s.shot('e56-tam-arayuz', 'control');
-  });
-});
-
-test.describe('E56 önizleme FPS', () => {
-  test.setTimeout(e2e.timeouts.electronTest);
-
-  test('E56 ölçüm: tam arayüzle önizleme FPS, boş sahne ve Şekil + Çizgi + Metin (eşik değil; döngü canlı)', async ({ studio }) => {
-    const s = await openUi(studio);
-    const ui = uiOf(s);
-    await s.api.frames(30);
-    const empty = await sampleFrames(s, e2e.waits.fpsSampleMs);
-    for (const name of [O.names.shape, O.names.line, O.names.text]) await ui.addFromLibrary(name);
-    await s.api.frames(30);
-    const three = await sampleFrames(s, e2e.waits.fpsSampleMs);
-    const hz = studio.isElectron ? await s.electron.app.evaluate(({ screen }) => screen.getPrimaryDisplay().displayFrequency) : null;
-    const r = { displayFrequency: hz, empty: { fps: round(empty.fps, 1), frameMs: round(empty.frameMs, 3) }, three: { fps: round(three.fps, 1), frameMs: round(three.frameMs, 3) } };
-    console.log(`[e2e] E56 FPS ${proj(studio)}: ${JSON.stringify(r)}`);
-    recordMetric(`${proj(studio)}.e56fps`, r);
-    expect(empty.frames, 'boş sahnede kare çizilmeli').toBeGreaterThan(10);
-    expect(three.frames, 'üç nesneyle kare çizilmeli').toBeGreaterThan(10);
-    await s.shot('e56-uc-nesne-tam-arayuz', 'control');
-  });
-});
-
-test.describe('E57 Inspector değişikliği çıktıyı değiştirir', () => {
-  test.setTimeout(e2e.timeouts.electronTest);
-
-  test('E57 Konum X ArrowRight ×50 → +270 ± 3 px (sanal 1920), renk #ff0000, metin "İĞŞ" lit sayısını değiştirir', async ({ studio }) => {
-    const s = await openUi(studio);
-    const ui = uiOf(s);
-    const id = await ui.addFromLibrary(O.names.shape);
-    await ui.openScene();
-    const before = await readStable(s, 'projector');
-    const prevBefore = await readStable(s, 'preview'); // önizleme (letterbox atılmış 16:9 içerik)
-    const h0 = await ui.history();
-
-    // Konum X: ArrowRight ×50 (step 0,01 → +0,5)
-    const slider = ui.slider('Konum X');
-    await slider.press(U.position.key, U.position.presses);
-    const x = (await s.api.state()).nodes[id].params.x;
-    expect(x, 'store tabanı 0,50').toBeCloseTo(U.position.deltaWorld, 6);
-    expect(await slider.value(), 'Inspector değeri 0,50').toBeCloseTo(U.position.deltaWorld, 6);
-    expect((await ui.history()).undo - h0.undo, '50 ok basışı tek geçmiş adımı (K4)').toBe(1);
-    const after = await readStable(s, 'projector');
-    const shift = centroidShiftPx(before, after);
-    const prev = await readStable(s, 'preview');
-    console.log(`[e2e] E57 ${proj(studio)}: projektör ${after.w}x${after.h} merkez kayması ${shift.dx.toFixed(2)} px (sanal 1920); lit ${shift.before.n} → ${shift.after.n}`);
-    expect(Math.abs(shift.dx - U.position.expectPx), `merkez kayması ${shift.dx.toFixed(2)} px, beklenen ${U.position.expectPx} ± ${U.position.tolPx} (projektör ${after.w}x${after.h}, sanal 1920 ölçeği)`).toBeLessThanOrEqual(U.position.tolPx);
-    expect(Math.abs(shift.dy), 'dikey kayma yok').toBeLessThanOrEqual(1);
-    // Önizleme canvas'ı da aynı kaymayı sanal 1920 ölçeğinde gösterir (1 önizleme pikseli = 1920/genişlik sanal piksel)
-    const pShift = centroidShiftPx(prevBefore, prev);
-    const pTol = U.position.tolPx + U.position.virtual.w / prev.w;
-    console.log(`[e2e] E57 ${proj(studio)}: önizleme içerik ${prev.w}x${prev.h} kayma ${pShift.dx.toFixed(2)} px (sanal 1920; ham önizleme pikseli ${(pShift.dx * prev.w / U.position.virtual.w).toFixed(1)})`);
-    expect(Math.abs(pShift.dx - U.position.expectPx), `önizleme kayması ${pShift.dx.toFixed(2)} px, beklenen ${U.position.expectPx} ± ${pTol.toFixed(1)}`).toBeLessThanOrEqual(pTol);
-
-    // renk #ff0000: nesne merkez pikseli R ≥ 250, G ≤ 5, B ≤ 5
-    await ui.setColor('Renk', U.color.hex);
-    const red = await readStable(s, 'projector');
-    const c = litCentroid(red);
-    const [r, g, b] = pixelAt(red, c.cx / red.w, c.cy / red.h);
-    expect(r, `renk R (${r},${g},${b})`).toBeGreaterThanOrEqual(U.color.rMin);
-    expect(g, 'renk G').toBeLessThanOrEqual(U.color.gMax);
-    expect(b, 'renk B').toBeLessThanOrEqual(U.color.bMax);
-    expect((await s.api.state()).nodes[id].params.color).toBe(U.color.hex);
-
-    // Metin alanına "İĞŞ" yazınca lit piksel sayısı değişir (önce şekli kaldır: yalnız metin ölçülsün)
-    await s.api.removeNode(id);
-    const tid = await ui.addFromLibrary(O.names.text);
-    const base = litCentroid(await readStable(s, 'projector'));
-    await ui.setText('Metin', U.text.input);
-    await s.page.locator('body').click({ position: { x: 5, y: 5 } });
-    expect((await s.api.state()).nodes[tid].params.text).toBe(U.text.input);
-    const changed = litCentroid(await readStable(s, 'projector'));
-    console.log(`[e2e] E57 ${proj(studio)}: metin lit ${base.n} ("Merhaba") → ${changed.n} ("${U.text.input}")`);
-    expect(base.n, 'metin pozitif kontrol: varsayılan metin lit').toBeGreaterThan(0);
-    expect(changed.n, 'metin değişince lit piksel sayısı değişir').not.toBe(base.n);
-    expect(changed.n).toBeGreaterThan(0);
-    recordMetric(`${proj(studio)}.e57`, { shiftPx: Math.round(shift.dx * 100) / 100, projector: `${after.w}x${after.h}`, litText: [base.n, changed.n] });
-  });
-});
-
-test.describe('E58 geri al / yinele', () => {
-  test.setTimeout(e2e.timeouts.electronTest);
-
-  test('E58 her değişiklik geri alınınca çıktı ≤ 2/255 aynı, Inspector eski değer, history.undo -1; yinele geri getirir; ekleme geri alınınca nesne kalkar', async ({ studio }) => {
-    const s = await openUi(studio);
-    const ui = uiOf(s);
-    const id = await ui.addFromLibrary(O.names.shape);
-    await ui.openScene();
-    const slider = ui.slider('Konum X');
-
-    /** değişiklik uygula → geri al → yinele döngüsü; çıktı karşılaştırması. */
-    async function cycle(label, apply, inspectorValue) {
-      const base = await readStable(s, 'projector');
-      const h0 = await ui.history();
-      const old = await inspectorValue();
-      await apply();
-      const changed = await readStable(s, 'projector');
-      expect(maxDiff(base, changed), `${label}: değişiklik çıktıyı değiştirmeli (pozitif kontrol)`).toBeGreaterThan(U.undo.pixelMax);
-      const h1 = await ui.history();
-      expect(h1.undo, `${label}: değişiklik geçmişe bir adım ekler`).toBe(h0.undo + 1);
-      // Odak düzenlenebilir alandaysa graph geri alınmaz (K6): önce gövdeye tıkla
-      await s.page.locator('body').click({ position: { x: 5, y: 5 } });
-      await ui.undo();
-      const undone = await readStable(s, 'projector');
-      expect(maxDiff(base, undone), `${label}: geri al → önceki kare (piksel başı en çok ${U.undo.pixelMax}/255)`).toBeLessThanOrEqual(U.undo.pixelMax);
-      expect(await inspectorValue(), `${label}: Inspector eski değer`).toEqual(old);
-      expect((await ui.history()).undo, `${label}: history.undo 1 azalır`).toBe(h1.undo - 1);
-      await ui.redo();
-      const redone = await readStable(s, 'projector');
-      expect(maxDiff(changed, redone), `${label}: yinele → değişiklik geri gelir`).toBeLessThanOrEqual(U.undo.pixelMax);
-      expect(await inspectorValue(), `${label}: yinele → Inspector yeni değer`).not.toEqual(old);
-      expect((await ui.history()).undo, `${label}: yinele history.undo`).toBe(h1.undo);
-      await ui.undo(); // bir sonraki değişiklik temiz tabandan başlasın
-    }
-
-    await cycle('Konum X', () => slider.press(U.position.key, U.position.presses), () => slider.value());
-    const colorValue = () => ui.inspector().getByLabel('Renk', { exact: true }).first().inputValue();
-    await cycle('Renk', () => ui.setColor('Renk', U.color.hex), colorValue);
-
-    // Metin: ayrı nesne (önce şekil çıkar)
-    await s.api.removeNode(id);
-    const tid = await ui.addFromLibrary(O.names.text);
-    const textBox = () => ui.inspector().getByRole('textbox', { name: 'Metin', exact: true });
-    await cycle('Metin', () => ui.setText('Metin', U.text.input), () => textBox().inputValue());
-    expect((await s.api.state()).nodes[tid].params.text, 'metin geri alındı').toBe('Merhaba');
-
-    // Ekleme geri alınınca nesne çıktıdan, Outliner'dan kalkar; seçim boşalır
-    await ui.openScene();
-    expect(await ui.rowIds(), 'Outliner satırı var').toContain(tid);
-    expect(blackCheck(await readStable(s, 'projector')).max, 'metin çıktıda').toBeGreaterThan(0);
-    await ui.undo();
-    await expect.poll(async () => (await ui.rowIds()).includes(tid), { message: 'ekleme geri alınınca Outliner satırı kalkmalı' }).toBe(false);
-    expect(Object.keys((await s.api.state()).nodes), 'düğüm kalktı').not.toContain(tid);
-    expect(blackCheck(await readStable(s, 'projector')).max, 'nesne çıktıdan kalktı (saf siyah)').toBe(0);
-    expect(await ui.hooks.selection(), 'seçim boşalır').toBeNull();
-    await ui.redo();
-    expect(await ui.rowIds(), 'yinele → satır geri').toContain(tid);
   });
 });
 

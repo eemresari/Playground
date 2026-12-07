@@ -3,9 +3,8 @@
 // Eşikler e2e.config.js `body`; baseline'lar legacy/app/test/baselines'tan OKUNUR (K1).
 import { test, expect } from './helpers/studio.js';
 import { pollOut, readOut, expectPureBlack, round } from './helpers/scene.js';
-import { pollUntil } from './helpers/vision.js';
 import { stats, rect, whole, cornerPatches, linearLuma709 } from './helpers/pixels.js';
-import { geometry, outsideBand, countInBand, readLegacyBaseline, noBloom } from './helpers/body.js';
+import { geometry, noBloom } from './helpers/body.js';
 import { recordMetric } from './helpers/metrics.js';
 import { assertRealWebGPU } from './helpers/gpu.js';
 import { config } from '../../src/config.js';
@@ -13,8 +12,6 @@ import { e2e } from './e2e.config.js';
 
 const B = e2e.body;
 const T = config.mask.testShape;
-// K1 baseline'ları Chromium'da alındı ve bloom'suz sahne ister: bloom'u kapatan config.js yönlendirmesi (context.route) Electron'da uygulanmıyor.
-const KSKIP = 'K1 baseline imzaları yalnız Chromium (Electron bağlamında config.js yönlendirmesi yok; bloom kapatılamıyor)';
 const tag = (studio) => (studio.isElectron ? 'electron' : 'chromium');
 const synth = (s, shape = true) => s.page.evaluate((x) => window.studio.test.vision.setSyntheticBody(x), shape);
 /** Gövde ışığı yanana dek (gövde yaması maks. kanal > litLevel) bekler. */
@@ -89,68 +86,6 @@ test.describe('F8 beden efektleri', () => {
     }
   });
 
-  test('E88 gommage gövde imzası: gövde yaması RGB, F2 baseline ±3 (K1)', async ({ studio }, testInfo) => {
-    test.skip(studio.isElectron, KSKIP);
-    const s = await studio.open({ projector: true, prepare: noBloom });
-    await s.api.addNode(B.scenes.gommageBody.operator, B.scenes.gommageBody.params);
-    await synth(s);
-    const { img } = await lit(s);
-    await s.api.frames(5);
-    const shot = await s.shot('E88-gommage-govde', 'projector');
-    const mean = stats(shot.img, rect(0.5, T.torsoY, B.torsoPatch, B.torsoPatch)).mean.map((v) => round(v));
-    const base = readLegacyBaseline('gommage-body');
-    const tol = Math.max(base.tolerans.rgb, B.tol.bodyRgb);
-    console.log(`[e2e] E88 gövde RGB ${mean} baseline ${base.degerler.bodyRgb} ±${tol}`);
-    recordMetric(`${tag(studio)}.E88`, { rgb: mean, baseline: base.degerler.bodyRgb });
-    testInfo.annotations.push({ type: 'baseline-sapma', description: `rgb ${mean.map((v, c) => round(v - base.degerler.bodyRgb[c]))}` });
-    for (let c = 0; c < 3; c++) expect(Math.abs(mean[c] - base.degerler.bodyRgb[c]), `kanal ${'RGB'[c]}: ${mean[c]} baseline ${base.degerler.bodyRgb[c]}`).toBeLessThanOrEqual(tol);
-    expect(img.w).toBeGreaterThan(0);
-  });
-
-  test('E89 gommage parçacık imzası: silüet dışı bant piksel sayısı (K1)', async ({ studio }, testInfo) => {
-    test.skip(studio.isElectron, KSKIP);
-    const s = await studio.open({ projector: true, prepare: noBloom });
-    await s.api.addNode(B.scenes.gommageParticles.operator, B.scenes.gommageParticles.params);
-    await synth(s);
-    await s.page.waitForTimeout(B.particleSettleMs);
-    const { img } = await s.shot('E89-gommage-parcacik', 'projector');
-    const n = countInBand(img, outsideBand(img.w, img.h, B.particleBand), B.particleLevel);
-    const base = readLegacyBaseline('gommage-particles');
-    console.log(`[e2e] E89 parçacık bandı piksel ${n} baseline ${base.degerler.count} ±${base.tolerans.count}`);
-    recordMetric(`${tag(studio)}.E89`, { count: n, baseline: base.degerler.count });
-    testInfo.annotations.push({ type: 'baseline-sapma', description: `count ${n} vs ${base.degerler.count}` });
-    expect(n, 'parçacık bandında yeterli piksel').toBeGreaterThanOrEqual(B.particleMin);
-    expect(Math.abs(n - base.degerler.count)).toBeLessThanOrEqual(base.tolerans.count);
-  });
-
-  test('E90 silhouetteGlow imzası: 6 ofsette RGB, F2 baseline ±2 (K1)', async ({ studio }, testInfo) => {
-    test.skip(studio.isElectron, KSKIP);
-    const s = await studio.open({ projector: true, prepare: noBloom });
-    await s.api.addNode(B.scenes.glow.operator, B.scenes.glow.params);
-    await synth(s);
-    await lit(s);
-    await s.api.frames(5);
-    const { img } = await s.shot('E90-glow', 'projector');
-    const g = geometry(img.w, img.h);
-    const y = Math.round(g.torsoRowY);
-    const prof = B.glowOffsets.map((o) => {
-      const x = Math.round(g.torsoEdgeX(o));
-      const r = { x0: x / img.w, x1: (x + 1) / img.w, y0: (y - B.glowRowsHalf) / img.h, y1: (y + B.glowRowsHalf + 1) / img.h };
-      const st = stats(img, r);
-      return { off: o, rgb: st.mean.map((v) => round(v)), max: st.max };
-    });
-    const base = readLegacyBaseline('silhouette-glow');
-    const tol = Math.max(base.tolerans.rgb, B.tol.glowRgb);
-    console.log(`[e2e] E90 profil ${prof.map((p) => `${p.off}→${p.rgb}`).join(' | ')}`);
-    let worst = 0;
-    prof.forEach((p, k) => p.rgb.forEach((v, c) => { worst = Math.max(worst, Math.abs(v - base.degerler.rgb[k][c])); }));
-    recordMetric(`${tag(studio)}.E90`, { profile: prof.map((p) => p.rgb), worst });
-    testInfo.annotations.push({ type: 'baseline-sapma', description: `en büyük ${round(worst)} (tol ${tol})` });
-    prof.forEach((p, k) => {
-      for (let c = 0; c < 3; c++) expect(Math.abs(p.rgb[c] - base.degerler.rgb[k][c]), `ofset ${p.off} ${'RGB'[c]}: ${p.rgb[c]} baseline ${base.degerler.rgb[k][c]}`).toBeLessThanOrEqual(tol);
-    });
-  });
-
   for (const bloom of [false, true]) {
     test(`E91 yüz koruma, 5 efekt, bloom ${bloom ? 'açık' : 'kapalı'}: yüz/gövde lineer ≤ ${bloom ? B.faceRatioBloomMax : B.faceRatioMax} (K2, K15)`, async ({ studio }) => {
       const s = await studio.open({ projector: true, prepare: bloom ? undefined : noBloom });
@@ -183,90 +118,4 @@ test.describe('F8 beden efektleri', () => {
     });
   }
 
-  test('E93 gommage verifyNoise: CPU/GPU gürültü ≤ 3e-4, iki parametre seti (K6)', async ({ studio }) => {
-    const s = await studio.open({ projector: true });
-    const id = await s.api.addNode('gommage');
-    await synth(s);
-    await s.api.frames(5);
-    for (const [i, set] of B.noiseParamSets.entries()) {
-      for (const [k, v] of Object.entries(set)) await s.api.setParam(id, k, v);
-      await s.api.frames(3);
-      const r = await s.page.evaluate((nid) => window.studio.test.operators.verify(nid), id);
-      console.log(`[e2e] E93 set ${i} verifyNoise: ${JSON.stringify(r)}`);
-      recordMetric(`${tag(studio)}.E93.set${i}`, { result: r });
-      expect(r, 'verifyNoise sonucu (null: düğüm hazır değil/doğrulama yok)').not.toBeNull();
-      const err = typeof r === 'number' ? r : (r.maxErr ?? r.max ?? r.maxError ?? r.err);
-      expect(Number.isFinite(err), `hata sayısı çözülemedi: ${JSON.stringify(r)}`).toBe(true);
-      expect.soft(err, `verifyNoise set ${i} ${JSON.stringify(set)}`).toBeLessThanOrEqual(B.verifyNoiseMax);
-    }
-  });
-
-  test('E100 5 efekt duman: görünür, trigger/reset, kaldırınca dispose, geçersiz kimlik (K23, K24)', async ({ studio }) => {
-    const s = await studio.open({ projector: true });
-    await synth(s);
-    for (const id of B.effects) {
-      const n = await s.api.addNode(id);
-      const r = await lit(s);
-      expect(r.ok, `${id}: gövde bölgesinde ışık yok`).toBe(true);
-      await s.shot(`E100-${id}`, 'projector');
-      await s.api.removeNode(n);
-      await s.api.frames(3);
-      const out = await readOut(s);
-      expect(stats(out, rect(0.5, T.torsoY, B.torsoPatch, B.torsoPatch)).max, `${id}: kaldırılınca ışık sürüyor`).toBe(0);
-    }
-    expect(await s.page.evaluate(() => window.studio.commands.trigger('yok-boyle-bir-dugum')), 'geçersiz kimlik trigger').toBeFalsy();
-    expect(await s.page.evaluate(() => window.studio.commands.reset('yok-boyle-bir-dugum')), 'geçersiz kimlik reset').toBeFalsy();
-    // K23: trigger → evre değişir, reset → başa döner
-    const g = await s.api.addNode('gommage', B.scenes.gommageBody.params);
-    await s.api.frames(5);
-    const ph = (id) => s.page.evaluate((i) => window.studio.test.phase(i), id);
-    const p0 = await ph(g);
-    expect(await s.page.evaluate((i) => window.studio.commands.trigger(i), g), 'trigger kabul').toBe(true);
-    const p1 = (await pollUntil(s.page, (a) => window.studio.test.phase(a.id) !== a.p0, { id: g, p0 }, { timeoutMs: 3_000 })).value;
-    console.log(`[e2e] E100 evre: ${JSON.stringify(p0)} → trigger → ${JSON.stringify(await ph(g))}`);
-    expect(p1, 'trigger sonrası evre değişmedi').toBeTruthy();
-    expect(await s.page.evaluate((i) => window.studio.commands.reset(i), g), 'reset kabul').toBe(true);
-    await s.api.frames(3);
-    expect(await ph(g), 'reset başa döndürür').toBe(p0);
-  });
-
-  test('E99b 5 efekt tek tek: Chromium FPS ≥ 30 (K17)', async ({ studio }) => {
-    const s = await studio.open({ projector: true });
-    await synth(s);
-    for (const id of B.effects) {
-      const n = await s.api.addNode(id);
-      await s.api.frames(30);
-      const f = await s.page.evaluate((ms) => new Promise((res) => { const f0 = window.studio.test.frames; const t0 = performance.now(); setTimeout(() => res(((window.studio.test.frames - f0) * 1000) / (performance.now() - t0)), ms); }), B.fpsSampleMs);
-      console.log(`[e2e] E99b ${id}: ${round(f, 1)} FPS`);
-      recordMetric(`${tag(studio)}.E99b.${id}`, { fps: round(f, 1) });
-      expect.soft(f, `${id} FPS`).toBeGreaterThanOrEqual(B.effectFpsMin);
-      await s.api.removeNode(n);
-    }
-  });
-
-  test('E101 postfx kapsamı: beden yokken şekil çıktısı aynı; beden + bloom köşe 0 (K14)', async ({ studio }) => {
-    const s = await studio.open({ projector: true });
-    const sh = e2e.scenes.shape;
-    await s.api.addNode(sh.operator, sh.params);
-    const a = await pollOut(s, (i) => whole(i).max > 200);
-    expect(a.ok).toBe(true);
-    const frames0 = await s.page.evaluate(() => window.studio.test.postfxFrames ?? null);
-    await s.api.frames(3);
-    const b = await readOut(s);
-    // beden yok → postfx devrede değil: yumuşak hale yok, köşe 0 ve iki okuma aynı
-    for (const c of cornerPatches()) expect(stats(b, c).max).toBe(0);
-    let diff = 0;
-    for (let i = 0; i < a.img.data.length; i++) diff = Math.max(diff, Math.abs(a.img.data[i] - b.data[i]));
-    expect(diff, 'beden operatörü yokken çıktı kareden kareye sabit').toBeLessThanOrEqual(1);
-    void frames0;
-    // beden + bloom (varsayılan açık): köşeler 0; hale sınırı
-    await synth(s);
-    await s.api.addNode('silhouetteGlow');
-    const m = await lit(s);
-    await s.api.frames(5);
-    const img = await readOut(s);
-    for (const c of cornerPatches()) expect(stats(img, c).max, `${c.name} köşe (blackFloor)`).toBe(0);
-    await s.shot('E101-beden-bloom', 'projector');
-    expect(m.ok).toBe(true);
-  });
 });

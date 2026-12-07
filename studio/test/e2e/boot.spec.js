@@ -18,20 +18,4 @@ test.describe('E36 açılış', () => {
     await s.page.screenshot({ path: test.info().outputPath('boot.png') });
   });
 
-  test('E36 test kancaları yalnız ?test=1 ile var', async ({ studio }) => {
-    const s = await studio.open({ query: '' });
-    expect(await s.api.hasTestHooks(), 'sorgusuz açılışta window.studio.test olmamalı').toBe(false);
-    expect(await s.page.evaluate(() => typeof window.studio.store.dispatch)).toBe('function');
-    const s2 = await studio.open({ query: e2e.testQuery });
-    expect(await s2.api.hasTestHooks(), '?test=1 ile kancalar açık').toBe(true);
-  });
-
-  test('E36 üretim modu (studio://app) hazır olur', async ({ studio }) => {
-    test.skip(!studio.isElectron, 'yalnız Electron');
-    const s = await studio.open({ electron: { mode: 'production' }, query: '' });
-    expect(s.page.url().startsWith('studio://app')).toBe(true);
-    expect(await s.page.evaluate(() => document.documentElement.dataset.studioBackend)).toBe('webgpu');
-    expect(s.external).toEqual([]);
-    expect(await s.api.hasTestHooks(), 'üretim derlemesinde test kancası olmamalı').toBe(false);
-  });
 });

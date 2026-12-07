@@ -33,20 +33,5 @@ describe('bindUnloadGuard (K72)', () => {
     expect(e.returnValue).toBeUndefined();
   });
 
-  it('denetim hata atarsa kapanışı engellemez', () => {
-    const t = fakeTarget();
-    bindUnloadGuard(t, () => {
-      throw new Error('x');
-    });
-    expect(t.fire('beforeunload').preventDefault).not.toHaveBeenCalled();
-  });
 
-  it('dönen işlev dinleyiciyi kaldırır; hedef yoksa patlamaz', () => {
-    const t = fakeTarget();
-    const off = bindUnloadGuard(t, () => true);
-    expect(t.has('beforeunload')).toBe(true);
-    off();
-    expect(t.has('beforeunload')).toBe(false);
-    expect(() => bindUnloadGuard(null, () => true)()).not.toThrow();
-  });
 });

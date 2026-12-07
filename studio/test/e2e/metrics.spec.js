@@ -2,34 +2,12 @@
 // komut → görünür piksel) ve FPS (boş sahne, shape). chromium (headless, vsync yok) + electron (gerçek pencere).
 // Yalnız "döngü canlı" sağlık denetimi yapılır; performans eşiği yok.
 import { test, expect } from './helpers/studio.js';
-import { commandLatency, pixelLatency, sampleFrames, summarize, round } from './helpers/scene.js';
+import { sampleFrames, round } from './helpers/scene.js';
 import { recordMetric } from './helpers/metrics.js';
 import { e2e } from './e2e.config.js';
 
 test.describe('E44 ölçümler', () => {
   test.setTimeout(e2e.timeouts.electronTest);
-
-  test('E44 komut gecikmesi: graph işlemleri ve komut → piksel', async ({ studio }) => {
-    const proj = studio.isElectron ? 'electron' : 'chromium';
-    const s = await studio.open({ projector: true });
-    const id = await s.api.addNode(e2e.scenes.shape.operator, e2e.scenes.shape.params);
-    await s.api.frames(3);
-    // Önce komut → piksel (shape merkezde, x=0); sonra graph işlemleri (x parametresini kaydırır)
-    const px = await pixelLatency(s, id);
-    const lat = await commandLatency(s);
-    const result = {
-      setParamMs: summarize(lat.setParam),
-      undoMs: summarize(lat.undo),
-      redoMs: summarize(lat.redo),
-      addMs: summarize(lat.add),
-      commandToPixelMs: summarize(px.map((p) => p.ms)),
-      commandToPixelFrames: { max: Math.max(...px.map((p) => p.frames)), mean: round(px.reduce((a, p) => a + p.frames, 0) / px.length, 2) },
-    };
-    console.log(`[e2e] ${proj} komut gecikmesi: ${JSON.stringify(result)}`);
-    recordMetric(`${proj}.commandLatency`, result);
-    expect(result.setParamMs.n).toBe(200);
-    expect(px.every((p) => p.frames > 0 && p.frames < 12), `komut → piksel: her geçiş 12 kare içinde görünmeli (kareler: ${px.map((p) => p.frames).join(',')})`).toBe(true);
-  });
 
   test('E44 FPS: boş sahne ve shape (projektör bağlı)', async ({ studio }) => {
     const proj = studio.isElectron ? 'electron' : 'chromium';

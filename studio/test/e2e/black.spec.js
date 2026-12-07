@@ -31,15 +31,4 @@ test.describe('E37 boş sahne saf siyah', () => {
     expect(pw.nonZero, 'önizleme canvas ekran görüntüsü sıfırdan farklı piksel').toBe(0);
   });
 
-  test('E37 Electron projektör penceresi zemini #000000', async ({ studio }) => {
-    test.skip(!studio.isElectron, 'yalnız Electron');
-    const s = await studio.open({ projector: true });
-    const bg = await s.electron.app.evaluate(() => ({
-      projector: globalThis.studioShell.projectorWindow.getBackgroundColor(),
-      control: globalThis.studioShell.controlWindow.getBackgroundColor(),
-    }));
-    // Electron #AARRGGBB ya da #RRGGBB döner
-    expect(bg.projector.replace(/^#(ff)?/i, '#').toLowerCase()).toBe(e2e.electron.projector.backgroundColor);
-    expect(bg.control.replace(/^#(ff)?/i, '#').toLowerCase()).toBe(e2e.electron.projector.backgroundColor);
-  });
 });

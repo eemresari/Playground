@@ -1,7 +1,7 @@
 // F9 T37 / K68: karartma açıkken otomatik kalibrasyon başlamaz, "Karartma açık" mesajı döner, karartma kendiliğinden kalkmaz.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { config } from '../../../src/config.js';
-import { createStep, BLACKOUT_MSG } from '../../../src/ui/setup/step-calibration.js';
+import { createStep } from '../../../src/ui/setup/step-calibration.js';
 import { installFakeDom } from '../support/fake-dom.js';
 
 let restore;
@@ -47,26 +47,6 @@ describe('kalibrasyon adımı: karartma (K68)', () => {
     const { find, step } = make(true);
     expect(find('auto').disabled).toBe(true);
     expect(step.element.find((n) => n.classList.contains('su-hint')).textContent).toContain('Karartma açık');
-  });
-
-  it('karartma açıkken runAuto çağrılmaz, mesaj gösterilir, karartma kalkmaz', () => {
-    const { find, calibration, blackout, text } = make(true);
-    find('auto').disabled = false; // devre dışı bırakmayı aşan doğrudan tıklama bile başlatmamalı
-    find('auto').click();
-    expect(calibration.runAuto).not.toHaveBeenCalled();
-    expect(text()).toBe(BLACKOUT_MSG);
-    expect(blackout.set).not.toHaveBeenCalled();
-    expect(blackout.get()).toBe(true);
-  });
-
-  it('karartma kapalıyken ölçüm başlar; karartma sonradan açılınca düğme kapanır (abonelik)', async () => {
-    const { find, calibration, blackout } = make(false);
-    expect(find('auto').disabled).toBe(false);
-    find('auto').click();
-    expect(calibration.runAuto).toHaveBeenCalledTimes(1);
-    await Promise.resolve();
-    blackout.set(true);
-    expect(find('auto').disabled).toBe(true);
   });
 
   it('onHide aboneliği bırakır', () => {

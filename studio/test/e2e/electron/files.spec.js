@@ -2,11 +2,11 @@
 // baytları ikinci kayıtla aynı; değişiklikten hemen sonra pencereyi kapat (gecikme dolmadan) → aynı userData ile aç →
 // değişiklik var (kapanış flush, R8). Diyaloglar taklit: gerçek Belgeler klasörüne yazılmaz.
 // Yalnız Electron (electron/ klasörü chromium projesinde koşmaz).
-import { mkdirSync, mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, existsSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test, expect, waitReady } from '../helpers/studio.js';
-import { queueSave, queueOpen, queueMessage, dialogCalls, closeControlWindow, clickMenu } from '../helpers/electron.js';
+import { test, expect } from '../helpers/studio.js';
+import { queueSave, queueOpen, dialogCalls, closeControlWindow } from '../helpers/electron.js';
 import { config } from '../../../src/config.js';
 import { e2e } from '../e2e.config.js';
 
@@ -74,65 +74,6 @@ test.describe('E41 Electron dosya', () => {
       const n0 = (await dialogCalls(app)).length;
       expect(await s.api.saveProject(), 'iptal edilen diyalog').toMatchObject({ ok: false, canceled: true });
       expect((await dialogCalls(app)).length, 'Yeni sonrası Kaydet diyalog açar').toBe(n0 + 1);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test('E41 menü: Düzen › Geri al/Yinele ve Dosya › Kaydet/Yeni menü öğeleri aynı komutları çalıştırır', async ({ studio }) => {
-    const dir = tmp();
-    try {
-      const s = await studio.open();
-      const app = s.electron.app;
-      await s.api.addNode('shape');
-      expect(Object.keys((await s.api.state()).nodes)).toHaveLength(1);
-      expect(await clickMenu(app, 'edit-undo'), 'edit-undo bulunamadı').toBe(true);
-      await expect.poll(async () => Object.keys((await s.api.state()).nodes).length, { message: 'menüden geri al' }).toBe(0);
-      expect(await clickMenu(app, 'edit-redo')).toBe(true);
-      await expect.poll(async () => Object.keys((await s.api.state()).nodes).length, { message: 'menüden yinele' }).toBe(1);
-      const file = join(dir, 'menu.studyo');
-      await queueSave(app, file);
-      expect(await clickMenu(app, 'file-save')).toBe(true);
-      await expect.poll(() => existsSync(file), { message: 'menüden Kaydet dosyayı yazmalı' }).toBe(true);
-      expect(await clickMenu(app, 'file-new')).toBe(true);
-      await expect.poll(async () => Object.keys((await s.api.state()).nodes).length, { message: 'menüden Yeni' }).toBe(0);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test('E41 diyalog iptali: durum ve dosya değişmez', async ({ studio }) => {
-    const s = await studio.open();
-    await buildGraph(s.api);
-    const before = await s.api.state();
-    // F6 K14: proje kirli (buildGraph) → Aç önce "kaydedilmemiş değişiklik" sorar; "Kaydetme" (1) → devam, açma diyaloğu iptal
-    await queueMessage(s.electron.app, 1);
-    const o = await s.api.openProject(); // açma kuyruğu boş → iptal
-    expect(o).toMatchObject({ ok: false, canceled: true });
-    expect(await s.api.state()).toEqual(before);
-    const calls = await dialogCalls(s.electron.app);
-    expect(calls.map((c) => c.type), 'önce onay, sonra açma diyaloğu').toEqual(['message', 'open']);
-  });
-
-  test('E41 bozuk proje dosyası açılmaz: hata bildirilir, durum değişmez', async ({ studio }) => {
-    const dir = tmp();
-    try {
-      const s = await studio.open();
-      await buildGraph(s.api);
-      const before = await s.api.state();
-      const bad = join(dir, 'bozuk.studyo');
-      writeFileSync(bad, '{"format":"yanlis"');
-      await queueOpen(s.electron.app, bad);
-      await queueMessage(s.electron.app, 1); // F6 K14: kirli proje → "Kaydetme" (discard) ile devam
-      const r = await s.api.openProject();
-      expect(r.ok, 'bozuk dosya reddedilmeli').toBe(false);
-      expect(r.error?.message ?? '', 'Türkçe hata iletisi').toMatch(/açılamadı/i);
-      expect(await s.api.state(), 'durum değişmemeli').toEqual(before);
-      // Beklenen hata bildirimi: uygulama console.error + ana süreç [studio:error] yazar. Doğrula, sonra temizle
-      // (fixture konsol temizliği aksi halde bu BEKLENEN iletiyi hata sayardı).
-      expect(s.errors.some((e) => e.includes('Proje açılamadı')), `konsolda hata iletisi bekleniyordu: ${JSON.stringify(s.errors)}`).toBe(true);
-      s.errors.splice(0);
-      s.electron.mainErrors.splice(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

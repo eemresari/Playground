@@ -1,6 +1,6 @@
 // graph-core.test.js: core/graph (T3 kendi doğrulaması; T8 genişletir). K5–K11.
-import { describe, it, expect, vi } from 'vitest';
-import { createStore, createRegistry } from '../../../src/core/graph/index.js';
+import { describe, it, expect } from 'vitest';
+import { createStore } from '../../../src/core/graph/index.js';
 import { registry, config, rng, fixedNow, randomCommand } from './fixtures.js';
 
 const make = (opts = {}) => createStore({ registry, config, random: rng(7), now: fixedNow, ...opts });
@@ -79,33 +79,18 @@ describe('U-GRAPH-OPS (K5)', () => {
     expectRejected(store, { type: 'node.setParam', id: box, key: 'x', value: () => 1 }, 'invalid-command');
   });
 
-  it('boş işlem geçmişe girmez ve bildirim yapmaz', () => {
-    const { store, box } = seeded();
-    const fn = vi.fn();
-    store.subscribe(fn);
-    const h = store.history;
-    expect(store.dispatch({ type: 'node.setParam', id: box, key: 'x', value: 0 }).ok).toBe(true);
-    expect(store.history).toEqual(h);
-    expect(fn).not.toHaveBeenCalled();
-  });
 });
 
 describe('U-GRAPH-IMM (K6) değişmez alanlar yazılamaz', () => {
-  it.each([
+  it('değişmez alanlar hiçbir komutla yazılamaz', () => {
+    const cases = [
     ['node.setParam id', (c) => ({ type: 'node.setParam', id: c.box, key: 'id', value: 'n_x' })],
     ['node.setParam type', (c) => ({ type: 'node.setParam', id: c.box, key: 'type', value: 'lfo' })],
-    ['node.setParam kind', (c) => ({ type: 'node.setParam', id: c.box, key: 'kind', value: 'signal' })],
-    ['node.setParams id', (c) => ({ type: 'node.setParams', id: c.box, values: { id: 'n_x' } })],
-    ['node.rename + type', (c) => ({ type: 'node.rename', id: c.box, name: 'a', kind: 'signal' })],
-    ['node.setEnabled + id', (c) => ({ type: 'node.setEnabled', id: c.box, enabled: true, newId: 'x' })],
     ['node.move + type', (c) => ({ type: 'node.move', id: c.box, index: 0, operator: 'lfo' })],
     ['connection.setMap from', (c) => ({ type: 'connection.setMap', id: c.conn, map: { from: { node: c.lfo2, output: 'value' } } })],
     ['connection.setMap to', (c) => ({ type: 'connection.setMap', id: c.conn, map: { to: { node: c.lfo2, param: 'rate' } } })],
-    ['connection.setMap kind', (c) => ({ type: 'connection.setMap', id: c.conn, map: {}, kind: 'x' })],
-    ['connection.setMap id', (c) => ({ type: 'connection.setMap', id: c.conn, map: { id: 'c_x' } })],
-  ])('%s', (_name, build) => {
-    const ctx = seeded();
-    expectRejected(ctx.store, build(ctx));
+    ];
+    for (const [, build] of cases) expectRejected(seeded().store, build(seeded()));
   });
 });
 
@@ -133,20 +118,6 @@ describe('U-GRAPH-PROTO (K7) prototip güvenliği', () => {
     expect(store.state.connections.toString.id).toBe('toString');
   });
 
-  it('olmayan constructor "yok"; __proto__ kimliği ve parametre anahtarı reddedilir', () => {
-    const store = make();
-    expectRejected(store, { type: 'node.remove', id: 'constructor' }, 'not-found');
-    expectRejected(store, { type: 'node.rename', id: 'toString', name: 'a' }, 'not-found');
-    expectRejected(store, { type: 'connection.remove', id: 'hasOwnProperty' }, 'not-found');
-    expectRejected(store, { type: 'node.add', operator: 'box', id: '__proto__' }, 'invalid-command');
-    expectRejected(store, { type: 'node.add', operator: 'constructor' }, 'unknown-operator');
-    const box = store.dispatch({ type: 'node.add', operator: 'box' }).id;
-    expectRejected(store, { type: 'node.setParam', id: box, key: '__proto__', value: 1 }, 'invalid-command');
-    expectRejected(store, { type: 'node.setParam', id: box, key: 'constructor', value: 1 }, 'unknown-param');
-    expectRejected(store, { type: 'node.setParams', id: box, values: JSON.parse('{"__proto__": {"x": 1}}') }, 'unknown-param');
-    expectRejected(store, { type: 'node.add', operator: 'box', params: JSON.parse('{"__proto__": 1}') }, 'unknown-param');
-    expect({}.x).toBeUndefined();
-  });
 });
 
 describe('U-GRAPH-RULES (K8)', () => {
@@ -174,19 +145,6 @@ describe('U-GRAPH-RULES (K8)', () => {
     expect(store.dispatch(add(lfo, 'phase', lfo3, 'depth')).ok).toBe(true);
   });
 
-  it('düğüm silme bağlantılarını aynı geri al adımında siler', () => {
-    const { store, box, lfo, lfo2, conn } = seeded();
-    const c2 = store.dispatch({ type: 'connection.add', from: { node: lfo, output: 'value' }, to: { node: lfo2, param: 'rate' } }).id;
-    const before = store.state;
-    const undoBefore = store.history.undo;
-    expect(store.dispatch({ type: 'node.remove', id: lfo }).ok).toBe(true);
-    expect(store.history.undo).toBe(undoBefore + 1);
-    expect(Object.keys(store.state.connections)).toEqual([]);
-    expect(store.state.order).toEqual([box, lfo2]);
-    store.undo();
-    expect(store.state).toStrictEqual(before);
-    expect(Object.keys(store.state.connections).sort()).toEqual([conn, c2].sort());
-  });
 });
 
 describe('U-HIST (K9)', () => {
@@ -217,113 +175,6 @@ describe('U-HIST (K9)', () => {
     expect(store.redo()).toBe(false);
   });
 
-  it('coalesceKey: 100 setParam = 1 adım; geri al zinciri keser', () => {
-    const { store, box } = seeded();
-    const before = store.state;
-    const n = store.history.undo;
-    for (let i = 1; i <= 100; i++) store.dispatch({ type: 'node.setParam', id: box, key: 'y', value: i / 100 }, { coalesceKey: 'drag' });
-    expect(store.history.undo).toBe(n + 1);
-    expect(store.state.nodes[box].params.y).toBe(1);
-    store.undo();
-    expect(store.state).toStrictEqual(before);
-    store.redo();
-    store.dispatch({ type: 'node.setParam', id: box, key: 'y', value: 0.5 }, { coalesceKey: 'drag' });
-    expect(store.history.undo).toBe(n + 2); // yinele sonrası yeni zincir
-  });
 
-  it('sınır history.limit; yeni komut yinele yığınını boşaltır; load geçmişi sıfırlar', () => {
-    const store = make({ config: { ...config, history: { limit: 5 } } });
-    const id = store.dispatch({ type: 'node.add', operator: 'box' }).id;
-    for (let i = 0; i < 10; i++) store.dispatch({ type: 'node.setParam', id, key: 'x', value: i / 10 });
-    expect(store.history.undo).toBe(5);
-    store.undo();
-    store.undo();
-    expect(store.history.redo).toBe(2);
-    store.dispatch({ type: 'node.setParam', id, key: 'y', value: 1 });
-    expect(store.history.redo).toBe(0);
-    expect(store.canRedo).toBe(false);
-    expect(store.load(store.state).ok).toBe(true);
-    expect(store.history).toEqual({ undo: 0, redo: 0, limit: 5 });
-    expect(store.canUndo).toBe(false);
-  });
 });
 
-describe('U-HIST-FREEZE (K10)', () => {
-  it('çağıranın nesneleri dondurulmaz; store.state donmuş', () => {
-    const store = make();
-    expect(Object.isFrozen(store.state)).toBe(true);
-    const params = { x: 1 };
-    const cmd = { type: 'node.add', operator: 'box', params };
-    const id = store.dispatch(cmd).id;
-    expect(Object.isFrozen(cmd)).toBe(false);
-    expect(Object.isFrozen(params)).toBe(false);
-    const values = { y: 1 };
-    store.dispatch({ type: 'node.setParams', id, values });
-    expect(Object.isFrozen(values)).toBe(false);
-    const input = structuredClone(store.state);
-    expect(store.load(input).ok).toBe(true);
-    expect(Object.isFrozen(input)).toBe(false);
-    expect(Object.isFrozen(input.nodes[id].params)).toBe(false);
-    expect(Object.isFrozen(store.state)).toBe(true);
-    expect(Object.isFrozen(store.state.nodes[id].params)).toBe(true);
-    expect(Object.isFrozen(store.state.order)).toBe(true);
-    params.x = 2; // çağıran değiştirebilir, durum etkilenmez
-    expect(store.state.nodes[id].params.x).toBe(1);
-  });
-
-  it('geçersiz load reddedilir, durum değişmez', () => {
-    const { store, box } = seeded();
-    const before = store.state;
-    const bad = structuredClone(before);
-    bad.nodes[box].params.x = 99;
-    const r = store.load(bad);
-    expect(r.ok).toBe(false);
-    expect(r.error.path).toBe(`nodes.${box}.params.x`);
-    expect(store.state).toBe(before);
-    expect(store.load({ ...structuredClone(before), safety: { face: false } }).ok).toBe(false);
-    const noOrder = structuredClone(before);
-    noOrder.order.pop();
-    expect(store.load(noOrder).ok).toBe(false);
-  });
-});
-
-describe('U-STORE-SUB (K11)', () => {
-  it('her dispatch/undo/redo/load bir kez, doğru origin; atan dinleyici diğerlerini durdurmaz; abonelikten çıkış', () => {
-    const store = make();
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const events = [];
-    store.subscribe(() => {
-      throw new Error('bilerek');
-    });
-    const off = store.subscribe((e) => events.push(e));
-    const cmd = { type: 'node.add', operator: 'box' };
-    store.dispatch(cmd);
-    store.undo();
-    store.redo();
-    store.load(store.emptyState());
-    expect(events.map((e) => e.origin)).toEqual(['dispatch', 'undo', 'redo', 'load']);
-    expect(events[0].command).toEqual(cmd);
-    expect(events[0].patches.length).toBeGreaterThan(0);
-    expect(Array.isArray(events[1].patches) && events[1].patches.length > 0).toBe(true);
-    expect(events[3].patches).toBeNull();
-    expect(events[0].prev).not.toBe(events[0].state);
-    expect(warn).toHaveBeenCalledTimes(4);
-    off();
-    store.dispatch(cmd);
-    expect(events).toHaveLength(4);
-    warn.mockRestore();
-  });
-
-  it('createRegistry: dizi, Map, düz nesne kaynakları; bozuk manifest eksik sayılır', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const bad = { id: 'bad', kind: 'object', name: 'B', params: { opacity: { type: 'number', min: 0, max: 1, default: 1, label: 'o' } } };
-    const reg = createRegistry([...registry.values(), bad], { config });
-    expect(reg.has('box')).toBe(true);
-    expect(reg.has('bad')).toBe(false);
-    expect(reg.has('constructor')).toBe(false);
-    expect(Object.keys(reg.specs('box')).at(-1)).toBe('opacity');
-    expect(reg.specs('lfo').opacity).toBeUndefined();
-    expect(createRegistry({ box: registry.get('box') }, { config }).has('toString')).toBe(false);
-    warn.mockRestore();
-  });
-});

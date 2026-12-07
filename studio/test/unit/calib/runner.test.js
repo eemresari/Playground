@@ -1,6 +1,6 @@
 // runner.js: otomatik kalibrasyon çalıştırıcısı, sahte probe + sahte desenle (T10). Gerçek projektif dönüşümle sentetik kamera.
 import { describe, it, expect } from 'vitest';
-import { runAutoCalibration, createRunGuard } from '../../../src/core/calib/runner.js';
+import { runAutoCalibration } from '../../../src/core/calib/runner.js';
 import { createCalibration } from '../../../src/core/calib/calibration.js';
 import { applyH } from '../../../src/core/calib/homography.js';
 import { config } from '../../../src/config.js';
@@ -67,52 +67,8 @@ describe('runner: runAutoCalibration', () => {
     expect(progress.at(-1)).toBe('solve');
   });
 
-  it('U-RUN-2 desen sırası: her nokta öncesi/sonrası siyah, nokta yarıçapı config.dotRadius', async () => {
-    const pattern = fakePattern();
-    await runAutoCalibration({ makeProbe: () => fakeProbe(pattern), pattern, config: C });
-    expect(pattern.log.filter((x) => x === 'dot')).toHaveLength(20);
-    for (let i = 0; i < pattern.log.length - 1; i++) if (pattern.log[i] === 'dot') expect(pattern.log[i + 1]).toBe('black');
-    expect(pattern.log[0]).toBe('black'); // ısınma siyah ekranda
-  });
 
-  it('U-RUN-3 yaygın bulunamayan noktalar (4\'ten az) → few, kalibrasyona dokunulmaz', async () => {
-    const pattern = fakePattern();
-    const cal = createCalibration({ config: C });
-    const before = cal.version;
-    const r = await runAutoCalibration({
-      makeProbe: () => fakeProbe(pattern, { drop: (k) => k >= 3 }), pattern, calibration: cal, config: C,
-    });
-    expect(r).toMatchObject({ ok: false, code: 'few', found: 3, total: 20 });
-    expect(cal.valid).toBe(false);
-    expect(cal.version).toBe(before);
-    expect(pattern.offCount).toBe(1);
-  });
 
-  it('U-RUN-4 hata > maxErrorPx: kayıt yok (önceki H korunur)', async () => {
-    const pattern = fakePattern();
-    const cal = createCalibration({ config: C });
-    // Her noktayı rastgele sapmış yerde göster: tutarsız eşleşmeler, aykırı eleme yetmez
-    let n = 0;
-    const probe = fakeProbe(pattern);
-    const base = probe.readAvg;
-    probe.readAvg = async () => {
-      if (pattern.dotAt) {
-        n++;
-        const d = pattern.dotAt;
-        pattern.dotAt = [d[0] + Math.sin(n * 12.9898) * 0.25, d[1] + Math.cos(n * 78.233) * 0.25, d[2]];
-        const f = await base();
-        pattern.dotAt = d;
-        return f;
-      }
-      return base();
-    };
-    const before = cal.version;
-    const r = await runAutoCalibration({ makeProbe: () => probe, pattern, calibration: cal, config: C });
-    expect(r.ok).toBe(false);
-    expect(['error', 'few', 'degenerate']).toContain(r.code);
-    expect(cal.valid).toBe(false);
-    expect(cal.version).toBe(before);
-  });
 
   it('U-RUN-5 iptal: AbortSignal → abort, desen kapanır, çözüm yok', async () => {
     const pattern = fakePattern();
@@ -131,43 +87,7 @@ describe('runner: runAutoCalibration', () => {
     expect(cal.valid).toBe(false);
   });
 
-  it('U-RUN-6 kamera karesi takılırsa iptal bekleyen çağrıyı keser', async () => {
-    const pattern = fakePattern();
-    const ac = new AbortController();
-    const probe = { width: PW, height: PH, readAvg: () => new Promise(() => {}) }; // hiç dönmez
-    setTimeout(() => ac.abort(), 5);
-    const r = await runAutoCalibration({ makeProbe: () => probe, pattern, config: C, signal: ac.signal });
-    expect(r.code).toBe('abort');
-    expect(pattern.offCount).toBe(1);
-  });
 
-  it('U-RUN-7 probe hatası fırlatmaz: error + desen kapanır', async () => {
-    const pattern = fakePattern();
-    const r = await runAutoCalibration({ makeProbe: () => { throw new Error('kamera yok'); }, pattern, config: C });
-    expect(r).toMatchObject({ ok: false, code: 'error', message: 'kamera yok' });
-    expect(pattern.offCount).toBe(1);
-  });
 
-  it('U-RUN-8 probe genişliği config.probeWidth ile istenir', async () => {
-    const pattern = fakePattern();
-    const asked = [];
-    await runAutoCalibration({ makeProbe: (w) => { asked.push(w); return fakeProbe(pattern); }, pattern, config: C });
-    expect(asked).toEqual([A.probeWidth]);
-  });
 });
 
-describe('runner: createRunGuard', () => {
-  it('U-RUN-9 tek seferde bir çalıştırma: ikinci istek busy, bitince serbest; cancel sürmekte olanı iptal eder', async () => {
-    const guard = createRunGuard();
-    let release;
-    const first = guard.run((signal) => new Promise((res) => { release = () => res({ ok: true, aborted: signal.aborted }); signal.addEventListener('abort', () => res({ ok: false, code: 'abort' })); }));
-    expect(guard.busy).toBe(true);
-    expect(await guard.run(async () => ({ ok: true }))).toMatchObject({ ok: false, code: 'busy' });
-    guard.cancel();
-    expect(await first).toMatchObject({ code: 'abort' });
-    expect(guard.busy).toBe(false);
-    const again = await guard.run(async () => ({ ok: true }));
-    expect(again.ok).toBe(true);
-    void release;
-  });
-});

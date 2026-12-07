@@ -54,20 +54,6 @@ describe('U-FXBRIDGE çıktı efekti düğümleri', () => {
     expect(fx.update).not.toHaveBeenCalled();
   });
 
-  it('fx create({ assets }) ile kurulur, sahneye nesne eklenmez, setParams mix dahil çağrılır', async () => {
-    const { bridge, scene, registry, add } = setup();
-    const a = add('fxA');
-    await tick();
-    const m = registry.get('fxA');
-    expect(m.create).toHaveBeenCalledTimes(1);
-    const ctx = m.create.mock.calls[0][0];
-    expect(Object.keys(ctx).filter((k) => k !== 'assets')).toEqual([]);
-    expect(scene.children.length).toBe(0);
-    const inst = bridge.get(a).instance;
-    expect(inst.setParams).toHaveBeenCalledTimes(1);
-    expect(inst.setParams.mock.calls[0][0]).toMatchObject({ amount: 1, mix: 1 });
-  });
-
   it('zincir sırası state.order sırasıdır; node.move sonraki karede sırayı değiştirir', async () => {
     const { bridge, store, fx, add } = setup();
     const a = add('fxA');
@@ -83,26 +69,6 @@ describe('U-FXBRIDGE çıktı efekti düğümleri', () => {
     expect(last(fx).map((h) => h.id)).toEqual([b, a]);
   });
 
-  it('fx durumları order içinde nesne ve sinyal düğümleriyle karışsa da yalnız fx listelenir', async () => {
-    const { bridge, fx, add } = setup();
-    add('duz');
-    const a = add('fxA');
-    add('lfo');
-    await tick();
-    bridge.update(frame);
-    expect(last(fx).map((h) => h.id)).toEqual([a]);
-  });
-
-  it('enabled ve mix halka listesine yansır; kapalı düğümün örneği güncellenmez zincirde enabled:false', async () => {
-    const { bridge, store, fx, add } = setup();
-    const a = add('fxA');
-    await tick();
-    store.dispatch({ type: 'node.setParam', id: a, key: 'mix', value: 0.25 });
-    store.dispatch({ type: 'node.setEnabled', id: a, enabled: false });
-    bridge.update(frame);
-    expect(last(fx)[0]).toMatchObject({ id: a, enabled: false, mix: 0.25 });
-  });
-
   it('sinyale bağlı mix çözülmüş değerle gelir', async () => {
     const { bridge, store, fx, add } = setup();
     const a = add('fxA');
@@ -115,48 +81,4 @@ describe('U-FXBRIDGE çıktı efekti düğümleri', () => {
     expect(last(fx)[0].mix).toBeCloseTo(0.5, 5);
   });
 
-  it('silme: örnek dispose edilir ve zincir boşalır; sonra alıcıya tekrar dokunulmaz', async () => {
-    const { bridge, store, fx, add } = setup();
-    const a = add('fxA');
-    await tick();
-    bridge.update(frame);
-    const inst = bridge.get(a).instance;
-    store.dispatch({ type: 'node.remove', id: a });
-    expect(inst.dispose).toHaveBeenCalledTimes(1);
-    bridge.update(frame);
-    expect(last(fx)).toEqual([]);
-    const n = fx.setChain.mock.calls.length;
-    bridge.update(frame);
-    expect(fx.setChain.mock.calls.length).toBe(n);
-  });
-
-  it('kare başına en çok bir setChain; hata atan setParams düğümü zincirden çıkarır, kalan çalışır', async () => {
-    const bad = fxOp('fxBad', { setParams: vi.fn(() => { throw new Error('x'); }) });
-    const { bridge, fx, add } = setup([bad, fxOp('fxA'), duz, lfo]);
-    add('fxBad');
-    const a = add('fxA');
-    await tick();
-    bridge.update(frame);
-    expect(fx.setChain).toHaveBeenCalledTimes(1);
-    expect(last(fx).map((h) => h.id)).toEqual([a]);
-  });
-
-  it('köprü dispose: örnekler dispose edilir ve zincir boşaltılır', async () => {
-    const { bridge, fx, add } = setup();
-    const a = add('fxA');
-    await tick();
-    bridge.update(frame);
-    const inst = bridge.get(a).instance;
-    bridge.dispose();
-    expect(inst.dispose).toHaveBeenCalledTimes(1);
-    expect(last(fx)).toEqual([]);
-  });
-
-  it('fx alıcısı verilmediyse fx düğümü kurulur ama güvenle yok sayılır', async () => {
-    const { bridge, add } = setup(undefined, false);
-    const a = add('fxA');
-    await tick();
-    expect(() => bridge.update(frame)).not.toThrow();
-    expect(bridge.get(a).status).toBe('ready');
-  });
 });

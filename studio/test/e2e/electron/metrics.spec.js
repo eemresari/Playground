@@ -4,7 +4,6 @@
 import { test, expect } from '../helpers/studio.js';
 import { launchElectron, shellState } from '../helpers/electron.js';
 import { collectConsole } from '../helpers/console.js';
-import { sampleFrames, round } from '../helpers/scene.js';
 import { recordMetric } from '../helpers/metrics.js';
 import { e2e } from '../e2e.config.js';
 
@@ -50,34 +49,4 @@ test.describe('E44 Electron ölçümleri', () => {
     expect(runs.flatMap((r) => r.errors), 'konsol/ana süreç hatası').toEqual([]);
   });
 
-  test('E44 güvenlik bileşimi kare maliyeti: 1280×720 ve 1920×1080 (vsync kapalı)', async ({ studio }) => {
-    test.setTimeout(120_000);
-    const s = await studio.open({ projector: true, electron: { switches: ['--disable-frame-rate-limit', '--disable-gpu-vsync'] } });
-    const app = s.electron.app;
-    const sizes = [
-      { w: 1280, h: 720 },
-      { w: 1920, h: 1080 },
-    ];
-    const result = { switches: await shellState(app, 'switches'), displayFrequency: await app.evaluate(({ screen }) => screen.getPrimaryDisplay().displayFrequency) };
-    await s.api.addNode(e2e.scenes.fullWhite.operator, e2e.scenes.fullWhite.params);
-    for (const sz of sizes) {
-      await app.evaluate((_e, [w, h]) => globalThis.studioShell.projectorWindow.setContentSize(w, h), [sz.w, sz.h]);
-      await s.page.waitForTimeout(500);
-      const actual = await s.projector.evaluate(() => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio }));
-      const row = { requested: `${sz.w}x${sz.h}`, actual: `${actual.w}x${actual.h}@${actual.dpr}` };
-      // 1) yüz yok (bileşim: kopya + sıfır kısma), 2) yüz var (elips kısması)
-      await s.api.setFace(null);
-      await s.api.frames(10);
-      const noFace = await sampleFrames(s);
-      await s.api.setFace(e2e.scenes.faceEllipse);
-      await s.api.frames(10);
-      const face = await sampleFrames(s);
-      row.noFace = { fps: round(noFace.fps, 1), frameMs: round(noFace.frameMs, 3) };
-      row.face = { fps: round(face.fps, 1), frameMs: round(face.frameMs, 3), dim: await s.api.faceDim() };
-      result[`${sz.w}x${sz.h}`] = row;
-    }
-    console.log(`[e2e] güvenlik bileşimi kare maliyeti: ${JSON.stringify(result)}`);
-    recordMetric('electron.compositeCost', result);
-    for (const k of ['1280x720', '1920x1080']) expect(result[k].face.fps, `${k}: döngü canlı olmalı`).toBeGreaterThan(5);
-  });
 });

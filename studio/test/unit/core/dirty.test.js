@@ -30,13 +30,6 @@ function setup({ baselineEmpty = false } = {}) {
 }
 
 describe('U-DIRTY createDirtyTracker', () => {
-  it('U-DIRTY-1 değişiklik yokken temiz; ekleme sonrası kirli', () => {
-    const { store, tracker } = setup();
-    expect(tracker.check()).toBe(false);
-    store.dispatch({ type: 'node.add', operator: 'box' });
-    expect(tracker.check()).toBe(true);
-    expect(tracker.dirty).toBe(true);
-  });
 
   it('U-DIRTY-2 geri al ile kaydedilmiş duruma dönünce temiz (içerik karşılaştırması)', () => {
     const { store, tracker } = setup();
@@ -66,37 +59,7 @@ describe('U-DIRTY createDirtyTracker', () => {
     expect(tracker.check()).toBe(false);
   });
 
-  it('U-DIRTY-4 hesap gecikmeli (kare başı değil): her değişiklik zamanlayıcıyı yeniler, tek hesap', () => {
-    const { store, tracker, onChange, jobs, flush } = setup();
-    store.dispatch({ type: 'node.add', operator: 'box' });
-    store.dispatch({ type: 'node.add', operator: 'lfo' });
-    expect(jobs.filter(Boolean)).toHaveLength(1); // ilki iptal edildi
-    expect(jobs.at(-1).ms).toBe(config.autosave.delayMs);
-    expect(tracker.dirty).toBe(false); // gecikme dolmadı
-    flush();
-    expect(tracker.dirty).toBe(true);
-    expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenCalledWith(true);
-  });
 
-  it('U-DIRTY-5 check bekleyen zamanlayıcıyı iptal eder; onChange yalnız bayrak değişince; başlangıç temeli', () => {
-    const { store, tracker, onChange, jobs } = setup();
-    store.dispatch({ type: 'node.add', operator: 'box' });
-    tracker.check();
-    expect(jobs.filter(Boolean)).toHaveLength(0);
-    tracker.check();
-    expect(onChange).toHaveBeenCalledTimes(1);
-    tracker.dispose();
-    store.dispatch({ type: 'node.add', operator: 'lfo' });
-    expect(jobs.filter(Boolean)).toHaveLength(0); // abonelik bırakıldı
-
-    // otomatik kayıttan geri yüklenen kaydedilmemiş çalışma: temel boş durum → kirli
-    const s2 = setup({ baselineEmpty: true });
-    s2.store.dispatch({ type: 'node.add', operator: 'box' });
-    expect(s2.tracker.check()).toBe(true);
-    s2.store.undo();
-    expect(s2.tracker.check()).toBe(false);
-  });
 
   it('contentFingerprint meta.created farkını yok sayar, adı saymaz değil sayar', () => {
     const fp = contentFingerprint((s) => JSON.stringify(s.meta));

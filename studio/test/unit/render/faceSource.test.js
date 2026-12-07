@@ -20,7 +20,6 @@ const cfg = config.safety.vision;
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const BEHIND = [1, 0, 0, 0, 1, 0, 0, 0, -1];
-const CAM = { width: 1280, height: 720 };
 const ASPECT = 1280 / 720;
 const OUT = 16 / 9;
 const EL = { cx: 0.5, cy: 0.3, rx: 0.1, ry: 0.13 };
@@ -56,6 +55,8 @@ function rig(over = {}) {
   };
   return env;
 }
+
+const CAM = { width: 1280, height: 720 };
 
 describe('U-FACE: saf adım (stepFaceState)', () => {
   it('ilk elips anında oturur; sonrakiler smooth (EMA) ile yaklaşır', () => {

@@ -19,8 +19,8 @@ description: Stüdyo projesinin test tarifi - birim (Vitest) ve e2e (Playwright,
 | E2E Chromium | `npm run test:e2e` (Playwright 1.65, `--project=chromium`) | ~1,2 dk |
 | Baseline güncelle | `npm run test:e2e:update` (`--update-snapshots=all`) | |
 | Tek test tekrar | `npx playwright test -g "E3" --repeat-each=10` | |
-| E2E Electron | `npm run test:e2e:electron` (`--project=electron`, `test/e2e/electron/*` dahil) | ~4 dk |
-| E2E ikisi | `npm run test:e2e:all` (faz kapısında bir kez) | ~5,2 dk |
+| E2E Electron | `npm run test:e2e:electron` (`--project=electron`, yalnız `test/e2e/electron/*`, ADR-0031) | ~1 dk |
+| E2E ikisi | `npm run test:e2e:all` (faz kapısında bir kez, yalnız Electron'a dokunan fazda) | ~2 dk |
 
 İlk kurulum: `npx playwright install chromium`, `npm run fetch-models` (modeller gitignore'da). `global-setup.js`
 eksik model/Chromium'da anlaşılır hatayla düşer, sahte kamera videosunu yoksa üretir.
@@ -28,6 +28,12 @@ eksik model/Chromium'da anlaşılır hatayla düşer, sahte kamera videosunu yok
 Koşu disiplini (ADR-0025): geliştirirken bir kez koş, yalnız düşen testi `--repeat-each` ile tekrarla. Tam e2e
 paketi agent çağrısı başına en fazla bir kez; Electron projesi yalnız faz Electron'a dokunduysa. Çıktı her zaman
 sessiz reporter + `tail`; ham log bağlama dökülmez (gerekirse `> test-results/log.txt` ve `grep`).
+
+## Test bütçesi (ADR-0031)
+Birim ≈ 500 vaka, e2e Chromium ≤ 45, Electron ≤ 12. Yeni operatör/fx **kendi test dosyasını açmaz**: parametrik
+`operators-contract.test.js` (manifestlerden okur) ve tek "tüm fx" e2e döngüsü kapsar. Yeni test yazmadan önce mevcut
+dosyaya tablo satırı ekle; bütçe aşılıyorsa eskisini birleştir. Test yardımcıları, CSS, metin içerikleri test edilmez.
+Dokunulmaz: yüz koruma, siyah zemin, karartma, graph/kalıcılık, sinyal bağlama, sözleşme, paket içeriği, Electron sertleştirme.
 
 ## Zorunlu kontroller (her faz, her e2e koşusu)
 1. **Konsol:** `console.error` ve `pageerror` yok (`helpers/console.js`; `warning` sayılmaz, Chromium her açılışta

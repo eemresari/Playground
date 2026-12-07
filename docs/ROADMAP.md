@@ -279,6 +279,20 @@ Kullanıcı kararı 2026-12-03: beş madde de kapsamda (ADR-0026 "Sonra" listesi
 - [ ] **F10e2 Varlık paketi B (T136–T141, K281–K294, E190–E193, ~3 saat):** 5–6 HDRI (`model.ortam`, arka plan siyah), SVG şekil/ikon (PNG'ye rasterize), 5 OFL font (MSDF, Türkçe glif).
 - **Açık sorular:** `docs/phases/F10-plan.md` §12 (ADR-0030 onayı, outliner bölümü için `/tasarim` atlansın mı, `hdri` türü ADR gerektirir mi, sıra, kesme kuralları, matter-js yedeği, Kenney seçimi).
 
+## F11–F13: Test diyeti, çalışma alanı v2, efekt kütüphanesi (Emre kararı 2026-12-07, özerk yetki)
+
+Plan: `docs/phases/F11-13-plan.md`. F10a2, F10b (fx kısmı) ve F10c bu plana katıldı. F10d (fizik), F10e (varlık
+paketleri) ve F10b `uretkenDoku` "Sonra"ya indi.
+
+- [x] **F11 Test diyeti (ADR-0031):** birim ≈ 500, e2e Chromium ≤ 45, Electron yalnız kendi dizini (≤ 12); yapı ve operatör testleri tek parametrik dosyada.
+- [ ] **F12a Çalışma alanı v2 tasarımı (ADR-0032):** statik maket, Emre görür.
+- [ ] **F12b İskelet:** ikon şeridi, katlanır paneller, sahne modu (`Tab`), önizleme araç çubuğu, projektör çipi, yoğunluk.
+- [ ] **F12c Inspector grupları, Kütüphane v2 (ızgara + kategori + önizleme görseli), komut paleti (`⌘K`), çekmeceler.**
+- [ ] **F13a Stilize + renk (ADR-0033):** ASCII, dither, halftone, piksel, posterize, Sobel, Kuwahara, tarama, renk ayarı, gradyan haritası, LUT, termal, vinyet.
+- [ ] **F13b Retro/glitch + geometri:** CRT, VHS, glitch, Bad TV, kromatik, kaleydoskop, ayna, dalga, şok dalgası, lens bozulma, bulanıklık.
+- [ ] **F13c Geri besleme + visualizer:** zoom geri besleme, Comet Tails, RGB iz, slit-scan; spektrum halka, dalga formu, spektrogram, lissajous; Milkdrop (butterchurn, lab).
+- [ ] **F13d Simülasyon:** sıvı (el/beden itmeli), reaksiyon-difüzyon, sürü, parçacık alanı.
+
 ## Sonraki fazlar
 
 P2 ve P3 satırları; sıra P0–P1 bitince yeniden gözden geçirilir.
@@ -424,3 +438,4 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
   halka çıktısı [0,1] kıskacı; elips 108=108), `mix` derleme anahtarından çıktı, bozuk halka maxActive'i doldurmaz, negatif kıskaç.
   Kural: operatör içe aktarma sınırına `three/addons/tsl/display/*.js` eklendi. Sürüm etiketi (`v0.10.0 · <git>`) başlıkta.
   Açık: bozuk fx için Inspector ipucu yok; bulanıklık için yeni siyah sınıfı (F10a2); film gren `env.time` değil; gerçek GPU fx ms ölçülmedi.
+- **F11 (2026-12-08, onaylandı):** birim 2070 → 522 (85 dosya, 2,4 s); e2e Chromium ~300 → 45 (3,2 dk), Electron yalnız kendi dizini 12 (46 s); ~23 bin satır test silindi. İnceleme turu: yüz koruma katmanı kapatılamaz, bozuk kayıt yedeği, sinyal kesilince taban vakaları geri kondu. FPS 60, en kötü yüz oranı 0,152. Açık: e2e spec birleştirme ve ~30 kullanılmayan e2e helper.

@@ -6,8 +6,7 @@
 //   { name, mimeType?, buffer }             bellekten dosya
 //   { name, mimeType?, size, head? }        SENTETİK: `size` bayt (sıfır dolgulu), başı `head` (Buffer/base64); büyük dosyada
 //                                           bayt aktarılmaz, File sayfa içinde kurulur (K29: 65 MB PNG başlıklı, K38: 128 MB)
-import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { e2e } from '../e2e.config.js';
 
@@ -23,7 +22,6 @@ export function fixturePath(name) {
   throw new Error(`bilinmeyen fikstür: ${name} (e2e.config.js assets.generated/stored)`);
 }
 export const fixtureMime = (name) => A.generated[name] ?? A.stored[name] ?? 'application/octet-stream';
-export const readFixture = (name) => readFileSync(fixturePath(name));
 export const fixtureBytes = (name) => statSync(fixturePath(name)).size;
 
 /** FileSpec → { name, mimeType, buffer } | { name, mimeType, size, head } | { name, mimeType, path }. */
@@ -61,15 +59,6 @@ const MAKE_FILES = `(items) => items.map((w) => {
 // ÇAĞIRMAZ (ifadeyi değerlendirir), bu yüzden kurulum bir kez ifade olarak yapılır, çağrılar gerçek işlevlerle.
 const installFiles = (page) => page.evaluate(`window.__assetFiles = window.__assetFiles || (${MAKE_FILES})`);
 
-/** PNG başlıklı sentetik dosya belirtimi (K29: görsel sınırını aşan boyut). */
-export function oversizeImage(size = A.thresholds.oversizeImageBytes, name = 'dev.png') {
-  return { name, mimeType: 'image/png', size, head: Buffer.from('89504e470d0a1a0a', 'hex') };
-}
-/** 128 MB sentetik (K38: GLB imzası, geçerli içerik değil; yalnız içe aktarma hızı/ana süreç yanıtı ölçülür → WebM imzası). */
-export function syntheticVideo(size = A.thresholds.import128Bytes, name = 'buyuk.webm') {
-  return { name, mimeType: 'video/webm', size, head: Buffer.from('1a45dfa3', 'hex') };
-}
-
 /** Sayfa içi (gerçek işlev): `el.files = items` + change. installFiles ile kurulan window.__assetFiles'ı kullanır. */
 function setInputFilesInPage(el, items) {
   const dt = new DataTransfer();
@@ -103,37 +92,6 @@ export async function importViaInspector(s, labelOrKey, file) {
 
 // --- Bırakma alanı ---------------------------------------------------------------------------------------------------
 export const dropZone = (s) => s.page.getByRole(UI.dropZone.role, { name: UI.dropZone.name });
-
-/**
- * Kütüphane bırakma alanına sentetik `drop` (DataTransfer + File; dragenter/dragover/drop sırasıyla). `files`: FileSpec dizisi
- * (sıra korunur). Bırakma alanı görünür olmalı (Kütüphane sekmesi açık; `ui.openLibrary()`). Döner: gönderilen dosya sayısı.
- */
-export async function dropFiles(s, files) {
-  const specs = files.map(fileSpec);
-  await installFiles(s.page);
-  const dt = await s.page.evaluateHandle((items) => {
-    const t = new DataTransfer();
-    for (const f of window.__assetFiles(items)) t.items.add(f);
-    return t;
-  }, specs.map(wire));
-  const zone = dropZone(s);
-  for (const type of ['dragenter', 'dragover', 'drop']) await zone.dispatchEvent(type, { dataTransfer: dt });
-  await dt.dispose();
-  return specs.length;
-}
-
-/** Bırakma alanındaki gizli çoklu dosya girdisine (Dosya seç…) belirtimleri verir. */
-export async function pickDropInput(s, files) {
-  const specs = files.map(fileSpec);
-  const input = dropZone(s).locator(UI.dropInput);
-  if (specs.every((x) => !isSynthetic(x))) {
-    await input.setInputFiles(specs.map((x) => x.path ?? { name: x.name, mimeType: x.mimeType, buffer: Buffer.from(x.buffer) }));
-    return specs.length;
-  }
-  await installFiles(s.page);
-  await input.evaluate(setInputFilesInPage, specs.map(wire));
-  return specs.length;
-}
 
 // --- Durum ---------------------------------------------------------------------------------------------------------
 /** window.studio.assets.status(nodeId) → { state, id, code?, message? } | null (değeri '' olan düğüm). */
@@ -191,7 +149,6 @@ export async function watchCsp(context) {
     document.addEventListener('securitypolicyviolation', (e) => window.__cspViolations.push(`${e.violatedDirective} ${e.blockedURI}`));
   });
 }
-export const cspViolations = (page) => page.evaluate(() => window.__cspViolations ?? []);
 
 // --- Electron depo (Node fs) -------------------------------------------------------------------------------------------
 /**
@@ -206,45 +163,6 @@ export function depotFiles(userData) {
     .map((name) => ({ name, bytes: statSync(join(dir, name)).size }));
   return { files, temp: list(join(dir, A.depot.tempDir)), names: files.map((f) => f.name) };
 }
-
-/** Dosyanın sha256'sı (hex, akışla). */
-export function sha256File(path) {
-  return new Promise((res, rej) => {
-    const h = createHash('sha256');
-    createReadStream(fixtureOrPath(path)).on('data', (c) => h.update(c)).on('error', rej).on('end', () => res(h.digest('hex')));
-  });
-}
-const fixtureOrPath = (p) => (existsSync(p) ? p : fixturePath(p));
-export const sha256Sync = (buf) => createHash('sha256').update(buf).digest('hex');
-
-// --- Protokol (Electron üretim/dev sayfası içinden) -----------------------------------------------------------------------
-/** `varlik://depo/<id>` URL'si (config assets.protocol). */
-export const assetUrl = (id) => `${A.protocol.scheme}://${A.protocol.host}/${id}`;
-
-/**
- * Sayfa içinden `fetch(url, { method, headers: { Range } })`. `range`: 'bytes=100-199' ya da { start, end } ya da null.
- * Döner: { status, statusText, headers (küçük harfli), byteLength, bodyBase64 (HEAD/405'te boş), error? }.
- * Ağ hatası (ör. CORS, şema yok) → { status: 0, error }.
- */
-export function rangeFetch(page, url, range = null, { method = 'GET' } = {}) {
-  const header = range && typeof range === 'object' ? `bytes=${range.start}-${range.end}` : range;
-  return page.evaluate(
-    async ([u, m, h]) => {
-      try {
-        const res = await fetch(u, { method: m, headers: h ? { Range: h } : {} });
-        const buf = new Uint8Array(await res.arrayBuffer());
-        let bin = '';
-        for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-        return { status: res.status, statusText: res.statusText, headers: Object.fromEntries([...res.headers].map(([k, v]) => [k.toLowerCase(), v])), byteLength: buf.length, bodyBase64: btoa(bin) };
-      } catch (e) {
-        return { status: 0, error: String(e) };
-      }
-    },
-    [url, method, header],
-  );
-}
-/** rangeFetch gövdesinin baytları. */
-export const bodyOf = (r) => Buffer.from(r.bodyBase64 ?? '', 'base64');
 
 // =====================================================================================================================
 // T15b eki: ölçüm yardımcıları (saf piksel) ve sayfa içi izleyiciler. Görüntü = { w, h, data } (pixels.js), satır 0 = üst.
@@ -272,22 +190,6 @@ export function litBounds(img, region = FULL_REGION, level = e2e.ui.lit.luma) {
     }
   }
   return { n, total, ratio: total ? n / total : 0, meanLuma: total ? lumaSum / total / 255 : 0, x0, x1, y0, y1, width: x1 - x0 + 1, height: y1 - y0 + 1 };
-}
-
-/** İki görüntünün bölgedeki ortalama mutlak farkı (RGB, 0..255 ölçeği). Boyut farkı → Infinity. */
-export function meanAbsDiff(a, b, region = FULL_REGION) {
-  if (a.w !== b.w || a.h !== b.h) return Infinity;
-  const xa = Math.max(0, Math.floor(region.x0 * a.w)), xb = Math.min(a.w - 1, Math.ceil(region.x1 * a.w) - 1);
-  const ya = Math.max(0, Math.floor(region.y0 * a.h)), yb = Math.min(a.h - 1, Math.ceil(region.y1 * a.h) - 1);
-  let sum = 0, n = 0;
-  for (let y = ya; y <= yb; y++) {
-    for (let x = xa; x <= xb; x++) {
-      const i = (y * a.w + x) * 4;
-      sum += Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]);
-      n += 3;
-    }
-  }
-  return n ? sum / n : 0;
 }
 
 /** Bölgedeki en büyük kanal farkı (alfa hariç). */
@@ -415,40 +317,3 @@ export function startProbe(page, nodeId, probe, { timeoutMs = 8000, which = 'pro
 }
 export const finishProbe = (page) => page.evaluate(() => window.__probe);
 
-/** Sayfa içi örnekleyici: `ms` boyunca her ~`everyMs`'de videoInfo(nodeId) → seri. Döner: { samples:[{t,currentTime,frames,paused,playbackRate}], … }. */
-export function sampleVideo(page, nodeId, ms, everyMs = 40) {
-  return page.evaluate(
-    async ([id, dur, every]) => {
-      const out = [];
-      const t0 = performance.now();
-      while (performance.now() - t0 < dur) {
-        const v = window.studio.test.assets.videoInfo(id);
-        if (v) out.push({ t: performance.now() - t0, currentTime: v.currentTime, frames: v.frames, paused: v.paused, playbackRate: v.playbackRate, duration: v.duration });
-        await new Promise((r) => setTimeout(r, every));
-      }
-      return out;
-    },
-    [nodeId, ms, everyMs],
-  );
-}
-
-/** Örnek serisinden: döngü (currentTime azalması) sayısı, açılmış medya ilerleme hızı (medya sn / duvar sn), kare artışı. */
-export function analyzeVideoSeries(samples) {
-  if (samples.length < 2) return { loops: 0, rate: NaN, frames: 0 };
-  let loops = 0, media = 0;
-  for (let i = 1; i < samples.length; i++) {
-    let d = samples[i].currentTime - samples[i - 1].currentTime;
-    if (d < -0.001) { loops++; d += samples[i].duration || 0; }
-    media += d;
-  }
-  const wall = (samples.at(-1).t - samples[0].t) / 1000;
-  return { loops, rate: media / wall, frames: samples.at(-1).frames - samples[0].frames, media, wall };
-}
-
-/** GLB içindeki JSON parçasının `extensionsUsed` listesi (Node). */
-export function glbExtensions(name) {
-  const buf = readFixture(name);
-  const jsonLen = buf.readUInt32LE(12);
-  const json = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
-  return json.extensionsUsed ?? [];
-}

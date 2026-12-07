@@ -21,8 +21,8 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: e2e.timeouts.webServer,
   },
-  // İki proje, aynı spec'ler: chromium (headless Chromium) ve electron (_electron.launch; fixture helpers/studio.js).
-  // Electron'a özel spec'ler test/e2e/electron/ altındadır; chromium projesi onları almaz.
+  // İki proje (ADR-0031): chromium (headless Chromium) genel spec'leri, electron (_electron.launch; fixture
+  // helpers/studio.js) yalnız test/e2e/electron/ altındaki kabuk spec'lerini koşar. Aynı spec iki kez koşmaz.
   projects: [
     {
       name: 'chromium',
@@ -37,6 +37,7 @@ export default defineConfig({
     },
     {
       name: 'electron',
+      testMatch: 'electron/**/*.spec.js',
       timeout: e2e.timeouts.electronTest,
       // Tarayıcı seçenekleri yok: pencereyi, anahtarları ve geçici userData'yı helpers/electron.js verir
       use: { baseURL: `http://localhost:${e2e.port}` },
