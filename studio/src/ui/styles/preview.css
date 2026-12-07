@@ -2,9 +2,6 @@
    Sınıflar: .vp-views (+ .vp-view[aria-pressed], .vp-view-key), .vp-mirror, .vp-hud, .vp-legend, .vp-chip.
    Renk YALNIZ var(--token) (K11). Anlamsal durum ARIA ile (aria-pressed). Overlay canvas (.vp-overlay) stilini JS inline verir. */
 
-/* Başlık satırı: görünüm düğmeleri solda, meta (fps · ms · seg ms) sağda; dar genişlikte alt satıra sarar. */
-.vp-head { flex-wrap: wrap; align-items: center; row-gap: var(--space-1); }
-.vp-head > .vp-meta { margin-left: auto; }
 
 /* --- Görünüm düğmeleri (hap segment: Simülasyon / Maske / Hizalama / Çıktı) ----------------------------------- */
 .vp-views { display: inline-flex; flex-wrap: wrap; max-width: 100%; padding: 4px; gap: 2px; margin-right: auto;
@@ -99,4 +96,46 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .vp-view, .vp-source, .vp-edit, .vp-edit * { transition: none; animation: none; }
+}
+
+/* --- F12b T4/T8: alta yüzen araç çubuğu (.vp-toolbar, sahne içinde) ve sol üst panel etiketi (.vp-tag). Maket: calisma-alani-v2 `.toolbar`. --------------
+   Yarı saydam panel (--panel-glass) + 8 px blur, 40 px yükseklik, alttan 12 px (JS --vp-toolbar-bottom), yatay ortalı. Sığmayınca meta kısalır,
+   çok dar sahnede (kapsayıcı sorgusu) kısayol rakamları ve meta gizlenir; son çare yatay kayar (odaklanan düğme görünür kalır). */
+.vp-stage { container: vp / inline-size; }
+.vp-toolbar { position: absolute; z-index: 3; left: 50%; bottom: var(--vp-toolbar-bottom, 12px); translate: -50% 0; display: flex; flex-wrap: nowrap; align-items: center;
+  gap: var(--space-1); height: 40px; width: max-content; max-width: calc(100% - 16px); padding: 0 6px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  background: var(--panel-glass); backdrop-filter: blur(8px); border: 1px solid var(--line-2); border-radius: var(--radius-pill); cursor: default; user-select: none; }
+.vp-toolbar > * { flex: none; }
+.vp-toolbar button { cursor: pointer; }
+.vp-toolbar button:focus-visible { outline-offset: -2px; }
+/* Görünüm segmenti: koyu yol içinde hap düğmeler, etkin olan accent dolgu (maket `.seg`) */
+.vp-toolbar .vp-views { flex-wrap: nowrap; margin-right: 0; padding: 2px; gap: 2px; background: var(--bg); border: 0; }
+.vp-toolbar .vp-view { height: var(--control-h-sm); padding: 0 10px; }
+.vp-toolbar .vp-view:hover { color: var(--strong); }
+.vp-toolbar .vp-view[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+.vp-toolbar .vp-view[aria-pressed="true"] .vp-view-key { color: inherit; }
+/* Ayna ve kaynak: çerçevesiz araç düğmeleri (maket `.tb-btn`) */
+.vp-toolbar .vp-sources { flex-wrap: nowrap; gap: 2px; }
+.vp-toolbar .vp-mirror, .vp-toolbar .vp-source { height: 28px; padding: 0 10px; border-color: transparent; background: transparent; color: var(--text); }
+.vp-toolbar .vp-mirror:hover:not(:disabled):not([aria-disabled="true"]), .vp-toolbar .vp-source:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--raised); border-color: transparent; color: var(--strong); }
+.vp-toolbar .vp-mirror[aria-pressed="true"], .vp-toolbar .vp-source[aria-pressed="true"] { background: var(--accent-soft); border-color: transparent; color: var(--strong); }
+.vp-toolbar .vp-meta { flex: 0 1 auto; min-width: 0; padding: 0 var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vp-tb-sep { flex: none; width: 1px; height: 16px; background: var(--line-2); }
+@container vp (max-width: 760px) {
+  .vp-toolbar .vp-view { padding: 0 8px; }
+  .vp-toolbar .vp-view-key { display: none; }
+}
+@container vp (max-width: 560px) {
+  .vp-toolbar { gap: 2px; padding: 0 4px; }
+  .vp-toolbar .vp-view { padding: 0 6px; font-size: 12px; }
+  .vp-toolbar .vp-mirror, .vp-toolbar .vp-source { padding: 0 6px; font-size: 12px; }
+  .vp-toolbar .vp-meta, .vp-toolbar .vp-sources + .vp-tb-sep { display: none; }
+}
+/* Gösterge araç çubuğunun üstünde durur (alt kenarda çubukla örtüşmesin) */
+.vp-legend { bottom: calc(var(--vp-toolbar-bottom, 12px) + 40px + var(--space-1)); max-width: calc(100% - var(--space-4)); }
+.vp-tag { position: absolute; z-index: 2; left: var(--space-2); top: var(--space-2); font: var(--type-meta); color: var(--muted); pointer-events: none; user-select: none; }
+/* Rozet etiketin altına iner (ikisi de sol üst). */
+.vp-stage > .vp-badge { top: calc(var(--space-2) + 22px); }
+@media (prefers-reduced-motion: reduce) {
+  .vp-toolbar .vp-view, .vp-toolbar .vp-mirror, .vp-toolbar .vp-source { transition: none; }
 }

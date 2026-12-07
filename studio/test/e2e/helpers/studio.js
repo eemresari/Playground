@@ -133,7 +133,7 @@ export const test = base.extend({
             const path = testInfo.outputPath(`${name}.png`);
             const buf =
               target === 'preview'
-                ? await page.locator('#preview').screenshot({ path })
+                ? await page.locator('#preview').screenshot({ path, style: e2e.ui.selectors.hideOverlayCss })
                 : await (target === 'projector' ? s.projector : page).screenshot({ path });
             await testInfo.attach(name, { path, contentType: 'image/png' });
             return { img: decodePng(buf), buf, path };

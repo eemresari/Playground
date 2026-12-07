@@ -1,21 +1,27 @@
-// layout.js: dock düzeni (F6 T2), saf ve DOM'suz (Vitest ile sınanır). dockview-core'u içe aktarmaz; uygulamayı app.js
-// yapar. Tasarım: Sahne görünümü A · Üç panel + Önizleme 1 · projektör kartı (docs/design/README.md):
+// layout.js: dock düzeni v2 (F12b T1, ADR-0032), saf ve DOM'suz (Vitest ile sınanır). dockview-core'u içe aktarmaz;
+// uygulamayı app.js yapar. Rail (48 px) dockview dışında düz DOM; projektör kartı dock'ta değil, üst çubuktaki çipin kartında.
 //
-//   ┌ sahne ┐┌──── onizleme ────┐┌ projektor ┐
-//   │ 280px ││                  ││   360px   │
-//   │       │├──── sinyaller ───┤├ inspector ┤
-//   └───────┘└──────────────────┘└───────────┘
+//   rail ┌ sahne ┐┌──── onizleme ────┐┌ inspector ┐
+//    48  │ 244+  ││                  ││   320px   │
+//        │       │├──── sinyaller ───┤│           │   sahne: açık bölümlerin (Sahne/Kütüphane/Vision) toplamı
+//        └───────┘└──────────────────┘└───────────┘   sinyaller: kapalı 32 / açık 96 px
 //
-// Kalıcılık: kullanıcı ayarı (platform.settings; proje dosyası değil, ADR-0017 §1) `{ version, dock }`; `dock`
-// dockview `toJSON()` çıktısıdır. Bozuk/eski/eksik kayıt → varsayılan düzen (çağıran tek uyarı yazar).
+// Kalıcılık: kullanıcı ayarı (platform.settings; proje dosyası değil, ADR-0017 §1) `{ version, dock, pins }`; `dock` dockview
+// `toJSON()` çıktısıdır. Sürüm farkı (v1 → v2) SESSİZ varsayılan düzendir (uyarı yok); yalnız bozuk/eksik kayıt uyarı yazar.
+// Çalışma alanı durumu (açık bölümler, şerit) ayrı ayardır: ui/workspace-model.js.
 //
-// Config (`config.ui.layout`, T6 src/config.js'e taşır):
-//   storageKey, version, leftWidth, rightWidth, minLeft, minRight, signalsHeight, projectorHeight, saveDelayMs, gap
+// dockview-core 8.11.0 spike (T1): `hideHeader` yalnız GroupOptions'ta (createGroup/fromJSON); `AddPanelOptions`'ta YOK.
+// Yol: addPanel sonrası `panel.group.header.hidden = true` (IHeader.hidden, çalışma anında yazılır; toJSON'a `hideHeader`
+// yazar) ya da CSS yedeği. Gizli grup `group.api.setVisible(true)` ile önceki boyutunu geri verir (splitview
+// `_cachedVisibleSize`, `viewItem.setVisible(visible, viewItem.size)`). Canlı doğrulama (canvas yeniden çizimi): e2e W1.
+//
+// Config (`config.ui.layout`): storageKey, version, rightWidth, minLeft, minRight, sections, railWidth, stripClosed,
+//   stripOpen, workspaceKey, saveDelayMs, gap, pinMaxTries, pinTolerancePx
 
 /** Dockview panel kimlikleri (seçici sözleşmesi, F6-plan §1). Bileşen adı kimlikle aynıdır. */
-export const PANEL_IDS = Object.freeze(['sahne', 'onizleme', 'sinyaller', 'projektor', 'inspector']);
+export const PANEL_IDS = Object.freeze(['sahne', 'onizleme', 'sinyaller', 'inspector']);
 
-/** Çekirdek paneller: kapatılamaz, düzende her biri tam bir kez bulunmalı. F6a'da tüm paneller çekirdek. */
+/** Çekirdek paneller: kapatılamaz, düzende her biri tam bir kez bulunmalı. Tüm paneller çekirdek. */
 export const CORE_PANELS = PANEL_IDS;
 
 /** Dock sekme başlıkları. */
@@ -23,7 +29,6 @@ export const PANEL_TITLES = Object.freeze({
   sahne: 'Sahne',
   onizleme: 'Önizleme',
   sinyaller: 'Sinyaller',
-  projektor: 'Projektör',
   inspector: 'Inspector',
 });
 
@@ -35,10 +40,24 @@ const MAX_DEPTH = 32;
 const MAX_LEAVES = 64;
 
 /**
+ * Sol grubun (`sahne`) genişliği: açık bölümlerin toplamı; hiçbiri açık değilse 0 (grup gizlenir).
+ * @param {Iterable<string>} openSections açık bölüm kimlikleri (`scene` | `library` | `vision`)
+ * @param {{ sections: Record<string, number> }} cfg config.ui.layout
+ */
+export function sceneGroupWidth(openSections, cfg) {
+  let w = 0;
+  for (const id of new Set(openSections)) {
+    const n = cfg.sections[id];
+    if (typeof n === 'number' && n > 0) w += n;
+  }
+  return w;
+}
+
+/**
  * Varsayılan düzenin kurulum planı: `addPanel` seçenekleri sırayla, ardından grup boyutları. Sıra önemlidir:
- * her `position.referencePanel` önceden eklenmiş olmalı.
- * @param {{ leftWidth: number, rightWidth: number, minLeft: number, minRight: number, signalsHeight: number,
- *   projectorHeight: number }} cfg config.ui.layout
+ * her `position.referencePanel` önceden eklenmiş olmalı. Varsayılan: yalnız Sahne bölümü açık, şerit açık.
+ * @param {{ rightWidth: number, minLeft: number, minRight: number, stripOpen: number,
+ *   sections: Record<string, number> }} cfg config.ui.layout
  * @returns {{ panels: object[], sizes: { panel: string, width?: number, height?: number }[] }}
  */
 export function defaultLayoutPlan(cfg) {
@@ -49,20 +68,19 @@ export function defaultLayoutPlan(cfg) {
     ...(ALWAYS_RENDERED.has(id) ? { renderer: 'always' } : {}),
     ...extra,
   });
+  const left = sceneGroupWidth(['scene'], cfg);
   return {
     panels: [
       panel('onizleme'),
-      panel('sahne', { position: { referencePanel: 'onizleme', direction: 'left' }, initialWidth: cfg.leftWidth, minimumWidth: cfg.minLeft }),
-      panel('projektor', { position: { referencePanel: 'onizleme', direction: 'right' }, initialWidth: cfg.rightWidth, minimumWidth: cfg.minRight }),
-      panel('inspector', { position: { referencePanel: 'projektor', direction: 'below' }, minimumWidth: cfg.minRight }),
-      panel('sinyaller', { position: { referencePanel: 'onizleme', direction: 'below' }, initialHeight: cfg.signalsHeight }),
+      panel('sahne', { position: { referencePanel: 'onizleme', direction: 'left' }, initialWidth: left, minimumWidth: cfg.minLeft }),
+      panel('inspector', { position: { referencePanel: 'onizleme', direction: 'right' }, initialWidth: cfg.rightWidth, minimumWidth: cfg.minRight }),
+      panel('sinyaller', { position: { referencePanel: 'onizleme', direction: 'below' }, initialHeight: cfg.stripOpen }),
     ],
     // addPanel'in initial* değerleri sonraki bölünmelerde kayabilir; kurulumdan sonra grup boyutları kesinleştirilir.
     sizes: [
-      { panel: 'sahne', width: cfg.leftWidth },
-      { panel: 'projektor', width: cfg.rightWidth },
-      { panel: 'projektor', height: cfg.projectorHeight },
-      { panel: 'sinyaller', height: cfg.signalsHeight },
+      { panel: 'sahne', width: left },
+      { panel: 'inspector', width: cfg.rightWidth },
+      { panel: 'sinyaller', height: cfg.stripOpen },
     ],
   };
 }
@@ -76,8 +94,8 @@ export function wrapLayout(dock, cfg, pins) {
   return pinned ? { version: cfg.version, dock, pins: pinned } : { version: cfg.version, dock };
 }
 
-/** Sabitlenen boyutlar: sol sütun genişliği, sağ sütun genişliği, projektör kartı yüksekliği, şerit yüksekliği. */
-export const PIN_KEYS = Object.freeze(['sahne.width', 'projektor.width', 'projektor.height', 'sinyaller.height']);
+/** Sabitlenen boyutlar: sol sütun genişliği, sağ (Inspector) sütun genişliği, şerit yüksekliği. */
+export const PIN_KEYS = Object.freeze(['sahne.width', 'inspector.width', 'sinyaller.height']);
 
 /** Kayıttaki `pins`: yalnız bilinen anahtar ve sonlu pozitif sayı; hiçbiri yoksa null. */
 export function sanitizePins(raw) {
@@ -90,10 +108,9 @@ export function sanitizePins(raw) {
 /** Varsayılan düzenin sabit boyutları (config.ui.layout). */
 export function defaultPins(cfg) {
   return {
-    'sahne.width': cfg.leftWidth,
-    'projektor.width': cfg.rightWidth,
-    'projektor.height': cfg.projectorHeight,
-    'sinyaller.height': cfg.signalsHeight,
+    'sahne.width': sceneGroupWidth(['scene'], cfg),
+    'inspector.width': cfg.rightWidth,
+    'sinyaller.height': cfg.stripOpen,
   };
 }
 
@@ -123,7 +140,7 @@ function collectGridViews(node, out, depth = 0) {
  * ızgarada ya da kayan grupta tam bir kez. Açılır (popout) ve kenar (edge) grupları F6a'da yok → geçersiz.
  * @param {unknown} raw platform.settings'ten gelen değer (nesne) ya da JSON metni
  * @param {{ version: number }} cfg config.ui.layout
- * @returns {{ ok: true, layout: { version: number, dock: object } } | { ok: false, reason: string }}
+ * @returns {{ ok: true, layout: { version: number, dock: object } } | { ok: false, reason: string, silent?: boolean }}
  */
 export function validateLayout(raw, cfg) {
   let value = raw;
@@ -135,7 +152,11 @@ export function validateLayout(raw, cfg) {
     }
   }
   if (!isObj(value)) return { ok: false, reason: 'biçim geçersiz' };
-  if (value.version !== cfg.version) return { ok: false, reason: `sürüm ${String(value.version)} (beklenen ${cfg.version})` };
+  if (value.version !== cfg.version) {
+    // Geçerli bir eski/yeni sürüm sayısı beklenen bir geçiştir (v1 → v2): sessiz varsayılan; sayı değilse bozuk kayıttır.
+    const known = Number.isInteger(value.version) && value.version > 0;
+    return { ok: false, reason: `sürüm ${String(value.version)} (beklenen ${cfg.version})`, ...(known ? { silent: true } : {}) };
+  }
   const dock = value.dock;
   if (!isObj(dock) || !isObj(dock.grid) || !isObj(dock.grid.root) || !isObj(dock.panels)) {
     return { ok: false, reason: 'dock biçimi geçersiz' };
@@ -182,7 +203,8 @@ export function validateLayout(raw, cfg) {
 }
 
 /**
- * Kayıtlı düzeni okur. Kayıt yoksa `{ layout: null, warning: null }`; geçersizse `{ layout: null, warning }`.
+ * Kayıtlı düzeni okur. Kayıt yoksa ya da sürüm farklıysa `{ layout: null, warning: null }`
+ * (sessiz varsayılan); bozuk/eksik kayıtta `{ layout: null, warning }`.
  * @param {{ get(key: string): unknown }} settings platform.settings
  * @param {{ storageKey: string, version: number }} cfg config.ui.layout
  */
@@ -190,7 +212,8 @@ export function loadLayout(settings, cfg) {
   const raw = settings?.get(cfg.storageKey) ?? null;
   if (raw === null) return { layout: null, warning: null };
   const v = validateLayout(raw, cfg);
-  return v.ok ? { layout: v.layout, warning: null } : { layout: null, warning: `kayıtlı panel düzeni yok sayıldı (${v.reason})` };
+  if (v.ok) return { layout: v.layout, warning: null };
+  return { layout: null, warning: v.silent ? null : `kayıtlı panel düzeni yok sayıldı (${v.reason})` };
 }
 
 /**

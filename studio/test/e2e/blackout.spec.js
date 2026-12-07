@@ -82,6 +82,8 @@ test.describe('F9 karartma', () => {
     await litScene(s);
     const badge = s.page.locator('[data-panel="onizleme"] > span.blackout-badge');
     const btn = s.page.locator('button.projector-blackout');
+    await s.page.locator('button.chip-projector').click(); // F12b: Karart düğmesi kartın içinde
+    await expect(btn).toBeVisible();
     await expect(badge).toBeHidden();
     await expect(btn).toHaveAttribute('aria-pressed', 'false');
     expect((await btn.boundingBox()).height, 'dokunma hedefi ≥ 32 px').toBeGreaterThanOrEqual(32);

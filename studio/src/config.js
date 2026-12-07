@@ -402,15 +402,18 @@ export const config = deepFreeze({
     // Dock düzeni (ui/layout.js, dockview-core). Kullanıcı ayarı (platform.settings), proje dosyası değil.
     layout: {
       storageKey: 'playground.layout',
-      version: 1, // kayıt biçimi sürümü; farklıysa varsayılan düzen
-      leftWidth: 280, // px; sol `sahne`
-      rightWidth: 360, // px; sağ `projektor` + `inspector`
-      minLeft: 240,
-      minRight: 320,
-      signalsHeight: 96, // px; orta alt `sinyaller` şeridi
-      projectorHeight: 260, // px; sağ üst projektör kartı
+      version: 2, // kayıt biçimi sürümü (ADR-0032); eski sürüm sessizce varsayılan düzene döner
+      rightWidth: 320, // px; sağ `inspector` sütunu
+      minRight: 280,
+      sections: { scene: 244, library: 292, vision: 244 }, // px; sol `sahne` panelinin bölümleri (yan yana; açık olanların toplamı = grup genişliği)
+      minLeft: 200, // sol grubun en küçük genişliği (tek bölüm açıkken bile sığar)
+      railWidth: 48, // px; dockview dışı rail (sol kenar)
+      stripClosed: 32, // px; `sinyaller` şeridi kapalı yükseklik
+      stripOpen: 96, // px; `sinyaller` şeridi açık yükseklik
+      workspaceKey: 'playground.workspace', // çalışma alanı durumu (açık bölümler, şerit); kullanıcı ayarı, dockview JSON'una girmez
+      sceneHintMs: 3000, // ms; sahne modunda "Tab: çık" ipucu bu süre sonra soluklaşır (`data-fade`)
       saveDelayMs: 300, // düzen değişince kayıt gecikmesi
-      gap: 12, // px; gruplar arası boşluk (tasarım: 12 px)
+      gap: 6, // px; gruplar arası boşluk (ADR-0032 maketi)
       pinMaxTries: 3, // sabit boyut uygulama döngüsü: en çok deneme (sınırda grup hedefe ulaşamayabilir)
       pinTolerancePx: 0.5, // sabit boyut uygulama döngüsü: hedefe yakınlık toleransı (px)
     },
@@ -426,7 +429,7 @@ export const config = deepFreeze({
       handleBigStep: 0.025, // Shift + ok tuşu adımı (uv)
       defaultMode: 'manuel', // 'manuel' | 'otomatik'
     },
-    viewport: { statsMs: 500 }, // Önizleme başlığı meta (W×H · fps · ms) güncelleme aralığı
+    viewport: { statsMs: 500, toolbarBottomPx: 12 }, // meta (W×H · fps · ms) güncelleme aralığı; yüzen araç çubuğunun alt kenar boşluğu (F12b)
     // Önizleme görünümleri (F8b1; core/render/preview.js + ui/panels/viewport.js). Yalnız önizleme canvas'ını etkiler (projektör aynı kalır).
     preview: {
       defaultView: 'edit', // açılış görünümü (oturum durumu; F9b-3: Düzenle); Çıktı istenirse yalnız bu satır

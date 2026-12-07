@@ -1,4 +1,4 @@
-// layout.test.js: F6 T2 dock düzeni (ui/layout.js, saf). U-LAYOUT-1..4 çekirdeği.
+// layout.test.js: dock düzeni v2 (ui/layout.js, saf; F12b T1). U-LAYOUT-1..4 çekirdeği.
 import { describe, it, expect, vi } from 'vitest';
 import {
   PANEL_IDS,
@@ -12,34 +12,35 @@ import {
   PIN_KEYS,
   sanitizePins,
   defaultPins,
+  sceneGroupWidth,
 } from '../../../src/ui/layout.js';
 
 const CFG = Object.freeze({
   storageKey: 'playground.layout',
-  version: 1,
-  leftWidth: 280,
-  rightWidth: 360,
-  minLeft: 240,
-  minRight: 320,
-  signalsHeight: 96,
-  projectorHeight: 260,
+  version: 2,
+  rightWidth: 320,
+  minLeft: 200,
+  minRight: 280,
+  sections: { scene: 244, library: 292, vision: 244 },
+  stripClosed: 32,
+  stripOpen: 96,
   saveDelayMs: 300,
-  gap: 12,
+  gap: 6,
 });
 
 const leaf = (id, views, size) => ({ type: 'leaf', data: { id, views, activeView: views[0] }, size });
 const panelState = (id) => ({ id, contentComponent: id, tabComponent: 'pg-tab', title: PANEL_TITLES[id] });
 
-/** dockview toJSON() biçiminde varsayılana benzer düzen (sol · orta[önizleme/sinyaller] · sağ[projektör/inspector]). */
+/** dockview toJSON() biçiminde varsayılana benzer düzen (sol · orta[önizleme/sinyaller] · sağ[inspector]). */
 function sampleDock() {
   return {
     grid: {
       root: {
         type: 'branch',
         data: [
-          leaf('1', ['sahne'], 280),
+          leaf('1', ['sahne'], 244),
           { type: 'branch', data: [leaf('2', ['onizleme'], 700), leaf('3', ['sinyaller'], 96)], size: 800 },
-          { type: 'branch', data: [leaf('4', ['projektor'], 260), leaf('5', ['inspector'], 536)], size: 360 },
+          leaf('5', ['inspector'], 320),
         ],
         size: 796,
       },
@@ -53,8 +54,13 @@ function sampleDock() {
 }
 
 describe('defaultLayoutPlan', () => {
-  it('U-LAYOUT-1 beş çekirdek panel, her biri bir kez; başvurulan panel önce eklenir', () => {
+  it('U-LAYOUT-1 dört çekirdek panel (projektör yok), her biri bir kez; başvurulan panel önce eklenir; sahne genişliği bölümlerden', () => {
     const plan = defaultLayoutPlan(CFG);
+    expect(PANEL_IDS).toEqual(['sahne', 'onizleme', 'sinyaller', 'inspector']);
+    expect(sceneGroupWidth(['scene'], CFG)).toBe(244);
+    expect(sceneGroupWidth(['library', 'scene', 'scene', 'bilinmeyen'], CFG)).toBe(244 + 292);
+    expect(sceneGroupWidth([], CFG)).toBe(0);
+    expect(plan.sizes.find((z) => z.panel === 'sahne').width).toBe(244);
     const ids = plan.panels.map((p) => p.id);
     expect([...ids].sort()).toEqual([...CORE_PANELS].sort());
     expect(new Set(ids).size).toBe(ids.length);
@@ -84,7 +90,7 @@ describe('validateLayout', () => {
     for (const id of CORE_PANELS) {
       const d = sampleDock();
       delete d.panels[id];
-      for (const node of [d.grid.root.data[0], ...d.grid.root.data[1].data, ...d.grid.root.data[2].data]) {
+      for (const node of [d.grid.root.data[0], ...d.grid.root.data[1].data, d.grid.root.data[2]]) {
         node.data.views = node.data.views.filter((v) => v !== id);
       }
       const r = validateLayout(wrapLayout(d, CFG), CFG);
@@ -104,32 +110,36 @@ describe('loadLayout / saveLayout (platform.settings)', () => {
     return { get: vi.fn((k) => (m.has(k) ? m.get(k) : null)), set: vi.fn((k, v) => (m.set(k, v), true)), m };
   };
 
-  it('bozuk kayıt → layout null + uyarı metni', () => {
-    const r = loadLayout(fakeSettings({ version: 99, dock: sampleDock() }), CFG);
-    expect(r.layout).toBeNull();
-    expect(r.warning).toMatch(/panel düzeni yok sayıldı/);
+  it('sürüm farkı (v1) → sessiz varsayılan (warning null); bozuk kayıt → layout null + uyarı metni', () => {
+    for (const v of [1, 99]) expect(loadLayout(fakeSettings({ version: v, dock: sampleDock() }), CFG)).toEqual({ layout: null, warning: null });
+    for (const bad of [{ version: 'x', dock: sampleDock() }, { version: 2, dock: {} }, '{bozuk']) {
+      const r = loadLayout(fakeSettings(bad), CFG);
+      expect(r.layout).toBeNull();
+      expect(r.warning).toMatch(/panel düzeni yok sayıldı/);
+    }
   });
 
   it('kaydet → oku gidiş-dönüş, anahtar config\'ten', () => {
     const s = fakeSettings();
     expect(saveLayout(s, CFG, sampleDock())).toBe(true);
-    expect(s.set).toHaveBeenCalledWith('playground.layout', { version: 1, dock: sampleDock() });
-    expect(loadLayout(s, CFG)).toEqual({ layout: { version: 1, dock: sampleDock() }, warning: null });
+    expect(s.set).toHaveBeenCalledWith('playground.layout', { version: 2, dock: sampleDock() });
+    expect(loadLayout(s, CFG)).toEqual({ layout: { version: 2, dock: sampleDock() }, warning: null });
   });
 
 });
 
 describe('sabit boyutlar (pins): PIN_KEYS / sanitizePins / defaultPins (K10, U-LAYOUT-4)', () => {
 
-  it('sanitizePins: yalnız bilinen anahtar ve sonlu pozitif sayı kalır', () => {
-    expect(sanitizePins({ 'sahne.width': 300, 'projektor.width': 400, 'projektor.height': 200, 'sinyaller.height': 80 })).toEqual({
+  it('sanitizePins: yalnız bilinen anahtar ve sonlu pozitif sayı kalır; defaultPins config\'ten', () => {
+    expect(PIN_KEYS).toEqual(['sahne.width', 'inspector.width', 'sinyaller.height']);
+    expect(sanitizePins({ 'sahne.width': 300, 'inspector.width': 400, 'sinyaller.height': 80 })).toEqual({
       'sahne.width': 300,
-      'projektor.width': 400,
-      'projektor.height': 200,
+      'inspector.width': 400,
       'sinyaller.height': 80,
     });
-    expect(sanitizePins({ 'sahne.width': 300, bilinmeyen: 5, 'projektor.width': -1, 'projektor.height': 0, 'sinyaller.height': '96' })).toEqual({ 'sahne.width': 300 });
-    expect(sanitizePins({ 'sahne.width': NaN, 'projektor.width': Infinity })).toBeNull();
+    expect(sanitizePins({ 'sahne.width': 300, bilinmeyen: 5, 'projektor.width': 360, 'inspector.width': -1, 'sinyaller.height': '96' })).toEqual({ 'sahne.width': 300 });
+    expect(sanitizePins({ 'sahne.width': NaN, 'inspector.width': Infinity })).toBeNull();
+    expect(defaultPins(CFG)).toEqual({ 'sahne.width': 244, 'inspector.width': 320, 'sinyaller.height': 96 });
   });
 
   it('defaultLayoutPlan.sizes pin anahtarlarıyla aynı kümeyi (panel × eksen) kapsar', () => {

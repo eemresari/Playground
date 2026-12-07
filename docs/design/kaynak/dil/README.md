@@ -14,7 +14,7 @@ iri yuvarlak kontroller, ferah satırlar). Seçim: Emre, 2026-11-30.
    `sig-pose`, telefon `sig-phone`, LFO `sig-lfo`. Bir parametre bir sinyale bağlanınca dolgusu o rengi alır. Bu
    renkler başka bir şey için kullanılmaz.
 3. **Durum ≠ vurgu.** `ok` / `warn` / `danger` yalnız durum içindir. `danger` ayrıca Karart (blackout) düğmesinindir.
-4. **İri ve sakin.** Kontroller `control-h` (40px) yüksekliğinde, köşeler yuvarlak (`radius-pill`). Etiketler normal
+4. **İri ve sakin.** Kontroller `control-h` (32px) yüksekliğinde, köşeler `radius-ctl` (6px; çip ve segment `radius-pill`). Etiketler normal
    harfle, `label` stilinde. Değerler mono (`value`), rakamlar tabular.
 5. **Kısayollar görünür.** Düğmede tuş etiketi gösterilir: `Tetikle Space`, `Sıfırla R`, `Karart B`.
 
@@ -38,7 +38,7 @@ iri yuvarlak kontroller, ferah satırlar). Seçim: Emre, 2026-11-30.
 ## Boşluk ve köşe
 
 Boşluk 6'nın katları: `space-1` 6 · `space-2` 12 · `space-3` 18 · `space-4` 24 · `space-5` 32.
-Köşe: `radius-sm` 8 (küçük öğe), `radius-md` 16 (panel), `radius-pill` (kontrol).
+Köşe: `radius-ctl` 6 (kontrol; eski ad `radius-sm`), `radius-panel` 10 (panel; eski ad `radius-md`), `radius-pill` (çip, segment, anahtar).
 
 ## Bileşenler
 

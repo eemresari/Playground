@@ -12,7 +12,7 @@
 /* Gruplar: Temel / Çıkışlar / Gelişmiş (details) */
 .st-group { display: block; }
 .st-group-h { display: block; margin: 0; padding: var(--space-2) var(--space-3) 4px; font: var(--type-heading); color: var(--strong); }
-.st-group-adv > summary.st-group-h { cursor: pointer; list-style: none; display: flex; align-items: center; gap: var(--space-1); border-radius: var(--radius-sm); }
+.st-group-adv > summary.st-group-h { cursor: pointer; list-style: none; display: flex; align-items: center; gap: var(--space-1); border-radius: var(--radius-ctl); }
 .st-group-adv > summary::-webkit-details-marker { display: none; }
 .st-group-adv > summary::before { content: ""; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .12s; }
 .st-group-adv[open] > summary::before { transform: rotate(45deg); }
@@ -53,7 +53,7 @@ button.st-chip:focus-visible { outline: var(--focus-ring); outline-offset: 2px; 
 .st-bindline .st-meter i { width: 0; }
 
 /* Bağlama menüsü (role=dialog) */
-.st-bindmenu { margin: var(--space-2); background: var(--raised); border: 1px solid var(--line-2); border-radius: var(--radius-md); padding: 14px;
+.st-bindmenu { margin: var(--space-2); background: var(--raised); border: 1px solid var(--line-2); border-radius: var(--radius-panel); padding: 14px;
   display: flex; flex-direction: column; gap: var(--space-2); box-shadow: var(--shadow-pop); color: var(--text); }
 .st-bindmenu-h { font: 600 13px/18px var(--font-ui); color: var(--strong); }
 .st-bindmenu-sources { display: grid; gap: 8px; }
@@ -69,7 +69,7 @@ button.st-chip:focus-visible { outline: var(--focus-ring); outline-offset: 2px; 
 .st-bindmenu-map .st-select { width: 132px; text-align: left; padding-right: var(--space-3); }
 .st-bindmenu-map .st-input[aria-invalid="true"] { border-color: var(--danger); }
 .st-bindmenu-map .st-check { justify-self: end; }
-.st-bindmenu-error { margin: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--danger); color: var(--danger); font: var(--type-meta); }
+.st-bindmenu-error { margin: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-ctl); border: 1px solid var(--danger); color: var(--danger); font: var(--type-meta); }
 .st-bindmenu-error[hidden] { display: none; }
 .st-bindmenu-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .st-bindmenu-actions .st-btn { height: var(--control-h); }

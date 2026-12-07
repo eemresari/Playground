@@ -11,6 +11,9 @@
 // `deps.visionModel` (ui/vision-model.js); GPU çizimi core/render/preview.js (main.js `render.preview.setSources`).
 // Görünümler yalnız önizleme canvas'ını etkiler; projektör ve yüz koruma aynı (ADR-0006).
 //
+// F12b T4 (K6): eski `.vp-head` kalktı; görünüm/ayna/kaynak/meta `.vp-stage` içinde alta yüzen `.vp-toolbar` (role=toolbar; alt boşluk
+// `config.ui.viewport.toolbarBottomPx`), panel adı sol üstte `.vp-tag`. Çubuk olayları stage'e yayılmaz (seçim/gizmo etkilenmez).
+//
 // F9b-1: başlıkta Kamera/Sahne kaynak düğmeleri (`.vp-sources`; `aria-pressed` = katman görünürlüğü, Çıktı görünümünde
 // `aria-disabled`, tıklama etkisiz) ve `.vp-stage` bırakma hedefi (dosya + Kütüphane operatörü; `deps.dropRouter`, yoksa
 // hedef takılmaz). Dockview dış dosya sürüklemesinde (panel verisi yok) kendi örtüsünü göstermez ve olayı yutmaz (v8.11 okundu).
@@ -91,7 +94,8 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
   const getProjector = typeof projector === 'function' ? projector : () => projector;
 
   const meta = el('span', { className: 'vp-meta' }, '—');
-  const title = el('strong', { className: 'vp-title', textContent: 'Önizleme · Çıktı' });
+  // F12b T4: panel adı sol üstte küçük etiket (.vp-tag); eski vp-head içeriği sahne içinde alta yüzen araç çubuğuna taşındı.
+  const title = el('span', { className: 'vp-tag', textContent: 'Önizleme · Çıktı' });
   const P = config.ui.preview;
   /** @type {Map<string, HTMLButtonElement>} */
   const viewButtons = new Map();
@@ -139,19 +143,25 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
       sources.append(b);
     }
   }
-  const head = el('div', { className: 'vp-head' }, title, ...(views ? [views, mirrorBtn, sources] : []), meta);
+  const sep = () => el('span', { className: 'vp-tb-sep', 'aria-hidden': 'true' });
+  const toolbar = el('div', { className: 'vp-toolbar', role: 'toolbar', 'aria-label': 'Önizleme araçları' }, ...(views ? [views, sep(), mirrorBtn, sources, sep()] : []), meta);
+  toolbar.style.setProperty('--vp-toolbar-bottom', `${config.ui.viewport.toolbarBottomPx}px`);
+  // Çubuk üzerindeki işaretçi/tıklama canvas'a, seçime ve gizmo'ya (stage dinleyicileri: edit-controller, bırakma) geçmez.
+  for (const type of ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'click', 'dblclick', 'contextmenu']) {
+    toolbar.addEventListener(type, (e) => e.stopPropagation());
+  }
   const badge = el('span', { className: 'vp-badge', textContent: 'Yüz koruma açık', title: 'Yüz koruma her zaman açıktır' });
   // Düzen için en az satır içi stil: canvas sahneyi doldurur, sahne paneli doldurur (renderer CSS kutusunu okur).
   const legend = el('span', { className: 'vp-legend' });
   const chip = el('span', { className: 'vp-chip', textContent: CHIP_TEXT, hidden: true });
   const hud = el('div', { className: 'vp-hud', hidden: true }, legend, chip);
-  const stage = el('div', { className: 'vp-stage', style: 'position:relative;flex:1 1 auto;min-height:0;overflow:hidden' }, canvas, ...(overlay ? [overlay.element] : []), hud, badge);
+  const stage = el('div', { className: 'vp-stage', style: 'position:relative;flex:1 1 auto;min-height:0;overflow:hidden' }, canvas, ...(overlay ? [overlay.element] : []), hud, title, badge, toolbar);
   canvas.style.position = 'absolute';
   canvas.style.inset = '0';
   canvas.style.width = '100%';
   canvas.style.height = '100%';
   canvas.style.display = 'block';
-  const element = el('section', { className: 'vp', 'aria-label': 'Önizleme', style: 'display:flex;flex-direction:column;height:100%;min-height:0' }, head, stage);
+  const element = el('section', { className: 'vp', 'aria-label': 'Önizleme', style: 'display:flex;flex-direction:column;height:100%;min-height:0' }, stage);
 
   // --- Düzenle katmanı (F9b-3a) ----------------------------------------------------------------------------------------
   const E = config.ui.edit;

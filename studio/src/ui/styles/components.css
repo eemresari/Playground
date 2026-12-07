@@ -18,7 +18,7 @@
 [role="option"]:focus-visible { outline-offset: -2px; }
 
 /* --- Button --------------------------------------------------------------------------------------------------- */
-.st-btn, .btn { height: var(--control-h); padding: 0 var(--space-3); border-radius: var(--radius-pill); border: 1px solid var(--line-2);
+.st-btn, .btn { height: var(--control-h); padding: 0 var(--space-3); border-radius: var(--radius-ctl); border: 1px solid var(--line-2);
   background: var(--raised); color: var(--text); font: 500 14px/20px var(--font-ui); display: inline-flex; align-items: center;
   justify-content: center; gap: var(--space-1); cursor: pointer; white-space: nowrap; }
 .st-btn:hover:not(:disabled):not([aria-disabled="true"]), .btn:hover:not(:disabled):not([aria-disabled="true"]) { border-color: var(--muted); }
@@ -28,17 +28,17 @@
 .st-btn.sm { height: var(--control-h-sm); padding: 0 var(--space-2); font: 500 12px/16px var(--font-mono); }
 .st-btn.block, .btn-block { width: 100%; }
 .st-btn.dashed, .btn-dashed { background: transparent; border-style: dashed; }
-.st-kbd { font: 500 11px/1 var(--font-mono); padding: 3px 6px; border-radius: var(--radius-sm); border: 1px solid currentColor; opacity: .75; }
+.st-kbd { font: 500 11px/1 var(--font-mono); padding: 3px 6px; border-radius: var(--radius-ctl); border: 1px solid currentColor; opacity: .75; }
 
 /* Metin düğmesi (Bağı kaldır, Düzeni sıfırla gibi ikincil eylem) */
 .st-linkbtn { border: 0; background: transparent; color: var(--muted); font: 500 12px/16px var(--font-mono); padding: 6px var(--space-1);
-  border-radius: var(--radius-sm); cursor: pointer; }
+  border-radius: var(--radius-ctl); cursor: pointer; }
 .st-linkbtn:hover { color: var(--accent); }
 .st-linkbtn.danger:hover { color: var(--danger); }
 
 /* --- Segmented ------------------------------------------------------------------------------------------------ */
 .st-seg { display: inline-flex; padding: 4px; gap: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-pill); }
-.st-seg button { height: calc(var(--control-h) - 8px); padding: 0 14px; border: 0; border-radius: var(--radius-pill); background: transparent;
+.st-seg button { height: var(--control-h-sm); padding: 0 14px; border: 0; border-radius: var(--radius-pill); background: transparent;
   color: var(--muted); font: var(--type-label); cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-1); }
 .st-seg button:hover { color: var(--text); }
 .st-seg button[aria-pressed="true"] { background: var(--raised); color: var(--strong); box-shadow: inset 0 0 0 1px var(--line-2); }
@@ -46,7 +46,7 @@
 
 /* Hap sekmeler: Sahne / Kütüphane (role=tablist > role=tab) */
 .st-tabs { display: flex; gap: 4px; padding: var(--space-2); border-bottom: 1px solid var(--line); }
-.st-tabs [role="tab"] { flex: 1; height: calc(var(--control-h) - 8px); border: 0; border-radius: var(--radius-pill); background: transparent;
+.st-tabs [role="tab"] { flex: 1; height: var(--control-h-sm); border: 0; border-radius: var(--radius-ctl); background: transparent;
   color: var(--muted); font: var(--type-label); cursor: pointer; }
 .st-tabs [role="tab"]:hover { color: var(--text); }
 .st-tabs [role="tab"][aria-selected="true"] { background: var(--raised); color: var(--strong); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line-2); }
@@ -90,7 +90,7 @@
 /* --- Outliner (role=listbox > role=option) -------------------------------------------------------------------- */
 .st-list { list-style: none; margin: 0; padding: var(--space-2); display: flex; flex-direction: column; gap: 2px; }
 .st-list-h { font: var(--type-meta); color: var(--muted); padding: 4px 8px; }
-.st-row { display: flex; align-items: center; gap: 10px; height: var(--control-h); padding: 0 var(--space-2); border: 0; border-radius: 12px;
+.st-row { display: flex; align-items: center; gap: 10px; height: var(--control-h); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-ctl);
   background: transparent; color: var(--text); font: 500 14px/20px var(--font-ui); text-align: left; cursor: pointer; width: 100%;
   position: relative; user-select: none; box-sizing: border-box; }
 .st-row:hover { background: var(--raised); }
@@ -102,20 +102,20 @@
 .st-row[aria-selected="true"]:hover { background: var(--accent-soft); }
 .st-row[aria-selected="true"] svg, .st-row[aria-selected="true"] .st-row-icon { stroke: var(--accent); }
 .st-row.is-hidden { color: var(--muted); }
-.st-row-input { flex: 1; min-width: 0; height: calc(var(--control-h) - 10px); padding: 0 var(--space-1); border-radius: var(--radius-sm);
+.st-row-input { flex: 1; min-width: 0; height: var(--control-h-sm); padding: 0 var(--space-1); border-radius: var(--radius-ctl);
   border: 1px solid var(--accent); background: var(--bg); color: var(--strong); font: inherit; }
 /* Sürükle-bırak: dragging satırı soluk, bırakma yeri çizgisi accent */
 .st-row.dragging { opacity: .45; }
 .st-row.drop-before::before, .st-row.drop-after::after { content: ""; position: absolute; left: var(--space-2); right: var(--space-2); height: 2px;
   border-radius: 1px; background: var(--accent); }
 .st-row.drop-before::before { top: -2px; } .st-row.drop-after::after { bottom: -2px; }
-.st-add { margin: 8px var(--space-2) var(--space-2); width: calc(100% - 2 * var(--space-2)); height: var(--control-h); border-radius: var(--radius-pill);
+.st-add { margin: 8px var(--space-2) var(--space-2); width: calc(100% - 2 * var(--space-2)); height: var(--control-h); border-radius: var(--radius-ctl);
   border: 1px dashed var(--line-2); background: transparent; color: var(--text); font: 500 14px/20px var(--font-ui); cursor: pointer; }
 .st-add:hover { border-color: var(--accent); color: var(--accent); }
 
 /* --- Kütüphane ------------------------------------------------------------------------------------------------ */
 .st-search { padding: var(--space-2); }
-.st-input, .st-select { box-sizing: border-box; height: var(--control-h); width: 100%; padding: 0 var(--space-2); border-radius: var(--radius-pill);
+.st-input, .st-select { box-sizing: border-box; height: var(--control-h); width: 100%; padding: 0 var(--space-2); border-radius: var(--radius-ctl);
   border: 1px solid var(--line-2); background: var(--bg); color: var(--strong); font: 500 14px/20px var(--font-ui); }
 .st-input::placeholder { color: var(--muted); opacity: 1; }
 .st-input:hover, .st-select:hover { border-color: var(--muted); }
@@ -125,14 +125,14 @@
   background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
   background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
 .st-select option { background: var(--raised); color: var(--text); }
-textarea.st-input { height: auto; min-height: calc(var(--control-h) * 2); padding: var(--space-1) var(--space-2); border-radius: 12px; resize: vertical; line-height: 20px; }
-.st-lib-item { display: flex; align-items: center; gap: 10px; min-height: var(--control-h); padding: 4px var(--space-2); border-radius: 12px; color: var(--text); }
+textarea.st-input { height: auto; min-height: calc(var(--control-h) * 2); padding: var(--space-1) var(--space-2); border-radius: var(--radius-ctl); resize: vertical; line-height: 20px; }
+.st-lib-item { display: flex; align-items: center; gap: 10px; min-height: var(--control-h); padding: 4px var(--space-2); border-radius: var(--radius-ctl); color: var(--text); }
 .st-lib-item:hover { background: var(--raised); }
 .st-lib-item[aria-selected="true"] { background: var(--accent-soft); color: var(--strong); }
 .st-lib-item svg { flex: none; width: 16px; height: 16px; stroke: var(--muted); fill: none; stroke-width: 1.6; }
 .st-lib-item .name { flex: 1; min-width: 0; font: 500 14px/20px var(--font-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-lib-item .desc { display: block; font: var(--type-meta); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.st-lib-add { flex: none; height: var(--control-h-sm); padding: 0 var(--space-2); border-radius: var(--radius-pill); border: 1px solid var(--accent);
+.st-lib-add { flex: none; height: var(--control-h-sm); padding: 0 var(--space-2); border-radius: var(--radius-ctl); border: 1px solid var(--accent);
   background: transparent; color: var(--accent); font: 500 12px/16px var(--font-mono); cursor: pointer; }
 .st-lib-add:hover { background: var(--accent); color: var(--accent-ink); }
 
@@ -156,7 +156,7 @@ textarea.st-input { height: auto; min-height: calc(var(--control-h) * 2); paddin
 .st-param.is-active .lab { font-weight: 600; color: var(--strong); }
 .st-param.is-bound { --c: var(--sig-audio); }
 .st-param > .wide { grid-column: 1 / -1; min-width: 0; }
-.st-param .st-numin { width: 72px; height: var(--control-h-sm); padding: 0 var(--space-1); text-align: right; border-radius: var(--radius-sm);
+.st-param .st-numin { width: 72px; height: var(--control-h-sm); padding: 0 var(--space-1); text-align: right; border-radius: var(--radius-ctl);
   border: 1px solid transparent; background: transparent; color: var(--strong); font: var(--type-value); font-variant-numeric: tabular-nums; }
 .st-param .st-numin:hover { border-color: var(--line-2); }
 .st-param .st-numin:focus { border-color: var(--accent); background: var(--bg); outline: none; }
@@ -188,13 +188,13 @@ textarea.st-input { height: auto; min-height: calc(var(--control-h) * 2); paddin
 /* Metin alanı (textarea.st-text) tabanı .st-input ile aynı */
 .st-text { box-sizing: border-box; width: 100%; padding: var(--space-1) var(--space-2); border: 1px solid var(--line-2); background: var(--bg); color: var(--strong);
   font: 500 14px/20px var(--font-ui); }
-.st-text { border-radius: 12px; resize: vertical; line-height: 20px; min-height: 0; }
+.st-text { border-radius: var(--radius-ctl); resize: vertical; line-height: 20px; min-height: 0; }
 .st-text:hover { border-color: var(--muted); }
 .st-text:focus { border-color: var(--accent); }
 .st-color-field { display: inline-flex; align-items: center; gap: var(--space-2); }
 
 /* Renk kutusu: 8 px köşeli (radius-sm); yerel <input type=color class="st-color"> ya da düğme .st-color-btn */
-.st-color, .st-color-btn { box-sizing: border-box; width: 56px; height: var(--control-h-sm); padding: 0; border-radius: var(--radius-sm);
+.st-color, .st-color-btn { box-sizing: border-box; width: 56px; height: var(--control-h-sm); padding: 0; border-radius: var(--radius-ctl);
   border: 1px solid var(--line-2); background: var(--raised); cursor: pointer; }
 .st-color::-webkit-color-swatch-wrapper { padding: 3px; }
 .st-color::-webkit-color-swatch { border: 0; border-radius: 5px; }
@@ -205,13 +205,13 @@ textarea.st-input { height: auto; min-height: calc(var(--control-h) * 2); paddin
 .st-bindline { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); font: var(--type-meta); color: var(--muted); }
 .st-meter { flex: 1 1 60px; max-width: 110px; height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
 .st-meter i { display: block; height: 100%; background: var(--c); }
-.st-bind { grid-column: 1 / -1; justify-self: start; height: var(--control-h-sm); padding: 0 var(--space-2); border-radius: var(--radius-pill);
+.st-bind { grid-column: 1 / -1; justify-self: start; height: var(--control-h-sm); padding: 0 var(--space-2); border-radius: var(--radius-ctl);
   border: 1px dashed var(--line-2); background: transparent; color: var(--muted); font: 500 12px/16px var(--font-mono); cursor: pointer; }
 .st-bind:hover { color: var(--accent); border-color: var(--accent); }
 .st-param.is-active .st-bind { border-style: solid; border-color: var(--accent); color: var(--accent); }
 
 /* --- Bağla diyaloğu (role=dialog) ----------------------------------------------------------------------------- */
-.st-dialog { margin: 0 var(--space-2) var(--space-2); background: var(--raised); border: 1px solid var(--line-2); border-radius: var(--radius-md);
+.st-dialog { margin: 0 var(--space-2) var(--space-2); background: var(--raised); border: 1px solid var(--line-2); border-radius: var(--radius-panel);
   padding: 14px; display: flex; flex-direction: column; gap: var(--space-2); box-shadow: var(--shadow-pop); color: var(--text); }
 .st-dialog-h { font: 600 13px/18px var(--font-ui); color: var(--strong); margin: 0; }
 .st-dialog-grp { display: grid; gap: 8px; }
@@ -230,14 +230,14 @@ textarea.st-input { height: auto; min-height: calc(var(--control-h) * 2); paddin
 .st-dialog-actions .st-btn:first-child:not(.primary) { background: var(--panel); }
 
 /* --- Küçük rozet / durum satırı ------------------------------------------------------------------------------- */
-.st-badge { display: inline-flex; align-items: center; padding: 4px 8px; border-radius: var(--radius-sm); background: var(--bg); color: var(--muted);
+.st-badge { display: inline-flex; align-items: center; padding: 4px 8px; border-radius: var(--radius-ctl); background: var(--bg); color: var(--muted);
   font: 500 11px/16px var(--font-mono); }
 .st-kv { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1) var(--space-2); font: var(--type-label); }
 .st-kv > :nth-child(odd) { color: var(--muted); }
 .st-kv > :nth-child(even) { font: var(--type-value); font-size: 12px; color: var(--strong); text-align: right; }
 
 /* Uyarı / durum çubuğu iletisi */
-.st-note { padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--bg); border: 1px solid var(--line-2); font: var(--type-meta); color: var(--text); }
+.st-note { padding: var(--space-1) var(--space-2); border-radius: var(--radius-ctl); background: var(--bg); border: 1px solid var(--line-2); font: var(--type-meta); color: var(--text); }
 .st-note[data-level="warn"] { border-color: var(--warn); color: var(--warn); }
 .st-note[data-level="error"] { border-color: var(--danger); color: var(--danger); }
 

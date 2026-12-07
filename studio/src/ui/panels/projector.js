@@ -6,8 +6,11 @@
 // Projektör yüzü window.studio.projector ile aynıdır (open, close, connected, message; isteğe bağlı size()).
 // Tarayıcıda açılır pencere kullanıcı hareketi ister: open() doğrudan tıklama işleyicisinde çağrılır.
 //
+// F12b T6 (ADR-0032): kart artık dock paneli değil, üst çubuk çipinin açılır kartı (`createProjectorChip`); `createProjectorPanel`
+// aynı kalır, elemanı kartın içine konur. Çip: durum noktası + "Projektör W×H · bağlı/kapalı/hata" + karartmada "KARARTMA".
+//
 // Config: `config.output.virtualWidth/virtualHeight` (projektör yokken program çözünürlüğü).
-import { el, setAttr, setText } from '../dom.js';
+import { el, setAttr, setText, uniqueId } from '../dom.js';
 
 /**
  * Kartın görünen durumu. Saf.
@@ -51,6 +54,123 @@ export function blackoutButtonView(on) {
     pressed: Boolean(on),
     label: on ? 'Karartmayı kaldır' : 'Karart',
     title: on ? 'Karartmayı kaldır (B)' : 'Çıktıyı karart (B)',
+  };
+}
+
+/**
+ * Üst çubuk çipinin görünen durumu. Saf.
+ * @param {{ connected: boolean, message?: string, size?(): ({ w: number, h: number } | null) } | null} p
+ * @param {boolean} blackoutOn
+ * @returns {{ light: 'ok'|'warn'|'off', size: string, tail: string, blackout: boolean, text: string }}
+ */
+export function projectorChipView(p, blackoutOn) {
+  let light = 'off';
+  let size = '';
+  let tail = 'kapalı';
+  if (p?.connected) {
+    const s = typeof p.size === 'function' ? p.size() : null;
+    light = 'ok';
+    size = s ? `${s.w}×${s.h}` : '';
+    tail = 'bağlı';
+  } else if (p?.message) {
+    light = 'warn';
+    tail = 'hata';
+  }
+  const text = `Projektör${size ? ` ${size}` : ''} · ${tail}${blackoutOn ? ' · KARARTMA' : ''}`;
+  return { light, size, tail, blackout: Boolean(blackoutOn), text };
+}
+
+/**
+ * Üst çubuk çipi + açılır kart (`role="dialog"`). Kart içeriği `setCard(element)` ile verilir.
+ * Esc ve dış tıklama kapatır; Esc'te odak çipe döner.
+ * @param {{ projector?: (() => object|null) | object | null, blackout?: { get(): boolean, subscribe?(fn: () => void): () => void } | null }} deps
+ * @returns {{ element: HTMLElement, chip: HTMLButtonElement, card: HTMLElement, setCard(node: HTMLElement | null): void,
+ *   sync(): void, open(): void, close(refocus?: boolean): void, dispose(): void }}
+ */
+export function createProjectorChip({ projector = null, blackout = null }) {
+  const get = () => (typeof projector === 'function' ? projector() : projector);
+  const led = el('i', { className: 'st-led off', 'aria-hidden': 'true' });
+  const name = el('span', { textContent: 'Projektör' });
+  const mono = el('span', { className: 'mono', hidden: true });
+  const tail = el('span');
+  const flag = el('b', { className: 'chip-blackout', textContent: 'KARARTMA', hidden: true });
+  const cardId = uniqueId('pj-card');
+  const chip = el(
+    'button',
+    { type: 'button', className: 'chip chip-projector', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': cardId },
+    led,
+    name,
+    mono,
+    tail,
+    flag,
+  );
+  const card = el('div', {
+    id: cardId,
+    className: 'chip-card',
+    role: 'dialog',
+    'aria-label': 'Projektör',
+    hidden: true,
+    dataset: { panel: 'projektor' },
+  });
+  const element = el('div', { className: 'chip-wrap' }, chip, card);
+
+  function sync() {
+    const v = projectorChipView(get(), blackout ? blackout.get() : false);
+    setAttr(led, 'class', `st-led ${v.light === 'ok' ? '' : v.light}`.trim());
+    setText(mono, v.size);
+    if (mono.hidden !== !v.size) mono.hidden = !v.size;
+    setText(tail, ` · ${v.tail}`);
+    if (flag.hidden !== !v.blackout) flag.hidden = !v.blackout;
+    chip.dataset.state = v.light;
+    chip.classList.toggle('is-blackout', v.blackout);
+    setAttr(chip, 'aria-label', v.text);
+    setAttr(chip, 'title', 'Projektör ayarlarını aç');
+  }
+
+  const isOpen = () => !card.hidden;
+  function onKey(e) {
+    if (e.key !== 'Escape' || !isOpen()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    close(true);
+  }
+  function onPointer(e) {
+    if (isOpen() && !element.contains(e.target)) close(false);
+  }
+  function open() {
+    if (isOpen() || card.childElementCount === 0) return;
+    card.hidden = false;
+    chip.setAttribute('aria-expanded', 'true');
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('pointerdown', onPointer, true);
+    card.querySelector('button:not(:disabled)')?.focus();
+  }
+  function close(refocus = false) {
+    if (!isOpen()) return;
+    card.hidden = true;
+    chip.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('pointerdown', onPointer, true);
+    if (refocus) chip.focus();
+  }
+  chip.addEventListener('click', () => (isOpen() ? close(true) : open()));
+
+  const unsub = blackout?.subscribe?.(() => sync());
+  sync();
+  return {
+    element,
+    chip,
+    card,
+    setCard(node) {
+      card.replaceChildren(...(node ? [node] : []));
+    },
+    sync,
+    open,
+    close,
+    dispose() {
+      close(false);
+      if (typeof unsub === 'function') unsub();
+    },
   };
 }
 

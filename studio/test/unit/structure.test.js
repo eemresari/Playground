@@ -142,13 +142,17 @@ describe('paket yerelliği ve renk/ağ kuralları', () => {
     expect(holders(/^(msdf-bmfont-xml|tweakpane)/, ['src', 'electron'])).toEqual([]);
   });
 
-  it('renk sabiti yalnız tokens.css: src/ui/** (js+css), fx operatörleri ve core/render/{fx,bodyImage,bodySources}.js hex/rgb/hsl içermez', () => {
+  it('renk sabiti yalnız tokens.css, yoğunluk token\'ları (ADR-0032): src/ui/** (js+css), fx operatörleri ve core/render/{fx,bodyImage,bodySources}.js hex/rgb/hsl içermez', () => {
     const css = walk(abs('src/ui'), /\.css$/).filter((f) => !f.endsWith('/tokens.css'));
     const fxOps = [...Object.values(import.meta.glob('../../src/operators/*/index.js', { eager: true }))].map((m) => m.default).filter((m) => m.kind === 'fx').flatMap((m) => inDir(`src/operators/${m.id}`));
     const files = [...inDir('src/ui'), ...css, ...fxOps, ...['fx', 'bodyImage', 'bodySources'].map((n) => abs(`src/core/render/${n}.js`))];
     expect(fxOps.length).toBeGreaterThan(0);
     const bad = files.filter((f) => COLOR.test(f.endsWith('.css') ? read(f).replace(/\/\*[\s\S]*?\*\//g, '') : strip(read(f)).code));
     expect(bad.map(relStudio)).toEqual([]);
+    // ADR-0032 §6 yoğunluk: kontrol 32, taban yazı 13, panel köşe 10, kontrol köşe 6, panel arası 6
+    const tok = (n) => read(abs('src/ui/styles/tokens.css')).match(new RegExp(`--${n}:\\s*([^;]+);`))?.[1].trim();
+    expect([tok('control-h'), tok('radius-panel'), tok('radius-ctl'), tok('gap')]).toEqual(['32px', '10px', '6px', '6px']);
+    expect(tok('type-body')).toMatch(/^400 13px\//);
   });
 
   it('çevrimdışı: operatörler ağa/URL üretimine çıkmaz (fetch, XMLHttpRequest, http(s):, createObjectURL, new URL, blob:)', () => {
