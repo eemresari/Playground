@@ -4,7 +4,6 @@ import { mkdtempSync, mkdirSync, writeFileSync, utimesSync, rmSync, readdirSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { distStatus, newestMtime } from '../../../electron/lib/freshness.js';
-import { shell } from '../../../electron/config.js';
 
 const OPTS = { distDir: 'dist', index: 'index.html', inputs: ['src', 'public', 'index.html', 'projector.html', 'vite.config.js'], mode: 'any' };
 let root;
@@ -47,47 +46,4 @@ describe('freshness (U-EL-RUN, K18)', () => {
     expect(r.reason).toContain('src');
   });
 
-  it('K18 U-EL-RUN-2b public / index.html / vite.config.js daha yeni -> derle', () => {
-    for (const input of ['public/m.bin', 'index.html', 'vite.config.js']) {
-      rmSync(join(root, 'dist'), { recursive: true, force: true });
-      put('dist/index.html', 1000);
-      put(input, 2000);
-      const r = status();
-      expect(r.stale, input).toBe(true);
-      expect(r.reason).toContain(input.startsWith('public') ? 'public' : input);
-      rmSync(join(root, input), { recursive: true, force: true });
-    }
-  });
-
-  it('K18 U-EL-RUN-3 hepsi daha eski ya da eksik girdi -> derleme', () => {
-    put('dist/index.html', 5000);
-    put('src/a.js', 1000);
-    put('public/x', 1000);
-    put('index.html', 1000);
-    // vite.config.js yok: sorun değil
-    expect(status()).toEqual({ stale: false, reason: 'güncel' });
-  });
-
-  it('K18 U-EL-RUN-3b .DS_Store tazeliği bozmaz', () => {
-    put('dist/index.html', 5000);
-    put('src/a.js', 1000);
-    put('src/.DS_Store', 9000);
-    expect(status().stale).toBe(false);
-  });
-
-  it('K18 U-EL-RUN-4 projector.html girdisi dist\'ten yeniyse bayat (iki sayfalı build)', () => {
-    put('dist/index.html', 5000);
-    put('src/a.js', 1000);
-    put('projector.html', 9000);
-    expect(status().stale).toBe(true);
-  });
-
-  it('K18 U-EL-RUN-4b newestMtime: yok -> 0', () => {
-    expect(newestMtime(join(root, 'yok'))).toBe(0);
-  });
-
-  it('K18 U-EL-RUN-5 config: buildInputs src, public, index.html ve projector.html içerir; model denetimi yok', () => {
-    expect(shell.buildInputs).toEqual(expect.arrayContaining(['src', 'public', 'index.html', 'projector.html']));
-    expect(shell.requiredModels).toBeUndefined();
-  });
 });

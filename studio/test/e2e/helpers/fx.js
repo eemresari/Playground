@@ -1,5 +1,6 @@
 // F10a1 çıktı efekti e2e yardımcıları (T95): fx teşhisi (test.fxFrames / test.fxStats), düğüm ekleme, piksel ölçümleri.
 // Sayılar e2e.config.js `fx` bölümünde.
+import { readdirSync, readFileSync } from 'node:fs';
 import { e2e } from '../e2e.config.js';
 import { stats, whole } from './pixels.js';
 
@@ -81,3 +82,24 @@ export function channelSeparationPx(img) {
 }
 
 export { whole };
+
+/**
+ * Tüm fx operatörleri (ADR-0031: elle id listesi yok). src/operators/<id>/index.js içinde `kind: 'fx'` olanlar;
+ * uç parametre = config.js `<id>Config.ranges`: her parametre üst sınırda, `F.lowIsStrong` anahtarları alt sınırda.
+ * @returns {Promise<{ id: string, extreme: Record<string, number>, black?: string }[]>}
+ */
+export async function fxOperators() {
+  const root = new URL('../../../src/operators/', import.meta.url);
+  const out = [];
+  for (const d of readdirSync(root, { withFileTypes: true })) {
+    if (!d.isDirectory() || d.name.startsWith('_')) continue;
+    let src;
+    try { src = readFileSync(new URL(`${d.name}/index.js`, root), 'utf8'); } catch { continue; }
+    if (!/^\s*kind:\s*'fx'/m.test(src)) continue;
+    const cfg = (await import(new URL(`${d.name}/config.js`, root).href))[`${d.name}Config`];
+    const extreme = {};
+    for (const [k, r] of Object.entries(cfg.ranges)) extreme[k] = F.lowIsStrong.includes(k) ? r.min : r.max;
+    out.push({ id: d.name, extreme, black: /black:\s*'(\w+)'/.exec(src)?.[1] });
+  }
+  return out;
+}

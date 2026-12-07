@@ -14,6 +14,7 @@
 //             dev (varsayılan): STUDIO_URL=about:blank, fixture Vite 5299'a gider (kabuk projektörü kendisi açmaz)
 //             devAuto: STUDIO_URL=Vite adresi, kabuk kendisi açar (ikinci ekranda otomatik projektör, K25)
 //             production: dist/ üzerinden studio://app (kabuk kendisi açar; sorgu yok → test kancaları YOK)
+import { fakeCameraArgs } from './vision.js';
 import { test as base, expect } from '@playwright/test';
 import { e2e } from '../e2e.config.js';
 import { installSeed, presetAutosave } from './seed.js';
@@ -22,7 +23,6 @@ import { gpuInfo } from './gpu.js';
 import { decodePng } from './pixels.js';
 import { launchElectron, mockDialogs, sizeControlWindow, versions, waitForProjector } from './electron.js';
 import { createApi } from './api.js';
-import { fakeCameraArgs } from './vision.js';
 
 export { expect };
 

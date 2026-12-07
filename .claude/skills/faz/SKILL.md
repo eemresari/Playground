@@ -50,6 +50,8 @@ Ana oturum **yöneticidir**: delege eder, sonuçları birleştirir, doğrular. A
     (`git diff main...HEAD -- <dosya>`). Build/test koşma. Değişmez kurallar + ilgili ADR'ler. ≤40 araç çağrısı,
     ≤20 satır rapor."
   - `test-engineer`: **yalnız** kabul kriterinin birim testi eksikse, eksik kriter listesiyle.
+- Test bütçesi (ADR-0031): plan kabul kriteri başına test yazdırmaz. Yeni operatör/fx için test dosyası açılmaz,
+  parametrik sözleşme testi kapsar. Birim ≈ 500, e2e Chromium ≤ 45, Electron ≤ 12; aşılıyorsa önce birleştir.
 
 ## 4. Otomatik düzeltme (en fazla 3 tur)
 - Düşen test ya da ciddi inceleme bulgusu → ilgili kodlayıcı agent'a: test adı, hata satırı, kök neden.

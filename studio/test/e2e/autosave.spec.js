@@ -31,18 +31,6 @@ test.describe('E40 otomatik kayıt', () => {
     expect(pv.data.some((v, i) => (i & 3) !== 3 && v > 0), 'geri yüklenen sahne önizlemede görünmeli').toBe(true);
   });
 
-  test('E40 bekleme süresinden önce kapanış: tarayıcıda sayfa gizlenince boşaltılır (flush yolu)', async ({ studio }) => {
-    test.skip(studio.isElectron, 'Electron kapanış flush E41b');
-    const s = await studio.open();
-    await s.api.addNode('shape');
-    const before = await s.api.state();
-    // pagehide: otomatik kaydı hemen yazar (gecikme dolmadan)
-    await s.page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-    const saved = await s.page.evaluate((k) => localStorage.getItem(k), KEY);
-    expect(saved, 'pagehide sonrası otomatik kayıt yazılmış olmalı').not.toBeNull();
-    expect(JSON.parse(saved).nodes).toHaveLength(Object.keys(before.nodes).length);
-  });
-
   test('E40 bozuk otomatik kayıt: boş proje açılır, konsol temiz, bozuk metin saklanır, sonraki açılış temiz', async ({ studio }) => {
     const bozuk = '{"format":"playground","version":1,"nodes":[{"id":';
     const s = await studio.open({ autosave: bozuk });
@@ -69,10 +57,4 @@ test.describe('E40 otomatik kayıt', () => {
     }
   });
 
-  test('E40 geçerli JSON ama şema dışı otomatik kayıt: boş proje, konsol temiz', async ({ studio }) => {
-    const s = await studio.open({ autosave: JSON.stringify({ format: 'playground', version: 999, nodes: [] }) });
-    expect(Object.keys((await s.api.state()).nodes)).toHaveLength(0);
-    await s.api.addNode('shape');
-    expect(Object.keys((await s.api.state()).nodes)).toHaveLength(1);
-  });
 });

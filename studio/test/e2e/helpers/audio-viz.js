@@ -2,7 +2,6 @@
 // useFixture / litCentroid / centroidShiftPx / sampleFrames mevcut yardımcılardan yeniden kullanılır.
 import { e2e } from '../e2e.config.js';
 import { luma709 } from './pixels.js';
-import { readOut } from './scene.js';
 
 const A = e2e.audioViz;
 
@@ -40,68 +39,3 @@ export function nonZeroOutside(img, bbox, margin = A.bboxMargin) {
   return n;
 }
 
-/** Sayfa içi: ses seviyesi `min`'e ulaşana dek (rAF) bekler → seviye | null (zaman aşımı). */
-export function waitLevel(s, min = A.beat.levelMin, timeoutMs = A.beat.pollTimeoutMs) {
-  return s.page.evaluate(
-    ({ min, timeoutMs }) =>
-      new Promise((resolve) => {
-        const t0 = performance.now();
-        const tick = () => {
-          const l = window.studio.test.audioFrame()?.level ?? 0;
-          if (l >= min) return resolve(l);
-          if (performance.now() - t0 > timeoutMs) return resolve(null);
-          requestAnimationFrame(tick);
-        };
-        tick();
-      }),
-    { min, timeoutMs },
-  );
-}
-
-/**
- * Vuruş karesi: SAYFA İÇİNDE seviye ≥ levelMin olan ilk karede readOutput istenir (IPC gidiş-dönüşü seviyeyi söndürürdü);
- * görüntü dönünce seviye ≥ levelMinAfter ise kabul. Olmazsa sonraki vuruş. → { img, before, after, tries }
- */
-export async function beatImage(s, which = 'projector') {
-  const r = await s.page.evaluate(
-    ({ which, min, minAfter, maxTries, timeoutMs }) =>
-      new Promise((resolve) => {
-        const t = window.studio.test;
-        const lvl = () => t.audioFrame()?.level ?? 0;
-        const t0 = performance.now();
-        let tries = 0;
-        let busy = false;
-        const tick = () => {
-          if (performance.now() - t0 > timeoutMs * maxTries) return resolve(null);
-          const before = lvl();
-          if (!busy && before >= min) {
-            busy = true;
-            tries++;
-            t.readOutput(which).then((o) => {
-              const after = lvl();
-              if (after >= minAfter) return resolve({ width: o.width, height: o.height, data: Array.from(o.data), before, after, tries });
-              busy = false;
-              if (tries >= maxTries) resolve(null);
-            });
-          }
-          if (!busy || true) requestAnimationFrame(tick);
-        };
-        tick();
-      }),
-    { which, min: A.beat.levelMin, minAfter: A.beat.levelMinAfter, maxTries: A.beat.maxTries, timeoutMs: A.beat.pollTimeoutMs },
-  );
-  if (!r) throw new Error(`vuruş karesi yakalanamadı (${A.beat.maxTries} deneme; seviye ≥ ${A.beat.levelMin} / sonra ≥ ${A.beat.levelMinAfter})`);
-  return { img: { w: r.width, h: r.height, data: Uint8ClampedArray.from(r.data) }, before: r.before, after: r.after, tries: r.tries };
-}
-
-/** Vuruş karelerinden `n` tanesinin en yüksek `score(img)` değerli olanı (ölçüm gürültüsüne karşı). */
-export async function bestBeat(s, score, n = 3, which = 'projector') {
-  let best = null;
-  for (let i = 0; i < n; i++) {
-    const b = await beatImage(s, which);
-    b.score = score(b.img);
-    if (!best || b.score > best.score) best = b;
-    await s.page.waitForTimeout(250);
-  }
-  return best;
-}

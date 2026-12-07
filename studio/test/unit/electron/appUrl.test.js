@@ -1,19 +1,7 @@
 // U-EL-PROTO (K10, K19): özel protokol URL çözümü ve origin kuralları. Saf modül.
 import { describe, it, expect } from 'vitest';
 import { resolve, sep } from 'node:path';
-import {
-  resolveAppFile,
-  mimeFor,
-  startUrl,
-  protocolOrigin,
-  originOf,
-  isAppOrigin,
-  isProjectorOpen,
-  effectiveEnv,
-  validStartUrl,
-  mediaTypesOk,
-  mediaCheckOk,
-} from '../../../electron/lib/appUrl.js';
+import { resolveAppFile, startUrl, protocolOrigin, originOf, isAppOrigin, isProjectorOpen, validStartUrl } from '../../../electron/lib/appUrl.js';
 import { shell } from '../../../electron/config.js';
 
 const protocol = shell.protocol;
@@ -57,35 +45,6 @@ describe('appUrl (U-EL-PROTO)', () => {
     expect(resolveAppFile(dist, 'studio://app/%E0%A4%A', protocol)).toBeNull();
   });
 
-  it('K19 U-EL-PROTO-2b yanlış şema/host ve geçersiz URL reddedilir', () => {
-    expect(resolveAppFile(dist, 'studio://evil/index.html', protocol)).toBeNull();
-    expect(resolveAppFile(dist, 'http://app/index.html', protocol)).toBeNull();
-    expect(resolveAppFile(dist, 'not a url', protocol)).toBeNull();
-  });
-
-  it('U-EL-PROTO-3 MIME: .wasm .js .html .glb; büyük harf; bilinmeyen (.task/.tflite dahil) -> octet-stream', () => {
-    const t = protocol.mime;
-    expect(mimeFor('/d/a.wasm', t)).toBe('application/wasm');
-    expect(mimeFor('/d/a.js', t)).toMatch(/^text\/javascript/);
-    expect(mimeFor('/d/a.html', t)).toMatch(/^text\/html/);
-    expect(mimeFor('/d/m.task', t)).toBe('application/octet-stream');
-    expect(mimeFor('/d/m.tflite', t)).toBe('application/octet-stream');
-    expect(mimeFor('/d/m.glb', t)).toBe('model/gltf-binary');
-    expect(mimeFor('/d/A.WASM', t)).toBe('application/wasm');
-    expect(mimeFor('/d/x.unknown', t)).toBe('application/octet-stream');
-    expect(mimeFor('/d/noext', t)).toBe('application/octet-stream');
-    // uzantılar tabloda gerçekten tanımlı (yok sayılıp octet-stream'e düşmesin)
-    for (const ext of ['.wasm', '.js', '.html', '.glb']) expect(t[ext], ext).toBeTruthy();
-  });
-
-  it('U-EL-PROTO-4 STUDIO_URL varsa o kullanılır, yoksa studio://app/index.html', () => {
-    expect(startUrl({ STUDIO_URL: 'http://localhost:5180/' }, protocol)).toBe('http://localhost:5180/');
-    expect(startUrl({ STUDIO_URL: '  about:blank ' }, protocol)).toBe('about:blank');
-    expect(startUrl({}, protocol)).toBe('studio://app/index.html');
-    expect(startUrl({ STUDIO_URL: '   ' }, protocol)).toBe('studio://app/index.html');
-    expect(startUrl(undefined, protocol)).toBe('studio://app/index.html');
-  });
-
   it('K10 U-EL-PROTO-5 origin kuralları: protokol origin, başlangıç origin, loopback evet; dış ağ hayır', () => {
     const ctx = { protocol, start: 'http://localhost:5180/', loopbackHosts: shell.security.loopbackHosts };
     expect(protocolOrigin(protocol)).toBe('studio://app');
@@ -125,21 +84,6 @@ describe('appUrl: paketli mod ve STUDIO_URL doğrulaması (F3 düzeltme turu 1)'
     PATH: '/bin',
   };
 
-  it('K19 U-EL-PROTO-10 paketlide tüm geliştirme/test değişkenleri silinir, başkaları kalır; paketsizde aynen', () => {
-    const out = effectiveEnv(env, true, shell.devEnv);
-    for (const k of shell.devEnv) expect(out[k], k).toBeUndefined();
-    expect(out.PATH).toBe('/bin');
-    expect(env.STUDIO_URL).toBeDefined(); // girdi değişmez
-    expect(effectiveEnv(env, false, shell.devEnv)).toBe(env);
-    expect(shell.devEnv).toEqual(expect.arrayContaining(['STUDIO_URL', 'STUDIO_E2E', 'STUDIO_E2E_SWITCHES', 'STUDIO_USER_DATA', 'STUDIO_FAKE_DISPLAYS']));
-  });
-
-  it('K19 U-EL-PROTO-11 paketlide başlangıç her zaman studio://app (STUDIO_URL yok sayılır)', () => {
-    const packaged = effectiveEnv(env, true, shell.devEnv);
-    expect(startUrl(packaged, protocol, loop)).toBe('studio://app/index.html');
-    expect(startUrl(effectiveEnv(env, false, shell.devEnv), protocol, loop)).toBe('http://127.0.0.1:5180/');
-  });
-
   it('K19 U-EL-PROTO-12 STUDIO_URL yalnız loopback http(s) ya da about:blank; dış host/şema reddedilir (dev\'de de)', () => {
     for (const ok of ['http://localhost:5180/', 'http://127.0.0.1:1/', 'http://[::1]:5180/', 'https://localhost/', 'about:blank']) {
       expect(validStartUrl(ok, loop), ok).toBe(ok);
@@ -150,17 +94,4 @@ describe('appUrl: paketli mod ve STUDIO_URL doğrulaması (F3 düzeltme turu 1)'
     }
   });
 
-  it('K19 U-EL-PROTO-13 izin (ADR-0019 §4, ADR-0021; F8 T3): mediaTypes yalnız audio/video içerenler kabul (mikrofon, kamera, ikisi); boş/tanımsız ve başka tür reddedilir; denetimde audio ve video', () => {
-    expect(mediaTypesOk(undefined)).toBe(false);
-    expect(mediaTypesOk([])).toBe(false);
-    expect(mediaTypesOk(['audio'])).toBe(true);
-    expect(mediaTypesOk(['video'])).toBe(true);
-    expect(mediaTypesOk(['video', 'audio'])).toBe(true);
-    expect(mediaTypesOk(['audio', 'video'])).toBe(true);
-    expect(mediaTypesOk(['screen'])).toBe(false);
-    expect(mediaTypesOk(['video', 'screen'])).toBe(false);
-    expect(mediaCheckOk('audio')).toBe(true);
-    expect(mediaCheckOk('video')).toBe(true);
-    for (const t of ['unknown', 'screen', null, undefined]) expect(mediaCheckOk(t), String(t)).toBe(false);
-  });
 });

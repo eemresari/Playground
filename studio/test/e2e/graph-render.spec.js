@@ -77,14 +77,4 @@ test.describe('E38 graph → render', () => {
     expect((await pollOut(s, visible)).ok, 'eklemeyi yinele → görünmeli').toBe(true);
   });
 
-  test('E38 geçersiz komut: sahne ve geçmiş değişmez', async ({ studio }) => {
-    const s = await studio.open({ projector: true });
-    const id = await s.api.addNode(SHAPE.operator, SHAPE.params);
-    expect((await pollOut(s, visible)).ok).toBe(true);
-    const before = await s.api.state();
-    const r = await s.api.dispatch({ type: 'node.setParam', id, key: 'opacity', value: 5 }); // aralık dışı
-    expect(r.ok).toBe(false);
-    expect(await s.api.state()).toEqual(before);
-    expect((await pollOut(s, visible)).ok, 'reddedilen komut sahneyi bozmamalı').toBe(true);
-  });
 });

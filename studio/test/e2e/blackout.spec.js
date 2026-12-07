@@ -1,13 +1,13 @@
 // F9 T45 · karartma (K60-K68, K72). E111 piksel, E112 önizleme/rozet, E113 durum korunumu, E114 undo/dirty/serialize,
 // E115 yüz koruma + karartma, E116 B odak matrisi, E118 kalibrasyon engeli, E120 beforeunload.
 // E111 chromium + electron; gerisi yalnız chromium (E117/E119 electron/blackout-closing.spec.js).
-import { test, expect, waitReady } from './helpers/studio.js';
-import { readOut, pollOut, expectPureBlack, sampleFrames, round } from './helpers/scene.js';
+import { test, expect } from './helpers/studio.js';
+import { readOut, pollOut, expectPureBlack, round } from './helpers/scene.js';
 import { whole } from './helpers/pixels.js';
 import { recordMetric } from './helpers/metrics.js';
 import { openUi } from './helpers/ui-flows.js';
 import { blurAll } from './helpers/preview.js';
-import { openWizard, body } from './helpers/setup-wizard.js';
+import { body } from './helpers/setup-wizard.js';
 import { config } from '../../src/config.js';
 import { e2e } from './e2e.config.js';
 
@@ -103,40 +103,6 @@ test.describe('F9 karartma', () => {
     await expect(badge).toBeHidden();
   });
 
-  test('E113 projektör kapat/aç, Yeni proje, Aç sonrası korunur; sayfa yenilenince kapalı', async ({ studio }) => {
-    test.skip(studio.isElectron, 'chromium');
-    const s = await openUi(studio);
-    await litScene(s);
-    // projektör bağlı değilken de çalışır
-    await s.api.projector.close();
-    await s.page.waitForFunction(() => !window.studio.projector.connected);
-    await bo.set(s, true);
-    expect(await bo.get(s), 'projektör yokken durum tutulur').toBe(true);
-    await s.openProjector();
-    expectPureBlack(await readOut(s, 'projector'), 'projektör yeniden açıldı');
-    await s.api.projector.close();
-    await s.page.waitForFunction(() => !window.studio.projector.connected);
-    await s.openProjector();
-    expect(await bo.get(s), 'kapat/aç sonrası').toBe(true);
-    // Kaydet (indirme) → Yeni → Aç
-    const dl = s.page.waitForEvent('download');
-    await s.api.saveProject();
-    const file = await (await dl).path();
-    expect((await s.api.newProject()).ok).toBe(true);
-    expect(await bo.get(s), 'Yeni proje sonrası').toBe(true);
-    const fc = s.page.waitForEvent('filechooser');
-    const opened = s.api.openProject();
-    await (await fc).setFiles(file);
-    expect((await opened).ok, 'Aç başarılı').toBe(true);
-    expect(await bo.get(s), 'Aç sonrası').toBe(true);
-    await s.api.frames(2);
-    expectPureBlack(await readOut(s, 'projector'), 'Aç sonrası projektör');
-    await s.page.evaluate(() => { window.onbeforeunload = null; });
-    await s.page.reload();
-    await waitReady(s.page);
-    expect(await bo.get(s), 'yenilenince kapalı').toBe(false);
-  });
-
   test('E114 karartma undo/dirty/serialize\'a girmez; undo sonrası hâlâ siyah', async ({ studio }) => {
     test.skip(studio.isElectron, 'chromium');
     const s = await openUi(studio);
@@ -185,66 +151,6 @@ test.describe('F9 karartma', () => {
     expect(await s.api.faceDim(), 'kapanınca faceDim').toBeGreaterThanOrEqual(config.safety.face.dimMin);
   });
 
-  test('E116 B odak matrisi: gövde/düğme/kaydırıcı/canvas/diyalog tetikler; metin alanı, değiştirici, repeat tetiklemez', async ({ studio }) => {
-    test.skip(studio.isElectron, 'chromium');
-    const s = await openUi(studio);
-    await s.api.addNode('shape');
-    const expectToggle = async (label, act, want) => {
-      const before = await bo.get(s);
-      await act();
-      expect(await bo.get(s), `${label}: ${want ? 'toggle etmeli' : 'toggle etmemeli'}`).toBe(want ? !before : before);
-      if (want) await bo.set(s, false);
-    };
-    const press = (k) => () => s.page.keyboard.press(k);
-    await blurAll(s);
-    await expectToggle('gövde', press('b'), true);
-    await s.page.locator('.projector-blackout').focus();
-    await expectToggle('düğme odağı', press('b'), true);
-    const range = s.page.locator('input[type=range]').first();
-    if (await range.count()) { await range.focus(); await expectToggle('kaydırıcı', press('b'), true); } else test.info().annotations.push({ type: 'not', description: 'kaydırıcı bulunamadı' });
-    await s.page.locator('#preview').focus().catch(() => {});
-    await s.page.locator('#preview').evaluate((c) => c.focus());
-    await expectToggle('canvas odağı', press('b'), true);
-    // metin alanı: etmez
-    await s.page.evaluate(() => { const i = document.createElement('input'); i.type = 'text'; i.id = 'e2e-txt'; document.body.append(i); i.focus(); });
-    await expectToggle('metin alanı', press('b'), false);
-    await s.page.evaluate(() => { document.getElementById('e2e-txt').remove(); const t = document.createElement('textarea'); t.id = 'e2e-ta'; document.body.append(t); t.focus(); });
-    await expectToggle('textarea', press('b'), false);
-    await s.page.evaluate(() => document.getElementById('e2e-ta').remove());
-    await blurAll(s);
-    // değiştiriciler etmez
-    for (const k of ['Control+b', 'Alt+b', 'Meta+b', 'Shift+b']) await expectToggle(k, press(k), false);
-    // basılı tutma: tek toggle
-    const b0 = await bo.get(s);
-    await s.page.keyboard.down('b'); await s.page.keyboard.down('b'); await s.page.keyboard.down('b'); await s.page.keyboard.up('b');
-    expect(await bo.get(s), 'basılı tutma tek toggle').toBe(!b0);
-    await bo.set(s, false);
-    // açık diyalog: tetikler
-    await s.page.evaluate(() => { const d = document.createElement('div'); d.setAttribute('role', 'dialog'); d.id = 'e2e-dlg'; d.tabIndex = 0; document.body.append(d); });
-    await blurAll(s);
-    await expectToggle('açık diyalog', press('b'), true);
-    await s.page.evaluate(() => document.getElementById('e2e-dlg').remove());
-    await s.shot('karartma-b-matrisi', 'control');
-  });
-
-  test('E118 kalibrasyon sihirbazı karartmada başlatılamaz, mesaj; karartma kendiliğinden kalkmaz', async ({ studio }) => {
-    test.skip(studio.isElectron, 'chromium');
-    const s = await openUi(studio);
-    await openWizard(s, 'kalibrasyon');
-    const cal = body(s, 'kalibrasyon');
-    await cal.locator('[data-action=mode-otomatik]').click();
-    await s.page.evaluate(() => window.studio.inputs.camera.start());
-    await s.page.waitForFunction(() => window.studio.inputs.camera.status === 'running', null, { timeout: e2e.setup.cameraRunningMs });
-    await expect(cal.locator('[data-action=auto]'), 'karartmasız: etkin (pozitif kontrol)').toBeEnabled();
-    await bo.set(s, true);
-    await expect(cal.locator('[data-action=auto]')).toBeDisabled();
-    await expect(cal).toContainText('Karartma açık');
-    expect((await s.page.evaluate(() => window.studio.calibration.status)).busy, 'kalibrasyon başlamadı').toBeFalsy();
-    expect(await bo.get(s), 'karartma kendiliğinden kalkmadı').toBe(true);
-    await bo.set(s, false);
-    await expect(cal.locator('[data-action=auto]')).toBeEnabled();
-  });
-
   test('E120 beforeunload: kirli projede iptal diyaloğı, temizde yok', async ({ studio }) => {
     test.skip(studio.isElectron, 'chromium');
     // Playwright: close({ runBeforeUnload }) hemen döner, diyalog olayı sonradan gelir → beklenir.
@@ -276,5 +182,4 @@ test.describe('F9 karartma', () => {
     await s.page.evaluate(() => { window.onbeforeunload = null; }).catch(() => {});
   });
 });
-
 

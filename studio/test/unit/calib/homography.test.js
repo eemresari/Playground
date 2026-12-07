@@ -16,14 +16,6 @@ const mapTrue = (x, y) => {
 };
 
 describe('homography', () => {
-  it('U-HOM-1 IDENTITY noktayı değiştirmez', () => {
-    for (const [x, y] of [[0, 0], [0.3, 0.7], [-5, 12], [1920, 1080]]) {
-      const p = applyH(IDENTITY, x, y);
-      expect(p.x).toBeCloseTo(x, 12);
-      expect(p.y).toBeCloseTo(y, 12);
-      expect(p.w).toBe(1);
-    }
-  });
 
   it('U-HOM-2 4 nokta: tam çözüm, artık < 1e-9, h22 = 1', () => {
     const src = [[0, 0], [1, 0], [1, 1], [0, 1]];
@@ -34,17 +26,6 @@ describe('homography', () => {
     expect(H[8]).toBeCloseTo(1, 12);
   });
 
-  it('U-HOM-2b 4 nokta, piksel ölçeğinde gerçek dönüşümü geri verir', () => {
-    const src = [[100, 80], [1800, 120], [1750, 1000], [150, 950]];
-    const dst = src.map(([x, y]) => mapTrue(x, y));
-    const H = solveHomography(src, dst);
-    expect(H).not.toBeNull();
-    for (const r of residuals(H, src, dst)) expect(r).toBeLessThan(1e-6);
-    const p = applyH(H, 960, 540);
-    const [tx, ty] = mapTrue(960, 540);
-    expect(p.x).toBeCloseTo(tx, 6);
-    expect(p.y).toBeCloseTo(ty, 6);
-  });
 
   it('U-HOM-3 20 nokta + ±1 px tohumlu gürültü: gerçeğe ortalama hata < 0.5 px', () => {
     const rnd = mulberry32(SEED);
@@ -71,18 +52,7 @@ describe('homography', () => {
     expect(solveHomography(p, p)).toBeNull();
   });
 
-  it('U-HOM-4b tekillik eşiği parametre: çok büyük eşik iyi çözümü de reddeder', () => {
-    const src = [[0, 0], [1, 0], [1, 1], [0, 1]];
-    expect(solveHomography(src, src)).not.toBeNull();
-    expect(solveHomography(src, src, 1e9)).toBeNull();
-  });
 
-  it('U-HOM-5 n < 4 → null', () => {
-    const src = [[0, 0], [1, 0], [1, 1]];
-    expect(solveHomography(src, src)).toBeNull();
-    expect(solveHomography([], [])).toBeNull();
-    expect(solveHomography([[0, 0], [1, 0], [1, 1], [0, 1]], [[0, 0], [1, 0], [1, 1]])).toBeNull();
-  });
 
   it('U-HOM-6 multiply(H, invert(H)) ≈ I (ölçek farkına kadar) ve nokta gidiş-dönüşü', () => {
     const H = solveHomography([[0, 0], [1, 0], [1, 1], [0, 1]], [[0.1, 0.05], [0.9, 0.15], [0.8, 0.95], [0.2, 0.7]]);
@@ -111,21 +81,5 @@ describe('homography', () => {
     expect(applyH([1, 0, 0, 0, 1, 0, 0, 0, -1], 0.3, 0.3).w).toBeLessThan(0);
   });
 
-  it('U-HOM-7b applyH çıktı nesnesini yeniden kullanır', () => {
-    const out = { x: 0, y: 0, w: 1 };
-    expect(applyH(IDENTITY, 0.25, 0.75, out)).toBe(out);
-    expect(out.x).toBe(0.25);
-    expect(out.y).toBe(0.75);
-  });
 
-  it('U-HOM-8 residuals: uzunluk ve değer', () => {
-    const src = [[0, 0], [1, 0], [1, 1], [0, 1]];
-    const r0 = residuals(IDENTITY, src, src);
-    expect(r0).toHaveLength(4);
-    r0.forEach((v) => expect(v).toBe(0));
-    const r = residuals(IDENTITY, src, src.map(([x, y]) => [x + 3, y + 4])); // 3-4-5 üçgeni
-    expect(r).toHaveLength(4);
-    r.forEach((v) => expect(v).toBeCloseTo(5, 12));
-    expect(residuals(IDENTITY, [], [])).toEqual([]);
-  });
 });

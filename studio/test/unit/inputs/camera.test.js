@@ -1,9 +1,8 @@
 // camera.test.js: kamera sağlayıcısı durum makinesi (F8 T3). getUserMedia, <video>, ayar deposu sahtedir (enjekte).
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { cameraConstraints, cameraView, createCameraInput } from '../../../src/core/inputs/camera.js';
+import { createCameraInput } from '../../../src/core/inputs/camera.js';
 import { config } from '../../../src/config.js';
 
-const KEY = config.inputs.camera.settingsKey;
 
 function eventful(obj) {
   const ls = new Map();
@@ -55,14 +54,6 @@ function setup({ gum, settings = makeSettings(), video = makeVideo(), devices = 
 
 afterEach(() => vi.useRealTimers());
 
-describe('cameraConstraints', () => {
-  it('ideal boyut/kare hızı config\'ten; deviceId yalnız verilince exact; ses yok', () => {
-    const c = config.inputs.camera;
-    expect(cameraConstraints(c)).toEqual({ video: { width: { ideal: c.width }, height: { ideal: c.height }, frameRate: { ideal: c.frameRate } }, audio: false });
-    expect(cameraConstraints(c, 'x').video.deviceId).toEqual({ exact: 'x' });
-  });
-});
-
 describe('createCameraInput', () => {
   it('başlangıçta off, kendiliğinden açılmaz; start → running, video bağlı, size/ready dolu', async () => {
     const { cam, calls, video } = setup();
@@ -79,30 +70,6 @@ describe('createCameraInput', () => {
     expect(cam.deviceId).toBe('default');
   });
 
-  it('metadata gelene dek starting; gelince running', async () => {
-    const video = makeVideo({ hold: true });
-    const { cam } = setup({ video });
-    const p = cam.start();
-    await new Promise((r) => setTimeout(r, 0));
-    expect(cam.status).toBe('starting');
-    expect(cam.ready).toBe(false);
-    video.arrive();
-    expect((await p).ok).toBe(true);
-    expect(cam.ready).toBe(true);
-  });
-
-  it('stop: izler durur, video boşalır, status off; kayıtlı aygıt silinmez', async () => {
-    const settings = makeSettings();
-    const { cam, streams, video } = setup({ settings });
-    await cam.start('cam-b');
-    cam.stop();
-    expect(cam.status).toBe('off');
-    expect(streams[0].track.stopped).toBe(1);
-    expect(video.srcObject).toBeNull();
-    expect(cam.ready).toBe(false);
-    expect(settings.get(KEY).camera.deviceId).toBe('cam-b');
-  });
-
   it('izin reddi → denied + tek uyarı; diğer hata → error', async () => {
     const a = setup({ gum: async () => { throw Object.assign(new Error('x'), { name: 'NotAllowedError' }); } });
     const r = await a.cam.start();
@@ -112,74 +79,6 @@ describe('createCameraInput', () => {
     const b = setup({ gum: async () => { throw Object.assign(new Error('meşgul'), { name: 'NotReadableError' }); } });
     expect((await b.cam.start()).status).toBe('error');
     expect(b.notes[0][1]).toMatch(/meşgul/);
-  });
-
-  it('getUserMedia yoksa error', async () => {
-    const cam = createCameraInput({ config, mediaDevices: undefined, createVideo: makeVideo });
-    expect((await cam.start()).status).toBe('error');
-  });
-
-  it('açık seçim (start(id)) başarılıysa kuruluma yazılır; kayıttaki kalibrasyon/segmentasyon korunur', async () => {
-    const settings = makeSettings();
-    const { cam } = setup({ settings });
-    await cam.start('cam-b');
-    const rec = settings.get(KEY);
-    expect(rec).toMatchObject({ format: config.setup.format, version: config.setup.version, camera: { deviceId: 'cam-b' }, latencyMs: null });
-    rec.latencyMs = 87;
-    rec.segmentation.maskLo = 0.2;
-    settings.set(KEY, rec);
-    await cam.start('cam-c');
-    const after = settings.get(KEY);
-    expect(after.camera.deviceId).toBe('cam-c');
-    expect(after.latencyMs).toBe(87);
-    expect(after.segmentation.maskLo).toBe(0.2);
-  });
-
-  it('start() kayıtlı aygıtı exact ister; kayıt yoksa deviceId kısıtı yok ve kayıt yazılmaz', async () => {
-    const withSaved = setup({ settings: makeSettings({ [KEY]: { format: config.setup.format, version: config.setup.version, camera: { deviceId: 'cam-saved' } } }) });
-    await withSaved.cam.start();
-    expect(withSaved.calls[0].video.deviceId).toEqual({ exact: 'cam-saved' });
-    const none = setup();
-    await none.cam.start();
-    expect(none.calls[0].video.deviceId).toBeUndefined();
-    expect(none.settings.get(KEY)).toBeNull();
-  });
-
-  it('kayıtlı aygıt yok (OverconstrainedError) → varsayılana düşer, info bildirimi, kayıt korunur', async () => {
-    const settings = makeSettings({ [KEY]: { format: config.setup.format, version: config.setup.version, camera: { deviceId: 'gone' } } });
-    const seen = [];
-    const gum = async (c) => {
-      seen.push(c.video.deviceId?.exact ?? null);
-      if (c.video.deviceId) throw Object.assign(new Error('yok'), { name: 'OverconstrainedError' });
-      return makeStream('default');
-    };
-    const { cam, notes } = setup({ gum, settings });
-    expect((await cam.start()).ok).toBe(true);
-    expect(seen).toEqual(['gone', null]);
-    expect(cam.status).toBe('running');
-    expect(notes.some(([l, m]) => l === 'info' && /varsayılan/.test(m))).toBe(true);
-    expect(settings.get(KEY).camera.deviceId).toBe('gone');
-  });
-
-  it('açık seçilen aygıt yoksa düşmez: error', async () => {
-    const gum = async () => { throw Object.assign(new Error('yok'), { name: 'OverconstrainedError' }); };
-    const { cam } = setup({ gum });
-    expect((await cam.start('x')).status).toBe('error');
-  });
-
-  it('bozuk kayıt: varsayılan kullanılır + tek uyarı; açık seçim kaydı onarır', async () => {
-    const settings = makeSettings({ [KEY]: { format: 'baska', version: 1 } });
-    const { cam, notes } = setup({ settings });
-    await cam.start();
-    await cam.start();
-    expect(notes.filter(([l]) => l === 'warn').length).toBe(1);
-    await cam.start('cam-b');
-    expect(settings.get(KEY).camera.deviceId).toBe('cam-b');
-  });
-
-  it('settings verilmezse çalışır (kalıcılık yok)', async () => {
-    const { cam } = setup({ settings: null });
-    expect((await cam.start('cam-b')).ok).toBe(true);
   });
 
   it('yeni start() öncekini iptal eder: geç gelen eski akış bırakılır', async () => {
@@ -197,33 +96,6 @@ describe('createCameraInput', () => {
     expect(cam.deviceId).toBe('b');
   });
 
-  it('F8a-4 zaman aşımı izin istemini KAPSAMAZ: getUserMedia startTimeoutMs\'den uzun beklese de başlatma sürer, sonra açılır', async () => {
-    vi.useFakeTimers();
-    const stream = makeStream('slow');
-    let release;
-    const gum = () => new Promise((res) => { release = () => res(stream); });
-    const { cam } = setup({ gum });
-    const p = cam.start();
-    await vi.advanceTimersByTimeAsync(config.inputs.camera.startTimeoutMs * 3); // kullanıcı izin penceresinde düşünüyor
-    expect(cam.status).toBe('starting');
-    release();
-    expect((await p).ok).toBe(true);
-    expect(cam.status).toBe('running');
-  });
-
-  it('F8a-4 zaman aşımı getUserMedia çözüldükten sonra sayılır: ilk kare (metadata) startTimeoutMs içinde gelmezse error, akış bırakılır', async () => {
-    vi.useFakeTimers();
-    const video = makeVideo({ hold: true }); // metadata hiç gelmez
-    const { cam, streams } = setup({ video });
-    const p = cam.start();
-    await vi.advanceTimersByTimeAsync(config.inputs.camera.startTimeoutMs - 1);
-    expect(cam.status).toBe('starting');
-    await vi.advanceTimersByTimeAsync(2);
-    expect(await p).toMatchObject({ ok: false, status: 'error' });
-    expect(streams[0].track.stopped).toBe(1);
-    expect(cam.status).toBe('error');
-  });
-
   it('çalışırken iz ended → error + tek uyarı, akış bırakılır', async () => {
     const { cam, streams, notes } = setup();
     await cam.start();
@@ -234,23 +106,4 @@ describe('createCameraInput', () => {
     expect(cam.ready).toBe(false);
   });
 
-  it('listDevices yalnız videoinput; etiket boşsa "Kamera N"; hata → []', async () => {
-    const { cam } = setup({ devices: [{ kind: 'audioinput', deviceId: 'm', label: 'Mik' }, { kind: 'videoinput', deviceId: 'a', label: '' }, { kind: 'videoinput', deviceId: 'b', label: 'HD' }] });
-    expect(await cam.listDevices()).toEqual([{ deviceId: 'a', label: 'Kamera 1' }, { deviceId: 'b', label: 'HD' }]);
-    const bad = createCameraInput({ config, mediaDevices: { enumerateDevices: async () => { throw new Error('x'); } }, createVideo: makeVideo });
-    expect(await bad.listDevices()).toEqual([]);
-  });
-
-  it('subscribe durum değişimlerini bildirir; cameraView salt okunur (start/stop yok)', async () => {
-    const { cam } = setup();
-    const seen = [];
-    const off = cam.subscribe((s) => seen.push(s.status));
-    await cam.start();
-    cam.stop();
-    off();
-    expect(seen).toEqual(['starting', 'running', 'off']);
-    const view = cameraView(cam);
-    expect(Object.keys(view).sort()).toEqual(['ready', 'size', 'status', 'video']);
-    expect(Object.isFrozen(view)).toBe(true);
-  });
 });

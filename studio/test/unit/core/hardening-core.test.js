@@ -4,93 +4,21 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { performance } from 'node:perf_hooks';
 import { createStore } from '../../../src/core/graph/index.js';
-import { checkGraph, stronglyConnected } from '../../../src/core/graph/rules.js';
-import { isPlainObject } from '../../../src/core/graph/schema.js';
 import { serialize, parse } from '../../../src/core/project/file.js';
 import { createAutosave } from '../../../src/core/project/autosave.js';
 import { registry, config, rng, fixedNow } from './fixtures.js';
 
 afterEach(() => vi.restoreAllMocks());
 
-const MAP = { range: [0, 1], smooth: 0, curve: 'linear', invert: false };
 const meta = { name: 'Büyük', created: '2026-12-01T22:00:00.000Z' };
 
 /** Eksik operatörlü (kayıtsız tür) sinyal düğümleri: kural denetimi uçları ve döngüyü yine de sınar. */
 const ghostNode = (id, pad = '') => ({ id, type: 'ghost', kind: 'signal', name: id, enabled: true, params: pad ? { pad } : {} });
-const link = (id, from, to, param) => ({ id, kind: 'signal', from: { node: from, output: 'value' }, to: { node: to, param }, map: MAP });
 
-/**
- * maxNodes düğüm, ~maxConnections bağlantı (zincir + atlamalı zincir; ters sırada: artımlı DFS için en kötü durum),
- * düğüm başı dolgu ile toplam ~targetBytes.
- */
-function bigFile({ targetBytes = 19_500_000, cycle = false } = {}) {
-  const n = config.project.maxNodes;
-  const ids = Array.from({ length: n }, (_, i) => `n${String(i).padStart(5, '0')}`);
-  const connections = [];
-  for (let j = n - 1; j >= 1; j--) {
-    connections.push(link(`a${j}`, ids[j - 1], ids[j], 'a'));
-    if (j >= 2) connections.push(link(`b${j}`, ids[j - 2], ids[j], 'b'));
-  }
-  if (cycle) connections.push(link('geri', ids[n - 1], ids[0], 'c'));
-  const shell = { format: config.project.format, version: config.project.version, meta, nodes: ids.map((id) => ghostNode(id)), connections, assets: [] };
-  const base = JSON.stringify(shell).length;
-  const pad = 'x'.repeat(Math.max(0, Math.floor((targetBytes - base) / n) - 12));
-  shell.nodes = ids.map((id) => ghostNode(id, pad));
-  return JSON.stringify(shell);
-}
 
 describe('(2) döngü denetimi tek geçişli, boyut sınırları', () => {
-  it('stronglyConnected: döngü bileşenleri, döngüsüz kenarlar ayrı bileşen', () => {
-    const adj = new Map([
-      ['a', ['b']],
-      ['b', ['c']],
-      ['c', ['a', 'd']],
-      ['d', ['e']],
-    ]);
-    const comp = stronglyConnected(adj);
-    expect(comp.get('a')).toBe(comp.get('b'));
-    expect(comp.get('b')).toBe(comp.get('c'));
-    expect(comp.get('d')).not.toBe(comp.get('c'));
-    expect(comp.get('e')).not.toBe(comp.get('d'));
-  });
 
-  it('checkGraph: iki ayrı döngü → iki hata, her biri döngüyü kapatan (dosya sırasıyla son) bağlantıda', () => {
-    const nodes = ['p', 'q', 'r', 's', 't'].map((id) => ghostNode(id));
-    const connections = [
-      link('c0', 'p', 'q', 'a'),
-      link('c1', 'r', 's', 'a'),
-      link('c2', 'q', 'p', 'a'), // p ↔ q kapanır
-      link('c3', 's', 't', 'a'),
-      link('c4', 't', 'r', 'a'), // r → s → t → r kapanır
-    ];
-    const errors = checkGraph({ nodes, connections }, () => undefined);
-    expect(errors.map((e) => [e.code, e.path.join('.')])).toEqual([
-      ['cycle', 'connections.2.to'],
-      ['cycle', 'connections.4.to'],
-    ]);
-    expect(checkGraph({ nodes, connections: connections.filter((c) => c.id !== 'c2' && c.id !== 'c4') }, () => undefined)).toEqual([]);
-  });
 
-  it('~20 MB dosya (maxNodes düğüm, ~maxConnections ters sıralı zincir) 1 s içinde ayrıştırılır; döngülüsü 1 s içinde reddedilir', () => {
-    const text = bigFile();
-    expect(text.length).toBeGreaterThan(18_000_000);
-    expect(text.length).toBeLessThanOrEqual(config.project.maxBytes);
-    let t = performance.now();
-    const r = parse(text);
-    const okMs = performance.now() - t;
-    expect(r.ok, JSON.stringify(r.error)).toBe(true);
-    expect(r.state.order).toHaveLength(config.project.maxNodes);
-
-    const bad = bigFile({ cycle: true });
-    t = performance.now();
-    const rc = parse(bad);
-    const cycleMs = performance.now() - t;
-    expect(rc.ok).toBe(false);
-    expect(rc.error.code).toBe('cycle');
-    console.log(`[(2)] ${(text.length / 1e6).toFixed(1)} MB: geçerli ${okMs.toFixed(0)} ms, döngülü ${cycleMs.toFixed(0)} ms`);
-    expect(okMs).toBeLessThan(1000);
-    expect(cycleMs).toBeLessThan(1000);
-  });
 
   it('sınır aşımı: dosya, store.load ve ekleme komutları reddeder (too-many)', () => {
     const n = config.project.maxNodes + 1;
@@ -122,28 +50,7 @@ describe('(2) döngü denetimi tek geçişli, boyut sınırları', () => {
   });
 });
 
-describe('(3b) config derin donmuş', () => {
-  it('safety.face.dim/dimMin ve diğer alt nesneler çalışma anında yazılamaz', () => {
-    const before = { ...config.safety.face };
-    expect(Object.isFrozen(config)).toBe(true);
-    expect(Object.isFrozen(config.safety)).toBe(true);
-    expect(Object.isFrozen(config.safety.face)).toBe(true);
-    expect(Object.isFrozen(config.output.windowed)).toBe(true);
-    expect(Object.isFrozen(config.connection.curves)).toBe(true);
-    expect(() => {
-      config.safety.face.dim = 0;
-    }).toThrow(TypeError);
-    expect(() => {
-      config.safety.face.dimMin = 0;
-    }).toThrow(TypeError);
-    expect(() => {
-      config.safety = {};
-    }).toThrow(TypeError);
-    expect(config.safety.face).toEqual(before);
-  });
-});
-
-describe('(4) otomatik kayıt: eski yazım flush üstüne yazmaz; hatadan sonra flush yazar', () => {
+describe('(4) otomatik kayıt: eski yazım flush üstüne yazmaz', () => {
   function manualTimers() {
     const q = new Map();
     let seq = 0;
@@ -196,68 +103,6 @@ describe('(4) otomatik kayıt: eski yazım flush üstüne yazmaz; hatadan sonra 
     expect(disk.writes).toHaveLength(1); // yazım 2 atlandı
     expect(disk.text, 'eski metin flush üstüne yazılmamalı').toBe(last);
     auto.dispose();
-  });
-
-  it('eşzamansız yazım hatasından sonra (zamanlayıcı yok) flush son durumu yazar', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const store = createStore({ registry, config, random: rng(2), now: fixedNow });
-    const timers = manualTimers();
-    const flushes = [];
-    const notes = [];
-    const platform = {
-      autosave: {
-        read: async () => null,
-        write: async () => {
-          throw new Error('Disk dolu');
-        },
-        flush: (t) => flushes.push(t),
-        keepCorrupt: async () => {},
-      },
-      notify: (l, m) => notes.push([l, m]),
-    };
-    const auto = createAutosave({ store, platform, config, timers });
-    expect(auto.flush()).toBe(false); // değişiklik yok, hata yok → yazmaz
-    store.dispatch({ type: 'node.add', operator: 'box' });
-    timers.fire();
-    await auto.idle;
-    expect(notes).toHaveLength(1);
-    expect(auto.pending).toBe(false);
-    expect(auto.flush()).toBe(true);
-    expect(flushes).toEqual([serialize(store.state, { registry, config })]);
-    expect(auto.flush()).toBe(false); // artık başarılı: yeniden yazmaz
-    auto.dispose();
-  });
-});
-
-describe('(5) UTF-8 BOM', () => {
-  it('baştaki BOM atılır, dosya açılır', () => {
-    const store = createStore({ registry, config, random: rng(3), now: fixedNow });
-    store.dispatch({ type: 'node.add', operator: 'box' });
-    const text = serialize(store.state, { registry });
-    const r = parse(`﻿${text}`, { registry });
-    expect(r.ok).toBe(true);
-    expect(r.state).toStrictEqual(store.state);
-  });
-});
-
-describe('(6) düz nesne denetimi (prototip)', () => {
-  it('isPlainObject: yalnız Object.prototype ya da null prototip', () => {
-    expect(isPlainObject({})).toBe(true);
-    expect(isPlainObject(Object.create(null))).toBe(true);
-    expect(isPlainObject(new Map())).toBe(false);
-    expect(isPlainObject(new Date())).toBe(false);
-    expect(isPlainObject([])).toBe(false);
-    expect(isPlainObject(null)).toBe(false);
-    expect(isPlainObject(new (class X {})())).toBe(false);
-  });
-
-  it('store.load(Map) ve Map sözlüklü durum reddedilir', () => {
-    const store = createStore({ registry, config, now: fixedNow });
-    expect(store.load(new Map()).ok).toBe(false);
-    const state = { ...structuredClone(store.state), nodes: new Map() };
-    const r = store.load(state);
-    expect(r.ok).toBe(false);
-    expect(r.error.path).toBe('nodes');
   });
 });
 

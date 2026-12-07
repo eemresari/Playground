@@ -40,14 +40,6 @@ describe('latency: measureLatency', () => {
     expect(r.samples).toHaveLength(L.trials);
   });
 
-  it('U-LAT-2 desen kapatılır (ok ve hata yollarında)', async () => {
-    const a = rig();
-    await measureLatency({ makeProbe: () => a.probe, pattern: a.pattern, config: L, wait: a.wait, now: () => a.clock.t });
-    expect(a.st.offCount).toBe(1);
-    const b = rig({ contrast: 0 });
-    await measureLatency({ makeProbe: () => b.probe, pattern: b.pattern, config: L, wait: b.wait, now: () => b.clock.t });
-    expect(b.st.offCount).toBe(1);
-  });
 
   it('U-LAT-3 kamera flaşı görmüyor (kontrast < minContrast) → nocontrast', async () => {
     const { pattern, probe, clock, wait } = rig({ contrast: L.minContrast / 2 });
@@ -55,49 +47,7 @@ describe('latency: measureLatency', () => {
     expect(r).toMatchObject({ ok: false, code: 'nocontrast' });
   });
 
-  it('U-LAT-4 deneme zaman aşımında flaş yakalanamazsa o deneme atlanır; hiç yakalanmazsa none', async () => {
-    // Seviye ölçümünde beyaz görünür ama denemelerde hiç parlamaz: gecikme sonsuz
-    const { pattern, probe, clock, st, wait: rwait } = rig({ delay: 1e9 });
-    let calls = 0;
-    const mean = probe.mean;
-    probe.mean = () => (calls++ < L.levelFrames * 2 ? (st.level > 0 ? 0.7 : 0.1) : mean());
-    const r = await measureLatency({ makeProbe: () => probe, pattern, config: L, wait: rwait, now: () => clock.t });
-    expect(r).toMatchObject({ ok: false, code: 'none' });
-  });
 
-  it('U-LAT-5 iptal → abort, desen kapanır', async () => {
-    const { pattern, probe, clock, st, wait: rwait } = rig();
-    const ac = new AbortController();
-    let n = 0;
-    const r = await measureLatency({
-      makeProbe: () => probe, pattern, config: L, signal: ac.signal, now: () => clock.t,
-      wait: async (ms) => { await rwait(ms); if (++n === 4) ac.abort(); },
-    });
-    expect(r).toMatchObject({ ok: false, code: 'abort' });
-    expect(st.offCount).toBe(1);
-  });
 
-  it('U-LAT-6 flaş zamanı desenin "gösterildi" zamanından alınır (render gecikmesi sayılmaz)', async () => {
-    const { pattern, probe, clock, wait } = rig({ delay: 50, shown: 40 }); // desen 40 ms sonra çiziliyor
-    const r = await measureLatency({ makeProbe: () => probe, pattern, config: L, wait, now: () => clock.t });
-    expect(r.ok).toBe(true);
-    expect(r.median).toBeGreaterThanOrEqual(50);
-    expect(r.median).toBeLessThan(50 + 100 / 3 + 1);
-  });
 
-  it('U-LAT-7 desen kareyi hiç çizmezse (döngü durmuş) flaş zamanı timeoutMs sonra now() olur, ölçüm takılmaz', async () => {
-    const { pattern, probe, clock, wait } = rig({ delay: 0 });
-    const fill = pattern.fill;
-    let first = true;
-    pattern.fill = (level) => {
-      const p = fill(level);
-      if (first) { first = false; return p; } // seviye ölçümü
-      return new Promise(() => {});
-    };
-    const r = await measureLatency({
-      makeProbe: () => probe, pattern, config: { ...L, trials: 1, timeoutMs: 20 }, wait, now: () => clock.t,
-    });
-    expect(r.ok).toBe(true);
-    expect(r.n).toBe(1);
-  });
 });

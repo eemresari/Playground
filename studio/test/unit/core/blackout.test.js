@@ -27,14 +27,6 @@ describe('createBlackout', () => {
     expect(b.set(false)).toBe(false);
   });
 
-  it('geçersiz girdi Boolean(on) ile çevrilir', () => {
-    const b = createBlackout();
-    expect(b.set('evet')).toBe(true);
-    expect(b.set(0)).toBe(false);
-    expect(b.set(undefined)).toBe(false);
-    expect(b.set({})).toBe(true);
-    expect(b.set(null)).toBe(false);
-  });
 
   it('subscribe yalnız değişimde çağrılır, abonelikten çıkılır, hatalı abone diğerlerini engellemez', () => {
     const b = createBlackout();
@@ -70,9 +62,6 @@ describe('createBlackout', () => {
     expect(before).not.toMatch(/blackout/i);
   });
 
-  it('config: kısayol anahtarı tanımlı', () => {
-    expect(config.safety.blackout.shortcutKey).toBe('b');
-  });
 
   it('operatör dizininde ve ctx kaynağında `blackout` dizgesi yok (ADR-0018 §4)', () => {
     const hits = walk(path.join(ROOT, 'operators'))

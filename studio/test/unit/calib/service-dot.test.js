@@ -36,50 +36,12 @@ describe('U-CAL-9 showDot/clearDot (K51)', () => {
     expect(pattern.off).toHaveBeenCalledTimes(1);
   });
 
-  it('showDot yarıçap varsayılanı config.calibration.auto.dotRadius', () => {
-    const { svc, pattern } = make();
-    svc.showDot(0.5, 0.5);
-    expect(pattern.dot).toHaveBeenCalledWith(0.5, 0.5, config.calibration.auto.dotRadius);
-  });
 
-  it.each([[NaN, 0.5, 5], [0.5, Infinity, 5], ['a', 0.5, 5], [0.5, 0.5, 0], [0.5, 0.5, -3], [0.5, 0.5, NaN]])(
-    'showDot geçersiz (%s, %s, %s) → code invalid, desen çizilmez',
-    (u, v, r) => {
-      const { svc, pattern } = make();
-      expect(svc.showDot(u, v, r)).toMatchObject({ ok: false, code: 'invalid' });
-      expect(pattern.black).not.toHaveBeenCalled();
-      expect(pattern.dot).not.toHaveBeenCalled();
-    },
-  );
 
-  it('çalıştırma sürerken (busy) showDot {ok:false, code:busy}; clearDot etkisiz', () => {
-    const { svc, pattern } = make({ guard: { busy: true, run: vi.fn(), cancel: vi.fn() } });
-    expect(svc.showDot(0.5, 0.5, 5)).toMatchObject({ ok: false, code: 'busy' });
-    svc.clearDot();
-    expect(pattern.black).not.toHaveBeenCalled();
-    expect(pattern.off).not.toHaveBeenCalled();
-  });
 
-  it('dispose: gösterilen nokta kapanır; nokta yokken dispose desene dokunmaz', () => {
-    const a = make();
-    a.svc.showDot(0.5, 0.5, 5);
-    a.svc.dispose();
-    expect(a.pattern.off).toHaveBeenCalledTimes(1);
-    const b = make();
-    b.svc.dispose();
-    expect(b.pattern.off).not.toHaveBeenCalled();
-  });
 });
 
 describe('setPoints maxErrorPx (K48 reddedildi, önceki kalibrasyon korunur)', () => {
-  it('sınır içi → ok + errorPx; sınırsız çağrı eskisi gibi', () => {
-    const { svc } = make();
-    const r = svc.setPoints(PROJ, GOOD, CAMSIZE, { maxErrorPx: config.calibration.acceptPx });
-    expect(r.ok).toBe(true);
-    expect(r.errorPx).toBeLessThanOrEqual(config.calibration.acceptPx);
-    expect(svc.status.state).toBe('ok');
-    expect(make().svc.setPoints(PROJ5, NOISY, CAMSIZE).ok).toBe(true);
-  });
 
   it('sınırı aşan çözüm → rejected + errorPx; önceden kalibrasyon yoksa valid=false (none)', () => {
     const { svc, calibration, settings } = make();

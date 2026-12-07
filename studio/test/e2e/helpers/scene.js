@@ -55,12 +55,6 @@ export function maxDiff(a, b) {
   return m;
 }
 
-/** Ölçüm: ms cinsinden yüzdelik (sıralı dizi üzerinde). */
-export function percentile(values, p) {
-  const a = [...values].sort((x, y) => x - y);
-  if (!a.length) return null;
-  return a[Math.min(a.length - 1, Math.ceil((p / 100) * a.length) - 1)];
-}
 export const round = (x, d = 2) => (x == null ? x : Math.round(x * 10 ** d) / 10 ** d);
 
 /**
@@ -100,70 +94,3 @@ export async function sampleFrames(s, ms = e2e.waits.fpsSampleMs) {
   return { ...r, fps: (r.frames / r.ms) * 1000, frameMs: r.ms / Math.max(1, r.frames) };
 }
 
-/**
- * Sayfa içi komut gecikmesi (ms): n kez tek komut (store.dispatch), n kez geri al, n kez yinele; ayrıca düğüm ekleme.
- * Çizim beklenmez (yalnız graph + abone dinleyiciler: köprü, otomatik kayıt zamanlayıcısı).
- */
-export function commandLatency(s, { n = 200 } = {}) {
-  return s.page.evaluate((n) => {
-    const st = window.studio.store;
-    const id = Object.keys(st.state.nodes)[0];
-    const time = (fn) => {
-      const t0 = performance.now();
-      fn();
-      return performance.now() - t0;
-    };
-    const setParam = [];
-    for (let i = 0; i < n; i++) setParam.push(time(() => st.dispatch({ type: 'node.setParam', id, key: 'x', value: ((i % 100) / 100) - 0.5 })));
-    const undo = [];
-    for (let i = 0; i < n; i++) undo.push(time(() => st.undo()));
-    const redo = [];
-    for (let i = 0; i < n; i++) redo.push(time(() => st.redo()));
-    const add = [];
-    for (let i = 0; i < 20; i++) add.push(time(() => st.dispatch({ type: 'node.add', operator: 'shape' })));
-    return { setParam, undo, redo, add };
-  }, n);
-}
-
-/**
- * Komut → görünür piksel gecikmesi (ms ve kare): opacity 0/1 değiştirir, merkez piksel değişene dek readOutput bekler.
- * Düğümün merkezde görünür olması gerekir.
- */
-export function pixelLatency(s, id, { n = 20 } = {}) {
-  return s.page.evaluate(
-    async ({ id, n }) => {
-      const st = window.studio.store;
-      const t = window.studio.test;
-      const centerMax = (o) => {
-        const k = ((o.height >> 1) * o.width + (o.width >> 1)) * 4;
-        return Math.max(o.data[k], o.data[k + 1], o.data[k + 2]);
-      };
-      const out = [];
-      for (let i = 0; i < n; i++) {
-        const lit = i % 2 === 1; // 0 → karart, 1 → yak
-        const t0 = performance.now();
-        const f0 = t.frames;
-        st.dispatch({ type: 'node.setParam', id, key: 'opacity', value: lit ? 1 : 0 });
-        for (let k = 0; k < 12; k++) {
-          const o = await t.readOutput('projector');
-          const m = centerMax(o);
-          if (lit ? m > 200 : m === 0) break;
-        }
-        out.push({ ms: performance.now() - t0, frames: t.frames - f0 });
-      }
-      return out;
-    },
-    { id, n },
-  );
-}
-
-/** { p50, p95, max, mean, n } özeti (ms, 3 ondalık). */
-export function summarize(values) {
-  return {
-    n: values.length,
-    p50: round(percentile(values, 50), 3),
-    p95: round(percentile(values, 95), 3),
-    max: round(Math.max(...values), 3),
-    mean: round(values.reduce((a, b) => a + b, 0) / values.length, 3),
-  };
-}

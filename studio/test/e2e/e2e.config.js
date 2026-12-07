@@ -16,8 +16,6 @@ export const e2e = {
   appRoot,
   // Vite dev server: kullanıcının dev'i 5280, legacy e2e 5199, bu paket 5299. --strictPort. Paralel koşu: STUDIO_E2E_PORT
   port: Number(process.env.STUDIO_E2E_PORT) || 5299,
-  // T7 (src/main.js + window.studio) bitene dek uygulama senaryoları test.fixme ile işaretlenir; T7 bitti (T9b).
-  pendingApp: false,
   viewport: { width: 1280, height: 720 }, // kontrol sayfası (chromium) ve kontrol penceresi içeriği (electron)
   seed: 12345, // Math.random yerine mulberry32 (helpers/seed.js)
   testQuery: 'test=1', // src/config.js test.query; test kancaları yalnız bununla açılır (ADR-0016 §3)
@@ -74,7 +72,6 @@ export const e2e = {
     // Ana süreç stderr'inde hata imi (konsol toplayıcı sayar). [studio:renderer] sayılmaz: sayfa hataları zaten
     // page.on('console'/'pageerror') ile toplanıyor.
     mainErrorTag: '[studio:error]',
-    productionUrl: 'studio://app/index.html', // üretim modu (dist/)
     // K25: sahte ekran listesi (STUDIO_FAKE_DISPLAYS). Ana 1440×900 @0,0; projektör ekranı 1920×1080 @1440,0.
     fakeDisplays: {
       two: [
@@ -150,9 +147,6 @@ export const e2e = {
     faceEllipse: { cx: 0, cy: 0.3, rx: 0.25, ry: 0.35 },
   },
 
-  tolerances: {
-    color: 2, // /255
-  },
 
   // F6a sahne görünümü e2e'si (docs/phases/F6-plan.md §2 K1-K19, E56-E71). Seçici sözleşmesi: plan §1 "Seçici sözleşmesi".
   // Metin etiketleri (Türkçe arayüz) ve eşikler buradadır; arayüz metni değişirse yalnız burası değişir.
@@ -222,8 +216,6 @@ export const e2e = {
     face: { ratioMax: 0.2 },
     // K16: bütçe
     budget: { uiP95Ms: 1.5, frameRatioMin: 0.9, refreshRatioMin: 0.9, nodes: 20, connections: 10, boundRows: 6, sampleMs: 3_000 },
-    // K12: çevrimdışı akış sonunda dış ağ isteği 0 (localHosts/localSchemes yukarıda)
-    offlineMaxExternal: 0,
     // K14: onay diyaloğu
     confirm: { save: 'save', discard: 'discard', cancel: 'cancel' },
   },
@@ -257,30 +249,21 @@ export const e2e = {
     image: { height: 1 }, // görsel düğüm yüksekliği (dünya birimi; 2 = ekran)
     ring: { inner: 0.85, outer: 1.2, far: 6 }, // kenar bandı = yarıçapın [0.85, 1.2]x (glow çizgisi ~1.0-1.1 yarıçap); uzak = >= 6x (glow halesi ~4 yarıçapa kadar sıfırdan farklı, ölçüldü)
     farDisk: { x: -1.2 }, // E151: disk sol kenarda, uzak bölge sağ taraf
-    sliderSteps: 20, // E152: Inspector kaydırıcısında ArrowRight sayısı
     avgFrames: 12, // E156: kare gürültüsü (±1-2/255) için ortalama
     bandLumaMin: 40, // /255: halkada en az bu parlaklıkta piksel (pozitif kontrol; ölçümden sonra sabitlenir)
     bandPixelsMin: 200, // halkada yanan piksel sayısı tabanı
-    trackTolPx: 3, // x/y/rotation izleme ±
-    lostPixelsMax: 20, // Kamera bedeni'ne dönünce halkada kalabilecek yanan piksel
     face: { tol: 2, ratioMax: 0.2 }, // /255 yüz elipsi içi tolerans + yüz/gövde oranı
     perf: { fpsMin: 55, lastBuildMsMax: 16, sampleMs: 3_000, big: 4096, imagesMany: 3, effectsMany: 3 }, // E155
-    persistTol: 1, // /255: kaydet → aç bant eşitliği
   },
   // F9b-3a Düzenle görünümü e2e'si (docs/phases/F9b3-plan.md E137-E144). Piksel/yerleşim sayıları buradadır; uygulama sayıları (padPx,
   // minDragPx, grid) src/config.js ui.edit'ten okunur, testte yinelenmez.
   edit: {
-    aspectTol: 0.01, // çerçeve en-boy oranı ±
-    canvasPadTolPx: 1, // canvas = stage - 2*padPx ±
     faceTol: 2, // /255: yüz elipsi içi Düzenle önizlemesi = Çıktı önizlemesi
-    faceScale: 0.8, // elips bölgesinin küçültülmüş iç kutusu (kenar yumuşaması dışarıda)
     worldTol: 0.01, // sürükleme sonrası konum ± (dünya birimi)
     drag: { dxPx: 150, dyPx: 60, moves: 12, belowMinPx: 2, second: { dxPx: -90, dyPx: 40 } },
     shapeA: { x: -0.3, y: 0.2 }, // taşınan şekil (varsayılan 0,5 × 0,5)
-    overlap: { a: { x: -0.2, y: 0 }, b: { x: -0.1, y: 0 } }, // üst üste binen iki şekil: ortak nokta x = -0.15
     far: { x: 0.9, y: -0.6 }, // sahnenin boş köşesi (nesne yok)
     perf: { moves: 200, fpsMin: 55, setParamsPerFrameMax: 1, idleSampleMs: 3_000 }, // K143
-    lfoRate: 0.2, // Hz: sinyale bağlı eksen kilidi testi
   },
   // Test ses fikstürü (scripts/make-test-audio.mjs, F7 T3): 60 Hz bas darbesi, 2 Hz = 120 BPM. Çıktı gitignore'lu
   // (test/fixtures/generated/); birim testleri renderSamples ile bellekte üretir. legacy/app/lab/config.js'ten uyarlandı.
@@ -308,8 +291,6 @@ export const e2e = {
     peaks: { thresholdRatio: 0.5, minDistanceMs: 250 },
     // K1: opaklık 2,00 ± 0,10 Hz, 10 ± 1 tepe, tepe-dip ≥ 0,5
     opacity: { hz: 2, hzTol: 0.1, peaks: 10, peaksTol: 1, swingMin: 0.5 },
-    // K2: önizleme merkez luma'sı ≥ 8 örnek/s, 2,0 ± 0,15 Hz
-    pixel: { hz: 2, hzTol: 0.15, minSamplesPerSec: 8, swingMin: 30 /* /255 */ },
     // K3: bpm ≤ 8 s içinde 120 ± 2; beat 5 s'de 10 ± 1 tepe
     bpm: { target: 120, tol: 2, waitMs: 8_000, pollMs: 100, beatPeaks: 10, beatTol: 1 },
     // K4: shape.x ← lfo (2 Hz) → 2,00 ± 0,10 Hz
@@ -323,12 +304,9 @@ export const e2e = {
     mic: { runningMs: 2_000, levelWaitMs: 4_000 },
     // K17: kare sayısı oranı ≥ 0,90; güncelleme bütçesi config.signals.budgetMs
     budget: { sampleMs: 3_000, frameRatioMin: 0.9 },
-    // E52: reddedilen mikrofon sonrası kare sayacı artmaya devam etmeli
-    deniedFramesMs: 1_000,
   },
   // F8 beden efektleri e2e'si (T12; plan §3 K1/K2/K13-K15/K23/K24, E86-E101). F2 baseline'ları legacy/app/test/baselines'tan OKUNUR.
   body: {
-    legacyBaselines: '../legacy/app/test/baselines', // appRoot'a göre
     effects: ['gommage', 'silhouetteGlow', 'neonGlitch', 'hologram', 'cyberScan'],
     // K1 sahneleri (legacy signatures.spec.js ile aynı parametreler; düz anahtar)
     scenes: {
@@ -343,22 +321,9 @@ export const e2e = {
     faceCoreScale: 0.8,
     faceRatioMax: 0.2, // K2 bloom kapalı
     faceRatioBloomMax: 0.25, // K2 bloom açık
-    particleBand: 0.2, particleLevel: 8, particleMin: 100, particleSettleMs: 3_000,
-    glowOffsets: [-0.03, -0.006, 0.005, 0.015, 0.03, 0.15], glowRowsHalf: 4,
     faceRatioFallbackMax: 0.3, // K5: yedek elips, yüz bölgesi / gövde
-    calibBboxLevel: 120, // K11: gövde dolgusu (bodyLight 1 ≈ 200/255); parçacık/toz bunun altında kalır
-    calibEdgeLevel: 180, // T28: gövde kenarı eşiği. Gövde dışı hale ~100-135 rampası; 120 eşiği hale rampasına denk gelip ölçümü kaydırıyordu (x0 +2 px). 180 = hale ile dolgu (~237) arası
-    calibPx: 2, // K11: kalibre gövde kenarı ±px
-    mainVisionP95MaxMs: 1.5, // K17 (ADR-0024 sonrası): ana iş parçacığı vision maliyeti p95 (vekil: rAF aralığı p95 farkı)
-    // K6 (kullanıcı kararı): aynı ortamda legacy 2,6e-4, studio 2,45e-4 ölçüldü (legacy'nin 9,8e-5'i başka koşulda); legacy eşdeğeri 3e-4
-    verifyNoiseMax: 3e-4,
     // K2 A/B (hologram, cyberScan): kısma ≥ %85 hedef, ≥ 0,80 kabul; N kare ortalaması; B = elips uzak köşede (dünya birimi)
     abEffects: ['hologram', 'cyberScan'], dimMin: 0.8, abFrames: 20, abFar: { cx: 1.5, cy: -0.8 },
-    verifyNoiseMaxOld: 1e-4, // K6
-    noiseParamSets: [{}, { 'cont.enabled': false }], // K6 iki parametre seti (legacy ölçümü: sürekli 9,8e-5 / kapalı 8,5e-5)
-    // K5/K17
-    staleSettleMs: 400, // staleMs (500) + 2 kare payı hesaplanır: testte config.safety.vision.staleMs kullanılır
-    fpsRatioMin: 0.85, effectFpsMin: 30, fpsSampleMs: 3_000,
     handShapeTol: 0.05, // K7: shape.x ← hand.x eşleme tutarlılığı (çözülmüş değer)
   },
 
@@ -511,22 +476,13 @@ export const e2e = {
     forbiddenText: [/Ses girişi/i, /İnce ayar/i, /Gecikme/i, /içe aktar/i, /dışa aktar/i], // K45: DOM'da yok
     cameraRunningMs: 5_000, // K46
     scale: 0.5, offset: 0.25, // K48 bilinen dönüşüm (E96 ile aynı)
-    bodyTolPx: 3, // K48 gövde ±3 px
     previewLitMin: 1, // K46: önizleme canvas'ında en az bu kadar yanık piksel
     phaseMs: 3_000, // K53/K54 evre değişimi bekleme
-    sampleMs: 3_000, // K56
     storageKey: 'studyo.kurulum',
   },
   // F10a1 çıktı efekti e2e'si (docs/phases/F10-plan.md K180-K199, E157-E164). Sayılar test beklentisi, uygulama sözleşmesi değil.
   fx: {
-    ops: ['bloomFx', 'izFx', 'rgbKaydirFx', 'filmGrenFx'], // K194: kütüphane kart sayısı = 4
-    // Uç parametreler (K188/K189): siyah korumanın en zorlandığı ayarlar, mix = 1
-    extreme: {
-      bloomFx: { strength: 3, radius: 1, threshold: 0 },
-      izFx: { damp: 0.98 },
-      rgbKaydirFx: { amount: 0.05, angle: 45 },
-      filmGrenFx: { intensity: 1 },
-    },
+    lowIsStrong: ['threshold'], // uç parametre: bu anahtarlar alt sınırda, diğerleri üst sınırda (ADR-0031: fx listesi manifestten okunur)
     smallBright: { form: 'rect', x: 0, y: 0, width: 0.12, height: 0.12, color: '#ffffff' }, // K189/K197: tek küçük parlak nesne
     bloomStrong: { strength: 3, radius: 1, threshold: 0 }, // K197: belirgin eklenen ışık
     addedLightMin: 1.05, // K197: Bloom açıkken toplam çıktı ışığı (sRGB) / kapalı ≥ bu oran

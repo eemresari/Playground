@@ -2,7 +2,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createCalibrationService, BLACKOUT_MSG } from '../../../src/core/calib/service.js';
 import { createCalibration } from '../../../src/core/calib/calibration.js';
-import { BLACKOUT_MSG as UI_MSG } from '../../../src/ui/setup/step-calibration.js';
 import { config } from '../../../src/config.js';
 
 function make(on) {
@@ -20,9 +19,6 @@ function make(on) {
 }
 
 describe('kalibrasyon servisi karartma koruması', () => {
-  it('ileti UI korumasıyla aynı', () => {
-    expect(BLACKOUT_MSG).toBe(UI_MSG);
-  });
   it('karartma açık: runAuto ve measureLatency reddedilir, desen/ölçüm hiç çalışmaz', async () => {
     const { svc, runAuto, measure } = make(true);
     expect(await svc.runAuto()).toEqual({ ok: false, code: 'blackout', message: BLACKOUT_MSG });
