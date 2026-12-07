@@ -48,3 +48,4 @@ Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
 | [0029](0029-duzenle-gorunumu-ve-operator-edit.md) | Düzenle görünümü ve operatör `edit` beyanı (etkileşimli çalışma alanı) | Kabul | 2026-12-03 |
 | [0030](0030-cikti-efekti-fx-turu.md) | Çıktı efekti (`fx`) türü: program çıktısı üstünde sıralı son işlem zinciri | Kabul | 2026-12-03 |
 | [0031](0031-test-butcesi.md) | Test bütçesi (test diyeti) | Kabul | 2026-12-07 |
+| [0032](0032-calisma-alani-v2.md) | Çalışma alanı v2 (arayüz yeniden düzeni) | Önerildi | 2026-12-08 |
