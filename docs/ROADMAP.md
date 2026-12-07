@@ -7,8 +7,7 @@ kullanıcı onayıyla checkbox işaretlenir, ölçümler "Notlar" altına yazıl
 var mı bakılır. Uygun olan uygulama içinde denenir, geçerse kütüphane kataloğuna ve (efekt/operatör içeriyorsa)
 uygulamanın efekt kütüphanesine eklenir. `architect` her faz planında "kütüphane adayları" bölümü yazar.
 
-> **Devam noktası (2026-12-03):** F9b tamam (F9b-4b kaynak seçici main'de). Sıradaki: "Sonra" listesinin (F10 kütüphane genişletme vb.) ADR-0026
-> ölçütüyle yeniden önceliklendirilmesi ve kullanıcı kontrolleri (K176–K179). Token disiplini ADR-0025. Başlatmak için: `/clear` → `/faz`.
+> **Devam noktası (2026-12-08):** F11 ve F12a tamam (main'de). Sıradaki: **F12b** iskelet (`/faz F12b`). Plan: `docs/phases/F11-13-plan.md`, maket ve token'lar: `docs/design/kaynak/ekranlar/calisma-alani-v2.html`, karar: ADR-0032. Emre F11–F13 için kararları Claude'a bıraktı; faz kapılarında yine dur.
 
 ---
 
@@ -285,7 +284,7 @@ Plan: `docs/phases/F11-13-plan.md`. F10a2, F10b (fx kısmı) ve F10c bu plana ka
 paketleri) ve F10b `uretkenDoku` "Sonra"ya indi.
 
 - [x] **F11 Test diyeti (ADR-0031):** birim ≈ 500, e2e Chromium ≤ 45, Electron yalnız kendi dizini (≤ 12); yapı ve operatör testleri tek parametrik dosyada.
-- [ ] **F12a Çalışma alanı v2 tasarımı (ADR-0032):** statik maket, Emre görür.
+- [x] **F12a Çalışma alanı v2 tasarımı (ADR-0032 Kabul):** statik maket `docs/design/kaynak/ekranlar/calisma-alani-v2.html`, Emre onayladı (2026-12-08). F12b/F12c bu maketi ve maketin `:root` token bloğunu esas alır.
 - [ ] **F12b İskelet:** ikon şeridi, katlanır paneller, sahne modu (`Tab`), önizleme araç çubuğu, projektör çipi, yoğunluk.
 - [ ] **F12c Inspector grupları, Kütüphane v2 (ızgara + kategori + önizleme görseli), komut paleti (`⌘K`), çekmeceler.**
 - [ ] **F13a Stilize + renk (ADR-0033):** ASCII, dither, halftone, piksel, posterize, Sobel, Kuwahara, tarama, renk ayarı, gradyan haritası, LUT, termal, vinyet.

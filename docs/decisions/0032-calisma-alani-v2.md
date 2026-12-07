@@ -1,6 +1,6 @@
 # 0032: Çalışma alanı v2 (arayüz yeniden düzeni)
 
-- **Durum:** Önerildi (F12a maketi Emre'ye gösterilir; onayla Kabul)
+- **Durum:** Kabul (Emre maketi onayladı, 2026-12-08)
 - **Tarih:** 2026-12-08
 - **İlgili:** ADR-0011 (tasarımı kullanıcı seçer), ADR-0015 (arayüz yığını), ADR-0029 (Düzenle görünümü), ADR-0030 (fx)
 
@@ -19,7 +19,8 @@ rahat çalışılabilir" bir çalışma alanı istedi ve tasarım kararını Cla
    Sahne ve Kütüphane yan yana açılabilir. Ortada büyük önizleme, görünüm/ayna/kaynak seçici altta yüzen ince araç
    çubuğunda. Sağda tam boy Inspector, katlanır grup başlıkları (manifestteki `group`). Projektör kartı üst çubukta
    durum çipine iner. Alt sinyal şeridi katlanır (32/96 px).
-3. **Sahne modu** (`Tab`): tüm paneller gizlenir, yalnız önizleme ve üst çip kalır.
+3. **Sahne modu** (`Tab`): tüm paneller gizlenir, yalnız önizleme ve üst çip kalır. `Tab` yalnız odak metin
+   alanında değilken sahne moduna geçer; panel içinde normal odak gezintisi sürer (Emre onayı 2026-12-08).
 4. **Komut paleti** (`⌘K`/`Ctrl+K`) ve **kısayol kartı** (`?`). Ayarlar ve Kurulum modal yerine sağdan çekmece.
 5. **Kütüphane v2:** arama + kategori çipleri + önizleme görselli kart ızgarası. Manifeste isteğe bağlı `category`
    alanı (`validate.js`, `operators/README.md`). Görseller `scripts/thumbs.mjs` ile headless render edilir (elle).
