@@ -21,9 +21,11 @@ import { stripChips, chipValue, chipsSignature } from '../outliner-model.js';
  * @param {{ outputs(id: string): Readonly<Record<string, number>> | null }} deps.signals
  * @param {object} deps.config
  * @param {{ tick(fn: Function): (() => void) | void }} [deps.ui]
+ * @param {{ isStripOpen(): boolean, toggleStrip(): unknown, subscribe(fn: Function): () => void }} [deps.workspace]
+ *   F12b: aç/kat durumu workspace'te (kalıcı); yoksa yerel durum (açık). Yükseklik app.js'te grup boyutuna çevrilir.
  * @returns {{ element: HTMLElement, dispose(): void, onShow(): void }}
  */
-export function createSignalsPanel({ store, registry, selection, signals, config, ui }) {
+export function createSignalsPanel({ store, registry, selection, signals, config, ui, workspace }) {
   const C = config.ui;
   const reg = typeof registry?.entry === 'function' ? registry : store.registry;
   const disposers = [];
@@ -36,7 +38,30 @@ export function createSignalsPanel({ store, registry, selection, signals, config
   const title = el('strong', { className: 'signal-strip-title' }, 'Sinyaller');
   const list = el('div', { className: 'signal-strip', role: 'list', 'aria-label': 'Sinyaller' });
   const empty = el('span', { className: 'signal-strip-empty', hidden: true }, 'Sahnede sinyal yok. Kütüphane’den Ses ya da LFO ekle.');
-  const element = el('section', { className: 'panel signal-strip-panel' }, title, list, empty);
+  // Aç/kat düğmesi (F12b T5): aria-expanded workspace durumunu yansıtır; çipler iki durumda da tıklanabilir.
+  let localOpen = true;
+  const stripOpen = () => (workspace ? workspace.isStripOpen() : localOpen);
+  const toggle = el('button', {
+    type: 'button',
+    className: 'signal-strip-toggle',
+    'aria-label': 'Sinyal şeridi',
+    'aria-expanded': 'true',
+    onclick: () => {
+      if (workspace) workspace.toggleStrip();
+      else {
+        localOpen = !localOpen;
+        syncOpen();
+      }
+    },
+  }, el('span', { className: 'signal-strip-caret', 'aria-hidden': 'true' }));
+  const element = el('section', { className: 'panel signal-strip-panel' }, toggle, title, list, empty);
+  function syncOpen() {
+    const open = stripOpen();
+    toggle.setAttribute('aria-expanded', String(open));
+    element.dataset.open = String(open);
+  }
+  syncOpen();
+  if (workspace) disposers.push(workspace.subscribe(syncOpen));
 
   function colorStyle(node, token) {
     if (token) node.style.setProperty('--signal', `var(--${token})`);

@@ -1,13 +1,15 @@
 // app.js: uygulama çerçevesi (F6 T2). Tasarım: Sahne görünümü A · Üç panel + Önizleme 1 (docs/design/README.md).
-// Üst çubuk (Playground · proje adı · kirli "•"; Projektör ve Ses durum ışıkları; kısa durum iletisi), dock kökü
-// (dockview-core 8.11.0, ADR-0015), panellerin kaydı, tek UI saati (`ui.tick`, config.ui.liveHz) ve seçim.
+// Üst çubuk (Playground · proje adı · kirli "•"; Projektör çipi (açılır kart, F12b T6) ve Ses ışığı; kısa durum iletisi), solda 48 px rail
+// (dockview dışı; F12b T3, ADR-0032: Sahne/Kütüphane/Vision bölümlerini açar-katlar, Kurulum/Ayarlar diyalog açar),
+// dock kökü (dockview-core 8.11.0, ADR-0015), panellerin kaydı, tek UI saati (`ui.tick`, config.ui.liveHz) ve seçim.
 // Kapsam dışı (F6-plan): görünüm segmenti, Tetikle/Karart, Kamera/Maske/Kumanda ışıkları, açılır (popout) paneller.
 //
 // Paneller arası sözleşme (F6-plan §1): her panel fabrikası
 //   createXPanel({ store, registry, selection, signals, commands, config, platform, ui, ... }) → { element, dispose(), onShow?() }
 // `ui`: { tick(fn) → bırak } (canlı güncellemeler panelin kendi requestAnimationFrame'i yerine buradan).
 // T2 ekleri (yalnız kendi panelleri okur): canvas, render ({ frames }), projector (window.studio.projector yüzü).
-// Viewport (`onizleme`) ve projektör kartı (`projektor`) burada kurulur; diğerleri `panels` ile verilir (main.js).
+// Viewport (`onizleme`) burada kurulur; diğerleri `panels` ile verilir (main.js). Projektör kartı artık dock paneli değil:
+// `projectorCard` (dock dışı örnek; elemanı üst çubuk çipinin açılır kartında durur).
 //
 // Config (T6 src/config.js'e taşır): config.ui.layout (layout.js), config.ui.liveHz, config.ui.statsWindow,
 // config.ui.statusMs, config.ui.appTitle, config.ui.titleSeparator, config.ui.viewport.statsMs.
@@ -19,8 +21,9 @@ import {
   wrapLayout,
 } from './layout.js';
 import { createViewportPanel } from './panels/viewport.js';
-import { createProjectorPanel } from './panels/projector.js';
+import { createProjectorChip, createProjectorPanel } from './panels/projector.js';
 import { createSettingsDialog } from './settings-dialog.js';
+import { createWorkspaceModel } from './workspace-model.js';
 
 // dockview-core 8.11.0'da CSS yalnız UMD girişinde (JS ile <style> enjekte eder; T0 spike A). UMD, ESM içe
 // aktarımında adları ya kökte ya `default` altında verir.
@@ -138,7 +141,7 @@ const AUDIO_TEXT = { off: 'kapalı', starting: 'başlıyor', running: 'çalış�
  * @param {{ element: HTMLElement, setView: Function, tick: Function, stats: Function }} [o.overlay] F8b1: 2B overlay (viewport `deps.overlay.element`)
  * @param {() => object} [o.visionStats] F8b1: vision.stats() (Vision paneli alt metni; salt okunur)
  * @param {{ element: HTMLDialogElement, open(opener?: HTMLElement|null): void, close(): void, isOpen(): boolean, dispose(): void }} [o.setupWizard]
- *   F8b2: kurulum sihirbazı (ui/setup/wizard.js; main.js kurar). Üst çubukta "Kurulum" düğmesi açar; `deps.setupWizard` olarak paneller de görür.
+ *   F8b2: kurulum sihirbazı (ui/setup/wizard.js; main.js kurar). Rail'deki "Kurulum" düğmesi açar; `deps.setupWizard` olarak paneller de görür.
  */
 export function mountApp({
   root,
@@ -174,36 +177,69 @@ export function mountApp({
   const statusMsg = el('span', { className: 'app-message', role: 'status', 'aria-live': 'polite' });
   const light = (name) => {
     const led = el('i', { className: 'st-led off', 'aria-hidden': 'true' });
-    const node = el('span', { className: 'st-status', dataset: { light: name } }, led, name === 'projektor' ? 'Projektör' : 'Ses');
+    const node = el('span', { className: 'st-status', dataset: { light: name } }, led, 'Ses');
     return { node, led };
   };
-  const projLight = light('projektor');
+  const projChip = createProjectorChip({ projector: getProjector, blackout });
+  disposers.push(() => projChip.dispose());
   const audioLightEl = light('ses');
   // Ayarlar (F8b1 T22): Görünüm › Vision paneli düzeni; yalnız Vision modeli verilmişse
   const settingsDialog = visionModel ? createSettingsDialog({ visionModel, config }) : null;
-  const settingsBtn = settingsDialog
-    ? el('button', { type: 'button', className: 'btn app-settings', textContent: 'Ayarlar', 'aria-haspopup': 'dialog', onclick: () => settingsDialog.open(settingsBtn) })
-    : null;
-  // Kurulum (F8b2 T25a): sihirbazı açar; kendiliğinden açılmaz
-  const setupBtn = setupWizard
-    ? el('button', { type: 'button', className: 'btn app-setup', textContent: 'Kurulum', 'aria-haspopup': 'dialog', onclick: () => setupWizard.open(setupBtn) })
-    : null;
   const bar = el(
     'header',
     { className: 'app-bar' },
     el('div', { className: 'app-brand' }, el('span', { className: 'app-title', textContent: ui.appTitle }), versionTag(), projectName, dirtyMark),
     el('div', { className: 'app-spacer', style: 'flex:1 1 0' }),
     statusMsg,
-    setupBtn,
-    settingsBtn,
-    el('div', { className: 'app-lights', role: 'group', 'aria-label': 'Durum' }, projLight.node, audioLightEl.node),
+    projChip.element,
+    el('div', { className: 'app-lights', role: 'group', 'aria-label': 'Durum' }, audioLightEl.node),
   );
+  // Rail (F12b T3): çalışma alanı modeli (açık bölümler, şerit; kullanıcı ayarı `playground.workspace`) + düğmeler.
+  const workspace = createWorkspaceModel(L, platform?.settings ?? null, visionModel ? null : ['scene', 'library']);
+  const railButton = (name, icon, props = {}) =>
+    el('button', { type: 'button', className: 'rail-btn', title: name, 'aria-label': name, dataset: { tip: name }, ...props }, railIcon(icon));
+  const sectionBtns = new Map();
+  const sectionDefs = [['scene', 'Sahne', 'scene'], ['library', 'Kütüphane', 'lib'], ...(visionModel ? [['vision', 'Vision', 'vision']] : [])];
+  for (const [id, name, icon] of sectionDefs) {
+    sectionBtns.set(id, railButton(name, icon, { 'aria-pressed': 'false', dataset: { tip: name, rail: id }, onclick: () => workspace.toggle(id) }));
+  }
+  // Mevcut sınıflar (`btn app-setup` / `btn app-settings`) korunur: e2e ve odak dönüşü bunlara dayanır.
+  const setupBtn = setupWizard
+    ? railButton('Kurulum', 'setup', { className: 'btn rail-btn app-setup', 'aria-haspopup': 'dialog', onclick: () => setupWizard.open(setupBtn) })
+    : null;
+  const settingsBtn = settingsDialog
+    ? railButton('Ayarlar', 'set', { className: 'btn rail-btn app-settings', 'aria-haspopup': 'dialog', onclick: () => settingsDialog.open(settingsBtn) })
+    : null;
+  const rail = el(
+    'nav',
+    { className: 'rail', 'aria-label': 'Paneller' },
+    el('div', { className: 'rail-group' }, ...sectionBtns.values(), setupBtn),
+    el('div', { className: 'rail-group' }, settingsBtn),
+  );
+  rail.style.width = `${L.railWidth}px`;
+  const syncRail = () => {
+    for (const [id, btn] of sectionBtns) btn.setAttribute('aria-pressed', String(workspace.isOpen(id)));
+  };
+  disposers.push(workspace.subscribe(syncRail));
+  syncRail();
+
+  // Sahne modu (F12b T7, ADR-0032 §3): paneller/rail/üst çubuk gizlenir, önizleme tüm alanı alır. İpucu önizleme kutusunda durur.
+  const sceneHint = el('div', { className: 'scene-hint', role: 'status', hidden: true, textContent: 'Tab: çık' });
+  let scenePre = null; // mod girişinde saklanan kutular (PIN_KEYS); null = mod uygulanmamış
+  const captureScenePre = () => {
+    if (!workspace.sceneMode || scenePre) return;
+    flushSave(); // bekleyen gecikmeli düzen kaydı (mod kaydı askıya alır): gruplar gizlenmeden, bir kez hemen yazılır
+    scenePre = currentPins(); // girişte, gruplar gizlenmeden önce
+  };
+  disposers.push(workspace.subscribe(captureScenePre));
+
   // Düzen için en az satır içi stil: dock kalan yüksekliği doldurur (dockview kapsayıcısının boyutu olmalı).
-  const dockHost = el('div', { className: 'app-dock', style: 'position:relative;flex:1 1 auto;min-height:0' });
+  const dockHost = el('div', { className: 'app-dock', style: 'position:relative;flex:1 1 auto;min-height:0;min-width:0' });
+  const main = el('div', { className: 'app-main', style: 'display:flex;flex:1 1 auto;min-height:0;min-width:0' }, rail, dockHost);
   root.classList.add('app');
   root.style.display = 'flex';
   root.style.flexDirection = 'column';
-  root.replaceChildren(...[bar, dockHost, settingsDialog?.element, setupWizard?.element].filter(Boolean));
+  root.replaceChildren(...[bar, main, settingsDialog?.element, setupWizard?.element].filter(Boolean));
   if (settingsDialog) disposers.push(() => settingsDialog.dispose());
   if (setupWizard) disposers.push(() => setupWizard.dispose());
 
@@ -231,10 +267,7 @@ export function mountApp({
     l.node.dataset.state = cls;
   }
   function syncLights() {
-    const p = getProjector();
-    if (p?.connected) setLight(projLight, 'ok', 'Projektör: bağlı');
-    else if (p?.message) setLight(projLight, 'warn', `Projektör: ${p.message}`);
-    else setLight(projLight, 'off', 'Projektör: kapalı');
+    projChip.sync();
     const s = audio?.status ?? 'off';
     setLight(audioLightEl, audioLight(s), `Ses: ${AUDIO_TEXT[s] ?? s}`);
   }
@@ -271,7 +304,17 @@ export function mountApp({
     overlay,
     visionStats,
     setupWizard,
+    workspace,
   });
+  // Projektör kartı içeriği (F12b T3): dock'ta değil; durum/karartma abonelikleri çalışsın diye kurulur, T6 elemanını çipin kartına bağlar.
+  let projectorCard = null;
+  try {
+    projectorCard = createProjectorPanel(deps);
+    projChip.setCard(projectorCard.element);
+    disposers.push(() => projectorCard?.dispose());
+  } catch (err) {
+    console.error('[studio] projektör kartı kurulamadı:', err);
+  }
   // KARARTMA rozeti (F9 T37, K61): önizleme paneline eklenir; önizleme içeriği karartılmaz. Stil T38'de.
   const blackoutBadges = new Set();
   const syncBadge = (b, on) => {
@@ -286,7 +329,6 @@ export function mountApp({
   const instances = new Map();
   const factories = {
     onizleme: panels.onizleme ?? createViewportPanel, // F9b-1: main.js `dropRouter`'ı sarar
-    projektor: createProjectorPanel,
     sahne: panels.sahne,
     sinyaller: panels.sinyaller,
     inspector: panels.inspector,
@@ -315,6 +357,10 @@ export function mountApp({
           badge.dataset.owner = id;
           host.style.position ||= 'relative';
           host.append(badge);
+        }
+        if (name === 'onizleme') {
+          host.style.position ||= 'relative';
+          host.append(sceneHint);
         }
       } catch (err) {
         console.error(`[studio] panel kurulamadı: ${name}`, err);
@@ -407,18 +453,99 @@ export function mountApp({
     }
   }
 
+  /** Her grupta tek panel var, paneller kendi başlığını taşır: dockview sekme şeridi gizlenir (T1 spike: IHeader.hidden). */
+  function hideHeaders() {
+    for (const g of dock.groups) if (g.header && !g.header.hidden) g.header.hidden = true;
+  }
+  /** Sol grup (`sahne`): genişlik = açık bölümlerin toplamı; hiçbiri açık değilse (ya da sahne modunda) gizli. */
+  function syncLeft() {
+    const g = dock.getPanel('sahne')?.group;
+    if (!g) return;
+    const w = workspace.leftWidth();
+    const keep = withStrip(currentPins()); // dockview boşluğu komşulara oranlı dağıtır: sağ sütun ve şerit önceki kutusuna geri sabitlenir
+    g.api.setVisible(w > 0);
+    pinBoxes(w > 0 ? { ...keep, 'sahne.width': w } : { ...keep, 'sahne.width': 0 });
+  }
+
+  /** Şerit (`sinyaller`) en küçük yüksekliği kapalı boyuta indirilir (dockview varsayılanı 100 px); yükseklik workspace'ten okunur. */
+  function stripConstraints() {
+    pinGroup('sinyaller.height')?.api.setConstraints({ minimumHeight: L.stripClosed });
+  }
+  /** Sabitlenecek kutular: mevcut boyutlar, şerit yüksekliği workspace'ten (sahne modunda 0 → dokunulmaz). */
+  function withStrip(pins) {
+    const h = workspace.stripHeight();
+    return h > 0 ? { ...pins, 'sinyaller.height': h } : pins;
+  }
+  function syncStrip() {
+    stripConstraints();
+    pinBoxes(withStrip(currentPins()));
+  }
+
+  /**
+   * Sahne modu uygulaması: `sahne`, `inspector`, `sinyaller` grupları gizlenir (içerik de: gizli grubun 1 px taşması görünmesin);
+   * çıkışta ÖNCE hepsi görünür kılınır, SONRA kutular sabitlenir (gizli grupta pinBoxes `shares` önbelleğini bozmasın).
+   */
+  const SCENE_GROUPS = ['sahne', 'inspector', 'sinyaller'];
+  let hintTimer = 0;
+  let sceneApplied = false;
+  function syncSceneMode() {
+    const on = workspace.sceneMode;
+    if (on === sceneApplied) return;
+    sceneApplied = on;
+    rail.style.display = on ? 'none' : '';
+    // Üst çubukta çip, boşluk ve durum iletisi (uyarı/hata) kalır; marka ve ışıklar gizlenir
+    for (const child of bar.children) {
+      const keep = child.contains(projChip.element) || child === statusMsg || child.classList.contains('app-spacer');
+      child.style.display = on && !keep ? 'none' : '';
+    }
+    clearTimeout(hintTimer);
+    sceneHint.hidden = !on;
+    delete sceneHint.dataset.fade;
+    const groups = SCENE_GROUPS.map((id) => dock.getPanel(id)?.group).filter(Boolean);
+    if (on) {
+      root.dataset.sceneMode = '1';
+      for (const g of groups) {
+        g.api.setVisible(false);
+        g.element.style.display = 'none';
+      }
+      hintTimer = setTimeout(() => (sceneHint.dataset.fade = '1'), L.sceneHintMs);
+    } else {
+      delete root.dataset.sceneMode;
+      for (const g of groups) g.element.style.display = '';
+      for (const g of groups) g.api.setVisible(g.panels?.some((p) => p.id === 'sahne') ? workspace.leftWidth() > 0 : true);
+      const pre = scenePre;
+      scenePre = null;
+      stripConstraints();
+      pinBoxes(withStrip(pre ?? {}));
+    }
+  }
+  // Tek abone, sabit sıra: önce sahne modu (görünürlük), sonra sol grup ve şerit sabitleme. Modda grupları sabitlemeyi atla.
+  disposers.push(
+    workspace.subscribe(() => {
+      syncSceneMode();
+      if (workspace.sceneMode) return;
+      syncLeft();
+      syncStrip();
+    }),
+  );
+  disposers.push(() => clearTimeout(hintTimer));
+
   function applyDefault() {
     const plan = defaultLayoutPlan(L);
     for (const p of plan.panels) dock.addPanel(p);
-    pinBoxes(defaultPins(L));
+    hideHeaders();
+    stripConstraints();
+    pinBoxes(withStrip({ ...defaultPins(L), 'sahne.width': workspace.leftWidth() || defaultPins(L)['sahne.width'] }));
     dock.getPanel('onizleme')?.api.setActive();
+    syncLeft();
   }
 
   const missingCore = () => CORE_PANELS.filter((id) => !dock.getPanel(id));
-  const persistLayout = () => saveLayout(platform?.settings, L, dock.toJSON(), currentPins());
+  const persistLayout = (force = false) => (force === true || !workspace.sceneMode) && saveLayout(platform?.settings, L, dock.toJSON(), currentPins());
 
   let restoring = false;
   function resetLayout({ persist = true } = {}) {
+    workspace.exitSceneMode(); // sıfırlanan düzen sahne modunda kalmasın
     restoring = true;
     try {
       dock.clear();
@@ -467,28 +594,45 @@ export function mountApp({
       try {
         dock.fromJSON(layout.dock);
         if (missingCore().length) warn = `kayıtlı panel düzeni eksik (${missingCore().join(', ')})`;
-        else pinBoxes(sanitizePins(layout.pins));
+        else {
+          stripConstraints();
+          pinBoxes(withStrip(sanitizePins(layout.pins) ?? {}));
+        }
       } catch (err) {
         warn = `kayıtlı panel düzeni açılamadı (${err?.message ?? err})`;
       } finally {
         restoring = false;
       }
       if (warn) resetLayout({ persist: false });
+      else {
+        hideHeaders();
+        syncLeft();
+      }
     } else resetLayout({ persist: false });
     if (warn) console.warn(`[studio] ${warn}; varsayılan düzen kullanıldı.`);
   }
 
   // Kalıcılık: düzen değişince gecikmeli yazılır. Çekirdek panel herhangi bir yoldan kaybolursa düzen sıfırlanır.
   let saveTimer = 0;
+  /** Bekleyen gecikmeli kaydı hemen yazar (sahne modu girişi). */
+  function flushSave() {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+    persistLayout(true);
+  }
   const layoutSub = dock.onDidLayoutChange(() => {
-    if (restoring) return;
+    if (restoring || workspace.sceneMode) return; // sahne modunda kayıt askıda
     if (missingCore().length) {
       console.warn(`[studio] çekirdek panel kapatılamaz (${missingCore().join(', ')}); düzen sıfırlandı.`);
       queueMicrotask(() => resetLayout());
       return;
     }
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(persistLayout, L.saveDelayMs);
+    saveTimer = setTimeout(() => {
+      saveTimer = 0;
+      persistLayout();
+    }, L.saveDelayMs);
   });
   disposers.push(() => {
     layoutSub.dispose();
@@ -513,6 +657,10 @@ export function mountApp({
     get dirty() {
       return dirty;
     },
+    /** Çalışma alanı modeli (rail bölümleri, şerit, sahne modu; ui/workspace-model.js). */
+    workspace,
+    /** Projektör kartı içeriği (dock dışı; T6 çipin kartına bağlar) ya da null. */
+    projectorCard,
     /** "Düzeni sıfırla": varsayılan düzen kurulur ve kaydedilir. */
     resetLayout: () => resetLayout(),
     /** Geçerli düzen (kalıcı kayıt zarfı biçiminde). */
@@ -534,4 +682,33 @@ function versionTag() {
   if (!v) return null;
   const short = `v${v.version}${v.rev ? ` · ${v.rev}` : ''}`;
   return el('span', { className: 'app-version', textContent: short, title: `Sürüm ${v.version}${v.rev ? ` (${v.rev})` : ''}, derleme ${v.at}`, dataset: { version: v.version } });
+}
+
+const RAIL_ICONS = {
+  scene: ['M12 3 3 8l9 5 9-5-9-5Z', 'm3 13 9 5 9-5'],
+  lib: ['M5.5 4h5a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 10.5 12h-5A1.5 1.5 0 0 1 4 10.5v-5A1.5 1.5 0 0 1 5.5 4Z', 'M13.5 4h5A1.5 1.5 0 0 1 20 5.5v5a1.5 1.5 0 0 1-1.5 1.5h-5a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 13.5 4Z',
+    'M5.5 13h5a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 4 19.5v-5A1.5 1.5 0 0 1 5.5 13Z', 'M13.5 13h5a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5h-5a1.5 1.5 0 0 1-1.5-1.5v-5a1.5 1.5 0 0 1 1.5-1.5Z'],
+  vision: ['M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z', 'M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z'],
+  setup: ['M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z', 'M8 20h8M12 16v4'],
+  set: ['M4 7h9M17 7h3M4 17h3M11 17h9', 'M17 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z', 'M11 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z'],
+};
+
+/** Rail düğmesi ikonu (24×24 çizgi, `currentColor`; maket `#i-*` simgeleri). Görsel cila T8. */
+function railIcon(name) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'ic');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.6');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of RAIL_ICONS[name] ?? []) {
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
 }

@@ -7,6 +7,10 @@
 //   sıfırlar (F8b2; değiştiricisiz, odak yalnız gövde/canvas: odaktaki düğmeyi Space tıklatır, Cmd+R yenileme geçer).
 // `B` karartma (F9 T36; tuş config.safety.blackout.shortcutKey): değiştiricisiz, tekrarsız; odak/diyalog kısıtı YOK (düğme, kaydırıcı,
 // canvas odağında ve açık diyalogda da çalışır), yalnız metin alanında yazım sürer. Projektör penceresi aynı eşlemeyi kullanır (projector.js).
+// `Tab` sahne modu (F12b T7, ADR-0032 §3): GİRİŞ yalnız odak gövde/canvas'tayken (açılışta gövde odağında ilk Tab moda girer;
+// düğme, bağlantı, kontrol odaktayken normal odak gezintisi sürer, rail düğmeleri Tab ile gezilir). ÇIKIŞ (mod açıkken) odak
+// metin alanı/select/contenteditable değilse her yerden (ör. araç çubuğu düğmesi odaktayken de). İkisi de açık diyalog yokken,
+// değiştiricisiz ve tekrarsız.
 // Electron'da menü hızlandırıcıları MENU_SHORTCUTS'u çağırır; sayfa onları bağlamaz (çift tetiklenme olmasın). Delete,
 // F2 ve Esc menüye bağlanmaz (Delete metin alanını çalardı; F6-plan T6): her iki platformda sayfa dinler.
 // Odak düzenlenebilir alandaysa EDIT_SHORTCUTS çalışmaz (metin alanının kendi geri alı/silmesi kalır). Bir panel olayı
@@ -25,7 +29,7 @@ export const PREVIEW_SHORTCUTS = Object.freeze([...VIEW_SHORTCUTS, 'toggleMirror
 export const ACTION_SHORTCUTS = Object.freeze(['triggerSelection', 'resetSelection']);
 
 /** Odak düzenlenebilir alandayken atlanan kısayollar (graph, seçim ve önizleme eylemleri). */
-export const EDIT_SHORTCUTS = Object.freeze(['undo', 'redo', 'deleteSelection', 'renameSelection', 'clearSelection', ...ACTION_SHORTCUTS, ...PREVIEW_SHORTCUTS, 'toggleBlackout']);
+export const EDIT_SHORTCUTS = Object.freeze(['undo', 'redo', 'deleteSelection', 'renameSelection', 'clearSelection', ...ACTION_SHORTCUTS, ...PREVIEW_SHORTCUTS, 'toggleBlackout', 'toggleSceneMode']);
 
 /** Electron'da menü hızlandırıcısı olan kısayollar (electron/main.js Dosya/Düzen menüleri). */
 export const MENU_SHORTCUTS = Object.freeze(['undo', 'redo', 'newProject', 'openProject', 'saveProject', 'saveProjectAs']);
@@ -41,6 +45,9 @@ const DELETE_SCOPE_TAGS = ['BODY', 'HTML', 'CANVAS'];
 
 /** Seçim kısayollarının diyalog açıkken çalışmadığı ad kümesi. */
 const SELECTION_SHORTCUTS = ['deleteSelection', 'renameSelection', 'clearSelection', ...ACTION_SHORTCUTS, ...PREVIEW_SHORTCUTS];
+
+/** Yalnız gövde/canvas odağında çalışan, açık diyalogda çalışmayan, tekrarlanmayan kısayollar. */
+const FOCUS_FREE_SHORTCUTS = ['toggleSceneMode'];
 
 const NON_TEXT_INPUTS = ['button', 'checkbox', 'radio', 'range', 'color', 'file', 'submit', 'reset', 'image'];
 
@@ -70,7 +77,7 @@ export function isBlackoutKey(e) {
  * @param {{ key?: string, code?: string, metaKey?: boolean, ctrlKey?: boolean, shiftKey?: boolean, altKey?: boolean }} e
  * @param {{ isMac: boolean }} opts
  * @returns {'undo'|'redo'|'newProject'|'saveProject'|'saveProjectAs'|'openProject'|'deleteSelection'|
- *   'renameSelection'|'clearSelection'|'triggerSelection'|'resetSelection'|'viewSimulation'|'viewMask'|'viewAlign'|'viewOutput'|'viewEdit'|'toggleMirror'|'toggleLayer1'..'toggleLayer7'|'toggleBlackout'|null}
+ *   'renameSelection'|'clearSelection'|'toggleSceneMode'|'triggerSelection'|'resetSelection'|'viewSimulation'|'viewMask'|'viewAlign'|'viewOutput'|'viewEdit'|'toggleMirror'|'toggleLayer1'..'toggleLayer7'|'toggleBlackout'|null}
  */
 export function shortcutFor(e, { isMac }) {
   if (e.altKey) return null;
@@ -81,7 +88,7 @@ export function shortcutFor(e, { isMac }) {
       if (e.shiftKey) return d >= 1 && d <= LAYER_SHORTCUTS.length ? LAYER_SHORTCUTS[d - 1] : null;
       return d >= 1 && d <= VIEW_SHORTCUTS.length ? VIEW_SHORTCUTS[d - 1] : null;
     }
-    if (e.shiftKey) return null;
+    if (e.shiftKey) return null; // Shift+Tab: geriye odak gezintisi
     if (letterOf(e) === config.safety.blackout.shortcutKey) return 'toggleBlackout';
     if (letterOf(e) === 'm') return 'toggleMirror';
     if (letterOf(e) === 'r') return 'resetSelection';
@@ -89,6 +96,7 @@ export function shortcutFor(e, { isMac }) {
     if (e.key === 'Delete' || e.key === 'Backspace') return 'deleteSelection';
     if (e.key === 'F2') return 'renameSelection';
     if (e.key === 'Escape') return 'clearSelection';
+    if (e.key === 'Tab') return 'toggleSceneMode';
     return null;
   }
   const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
@@ -117,7 +125,7 @@ export function inDeleteScope(el) {
 
 /** Açık diyalog var mı: açık <dialog> ya da role=dialog taşıyan dialog dışı öğe. */
 export function hasOpenDialog(doc = globalThis.document) {
-  return Boolean(doc?.querySelector?.('dialog[open], [role="dialog"]:not(dialog)')); // kapalı <dialog> DOM'da kalır, sayılmaz
+  return Boolean(doc?.querySelector?.('dialog[open], [role="dialog"]:not(dialog):not([hidden])')); // kapalı <dialog> ve gizli kart (projektör çipi) sayılmaz
 }
 
 /** Mac mi (Cmd mi Ctrl mi). */
@@ -129,7 +137,7 @@ export function detectMac(nav = globalThis.navigator) {
 /**
  * Kısayolları pencereye bağlar.
  * @param {{ target: EventTarget, commands: Record<string, () => unknown>, isMac?: boolean, skip?: readonly string[],
- *   activeElement?: () => Element | null, dialogOpen?: () => boolean }} o  `skip`: bu sayfada bağlanmayacak adlar
+ *   activeElement?: () => Element | null, dialogOpen?: () => boolean, sceneMode?: () => boolean }} o  `sceneMode`: sahne modu açık mı (Tab çıkışı)  `skip`: bu sayfada bağlanmayacak adlar
  *   (Electron: MENU_SHORTCUTS)
  * @returns {() => void} bağı kaldırır
  */
@@ -140,6 +148,7 @@ export function bindShortcuts({
   skip = [],
   activeElement = () => globalThis.document?.activeElement,
   dialogOpen = () => hasOpenDialog(),
+  sceneMode = () => false,
 }) {
   const onKey = (e) => {
     if (e.defaultPrevented || e.isComposing) return;
@@ -147,6 +156,8 @@ export function bindShortcuts({
     if (!name || skip.includes(name)) return;
     if (EDIT_SHORTCUTS.includes(name) && isEditable(activeElement())) return;
     if (SELECTION_SHORTCUTS.includes(name) && dialogOpen()) return;
+    // Tab: giriş yalnız gövde/canvas odağında (aksi halde normal gezinti); çıkış düzenlenebilir alan dışında her yerden
+    if (FOCUS_FREE_SHORTCUTS.includes(name) && (e.repeat || dialogOpen() || (!sceneMode() && !inDeleteScope(activeElement())))) return;
     if ((name === 'deleteSelection' || ACTION_SHORTCUTS.includes(name)) && !inDeleteScope(activeElement())) return;
     const fn = commands[name];
     if (typeof fn !== 'function') return;

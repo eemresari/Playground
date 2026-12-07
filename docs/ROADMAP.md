@@ -7,7 +7,7 @@ kullanıcı onayıyla checkbox işaretlenir, ölçümler "Notlar" altına yazıl
 var mı bakılır. Uygun olan uygulama içinde denenir, geçerse kütüphane kataloğuna ve (efekt/operatör içeriyorsa)
 uygulamanın efekt kütüphanesine eklenir. `architect` her faz planında "kütüphane adayları" bölümü yazar.
 
-> **Devam noktası (2026-12-08):** F11 ve F12a tamam (main'de). Sıradaki: **F12b** iskelet (`/faz F12b`). Plan: `docs/phases/F11-13-plan.md`, maket ve token'lar: `docs/design/kaynak/ekranlar/calisma-alani-v2.html`, karar: ADR-0032. Emre F11–F13 için kararları Claude'a bıraktı; faz kapılarında yine dur.
+> **Devam noktası (2026-12-08):** F11, F12a ve F12b tamam (main'de). Sıradaki: **F12c** Inspector grupları, Kütüphane v2, `⌘K`, kısayol kartı, çekmeceler (`/faz F12c`). Plan: `docs/phases/F11-13-plan.md`, maket ve token'lar: `docs/design/kaynak/ekranlar/calisma-alani-v2.html`, karar: ADR-0032. F12c sonunda Electron e2e tam paket bir kez koşulur (projektör kartı çipe taşındı). Emre F11–F13 için kararları Claude'a bıraktı; faz kapılarında yine dur.
 
 ---
 
@@ -285,7 +285,8 @@ paketleri) ve F10b `uretkenDoku` "Sonra"ya indi.
 
 - [x] **F11 Test diyeti (ADR-0031):** birim ≈ 500, e2e Chromium ≤ 45, Electron yalnız kendi dizini (≤ 12); yapı ve operatör testleri tek parametrik dosyada.
 - [x] **F12a Çalışma alanı v2 tasarımı (ADR-0032 Kabul):** statik maket `docs/design/kaynak/ekranlar/calisma-alani-v2.html`, Emre onayladı (2026-12-08). F12b/F12c bu maketi ve maketin `:root` token bloğunu esas alır.
-- [ ] **F12b İskelet:** ikon şeridi, katlanır paneller, sahne modu (`Tab`), önizleme araç çubuğu, projektör çipi, yoğunluk.
+- [x] **F12b İskelet:** ikon şeridi, katlanır paneller, sahne modu (`Tab`), önizleme araç çubuğu, projektör çipi, yoğunluk.
+  Plan: `docs/phases/F12b-plan.md` (T1–T10; yeni ADR yok).
 - [ ] **F12c Inspector grupları, Kütüphane v2 (ızgara + kategori + önizleme görseli), komut paleti (`⌘K`), çekmeceler.**
 - [ ] **F13a Stilize + renk (ADR-0033):** ASCII, dither, halftone, piksel, posterize, Sobel, Kuwahara, tarama, renk ayarı, gradyan haritası, LUT, termal, vinyet.
 - [ ] **F13b Retro/glitch + geometri:** CRT, VHS, glitch, Bad TV, kromatik, kaleydoskop, ayna, dalga, şok dalgası, lens bozulma, bulanıklık.
@@ -438,3 +439,4 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
   Kural: operatör içe aktarma sınırına `three/addons/tsl/display/*.js` eklendi. Sürüm etiketi (`v0.10.0 · <git>`) başlıkta.
   Açık: bozuk fx için Inspector ipucu yok; bulanıklık için yeni siyah sınıfı (F10a2); film gren `env.time` değil; gerçek GPU fx ms ölçülmedi.
 - **F11 (2026-12-08, onaylandı):** birim 2070 → 522 (85 dosya, 2,4 s); e2e Chromium ~300 → 45 (3,2 dk), Electron yalnız kendi dizini 12 (46 s); ~23 bin satır test silindi. İnceleme turu: yüz koruma katmanı kapatılamaz, bozuk kayıt yedeği, sinyal kesilince taban vakaları geri kondu. FPS 60, en kötü yüz oranı 0,152. Açık: e2e spec birleştirme ve ~30 kullanılmayan e2e helper.
+- **F12b (2026-12-08, onaylandı):** birim 531 (87 dosya); e2e Chromium 45 (W1 eklendi, iki E40 birleşti; tam paket 3,3 dk), Electron 11 (koşulmadı, F12c sonunda). Önizleme: bölümler kapalı 1052 px, Sahne açık 802 px, sahne modu 1440 px (1440×900). Karartmada FPS 60. 1 düzeltme turu (Tab çıkışı, sahne modundan dönüş sırası, bekleyen kayıt, olmayan Vision bölümü, 1 px sızıntı). Açık: ilk Tab doğrudan sahne moduna girer; sol sütun elle genişletme kalıcı değil.

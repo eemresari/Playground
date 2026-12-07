@@ -5,17 +5,17 @@
   color-scheme: dark;
 
   /* Renk */
-  --bg: #0b0d10;
-  --panel: #11141a;
-  --raised: #171b22;
-  --line: #222731;
-  --line-2: #2e3440;
-  --text: #cdd3dc;
-  --strong: #eef2f7;
-  --muted: #8590a0;
-  --accent: #6b8cff;
+  --bg: #0d0f12;
+  --panel: #13161a;
+  --raised: #1a1d22;
+  --line: #23272d;
+  --line-2: #30353d;
+  --text: #c8ced7;
+  --strong: #eef1f6;
+  --muted: #8a919d;
+  --accent: #7b95ff;
   --accent-ink: #0b1030;
-  --accent-soft: #19213d;
+  --accent-soft: #1a2038;
   --ok: #4fc08d;
   --warn: #e0b341;
   --danger: #ff5d5d;
@@ -24,22 +24,30 @@
   --sig-pose: #b48cff;
   --sig-phone: #7bd88f;
   --sig-lfo: #f2e05e;
+  --panel-glass: rgb(19 22 26 / 0.88); /* sahne üstü yüzen yüzey (araç çubuğu): panel rengi, hafif saydam; blur ile birlikte */
+  --panel-glass-soft: rgb(19 22 26 / 0.7); /* sahne modunda köşe öğeleri (çip, ipucu) */
 
-  /* Boşluk (6'nın katları) */
+  /* Boşluk (6'nın katları); --gap panel arası ve dock kenar boşluğu (ADR-0032 §6) */
+  --gap: 6px;
   --space-1: 6px;
   --space-2: 12px;
   --space-3: 18px;
   --space-4: 24px;
   --space-5: 32px;
 
-  /* Köşe */
-  --radius-sm: 8px;
-  --radius-md: 16px;
+  /* Köşe: panel 10, kontrol 6 (radius-sm ve radius-md eski adlardır, değerleri bunlarla aynı); hap yalnız çip, segment, anahtar, iz */
+  --radius-panel: 10px;
+  --radius-ctl: 6px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
   --radius-pill: 999px;
 
   /* Boyut */
-  --control-h: 40px;
-  --control-h-sm: 28px;
+  --control-h: 32px;
+  --control-h-sm: 24px;
+  --topbar-h: 40px; /* üst çubuk */
+  --head-h: 36px; /* panel başlık şeridi */
+  --rail-w: 48px; /* sol simge şeridi (DOM sonra: F12b T3/T8) */
   --knob: 20px;
 
   /* Yazı ailesi. Manrope paketi (@fontsource-variable) aileyi 'Manrope Variable' adıyla kaydeder; düz 'Manrope' kurulu
@@ -49,17 +57,18 @@
 
   /* Yazı stilleri: font kısayolu (ağırlık boyut/satır-yüksekliği aile). Kullanım: font: var(--type-label); */
   --type-display: 700 28px/32px var(--font-ui);
-  --type-title: 700 18px/24px var(--font-ui);
-  --type-heading: 600 15px/20px var(--font-ui);
-  --type-body: 400 14px/20px var(--font-ui);
+  --type-title: 700 16px/22px var(--font-ui);
+  --type-heading: 600 13px/18px var(--font-ui);
+  --type-body: 400 13px/18px var(--font-ui);
   --type-label: 500 13px/18px var(--font-ui);
-  --type-value: 500 13px/18px var(--font-mono);
-  --type-meta: 400 12px/16px var(--font-mono);
+  --type-value: 500 12px/16px var(--font-mono);
+  --type-meta: 400 11px/14px var(--font-mono);
   --type-display-tracking: -0.01em;
 
   /* Türetilmiş (tokens.json'da yok; tasarım kaynaklarındaki sabit değerlerin adlandırılmış hali) */
   --out-black: #000000; /* projektör çıktısı ve önizleme sahnesi: saf siyah (ADR-0006) */
   --sig-ink: var(--bg); /* sinyal rengi dolgusu üzerindeki metin */
-  --shadow-pop: 0 16px 40px #00000080; /* açılır diyalog gölgesi */
+  --shadow-pop: 0 16px 40px rgb(0 0 0 / 0.5); /* açılır diyalog gölgesi */
   --focus-ring: 2px solid var(--accent);
+  --dur: 0.14s; /* kısa geçişler */
 }

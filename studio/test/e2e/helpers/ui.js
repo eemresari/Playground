@@ -358,11 +358,17 @@ export function createUi(s) {
     // Sol panelin iç sekmeleri (Sahne/Kütüphane) `sahne` panel kutusu içinde aranır: dockview'un dock sekmesi de
     // role=tab "Sahne"dır (panel kutusunun dışında, `.dv-tab`), sayfa genelinde aramak iki eşleşme verir (F6 T6).
     async openLibrary() {
-      await byRole(panel('sahne'), SEL.libraryTab).click();
+      await ui.openSection(SEL.libraryTab);
       return byRole(page, SEL.librarySearch);
     },
     async openScene() {
-      await byRole(panel('sahne'), SEL.sceneTab).click();
+      await ui.openSection(SEL.sceneTab);
+    },
+    /** F12b: rail düğmesi kapalıysa tıklayıp bölümü açar (açıksa dokunmaz); `aria-pressed=true` beklenir. */
+    async openSection(spec) {
+      const btn = byRole(page.locator('nav.rail'), spec);
+      if ((await btn.getAttribute('aria-pressed')) !== 'true') await btn.click();
+      await page.waitForFunction((el) => el.getAttribute('aria-pressed') === 'true', await btn.elementHandle());
     },
     /**
      * Kütüphane'den nesne ekler: sekmeyi aç → ara → öğeyi seç → "Sahneye ekle". `nameOrOperator`: görünen ad ('Şekil') ya

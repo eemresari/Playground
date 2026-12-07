@@ -150,18 +150,30 @@ export const e2e = {
 
   // F6a sahne görünümü e2e'si (docs/phases/F6-plan.md §2 K1-K19, E56-E71). Seçici sözleşmesi: plan §1 "Seçici sözleşmesi".
   // Metin etiketleri (Türkçe arayüz) ve eşikler buradadır; arayüz metni değişirse yalnız burası değişir.
+  // F12b çalışma alanı v2 (docs/phases/F12b-plan.md K1-K9; W1 + E103 araç çubuğu). Piksel ölçüleri 1440×900.
+  workspace: {
+    railWidth: 48, railTol: 1, railButtons: ['Sahne', 'Kütüphane', 'Vision', 'Kurulum', 'Ayarlar'],
+    previewClosedMin: 1050, // üç bölüm kapalıyken önizleme en az (K3)
+    sceneModeMin: 1430, sceneModeTol: 1, // sahne modunda önizleme en az; geri dönüş ± (K5)
+    stripClosed: 32, stripOpen: 96, stripTol: 1, // K4
+    chipHeight: 24, chipTol: 1, chipClosedText: /kapalı/i, // K7
+    gap: 6, gapTol: 1, // K8
+    toolbarBottom: 12, toolbarBottomTol: 2, toolbarCenterTol: 4, // K6
+    v1Seed: { version: 1, open: ['scene'], stripOpen: true }, // K9: eski sürüm kayıt
+    layoutKey: 'playground.layout', workspaceKey: 'playground.workspace',
+  },
   ui: {
     // Panel kimlikleri (dockview) ve DOM seçicileri. Panel kutusu için `panel(id)` seçicisi T2 ile teyit edilir (plan
     // yalnız kimlikleri sabitler): iki alternatif: `[data-panel="<id>"]`, `[data-testid="panel-<id>"]`.
-    panels: ['sahne', 'onizleme', 'sinyaller', 'projektor', 'inspector'],
+    panels: ['sahne', 'onizleme', 'sinyaller', 'inspector'],
     selectors: {
       panel: (id) => [`[data-panel="${id}"]`, `[data-testid="panel-${id}"]`], // alternatif seçiciler (virgülle birleştirilir)
       canvasPreview: '#preview', // önizleme canvas'ı
-      hideOverlayCss: '.vp-badge { visibility: hidden !important; }', // sunum ekran görüntüsünde rozeti gizle
+      hideOverlayCss: '.vp-badge, .vp-toolbar, .vp-tag { visibility: hidden !important; }', // sunum ekran görüntüsünde rozeti ve (F12b) canvas üstüne yüzen araç çubuğu + başlık etiketini gizle
       sash: '.dv-sash', // dockview ayraç yakalama alanı (8.11.0); T2 farklı sınıf kullanırsa burası
       outliner: { role: 'listbox', name: 'Sahne nesneleri' },
-      libraryTab: { role: 'tab', name: 'Kütüphane' },
-      sceneTab: { role: 'tab', name: 'Sahne' },
+      libraryTab: { role: 'button', name: 'Kütüphane' }, // F12b: rail düğmesi (aria-pressed ile bölüm aç/katla)
+      sceneTab: { role: 'button', name: 'Sahne' },
       librarySearch: { role: 'searchbox', name: 'Kütüphanede ara' },
       addButton: { role: 'button', name: /Sahneye ekle/ },
       inspector: { role: 'region', name: 'Inspector' },

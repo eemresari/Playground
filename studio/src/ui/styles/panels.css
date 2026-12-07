@@ -13,7 +13,7 @@
 
 /* Hap sekmeler (.tabs > .tab[role=tab]) */
 .tabs { display: flex; gap: 4px; padding: var(--space-2); border-bottom: 1px solid var(--line); flex: none; }
-.tabs .tab { flex: 1; height: calc(var(--control-h) - 8px); border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--muted);
+.tabs .tab { flex: 1; height: var(--control-h-sm); border: 0; border-radius: var(--radius-ctl); background: transparent; color: var(--muted);
   font: var(--type-label); cursor: pointer; }
 .tabs .tab:hover { color: var(--text); }
 .tabs .tab[aria-selected="true"] { background: var(--raised); color: var(--strong); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line-2); }
@@ -21,11 +21,11 @@
 /* --- Outliner (T3a) ------------------------------------------------------------------------------------------- */
 .outliner { padding: var(--space-2); gap: 2px; }
 .outliner-meta { font: var(--type-meta); color: var(--muted); padding: 4px 8px; }
-.outliner-list { display: flex; flex-direction: column; gap: 2px; border-radius: 12px; }
+.outliner-list { display: flex; flex-direction: column; gap: 2px; border-radius: var(--radius-ctl); }
 .outliner-list:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .outliner-empty { margin: 0; padding: var(--space-4) var(--space-2); text-align: center; color: var(--muted); font: var(--type-body); }
 .outliner-empty[hidden] { display: none; }
-.outliner-row { display: flex; align-items: center; gap: 10px; height: var(--control-h); padding: 0 var(--space-2); border-radius: 12px; position: relative;
+.outliner-row { display: flex; align-items: center; gap: 10px; height: var(--control-h); padding: 0 var(--space-2); border-radius: var(--radius-ctl); position: relative;
   color: var(--text); font: 500 14px/20px var(--font-ui); cursor: pointer; user-select: none; }
 .outliner-row:hover { background: var(--raised); }
 .outliner-icon { display: inline-flex; flex: none; color: var(--muted); }
@@ -50,7 +50,7 @@
 .outliner-section-head { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 8px; }
 .outliner-section-title { font: var(--type-heading); color: var(--strong); }
 .outliner-section-count { font: var(--type-meta); color: var(--muted); }
-.outliner-rename { flex: 1; min-width: 0; height: calc(var(--control-h) - 10px); padding: 0 var(--space-1); border-radius: var(--radius-sm); border: 1px solid var(--accent);
+.outliner-rename { flex: 1; min-width: 0; height: var(--control-h-sm); padding: 0 var(--space-1); border-radius: var(--radius-ctl); border: 1px solid var(--accent);
   background: var(--bg); color: var(--strong); font: inherit; outline: none; }
 .outliner-add { margin-top: 8px; width: 100%; color: var(--text); }
 .outliner-add:hover { border-color: var(--accent); color: var(--accent); }
@@ -58,24 +58,24 @@
 /* --- Kütüphane (T3a) ------------------------------------------------------------------------------------------ */
 .library-panel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .library-search { flex: none; padding: var(--space-2); }
-.library-search-input { box-sizing: border-box; width: 100%; height: var(--control-h); padding: 0 var(--space-2); border-radius: var(--radius-pill);
+.library-search-input { box-sizing: border-box; width: 100%; height: var(--control-h); padding: 0 var(--space-2); border-radius: var(--radius-ctl);
   border: 1px solid var(--line-2); background: var(--bg); color: var(--strong); font: 500 14px/20px var(--font-ui); }
 .library-search-input::placeholder { color: var(--muted); opacity: 1; }
 .library-search-input:hover { border-color: var(--muted); }
 .library-search-input:focus { border-color: var(--accent); outline: none; }
 .library-search-input:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .library-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 var(--space-2) var(--space-2); }
-.library-list:focus-visible { outline: var(--focus-ring); outline-offset: -2px; border-radius: 12px; }
+.library-list:focus-visible { outline: var(--focus-ring); outline-offset: -2px; border-radius: var(--radius-ctl); }
 .library-empty { margin: 0; padding: var(--space-4) var(--space-2); text-align: center; color: var(--muted); }
 .library-empty[hidden] { display: none; }
 .library-group { display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--space-2); }
 .library-group-head { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 8px; }
 .library-group-title { font: var(--type-heading); color: var(--strong); }
 .library-group-count { font: var(--type-meta); color: var(--muted); }
-.library-item { display: flex; align-items: center; gap: 10px; min-height: var(--control-h); padding: 4px var(--space-2); border-radius: 12px; color: var(--text); cursor: pointer; user-select: none; }
+.library-item { display: flex; align-items: center; gap: 10px; min-height: var(--control-h); padding: 4px var(--space-2); border-radius: var(--radius-ctl); color: var(--text); cursor: pointer; user-select: none; }
 .library-item:hover { background: var(--raised); }
 .library-item.is-selected, .library-item[aria-selected="true"] { background: var(--accent-soft); color: var(--strong); }
-.library-thumb { flex: none; display: inline-flex; width: 28px; height: 28px; border-radius: var(--radius-sm); background: var(--bg); border: 1px solid var(--line-2);
+.library-thumb { flex: none; display: inline-flex; width: 28px; height: 28px; border-radius: var(--radius-ctl); background: var(--bg); border: 1px solid var(--line-2);
   color: var(--muted); align-items: center; justify-content: center; overflow: hidden; }
 .library-thumb svg { display: block; width: 100%; height: 100%; }
 .library-item.is-selected .library-thumb { color: var(--accent); }
@@ -90,13 +90,24 @@
 .library-detail-stats { margin: 0; font: var(--type-meta); color: var(--muted); }
 .library-detail-desc:empty, .library-detail-stats:empty { display: none; }
 .library-add { margin-top: var(--space-1); width: 100%; }
-.library-kbd { font: 500 11px/1 var(--font-mono); padding: 3px 6px; border-radius: var(--radius-sm); border: 1px solid currentColor; opacity: .75; }
+.library-kbd { font: 500 11px/1 var(--font-mono); padding: 3px 6px; border-radius: var(--radius-ctl); border: 1px solid currentColor; opacity: .75; }
 
 /* --- Sinyal şeridi (T3a): .signal-strip[role=list] > .signal-chip-item[role=listitem] > button.signal-chip ---------------- */
-.signal-strip-panel { flex-direction: row; flex-wrap: nowrap; align-items: flex-start; gap: 10px var(--space-3); padding: var(--space-2) var(--space-3); height: 100%; overflow: auto; }
-.signal-strip-title { flex: none; font: 600 13px/28px var(--font-ui); color: var(--strong); margin-right: 4px; }
-.signal-strip { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
-.signal-strip-empty { font: var(--type-meta); color: var(--muted); }
+.signal-strip-panel { flex-direction: row; flex-wrap: nowrap; align-items: flex-start; gap: 10px var(--space-2); padding: 3px var(--space-1); height: 100%; overflow: auto; }
+.signal-strip-title { flex: none; font: 600 13px/24px var(--font-ui); color: var(--strong); margin-right: 4px; }
+.signal-strip { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-height: var(--control-h-sm); }
+.signal-strip-toggle { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--control-h-sm); height: var(--control-h-sm); padding: 0; border: 1px solid transparent;
+  border-radius: var(--radius-ctl); background: transparent; color: var(--muted); cursor: pointer; }
+.signal-strip-toggle:hover { color: var(--strong); border-color: var(--line-2); }
+.signal-strip-toggle:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.signal-strip-caret { width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translate(-1px, -1px); }
+.signal-strip-toggle[aria-expanded="false"] .signal-strip-caret { transform: rotate(-45deg); }
+/* Kapalı (32 px): tek satır, yatay kayar; açık: sarar. */
+.signal-strip-panel[data-open="false"] { align-items: center; padding-top: 0; padding-bottom: 0; overflow: hidden; }
+.signal-strip-panel[data-open="false"] .signal-strip { min-height: 0; }
+.signal-strip-panel[data-open="false"] .signal-strip { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.signal-strip-panel[data-open="false"] .signal-chip-item { flex: none; }
+.signal-strip-empty { font: var(--type-meta); line-height: 24px; color: var(--muted); }
 .signal-strip-empty[hidden] { display: none; }
 .signal-chip-item { display: inline-flex; }
 .signal-chip { --signal: var(--sig-audio); display: inline-flex; align-items: center; gap: 8px; height: var(--control-h-sm); padding: 0 10px; border-radius: var(--radius-pill);
@@ -113,15 +124,11 @@
 
 /* --- Viewport (T2) -------------------------------------------------------------------------------------------- */
 .vp { background: var(--panel); }
-.vp-head { flex: none; display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); padding: 12px var(--space-3); border-bottom: 1px solid var(--line); }
-.vp-head { justify-content: flex-end; }
-/* Dock sekmesi zaten "Önizleme" yazıyor: başlık yalnız ekran okuyucuya (çift başlık olmasın). */
-.vp-title { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .vp-meta { font: var(--type-meta); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .vp-stage { background: var(--out-black); }
 /* Yalnız WebGPU canvas'ı: 2B overlay (.vp-overlay) saydam kalmalı, yoksa önizlemeyi siyahla örter. */
 .vp-stage canvas:not(.vp-overlay) { background: var(--out-black); }
-.vp-badge { position: absolute; left: var(--space-2); top: var(--space-2); display: inline-flex; padding: 4px 8px; border-radius: var(--radius-sm); background: var(--bg);
+.vp-badge { position: absolute; left: var(--space-2); top: var(--space-2); display: inline-flex; padding: 4px 8px; border-radius: var(--radius-ctl); background: var(--bg);
   color: var(--muted); font: 500 11px/16px var(--font-mono); pointer-events: none; user-select: none; }
 
 /* --- Projektör kartı (T2) ------------------------------------------------------------------------------------- */
@@ -133,7 +140,7 @@
 .pj-rows dt { color: var(--muted); }
 .pj-rows dd { margin: 0; text-align: right; }
 .pj-value { font: 500 12px/16px var(--font-mono); color: var(--strong); font-variant-numeric: tabular-nums; }
-.pj-message { margin: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--warn); color: var(--warn); font: var(--type-meta); }
+.pj-message { margin: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-ctl); border: 1px solid var(--warn); color: var(--warn); font: var(--type-meta); }
 .pj-message[hidden] { display: none; }
 .pj-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .pj-action { flex: 1 1 auto; }
@@ -155,5 +162,5 @@
 .st-param[data-bound] .lab { color: var(--text); }
 .st-param.is-dragging .st-track .knob { box-shadow: 0 0 0 3px var(--panel), 0 0 0 6px var(--c); }
 .st-param.is-dragging .val { color: var(--c); }
-.st-param-input { width: 72px; height: var(--control-h-sm); padding: 0 var(--space-1); text-align: right; border-radius: var(--radius-sm); border: 1px solid var(--accent);
+.st-param-input { width: 72px; height: var(--control-h-sm); padding: 0 var(--space-1); text-align: right; border-radius: var(--radius-ctl); border: 1px solid var(--accent);
   background: var(--bg); color: var(--strong); font: var(--type-value); font-variant-numeric: tabular-nums; outline: none; }

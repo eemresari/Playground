@@ -598,6 +598,7 @@ async function boot() {
   bindShortcuts({
     target: window,
     skip: platform.kind === 'browser' ? [] : MENU_SHORTCUTS,
+    sceneMode: () => app.workspace.sceneMode,
     commands: {
       ...commands,
       deleteSelection() {
@@ -612,6 +613,9 @@ async function boot() {
       },
       clearSelection() {
         if (selection.get() !== null) selection.set(null);
+      },
+      toggleSceneMode() {
+        app.workspace.toggleSceneMode(); // F12b T7: Tab; yalnız gövde/canvas odağında (shortcuts.js)
       },
       triggerSelection() {
         const id = selection.get();

@@ -25,7 +25,7 @@ describe('U-UI-5 sabit listeler', () => {
     // F8b2 (K54 kasıtlı değişiklik): Space/R (triggerSelection, resetSelection) de metin alanında bastırılır
     // F8b1 (K44 kasıtlı değişiklik): önizleme/vision kısayolları (görünüm, ayna, katman) metin alanında da bastırılır
     expect([...EDIT_SHORTCUTS].sort()).toEqual(
-      ['clearSelection', 'deleteSelection', 'redo', 'renameSelection', 'resetSelection', 'triggerSelection', 'undo', 'toggleLayer1', 'toggleLayer2', 'toggleLayer3', 'toggleLayer4', 'toggleLayer5', 'toggleLayer6', 'toggleLayer7', 'toggleMirror', 'toggleBlackout', 'viewAlign', 'viewMask', 'viewOutput', 'viewSimulation', 'viewEdit'].sort(),
+      ['clearSelection', 'deleteSelection', 'redo', 'renameSelection', 'resetSelection', 'triggerSelection', 'undo', 'toggleLayer1', 'toggleLayer2', 'toggleLayer3', 'toggleLayer4', 'toggleLayer5', 'toggleLayer6', 'toggleLayer7', 'toggleMirror', 'toggleBlackout', 'toggleSceneMode', 'viewAlign', 'viewMask', 'viewOutput', 'viewSimulation', 'viewEdit'].sort(),
     );
     expect([...MENU_SHORTCUTS].sort()).toEqual(['newProject', 'openProject', 'redo', 'saveProject', 'saveProjectAs', 'undo']);
     expect([...GRAPH_SHORTCUTS]).toEqual(['undo', 'redo']);
@@ -45,15 +45,15 @@ describe('U-UI-5 detectMac', () => {
 
 describe('U-UI-5 bindShortcuts (sahte hedef)', () => {
   /** Sahte EventTarget: tek `keydown` dinleyicisi; olay nesnesi preventDefault'u izler. */
-  function setup({ isMac = false, skip = [], active = null, names = ['undo', 'redo', 'newProject', 'openProject', 'saveProject', 'saveProjectAs', 'deleteSelection', 'renameSelection', 'clearSelection'] } = {}) {
+  function setup({ isMac = false, skip = [], active = null, scene = false, names = ['undo', 'redo', 'newProject', 'openProject', 'saveProject', 'saveProjectAs', 'deleteSelection', 'renameSelection', 'clearSelection'] } = {}) {
     const listeners = new Set();
     const target = {
       addEventListener: (t, fn) => t === 'keydown' && listeners.add(fn),
       removeEventListener: (t, fn) => t === 'keydown' && listeners.delete(fn),
     };
     const commands = Object.fromEntries(names.map((n) => [n, vi.fn()]));
-    const state = { active, dialog: false };
-    const off = bindShortcuts({ target, commands, isMac, skip, activeElement: () => state.active, dialogOpen: () => state.dialog });
+    const state = { active, dialog: false, scene };
+    const off = bindShortcuts({ target, commands, isMac, skip, activeElement: () => state.active, dialogOpen: () => state.dialog, sceneMode: () => state.scene });
     const fire = (k, extra = {}) => {
       const e = { ...key(k, extra), defaultPrevented: false, isComposing: false, repeat: false, ...extra };
       e.preventDefault = vi.fn(() => { e.defaultPrevented = true; });
@@ -69,6 +69,41 @@ describe('U-UI-5 bindShortcuts (sahte hedef)', () => {
     const events = [s.fire('Delete'), s.fire('F2'), s.fire('Escape'), s.fire('z', { ctrlKey: true })];
     for (const n of ['undo', 'deleteSelection', 'renameSelection', 'clearSelection']) expect(s.commands[n]).not.toHaveBeenCalled();
     for (const e of events) expect(e.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it('F12b T7 Tab → toggleSceneMode yalnız gövde/canvas odağında; metin alanı, düğme, açık diyalog, değiştirici, tekrar → yok', () => {
+    expect(shortcutFor(key('Tab'), MAC)).toBe('toggleSceneMode');
+    expect(shortcutFor(key('Tab', { shiftKey: true }), MAC)).toBeNull();
+    expect(shortcutFor(key('Tab', { ctrlKey: true }), WIN)).toBeNull();
+    const s = setup({ names: ['toggleSceneMode'], active: { tagName: 'BODY' } });
+    expect(s.fire('Tab').preventDefault).toHaveBeenCalled();
+    s.fire('Tab', { repeat: true });
+    s.fire('Tab', { shiftKey: true });
+    s.fire('Tab', { altKey: true });
+    expect(s.commands.toggleSceneMode).toHaveBeenCalledTimes(1);
+    s.state.active = { tagName: 'CANVAS' };
+    s.fire('Tab');
+    expect(s.commands.toggleSceneMode).toHaveBeenCalledTimes(2);
+    for (const el of [{ tagName: 'INPUT', type: 'text' }, { tagName: 'SELECT' }, { tagName: 'TEXTAREA' }, { tagName: 'DIV', isContentEditable: true }, { tagName: 'BUTTON' }, { tagName: 'A' }]) {
+      s.state.active = el;
+      expect(s.fire('Tab').preventDefault).not.toHaveBeenCalled();
+    }
+    s.state.active = { tagName: 'BODY' };
+    s.state.dialog = true;
+    expect(s.fire('Tab').preventDefault).not.toHaveBeenCalled();
+    expect(s.commands.toggleSceneMode).toHaveBeenCalledTimes(2);
+    // Çıkış: mod açıkken düğme/link odağında da çalışır; metin alanında ve açık diyalogda çalışmaz
+    s.state.scene = true;
+    s.state.dialog = false;
+    s.state.active = { tagName: 'BUTTON' };
+    expect(s.fire('Tab').preventDefault).toHaveBeenCalled();
+    expect(s.commands.toggleSceneMode).toHaveBeenCalledTimes(3);
+    s.state.active = { tagName: 'INPUT', type: 'text' };
+    s.fire('Tab');
+    s.state.active = { tagName: 'BUTTON' };
+    s.state.dialog = true;
+    s.fire('Tab');
+    expect(s.commands.toggleSceneMode).toHaveBeenCalledTimes(3);
   });
 
   it('açık diyalog varken seçim kısayolları (Delete/F2/Esc) çalışmaz; dosya kısayolları çalışır', () => {
@@ -119,7 +154,7 @@ describe('K66 karartma kısayolu (B)', () => {
 
   it('tüm kısayollar tekil: iki farklı olay aynı ada, bir olay iki ada çözülmez (tuş çakışması yok)', () => {
     const events = [
-      ['toggleBlackout', key('b')], ['toggleMirror', key('m')], ['resetSelection', key('r')], ['triggerSelection', key(' ', { code: 'Space' })],
+      ['toggleBlackout', key('b')], ['toggleSceneMode', key('Tab')], ['toggleMirror', key('m')], ['resetSelection', key('r')], ['triggerSelection', key(' ', { code: 'Space' })],
       ['deleteSelection', key('Delete')], ['renameSelection', key('F2')], ['clearSelection', key('Escape')],
       ['undo', key('z', { metaKey: true })], ['saveProject', key('s', { metaKey: true })], ['viewSimulation', key('1', { code: 'Digit1' })],
       ['toggleLayer1', key('!', { code: 'Digit1', shiftKey: true })], ['toggleLayer7', key('/', { code: 'Digit7', shiftKey: true })],

@@ -10,8 +10,14 @@ const WAIT = config.autosave.delayMs + e2e.waits.autosavePad;
 const KEY = config.autosave.storageKey;
 
 test.describe('E40 otomatik kayıt', () => {
-  test('E40 değişiklik → bekle → yeniden yükle → durum aynı', async ({ studio }) => {
-    const s = await studio.open();
+  test('E40 bozuk kayıtla boş proje açılır, bozuk metin saklanır; değişiklik → bekle → yeniden yükle → durum aynı, geçmiş boş', async ({ studio }) => {
+    // F12b: iki E40 testi tek açılışta birleşti (ADR-0031 bütçesi). Bozuk kayıtla açılış → sonraki kayıt geri yüklenir.
+    const bozuk = '{"format":"playground","version":1,"nodes":[{"id":';
+    const s = await studio.open({ autosave: bozuk });
+    expect(Object.keys((await s.api.state()).nodes), 'bozuk kayıtla boş proje').toHaveLength(0);
+    expect(await s.api.canUndo()).toBe(false);
+
+    // uygulama çalışır durumda: komut kabul eder, yeni kayıt yazılır
     const a = await s.api.addNode('shape', { ...e2e.scenes.shape.params, color: '#ff8800', x: 0.25 });
     const b = await s.api.addNode('shape', { form: 'ellipse', width: 0.3, height: 0.2 });
     await s.api.setParam(b, 'opacity', 0.4);
@@ -22,27 +28,14 @@ test.describe('E40 otomatik kayıt', () => {
 
     await s.page.reload();
     await waitReady(s.page);
-    expect(await s.api.state(), 'yeniden yüklemeden sonra graph durumu').toEqual(before);
+    expect(await s.api.state(), 'yeniden yüklemeden sonra graph durumu (bozuk kayıt tekrar denenmedi)').toEqual(before);
     expect(await s.api.canUndo(), 'geri yüklenen proje geçmişi boş olmalı').toBe(false);
     expect(Object.keys((await s.api.state()).nodes)).toContain(a);
     // geri yükleme ekrana da yansır (kare çizilir): test kancası açık, projektör bağlı değil → önizleme
     await s.api.frames(2);
     const pv = await s.api.readOutput('preview');
     expect(pv.data.some((v, i) => (i & 3) !== 3 && v > 0), 'geri yüklenen sahne önizlemede görünmeli').toBe(true);
-  });
 
-  test('E40 bozuk otomatik kayıt: boş proje açılır, konsol temiz, bozuk metin saklanır, sonraki açılış temiz', async ({ studio }) => {
-    const bozuk = '{"format":"playground","version":1,"nodes":[{"id":';
-    const s = await studio.open({ autosave: bozuk });
-    const st = await s.api.state();
-    expect(Object.keys(st.nodes), 'bozuk kayıtla boş proje').toHaveLength(0);
-    expect(await s.api.canUndo()).toBe(false);
-    // uygulama çalışır durumda: komut kabul eder
-    await s.api.addNode('shape');
-    await s.page.waitForTimeout(WAIT);
-    await s.page.reload();
-    await waitReady(s.page);
-    expect(Object.keys((await s.api.state()).nodes), 'ikinci açılışta yeni kayıt geri yüklenmeli (bozuk kayıt tekrar denenmedi)').toHaveLength(1);
     if (!studio.isElectron) {
       const kept = await s.page.evaluate((k) => localStorage.getItem(`${k}.bozuk`), KEY);
       expect(kept, 'bozuk kayıt ayrı anahtarda saklanmalı').toBe(bozuk);
