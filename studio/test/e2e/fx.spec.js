@@ -73,13 +73,21 @@ test.describe('F10a1 çıktı efektleri', () => {
     expect(ops.length, 'manifestten en az bir fx okundu').toBeGreaterThan(0);
     const s = await studio.open({ projector: true });
     for (const { id, extreme } of ops) await addFx(s, id, extreme);
-    await s.api.frames(F.iz.frames);
-    const st = await fxStats(s);
-    expect(st?.active, 'pozitif kontrol: tüm fx etkin').toBe(ops.length);
-    expect(await fxFrames(s), 'pozitif kontrol: fx çizildi').toBeGreaterThan(0);
-    for (const which of ['projector', 'preview']) {
-      for (let i = 0; i < 4; i++) expectPureBlack(await readOut(s, which), `boş sahne + ${ops.length} fx (${which}, okuma ${i})`);
+    // zincir en çok config.fx.maxActive halka uygular (core/render/fx.js): fx'ler maxActive'lik dilimlerle açılır, hepsi sırayla sınanır
+    const order0 = await fxOrder(s);
+    const setOnly = async (nids) => { for (const nid of order0) await s.api.dispatchOk({ type: 'node.setEnabled', id: nid, enabled: nids.includes(nid) }); };
+    for (let k = 0; k < order0.length; k += config.fx.maxActive) {
+      const slice = order0.slice(k, k + config.fx.maxActive);
+      await setOnly(slice);
+      await s.api.frames(F.iz.frames);
+      const st = await fxStats(s);
+      expect(st?.active, 'pozitif kontrol: dilimdeki tüm fx etkin').toBe(slice.length);
+      expect(await fxFrames(s), 'pozitif kontrol: fx çizildi').toBeGreaterThan(0);
+      for (const which of ['projector', 'preview']) {
+        for (let i = 0; i < 4; i++) expectPureBlack(await readOut(s, which), `boş sahne + fx dilimi ${k} (${which}, okuma ${i})`);
+      }
     }
+    await setOnly(order0);
     await s.shot('fx-siyah-bos', 'projector');
     // her fx tek başına: küçük parlak nesne etrafında halo sınırı (halo sınıfı) ve köşeler
     await addSmallBright(s);
@@ -122,15 +130,24 @@ test.describe('F10a1 çıktı efektleri', () => {
     const off = await readOut(s);
     const offCore = core(off);
     for (const { id, extreme } of await fxOperators()) await addFx(s, id, extreme);
-    await s.api.frames(F.settleFrames + 4);
-    const on = await readOut(s);
-    const onCore = core(on);
-    const dim = await s.api.faceDim();
-    console.log(`[e2e] E161 elips çekirdeği luma fx kapalı ${round(offCore.luma, 2)} açık ${round(onCore.luma, 2)}; kısma ${dim}`);
-    expect(outside(on).luma, 'pozitif kontrol: elips dışı yanıyor').toBeGreaterThanOrEqual(FACE.outsideLumaMin);
-    expect(Math.abs(onCore.luma - offCore.luma), 'elips içi fx açık/kapalı fark').toBeLessThanOrEqual(F.faceTol);
-    expect(dim, 'kısma dimMin altına inmez').toBeGreaterThanOrEqual(config.safety.face.dimMin);
-    expect(onCore.linLuma / outside(on).linLuma, 'elips çekirdek/dışarı oranı').toBeLessThanOrEqual(FACE.ratioMax);
+    // zincir en çok config.fx.maxActive halka uygular: dilimlerle sırayla sınanır (dilim 0 önizleme karşılaştırmasında kalır)
+    const order0 = await fxOrder(s);
+    const setOnly = async (nids) => { for (const nid of order0) await s.api.dispatchOk({ type: 'node.setEnabled', id: nid, enabled: nids.includes(nid) }); };
+    for (let k = order0.length - (order0.length % config.fx.maxActive || config.fx.maxActive); k >= 0; k -= config.fx.maxActive) {
+      await setOnly(order0.slice(k, k + config.fx.maxActive));
+      await s.api.frames(F.settleFrames + 4);
+      const on = await readOut(s);
+      const onCore = core(on);
+      const dim = await s.api.faceDim();
+      console.log(`[e2e] E161 dilim ${k}: elips çekirdeği luma fx kapalı ${round(offCore.luma, 2)} açık ${round(onCore.luma, 2)}; kısma ${dim}`);
+      // F13a: koyultan fx'ler (vinyet köşeyi, termal beyazı) çıktıyı kendi başına karartır; yüz korumanın değişmezi "fx elips içine ışık EKLEMEZ".
+      // Bu yüzden elips içi karşılaştırma tek yönlü (açık ≤ kapalı + tol), pozitif kontrol fx'siz taban ve fx'li çıktının en parlağı.
+      expect(outside(off).luma, `dilim ${k}: pozitif kontrol: elips dışı (fx'siz taban) yanıyor`).toBeGreaterThanOrEqual(FACE.outsideLumaMin);
+      expect(whole(on).max, `dilim ${k}: pozitif kontrol: fx'li çıktı yanıyor`).toBeGreaterThan(0);
+      expect(onCore.luma - offCore.luma, `dilim ${k}: elips içi fx ışık eklemez`).toBeLessThanOrEqual(F.faceTol);
+      expect(dim, 'kısma dimMin altına inmez').toBeGreaterThanOrEqual(config.safety.face.dimMin);
+      expect(onCore.linLuma / Math.max(outside(off).linLuma, 1e-9), `dilim ${k}: elips çekirdek (fx'li) / dışarı (fx'siz taban) oranı`).toBeLessThanOrEqual(FACE.ratioMax);
+    }
     // önizleme = projektör (hücre ortalamaları)
     await s.api.setFace(null);
     await settle(s);

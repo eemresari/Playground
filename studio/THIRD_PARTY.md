@@ -21,6 +21,8 @@ Eski koddan bir efekt ya da varlık taşındığında (F8) ilgili satır buraya 
 | `public/textures/perlin.webp` | [Screaming Brain Studios](https://screamingbrainstudios.com/downloads/) | CC0 | legacy'den kopya (gommage, F8) |
 | `public/models/petal.glb`, `public/textures/dustParticle.png` | Codrops demosu (varsayım), legacy'den kopya | **doğrulanmadı** | gommage (F8); kaynak legacy THIRD_PARTY'deki gibi kontrol edilecek |
 | aniso `ascii-effect/fragment.glsl` | [darkroomengineering/aniso](https://github.com/darkroomengineering/aniso) | MIT, Copyright (c) darkroom.engineering ([LICENSE](https://github.com/darkroomengineering/aniso)) | Yalnız shader mantığı TSL'e çevrildi (`src/operators/asciiFx/`, F13a); kod kopyalanmadı, three/postprocessing bağımlılığı alınmadı |
+| Kuwahara yöntemi (`kuwaharaFx`) | Kyprianidis vd. 2009; kadranlı biçim [GarrettGunnell/Post-Processing](https://github.com/GarrettGunnell/Post-Processing) (Acerola) esinli | MIT | Kod kopyalanmadı, TSL'de yeniden yazıldı (F13a, ADR-0033) |
+| LUT örnekleme yöntemi (`lutFx`) | three.js `examples/jsm/tsl/display/Lut3DNode.js` | MIT | Yöntem (yarım-texel ölçek/kaydırma) izlendi, kod kopyalanmadı; tablolar prosedürel (F13a) |
 | Eski efektler (gommage, silhouetteGlow, neonGlitch, hologram, cyberScan) | `legacy/app/src/effects/` (bu proje) | proje kodu | `src/operators/<id>/effect.js` kopya + uyarlama; legacy satırlarındaki üçüncü taraf notları geçerli |
 | Electron 45.5.0 ve Chromium | [electron/electron](https://github.com/electron/electron) | MIT (Electron); Chromium bileşen lisansları | Paketli uygulamada `LICENSE.electron.txt`, `LICENSES.chromium.html` (electron-builder ekler) |
 
