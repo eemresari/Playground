@@ -99,6 +99,7 @@ export async function fxOperators() {
     const cfg = (await import(new URL(`${d.name}/config.js`, root).href))[`${d.name}Config`];
     const extreme = {};
     for (const [k, r] of Object.entries(cfg.ranges)) extreme[k] = F.lowIsStrong.includes(k) ? r.min : r.max;
+    Object.assign(extreme, F.extremeOverride?.[d.name]); // uç değer test nesnesini yutuyorsa (ör. ASCII hücresi > nesne)
     out.push({ id: d.name, extreme, black: /black:\s*'(\w+)'/.exec(src)?.[1] });
   }
   return out;

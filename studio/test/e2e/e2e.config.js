@@ -495,6 +495,7 @@ export const e2e = {
   // F10a1 çıktı efekti e2e'si (docs/phases/F10-plan.md K180-K199, E157-E164). Sayılar test beklentisi, uygulama sözleşmesi değil.
   fx: {
     lowIsStrong: ['threshold'], // uç parametre: bu anahtarlar alt sınırda, diğerleri üst sınırda (ADR-0031: fx listesi manifestten okunur)
+    extremeOverride: { asciiFx: { granularity: 32 } }, // 64 px hücre merkezi 0.12 genişlikli smallBright'ı ıskalar
     smallBright: { form: 'rect', x: 0, y: 0, width: 0.12, height: 0.12, color: '#ffffff' }, // K189/K197: tek küçük parlak nesne
     bloomStrong: { strength: 3, radius: 1, threshold: 0 }, // K197: belirgin eklenen ışık
     addedLightMin: 1.05, // K197: Bloom açıkken toplam çıktı ışığı (sRGB) / kapalı ≥ bu oran
