@@ -1,6 +1,6 @@
 // workspace-model.test.js: çalışma alanı modeli (ui/workspace-model.js, saf; F12b T1, ADR-0032).
 import { describe, it, expect } from 'vitest';
-import { createWorkspaceModel, defaultWorkspace, parseWorkspace } from '../../../src/ui/workspace-model.js';
+import { createWorkspaceModel, defaultWorkspace, foldOpen, parseWorkspace, setFold } from '../../../src/ui/workspace-model.js';
 
 const CFG = Object.freeze({
   sections: { scene: 244, library: 292, vision: 244 },
@@ -88,5 +88,22 @@ describe('workspace-model', () => {
     expect(parseWorkspace(JSON.stringify({ version: 1, open: ['vision', 'vision'], stripOpen: false }), CFG)).toEqual({ open: ['vision'], stripOpen: false });
     const w = createWorkspaceModel(CFG, null); // depolama yok: kalıcılık kapalı, hata yok
     expect(w.open('library')).toBe(true);
+  });
+
+  it('inspectorOpen: eksik alan = yalnız Temel açık; yaz/oku kalıcı, sürüm 1 kalır, saf yardımcılar girdiyi değiştirmez', () => {
+    const base = defaultWorkspace();
+    expect([foldOpen(base, 'temel'), foldOpen(base, 'gelismis')]).toEqual([true, false]);
+    const next = setFold(base, 'gelismis', true);
+    expect(next.inspectorOpen).toEqual(['temel', 'gelismis']);
+    expect(base.inspectorOpen).toBeUndefined();
+    expect(setFold(next, 'temel', false).inspectorOpen).toEqual(['gelismis']);
+    const st = fakeStorage();
+    const w = createWorkspaceModel(CFG, st);
+    expect(w.isFoldOpen('gelismis')).toBe(false);
+    expect(w.setFold('gelismis', true)).toBe(true);
+    expect(w.setFold('gelismis', true)).toBe(false); // değişmedi
+    expect(st.m.get(CFG.workspaceKey)).toMatchObject({ version: 1, inspectorOpen: ['temel', 'gelismis'] });
+    expect(createWorkspaceModel(CFG, st).isFoldOpen('gelismis')).toBe(true);
+    expect(parseWorkspace({ version: 1, open: ['scene'], stripOpen: true, inspectorOpen: ['x'] }, CFG).inspectorOpen).toBeUndefined(); // bozuk → varsayılan
   });
 });

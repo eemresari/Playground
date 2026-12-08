@@ -19,6 +19,7 @@ export default {
   name: 'Metin',
   description: 'Türkçe karakter destekli yazı (MSDF, keskin ölçeklenir).',
   tags: ['temel', 'metin', 'yazı'],
+  category: 'Geometri',
   thumbnail,
   order: C.order,
 

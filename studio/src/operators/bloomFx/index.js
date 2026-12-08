@@ -13,6 +13,7 @@ export default {
   name: 'Bloom',
   description: 'Parlak bölgelerin çevresine yumuşak ışık halesi ekler.',
   tags: ['efekt', 'ışık', 'parlama'],
+  category: 'Işık',
   thumbnail,
   order: C.order,
   fx: { black: 'halo' },

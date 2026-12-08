@@ -1,6 +1,6 @@
 // outliner-model.test.js: Outliner / Kütüphane / sinyal şeridi saf mantığı (ui/outliner-model.js).
 import { describe, it, expect } from 'vitest';
-import { displayIds, moveIndexFor, sanitizeName, sceneTitle, audioFooterText, libraryGroups, flattenGroups, stripChips, chipsSignature } from '../../../src/ui/outliner-model.js';
+import { displayIds, moveIndexFor, sanitizeName, sceneTitle, audioFooterText, libraryGroups, categoryChips, flattenGroups, stripChips, chipsSignature } from '../../../src/ui/outliner-model.js';
 
 const node = (id, kind, type, extra = {}) => ({ id, kind, type, name: id, enabled: true, params: {}, ...extra });
 /** order: a(obj) s(signal) b(obj) c(obj) */
@@ -78,9 +78,19 @@ describe('Kütüphane', () => {
   it('arama: aksansız yazım, ad/açıklama/etiket, boş grup atılır, sonuç yoksa boş', () => {
     expect(flattenGroups(libraryGroups(list, 'sekil')).map((m) => m.id)).toEqual(['shape']);
     expect(flattenGroups(libraryGroups(list, 'CIZGI')).map((m) => m.id)).toEqual(['line']);
-    expect(libraryGroups(list, 'osilator').map((g) => g.id)).toEqual(['signals']);
+    expect(libraryGroups(list, 'osilator').map((g) => g.id)).toEqual(['Sinyal']);
     expect(flattenGroups(libraryGroups(list, 'temel')).map((m) => m.id)).toEqual(['shape', 'line']);
     expect(libraryGroups(list, 'zzz')).toEqual([]);
+  });
+  it('kategori grupları, çip sayıları ve geri uyum', () => {
+    const cat = [...list, { id: 'g', kind: 'object', name: 'Glitch', category: 'Retro/Glitch', tags: [] }, { id: 'b', kind: 'fx', name: 'Bloom', category: 'Işık', tags: [] }];
+    expect(libraryGroups(cat).map((g) => g.id)).toEqual(['Retro/Glitch', 'Işık', 'Sinyal', 'Diğer']);
+    expect(libraryGroups(cat, '', 'Işık').map((g) => g.id)).toEqual(['Işık']);
+    expect(libraryGroups(cat, '', 'all')).toEqual(libraryGroups(cat));
+    const chips = categoryChips(cat);
+    expect(chips.map((c) => c.id)).toEqual(['all', 'Retro/Glitch', 'Işık', 'Sinyal', 'Diğer']);
+    expect(chips[0]).toEqual({ id: 'all', label: 'Tümü', count: cat.length });
+    expect(chips.slice(1).reduce((n, c) => n + c.count, 0)).toBe(cat.length);
   });
 });
 

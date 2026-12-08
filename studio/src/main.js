@@ -614,6 +614,12 @@ async function boot() {
       clearSelection() {
         if (selection.get() !== null) selection.set(null);
       },
+      openPalette() {
+        app.openPalette();
+      },
+      openShortcuts() {
+        app.openShortcuts();
+      },
       toggleSceneMode() {
         app.workspace.toggleSceneMode(); // F12b T7: Tab; yalnız gövde/canvas odağında (shortcuts.js)
       },

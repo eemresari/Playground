@@ -26,6 +26,7 @@ export default {
   name: 'LFO',
   description: 'Sinüs, üçgen, kare ya da testere dalgasıyla 0 ile 1 arasında salınan sinyal.',
   tags: ['sinyal', 'osilatör'],
+  category: 'Sinyal',
   thumbnail,
   order: C.order,
 

@@ -27,6 +27,7 @@ export default {
   name: 'Görsel',
   description: 'PNG, JPEG ya da WebP görsel.',
   tags: ['temel', 'görsel', 'resim', 'görüntü'],
+  category: 'Geometri',
   thumbnail,
   order: C.order,
 

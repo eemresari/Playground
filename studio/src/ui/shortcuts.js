@@ -11,6 +11,9 @@
 // düğme, bağlantı, kontrol odaktayken normal odak gezintisi sürer, rail düğmeleri Tab ile gezilir). ÇIKIŞ (mod açıkken) odak
 // metin alanı/select/contenteditable değilse her yerden (ör. araç çubuğu düğmesi odaktayken de). İkisi de açık diyalog yokken,
 // değiştiricisiz ve tekrarsız.
+// `Cmd/Ctrl+K` komut paleti (F12c T5): metin alanında da çalışır; açık diyalog varken açılmaz. `?` kısayol kartı: yalnız odak metin
+// alanı değilken, açık diyalog yokken, tekrarsız; `e.key === '?'` (Shift ile üretilir, `shortcutFor`'ın Shift reddinden ayrı koşul;
+// Shift+rakam katman kısayolu önce çözülür, bu yüzden `?`'i Shift+rakamla üreten düzenlerde kart paletten açılır).
 // Electron'da menü hızlandırıcıları MENU_SHORTCUTS'u çağırır; sayfa onları bağlamaz (çift tetiklenme olmasın). Delete,
 // F2 ve Esc menüye bağlanmaz (Delete metin alanını çalardı; F6-plan T6): her iki platformda sayfa dinler.
 // Odak düzenlenebilir alandaysa EDIT_SHORTCUTS çalışmaz (metin alanının kendi geri alı/silmesi kalır). Bir panel olayı
@@ -31,6 +34,34 @@ export const ACTION_SHORTCUTS = Object.freeze(['triggerSelection', 'resetSelecti
 /** Odak düzenlenebilir alandayken atlanan kısayollar (graph, seçim ve önizleme eylemleri). */
 export const EDIT_SHORTCUTS = Object.freeze(['undo', 'redo', 'deleteSelection', 'renameSelection', 'clearSelection', ...ACTION_SHORTCUTS, ...PREVIEW_SHORTCUTS, 'toggleBlackout', 'toggleSceneMode']);
 
+/** Palet ve kısayol kartı kısayolları (F12c): açık diyalog varken çalışmaz; `openShortcuts` ayrıca metin alanında çalışmaz. */
+export const OVERLAY_SHORTCUTS = Object.freeze(['openPalette', 'openShortcuts']);
+
+/**
+ * Kısayol kartı verisi (F12c T5, `ui/palette.js createShortcutCard`): her kısayol eylemi en az bir satırda (`actions`).
+ * `keys`: gösterim jetonları, `Mod` = ⌘ (Mac) / Ctrl, `–` = aralık. Tek doğruluk kaynağı: yeni kısayol eklenince buraya da eklenir (birim test kapsamayı sınar).
+ */
+export const SHORTCUT_HELP = Object.freeze([
+  { group: 'Genel', label: 'Komut paleti', keys: ['Mod', 'K'], actions: ['openPalette'] },
+  { group: 'Genel', label: 'Kısayol kartı', keys: ['?'], actions: ['openShortcuts'] },
+  { group: 'Genel', label: 'Sahne modu', keys: ['Tab'], actions: ['toggleSceneMode'] },
+  { group: 'Genel', label: 'Karartma', keys: [config.safety.blackout.shortcutKey.toUpperCase()], actions: ['toggleBlackout'] },
+  { group: 'Dosya', label: 'Yeni proje', keys: ['Mod', 'N'], actions: ['newProject'] },
+  { group: 'Dosya', label: 'Aç', keys: ['Mod', 'O'], actions: ['openProject'] },
+  { group: 'Dosya', label: 'Kaydet', keys: ['Mod', 'S'], actions: ['saveProject'] },
+  { group: 'Dosya', label: 'Farklı kaydet', keys: ['Shift', 'Mod', 'S'], actions: ['saveProjectAs'] },
+  { group: 'Düzen', label: 'Geri al', keys: ['Mod', 'Z'], actions: ['undo'] },
+  { group: 'Düzen', label: 'Yinele', keys: ['Shift', 'Mod', 'Z'], actions: ['redo'] },
+  { group: 'Düzen', label: 'Seçili nesneyi sil', keys: ['Delete'], actions: ['deleteSelection'] },
+  { group: 'Düzen', label: 'Yeniden adlandır', keys: ['F2'], actions: ['renameSelection'] },
+  { group: 'Düzen', label: 'Seçimi kapat', keys: ['Esc'], actions: ['clearSelection'] },
+  { group: 'Düzen', label: 'Seçili nesneyi tetikle', keys: ['Space'], actions: ['triggerSelection'] },
+  { group: 'Düzen', label: 'Seçili nesneyi sıfırla', keys: ['R'], actions: ['resetSelection'] },
+  { group: 'Önizleme', label: 'Görünüm (Simülasyon, Maske, Hizalama, Çıktı, Düzenle)', keys: ['1', '–', '5'], actions: [...VIEW_SHORTCUTS] },
+  { group: 'Önizleme', label: 'Ayna', keys: ['M'], actions: ['toggleMirror'] },
+  { group: 'Önizleme', label: 'Katman aç / kapa (Kamera … El, Sahne)', keys: ['Shift', '1', '–', '7'], actions: [...LAYER_SHORTCUTS] },
+]);
+
 /** Electron'da menü hızlandırıcısı olan kısayollar (electron/main.js Dosya/Düzen menüleri). */
 export const MENU_SHORTCUTS = Object.freeze(['undo', 'redo', 'newProject', 'openProject', 'saveProject', 'saveProjectAs']);
 
@@ -44,7 +75,8 @@ const REPEATABLE = new Set(['undo', 'redo']);
 const DELETE_SCOPE_TAGS = ['BODY', 'HTML', 'CANVAS'];
 
 /** Seçim kısayollarının diyalog açıkken çalışmadığı ad kümesi. */
-const SELECTION_SHORTCUTS = ['deleteSelection', 'renameSelection', 'clearSelection', ...ACTION_SHORTCUTS, ...PREVIEW_SHORTCUTS];
+const SELECTION_SHORTCUTS = ['deleteSelection', 'renameSelection', 'clearSelection', ...ACTION_SHORTCUTS, ...PREVIEW_SHORTCUTS,
+  'undo', 'redo', 'saveProject', 'saveProjectAs', 'openProject', 'newProject']; // proje/geri al da arkada çalışmaz; karartma (B) bilerek yok (güvenlik)
 
 /** Yalnız gövde/canvas odağında çalışan, açık diyalogda çalışmayan, tekrarlanmayan kısayollar. */
 const FOCUS_FREE_SHORTCUTS = ['toggleSceneMode'];
@@ -77,7 +109,7 @@ export function isBlackoutKey(e) {
  * @param {{ key?: string, code?: string, metaKey?: boolean, ctrlKey?: boolean, shiftKey?: boolean, altKey?: boolean }} e
  * @param {{ isMac: boolean }} opts
  * @returns {'undo'|'redo'|'newProject'|'saveProject'|'saveProjectAs'|'openProject'|'deleteSelection'|
- *   'renameSelection'|'clearSelection'|'toggleSceneMode'|'triggerSelection'|'resetSelection'|'viewSimulation'|'viewMask'|'viewAlign'|'viewOutput'|'viewEdit'|'toggleMirror'|'toggleLayer1'..'toggleLayer7'|'toggleBlackout'|null}
+ *   'renameSelection'|'clearSelection'|'toggleSceneMode'|'openPalette'|'openShortcuts'|'triggerSelection'|'resetSelection'|'viewSimulation'|'viewMask'|'viewAlign'|'viewOutput'|'viewEdit'|'toggleMirror'|'toggleLayer1'..'toggleLayer7'|'toggleBlackout'|null}
  */
 export function shortcutFor(e, { isMac }) {
   if (e.altKey) return null;
@@ -88,6 +120,7 @@ export function shortcutFor(e, { isMac }) {
       if (e.shiftKey) return d >= 1 && d <= LAYER_SHORTCUTS.length ? LAYER_SHORTCUTS[d - 1] : null;
       return d >= 1 && d <= VIEW_SHORTCUTS.length ? VIEW_SHORTCUTS[d - 1] : null;
     }
+    if (e.key === '?') return 'openShortcuts'; // Shift serbest: `?` çoğu düzende Shift ile üretilir (aşağıdaki Shift reddinden ayrı)
     if (e.shiftKey) return null; // Shift+Tab: geriye odak gezintisi
     if (letterOf(e) === config.safety.blackout.shortcutKey) return 'toggleBlackout';
     if (letterOf(e) === 'm') return 'toggleMirror';
@@ -107,6 +140,7 @@ export function shortcutFor(e, { isMac }) {
   if (k === 's') return e.shiftKey ? 'saveProjectAs' : 'saveProject';
   if (k === 'o' && !e.shiftKey) return 'openProject';
   if (k === 'n' && !e.shiftKey) return 'newProject';
+  if (k === 'k' && !e.shiftKey) return 'openPalette';
   return null;
 }
 
@@ -156,6 +190,8 @@ export function bindShortcuts({
     if (!name || skip.includes(name)) return;
     if (EDIT_SHORTCUTS.includes(name) && isEditable(activeElement())) return;
     if (SELECTION_SHORTCUTS.includes(name) && dialogOpen()) return;
+    if (OVERLAY_SHORTCUTS.includes(name) && dialogOpen()) return; // palet/kart başka diyaloğun üstüne binmez
+    if (name === 'openShortcuts' && isEditable(activeElement())) return; // `?` yazılırken kart açılmaz (Cmd/Ctrl+K metin alanında da çalışır)
     // Tab: giriş yalnız gövde/canvas odağında (aksi halde normal gezinti); çıkış düzenlenebilir alan dışında her yerden
     if (FOCUS_FREE_SHORTCUTS.includes(name) && (e.repeat || dialogOpen() || (!sceneMode() && !inDeleteScope(activeElement())))) return;
     if ((name === 'deleteSelection' || ACTION_SHORTCUTS.includes(name)) && !inDeleteScope(activeElement())) return;

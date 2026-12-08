@@ -20,6 +20,7 @@ import { createControl, createSegmented, createToggle } from '../controls/index.
 import { createBindMenu } from '../bind/menu.js';
 import { chipLabel, connectionFor, describeMap, isBindable, needsAudio, outputLevel, signalColorOf, sourceLabel } from '../bind/model.js';
 import { formatValue, uiSettings } from '../params.js';
+import { foldOpen, setFold } from '../workspace-model.js';
 import { groupParamKeys, nodeRefModel } from '../controls/noderef.js';
 import { createVisionInspector } from './vision-inspector.js';
 import { fxLimitHint } from '../outliner-model.js';
@@ -49,9 +50,11 @@ const AUDIO_SOURCE_NAME = { none: 'kaynak yok', mic: 'Mikrofon', file: 'Dosya' }
  * @param {object} [o.importer] createImportController sonucu
  * @param {{ trigger?(id: string): unknown, reset?(id: string): unknown, canTrigger?(id: string): boolean, canReset?(id: string): boolean }} [o.commands]
  *   F8b2: Tetikle/Sıfırla düğmeleri (canTrigger/canReset desteği ve durumu söyler; tıklama history'ye yazmaz)
+ * @param {{ isFoldOpen(group: string): boolean, setFold(group: string, open: boolean): unknown }} [o.workspace]
+ *   F12c: grup katlama durumu (workspace-model); yoksa oturum içi bellek (kalıcılık yok), varsayılan Temel açık
  * @param {object} [o.visionModel] F8b1: katman seçiliyken düğüm yerine katman ayarı gösterilir (vision-inspector.js)
  */
-export function createInspectorPanel({ store, selection, signals = null, config, platform = null, ui = null, inputs = {}, assetsView = null, bodySources = null, importer = null, visionModel = null, commands = null }) {
+export function createInspectorPanel({ store, selection, signals = null, config, platform = null, ui = null, inputs = {}, assetsView = null, bodySources = null, importer = null, visionModel = null, commands = null, workspace = null }) {
   const registry = store.registry;
   const settings = uiSettings(config);
   const audio = inputs?.audio ?? null;
@@ -89,6 +92,21 @@ export function createInspectorPanel({ store, selection, signals = null, config,
       el('strong', { textContent: 'Nesne seçilmedi' }),
       el('p', { textContent: 'Sahneden bir nesne seç ya da Kütüphane\'den ekle.' }),
     );
+  }
+
+  /** Grup katlama durumu: `workspace` (kalıcı) ya da oturum içi yedek (varsayılan Temel açık). */
+  const fold = workspace ?? (() => {
+    let ws = {};
+    return { isFoldOpen: (g) => foldOpen(ws, g), setFold: (g, o) => void (ws = setFold(ws, g, o)) };
+  })();
+
+  /** Grup: `<details class="grp">` + özet (başlık, sayaç). `toggle` olayında durum yazılır. */
+  function buildGroup(group, title, rows) {
+    const summary = el('summary', { className: 'st-group-h' }, el('span', { className: 'grp-title', textContent: title }), el('span', { className: 'grp-count', textContent: String(rows.length) }));
+    const details = el('details', { className: `st-group grp${group === 'gelismis' ? ' st-group-adv' : ''}`, dataset: { group } }, summary, ...rows);
+    details.open = fold.isFoldOpen(group);
+    details.addEventListener('toggle', () => fold.setFold(group, details.open));
+    return details;
   }
 
   /** Parametre anahtarları gruplara: temel (önce `node` türü, opacity, manifest sırası) ve gelişmiş. */
@@ -368,10 +386,8 @@ export function createInspectorPanel({ store, selection, signals = null, config,
           if (row) rows.set(k, row);
           return row?.element ?? null;
         });
-      if (basic.length) body.append(el('div', { className: 'st-group' }, el('div', { className: 'st-group-h', textContent: 'Temel' }), ...section(basic)));
-      if (advanced.length) {
-        body.append(el('details', { className: 'st-group st-group-adv' }, el('summary', { className: 'st-group-h', textContent: 'Gelişmiş' }), ...section(advanced)));
-      }
+      if (basic.length) body.append(buildGroup('temel', 'Temel', section(basic).filter(Boolean)));
+      if (advanced.length) body.append(buildGroup('gelismis', 'Gelişmiş', section(advanced).filter(Boolean)));
     }
     // fx (ADR-0030): `config.fx.maxActive` aşıldıysa tek ipucu satırı (aktif sayısı graph'tan; render'dan bilgi beklenmez)
     const fxHint = node.kind === 'fx' ? el('p', { className: 'st-hint st-hint-fx', hidden: true, dataset: { hint: 'fx-limit' }, role: 'status' }) : null;

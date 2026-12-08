@@ -12,13 +12,21 @@
 /* Gruplar: Temel / Çıkışlar / Gelişmiş (details) */
 .st-group { display: block; }
 .st-group-h { display: block; margin: 0; padding: var(--space-2) var(--space-3) 4px; font: var(--type-heading); color: var(--strong); }
-.st-group-adv > summary.st-group-h { cursor: pointer; list-style: none; display: flex; align-items: center; gap: var(--space-1); border-radius: var(--radius-ctl); }
-.st-group-adv > summary::-webkit-details-marker { display: none; }
-.st-group-adv > summary::before { content: ""; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .12s; }
-.st-group-adv[open] > summary::before { transform: rotate(45deg); }
-.st-group-adv > summary:hover { color: var(--accent); }
-.st-group-adv > summary:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .st-group + .st-group { margin-top: var(--space-1); }
+/* `<details class="st-group grp">` > `summary.st-group-h` > `.grp-title` + `.grp-count`: ortak chevron/imleç (Temel, Gelişmiş) */
+.grp { margin-top: 0; border-bottom: 1px solid var(--line); }
+.grp + .grp { margin-top: 0; }
+.grp > summary.st-group-h { display: flex; align-items: center; gap: var(--space-1); height: 36px; padding: 0 var(--space-3); box-sizing: border-box; list-style: none; cursor: pointer; user-select: none; }
+.grp > summary.st-group-h::-webkit-details-marker { display: none; }
+.grp > summary.st-group-h::marker { content: ""; }
+.grp > summary.st-group-h::before { content: ""; flex: none; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 2px 2px 0; rotate: -45deg; transition: rotate var(--dur); }
+.grp[open] > summary.st-group-h::before { rotate: 45deg; }
+.grp > summary.st-group-h:hover { background: var(--raised); }
+.grp > summary.st-group-h:hover::before { border-color: var(--accent); }
+.grp > summary.st-group-h:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.grp-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grp-count { margin-left: auto; flex: none; font: var(--type-meta); color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .grp > summary.st-group-h::before { transition: none; } }
 
 /* Param kontrolü (sayı dışı türler): etiket solda, kontrol sağda; metin ve ses kaynağı tam genişlik */
 .st-param-control { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-1); min-width: 0; }

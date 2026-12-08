@@ -24,6 +24,9 @@ import { createViewportPanel } from './panels/viewport.js';
 import { createProjectorChip, createProjectorPanel } from './panels/projector.js';
 import { createSettingsDialog } from './settings-dialog.js';
 import { createWorkspaceModel } from './workspace-model.js';
+import { addOperator } from './panels/library.js';
+import { createPalette, createShortcutCard, paletteItems } from './palette.js';
+import { SHORTCUT_HELP, detectMac } from './shortcuts.js';
 
 // dockview-core 8.11.0'da CSS yalnız UMD girişinde (JS ile <style> enjekte eder; T0 spike A). UMD, ESM içe
 // aktarımında adları ya kökte ya `default` altında verir.
@@ -239,9 +242,36 @@ export function mountApp({
   root.classList.add('app');
   root.style.display = 'flex';
   root.style.flexDirection = 'column';
-  root.replaceChildren(...[bar, main, settingsDialog?.element, setupWizard?.element].filter(Boolean));
+  // Komut paleti + kısayol kartı (F12c T7, ADR-0032 §6): öğeler her açılışta kayıttan okunur (operatör kümesi değişebilir).
+  const shortcutCard = createShortcutCard(SHORTCUT_HELP, { isMac: detectMac() });
+  const runPaletteItem = (item) => {
+    // Sahne modunda paneller gizli: panel/ekle önce modu kapatır (aksi halde sessizce işe yaramaz)
+    if ((item.kind === 'add' || item.kind === 'panel') && workspace.sceneMode) workspace.exitSceneMode();
+    if (item.kind === 'add') {
+      // Kütüphane "Sahneye ekle" yolunun aynısı (library.js addOperator); sonra Sahne açık kalır/açılır.
+      if (addOperator({ store, selection, platform }, item.target) && config.ui.library?.returnToScene) workspace.open('scene');
+    } else if (item.kind === 'panel') {
+      workspace.open(item.target); // açıksa açık kalır
+    } else if (item.target === 'settings') settingsDialog?.open(settingsBtn);
+    else if (item.target === 'setup') setupWizard?.open(setupBtn);
+    else if (item.target === 'shortcuts') shortcutCard.open();
+    else if (item.target === 'sceneMode') workspace.toggleSceneMode();
+  };
+  const palette = createPalette({
+    getItems: () => {
+      const known = new Set(workspace.sectionIds());
+      const items = paletteItems({
+        manifests: store.registry.list(),
+        sections: sectionDefs.filter(([id]) => known.has(id)).map(([id, name]) => ({ id, label: name })),
+      });
+      return items.filter((it) => !(it.target === 'settings' && !settingsDialog) && !(it.target === 'setup' && !setupWizard));
+    },
+    onRun: runPaletteItem,
+  });
+  root.replaceChildren(...[bar, main, settingsDialog?.element, setupWizard?.element, palette.element, shortcutCard.element].filter(Boolean));
   if (settingsDialog) disposers.push(() => settingsDialog.dispose());
   if (setupWizard) disposers.push(() => setupWizard.dispose());
+  disposers.push(() => palette.dispose(), () => shortcutCard.dispose());
 
   let dirty = false;
   function syncTitle(state = store.state) {
@@ -659,6 +689,9 @@ export function mountApp({
     },
     /** Çalışma alanı modeli (rail bölümleri, şerit, sahne modu; ui/workspace-model.js). */
     workspace,
+    /** Komut paleti / kısayol kartı açıcıları (main.js `openPalette` / `openShortcuts` kısayollarına bağlar). */
+    openPalette: () => palette.open(),
+    openShortcuts: () => shortcutCard.open(),
     /** Projektör kartı içeriği (dock dışı; T6 çipin kartına bağlar) ya da null. */
     projectorCard,
     /** "Düzeni sıfırla": varsayılan düzen kurulur ve kaydedilir. */

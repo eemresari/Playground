@@ -15,6 +15,7 @@ export default {
   name: 'Şekil',
   description: 'Düz renkli dikdörtgen ya da elips.',
   tags: ['temel', 'şekil'],
+  category: 'Geometri',
   thumbnail,
   order: C.order,
 

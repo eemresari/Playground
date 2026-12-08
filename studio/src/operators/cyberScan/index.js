@@ -6,4 +6,4 @@
 import { fromLegacyEffect } from '../_legacy/bridge.js';
 import effect from './effect.js';
 
-export default fromLegacyEffect(effect, {});
+export default fromLegacyEffect(effect, { category: 'Retro/Glitch' });

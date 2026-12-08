@@ -10,6 +10,7 @@ export default {
   name: 'Şablon',
   description: 'Düz renkli bir kare çizen örnek operatör.',
   tags: ['örnek'],
+  category: 'Stilize', // isteğe bağlı; validate.js CATEGORIES'ten biri (kütüphane panelinde gruplama)
   order: C.order,
 
   // İsteğe bağlı (ADR-0029): Düzenle görünümünde sürükle/boyutlandır. Tüm anahtarlar aşağıdaki `number` parametreler olmalı.

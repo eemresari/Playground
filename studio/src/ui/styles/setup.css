@@ -3,27 +3,28 @@
    Renk ve boşluk yalnız tokens.css değişkenlerinden; hex yok. Projektör odasında kullanılır: koyu zemin, düşük parlaklık. */
 
 /* --- Diyalog kabuğu ------------------------------------------------------------------------------------------- */
-.su-dialog { box-sizing: border-box; width: min(960px, calc(100vw - var(--space-3))); height: min(640px, calc(100dvh - var(--space-3)));
-  max-width: none; max-height: none; margin: auto; padding: 0; overflow: hidden;
+.su-dialog { --drawer-w: 440px; box-sizing: border-box; width: min(var(--drawer-w), 100vw); margin: 0; padding: 0; overflow: hidden;
   background: var(--panel); color: var(--text); font: var(--type-body);
   border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-pop); }
 .su-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
-.su-dialog::backdrop { background: var(--out-black); opacity: .72; }
+.su-dialog::backdrop { background: var(--out-black); }
 .su-dialog:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .su-dialog :focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .su-dialog *, .su-dialog *::before, .su-dialog *::after { box-sizing: border-box; }
 
 .su-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
-  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); }
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); }
 .su-dialog > header h2 { margin: 0; font: var(--type-title); color: var(--strong); }
 .su-dialog > header [data-action="close"] { width: var(--control-h); padding: 0; flex: none; font-size: 20px; line-height: 1; }
 
 /* --- Gövde: sol adım listesi + etkin adım kartı ---------------------------------------------------------------- */
-.su-main { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--space-3); min-height: 0; padding: var(--space-3) var(--space-4); }
+/* Çekmece genişliği ≤ 440 px: adımlar üstte yatay şerit, kart altta; sığmazsa düzen değil iç kap kaydırılır */
+.su-main { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; gap: var(--space-2); min-height: 0; overflow: auto; padding: var(--space-3);
+  scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
 
-.su-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); align-self: start; counter-reset: su-step; }
-.su-steps > li { counter-increment: su-step; display: flex; }
-.su-step { flex: 1; display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-h); padding: 0 var(--space-2);
+.su-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: row; gap: var(--space-1); overflow-x: auto; scrollbar-width: none; counter-reset: su-step; }
+.su-steps > li { counter-increment: su-step; display: flex; flex: 1 0 auto; }
+.su-step { flex: 1; display: flex; align-items: center; justify-content: center; white-space: nowrap; gap: var(--space-2); min-height: var(--control-h); padding: 0 var(--space-2);
   background: transparent; color: var(--muted); border: 1px solid transparent; border-radius: var(--radius-sm);
   font: var(--type-label); text-align: left; cursor: pointer; }
 .su-step::before { content: counter(su-step); flex: none; display: grid; place-items: center; width: var(--space-4); height: var(--space-4);
@@ -34,7 +35,7 @@
 .su-step[data-complete="1"]::before { content: "\2713"; border-color: var(--ok); color: var(--ok); }
 .su-step[data-complete="1"][aria-current="step"]::before { background: var(--ok); border-color: var(--ok); color: var(--sig-ink); }
 
-.su-card { min-width: 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4);
+.su-card { min-width: 0; min-height: min-content; overflow: visible; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4);
   background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-md);
   scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
 .su-title { margin: 0; font: var(--type-title); color: var(--strong); }
@@ -46,7 +47,7 @@
 
 /* --- Alt çubuk: Geri (sol) · Atla · İleri (sağ, öne çıkan) -------------------------------------------------------- */
 .su-nav { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2);
-  padding: var(--space-2) var(--space-4); border-top: 1px solid var(--line); }
+  padding: var(--space-2) var(--space-3); border-top: 1px solid var(--line); }
 .su-nav [data-action="back"] { margin-right: auto; }
 .su-nav [data-action="next"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 .su-nav [data-action="next"]:hover:not(:disabled) { border-color: var(--strong); }
@@ -131,14 +132,8 @@ div.su-progress[role="progressbar"] { position: relative; }
 .su-hint { margin: 0; color: var(--muted); font: 400 12px/16px var(--font-ui); }
 .su-result { font: var(--type-value); color: var(--text); }
 
-/* --- Dar genişlik (~360px): adımlar üstte yatay şerit, kart tam genişlik ---------------------------------------------- */
-@media (max-width: 720px) {
-  .su-dialog { width: 100vw; height: 100dvh; border-radius: 0; border-width: 0; }
-  .su-dialog > header { padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); }
-  .su-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: var(--space-2); padding: var(--space-2); overflow: auto; }
-  .su-steps { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
-  .su-steps > li { flex: 1 0 auto; }
-  .su-step { justify-content: center; padding: 0 var(--space-2); white-space: nowrap; }
+/* --- Dar genişlik (~360px): kart ve görünümler tek sütun ----------------------------------------------------------------- */
+@media (max-width: 480px) {
   .su-card { padding: var(--space-3); }
   .su-views { grid-template-columns: minmax(0, 1fr); }
   .su-nav { padding: var(--space-2); }

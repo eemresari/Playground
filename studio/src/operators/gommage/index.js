@@ -76,7 +76,7 @@ const legacyWithHook = {
   },
 };
 
-const base = fromLegacyEffect(legacyWithHook, { skip: hiddenKeys, ranges, labels });
+const base = fromLegacyEffect(legacyWithHook, { skip: hiddenKeys, ranges, labels, category: 'Beden' });
 
 export default {
   ...base,

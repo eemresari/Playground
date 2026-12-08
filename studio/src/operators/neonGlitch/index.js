@@ -6,4 +6,4 @@
 import { fromLegacyEffect } from '../_legacy/bridge.js';
 import effect from './effect.js';
 
-export default fromLegacyEffect(effect, { skip: ['haloRing'] });
+export default fromLegacyEffect(effect, { skip: ['haloRing'], category: 'Retro/Glitch' });

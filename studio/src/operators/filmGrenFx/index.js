@@ -12,6 +12,7 @@ export default {
   name: 'Film gren',
   description: 'Görüntüye hareketli film tanesi ekler; siyah alanlar siyah kalır.',
   tags: ['efekt', 'gren', 'film'],
+  category: 'Retro/Glitch',
   thumbnail,
   order: C.order,
   fx: { black: 'zero' },

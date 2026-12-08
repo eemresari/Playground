@@ -1,17 +1,17 @@
-// library.js: Kütüphane sekmesi (Kütüphane 1 · Panel sekmesi, ADR-0011). F6a kapsamı: arama + gruplu liste (Nesneler:
-// shape, line, text; Sinyaller: lfo, audio; registry `order` sırasıyla) + ayrıntı kartı + "Sahneye ekle" (ADR-0017
-// `node.add`; geri al adımı). Çip süzgeçleri, sürükle-bırak, tam ekran tarayıcı F6a dışı.
+// library.js: Kütüphane sekmesi (Kütüphane 1 · Panel sekmesi, ADR-0011). F12c v2 (ADR-0032): arama + kategori çipleri
+// (çip ∧ arama) + kategoriye göre gruplu ızgara kartları (önizleme: thumbUrl → SVG → yer tutucu; hover'da açıklama) +
+// ayrıntı kartı + "Sahneye ekle" (ADR-0017 `node.add`; geri al adımı). Sürükle-bırak, Enter, çift tık ekler.
 //
 // Panel sözleşmesi (plans/F6 §1): createLibraryPanel(deps) → { element, dispose(), onShow(), focusSearch() }.
 // scene.js bu paneli sol panelin "Kütüphane" sekmesine gömer (dock paneli değildir). Stil T1'in: yalnız sınıf + ARIA.
 //
-// Seçici sözleşmesi: arama `role=searchbox` "Kütüphanede ara"; liste `role=listbox`; öğe `role=option` + `data-operator`
-// + `aria-selected`; düğme "Sahneye ekle".
+// Seçici sözleşmesi: arama `role=searchbox` "Kütüphanede ara"; liste `role=listbox`; öğe `role=option` + `.library-item`
+// + `data-operator` + `aria-selected`; düğme "Sahneye ekle". Çipler `button.chip[aria-pressed]` (`.lib-chips` içinde).
 // Bırakma alanı (F6b, ADR-0020 §7; Kütüphane 1 · Panel sekmesi altı): `role=region` "Dosya bırakma alanı" `.drop-zone`
 // (`--over` sürüklerken, `--busy` + aria-busy içe aktarırken), "Dosya seç…" düğmesi + `input[type=file][data-asset-drop-input]`
 // (`multiple`). Bırakılan dosyalar `importer.importDrop` ile nesneye dönüşür (tek geri al adımı).
 import { el, setAttr } from '../dom.js';
-import { libraryGroups, flattenGroups, operatorStats, statsText, stepSelection } from '../outliner-model.js';
+import { libraryGroups, categoryChips, categoryOf, flattenGroups, operatorStats, statsText, stepSelection } from '../outliner-model.js';
 import { dropAccept, formatsLine } from '../assets-model.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -46,6 +46,40 @@ export function makeOperatorDraggable(row, operatorId, mime) {
 }
 
 /**
+ * Izgarada ↑/↓ → komşu satırdaki, yatay merkezi en yakın kart (saf, geometrik; gruplar arası da doğru). Uçta null.
+ * @param {{ id: string, top: number, cx: number }[]} items ölçülmüş kartlar
+ * @param {string} current
+ * @param {1|-1} dir 1 aşağı, -1 yukarı
+ * @returns {string|null}
+ */
+export function verticalNeighbor(items, current, dir) {
+  const cur = items.find((i) => i.id === current);
+  if (!cur) return null;
+  const TOL = 2;
+  const cand = items.filter((i) => (dir > 0 ? i.top > cur.top + TOL : i.top < cur.top - TOL));
+  if (!cand.length) return null;
+  const rowTop = cand.reduce((m, i) => (Math.abs(i.top - cur.top) < Math.abs(m - cur.top) ? i.top : m), cand[0].top);
+  const row = cand.filter((i) => Math.abs(i.top - rowTop) < TOL);
+  return row.reduce((best, i) => (Math.abs(i.cx - cur.cx) < Math.abs(best.cx - cur.cx) ? i : best), row[0]).id;
+}
+
+/**
+ * Operatörü grafa ekler ve seçer (Kütüphane Enter/çift tık/düğme ve komut paleti tek yol). Başarısızsa `notify` ve null.
+ * @param {{ store: object, selection: { set(id: string|null): void }, platform?: { notify?: Function }|null }} d
+ * @param {string} operatorId
+ * @returns {string|null} yeni düğüm kimliği
+ */
+export function addOperator({ store, selection, platform }, operatorId) {
+  const r = store.dispatch({ type: 'node.add', operator: operatorId });
+  if (!r.ok) {
+    platform?.notify?.('warn', `Eklenemedi: ${r.error.message}`);
+    return null;
+  }
+  selection.set(r.id);
+  return r.id;
+}
+
+/**
  * @param {object} deps
  * @param {object} deps.store ADR-0017 store (dispatch, registry)
  * @param {object} deps.registry operatör kaydı (list/entry; graph kaydı ya da operators/registry.js)
@@ -57,6 +91,8 @@ export function makeOperatorDraggable(row, operatorId, mime) {
  */
 export function createLibraryPanel({ store, registry, selection, platform, onAdded, config = null, importer = null }) {
   let query = '';
+  let category = 'all';
+  let chipSig = '';
   let groups = [];
   let selected = null; // seçili operatör kimliği (arayüz durumu)
   const optionEls = new Map();
@@ -77,6 +113,7 @@ export function createLibraryPanel({ store, registry, selection, platform, onAdd
     role: 'searchbox',
     'aria-label': 'Kütüphanede ara',
   });
+  const chipsEl = el('div', { className: 'lib-chips', role: 'group', 'aria-label': 'Kategori' });
   const list = el('div', { className: 'library-list', role: 'listbox', tabindex: '0', 'aria-label': 'Kütüphane' });
   const empty = el('p', { className: 'library-empty', hidden: true, textContent: 'Eşleşen öğe yok.' });
   const detailName = el('strong', { className: 'library-detail-name' });
@@ -152,30 +189,42 @@ export function createLibraryPanel({ store, registry, selection, platform, onAdd
 
   const element = el('div', { className: 'library-panel' },
     el('div', { className: 'library-search' }, search),
+    chipsEl,
     list, empty, detail, dropEl);
 
   // --- çizim -----------------------------------------------------------------------------------------------------------
-  function thumb(manifest) {
-    // manifest.thumbnail: depodaki thumb.svg (?raw, derleme anında gömülü, kullanıcı girdisi değil)
-    const span = el('span', { className: 'library-thumb', 'aria-hidden': 'true' });
-    if (typeof manifest.thumbnail === 'string' && manifest.thumbnail.trim().startsWith('<svg')) {
-      span.innerHTML = manifest.thumbnail;
-    }
-    return span;
+  /** Önizleme zinciri: thumbUrl (<img>) → manifest.thumbnail (SVG metni, derleme anında gömülü) → kategori harfli yer tutucu. */
+  function thumb(m) {
+    const box = el('div', { className: 'lib-thumb', 'aria-hidden': 'true' });
+    const svgOk = typeof m.thumbnail === 'string' && m.thumbnail.trim().startsWith('<svg');
+    const fallback = () => {
+      if (svgOk) {
+        box.innerHTML = m.thumbnail;
+      } else {
+        box.replaceChildren(el('div', { className: 'lib-thumb-ph' }, (categoryOf(m) || m.name || '?').charAt(0).toLocaleUpperCase('tr')));
+      }
+    };
+    if (m.thumbUrl) {
+      const img = el('img', { src: m.thumbUrl, alt: '', loading: 'lazy', draggable: false });
+      img.addEventListener('error', fallback, { once: true });
+      box.append(img);
+    } else fallback();
+    return box;
   }
 
   function buildOption(m) {
+    const descId = `library-desc-${m.id}`;
     const row = el('div', {
-      className: 'library-item',
+      className: 'library-item lib-card',
       role: 'option',
       id: `library-opt-${m.id}`,
       'aria-selected': 'false',
+      'aria-describedby': m.description ? descId : null,
       dataset: { operator: m.id, kind: m.kind },
     },
     thumb(m),
-    el('span', { className: 'library-item-text' },
-      el('span', { className: 'library-item-name' }, m.name),
-      el('span', { className: 'library-item-tags' }, (m.tags ?? []).join(' · '))));
+    el('span', { className: 'lib-name' }, m.name),
+    m.description ? el('span', { className: 'lib-desc', id: descId }, m.description) : null);
     makeOperatorDraggable(row, m.id, config?.ui?.dnd?.operatorMime);
     row.addEventListener('click', () => select(m.id));
     row.addEventListener('dblclick', () => {
@@ -185,19 +234,47 @@ export function createLibraryPanel({ store, registry, selection, platform, onAdd
     return row;
   }
 
+  /** Çipler: kümeler/sayılar değişmediyse yalnız `aria-pressed` (odak kaybolmasın). */
+  function renderChips() {
+    const chips = categoryChips(manifests());
+    if (!chips.some((c) => c.id === category)) category = 'all';
+    const sig = chips.map((c) => `${c.id}:${c.count}`).join('|');
+    if (sig !== chipSig) {
+      chipSig = sig;
+      chipsEl.replaceChildren(...chips.map((c) => el('button', {
+        type: 'button',
+        className: 'chip',
+        'aria-pressed': 'false',
+        dataset: { category: c.id },
+        onclick: () => {
+          category = c.id;
+          render();
+        },
+      }, c.label, ' ', el('span', { className: 'chip-count' }, String(c.count)))));
+    }
+    for (const b of chipsEl.children) {
+      const on = b.dataset.category === category;
+      b.setAttribute('aria-pressed', String(on));
+      b.classList.toggle('is-active', on);
+    }
+  }
+
   function render() {
-    groups = libraryGroups(manifests(), query);
+    renderChips();
+    groups = libraryGroups(manifests(), query, category);
     optionEls.clear();
     const children = groups.map((g) =>
       el('div', { className: 'library-group', role: 'group', 'aria-label': g.label, dataset: { group: g.id } },
-        el('div', { className: 'library-group-head' },
+        // tek kategori seçiliyken başlık gizli (çip zaten söylüyor); 'Tümü'nde görünür
+        el('div', { className: 'library-group-head', hidden: category !== 'all' },
           el('span', { className: 'library-group-title' }, g.label),
           el('span', { className: 'library-group-count' }, String(g.items.length))),
-        ...g.items.map((m) => {
-          const row = buildOption(m);
-          optionEls.set(m.id, row);
-          return row;
-        })));
+        el('div', { className: 'lib-grid', role: 'presentation' },
+          ...g.items.map((m) => {
+            const row = buildOption(m);
+            optionEls.set(m.id, row);
+            return row;
+          }))));
     list.replaceChildren(...children);
     empty.hidden = groups.length > 0;
     const flat = flattenGroups(groups);
@@ -231,22 +308,27 @@ export function createLibraryPanel({ store, registry, selection, platform, onAdd
     syncSelection();
   }
 
-  function step(dir) {
+  /** ↑/↓: ölçülebiliyorsa geometrik komşu satır; ölçüm yoksa (düzen yok) düz liste ±1. ←/→: düz sıra ±1. */
+  function step(key) {
     const ids = flattenGroups(groups).map((m) => m.id);
-    const next = stepSelection(ids, selected, dir);
+    const dir = key === 'ArrowRight' || key === 'ArrowDown' ? 1 : -1;
+    let next;
+    if (key === 'ArrowUp' || key === 'ArrowDown') {
+      const items = [];
+      for (const id of ids) {
+        const r = optionEls.get(id)?.getBoundingClientRect?.();
+        if (r) items.push({ id, top: r.top, cx: r.left + r.width / 2, empty: r.width === 0 && r.height === 0 });
+      }
+      next = selected && items.length && !items.every((i) => i.empty) ? verticalNeighbor(items, selected, dir) : stepSelection(ids, selected, dir);
+    } else next = stepSelection(ids, selected, dir);
     if (next) select(next);
   }
 
   function addSelected() {
     if (!selected) return;
     const m = manifests().find((x) => x.id === selected);
-    const r = store.dispatch({ type: 'node.add', operator: selected });
-    if (!r.ok) {
-      notify('warn', `Eklenemedi: ${r.error.message}`);
-      return;
-    }
-    selection.set(r.id);
-    onAdded?.(r.id, m?.kind ?? 'object');
+    const id = addOperator({ store, selection, platform }, selected);
+    if (id) onAdded?.(id, m?.kind ?? 'object');
   }
 
   // --- olaylar ---------------------------------------------------------------------------------------------------------
@@ -254,9 +336,12 @@ export function createLibraryPanel({ store, registry, selection, platform, onAdd
     query = search.value;
     render();
   });
+  // Arama kutusunda ←→ imleç içindir: yalnız ↑↓ ızgarayı gezer; listede dört ok da.
   const onKey = (e) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      step(e.key === 'ArrowDown' ? 1 : -1);
+    const vertical = e.key === 'ArrowDown' || e.key === 'ArrowUp';
+    const horizontal = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
+    if (vertical || (horizontal && e.currentTarget === list)) {
+      step(e.key);
     } else if (e.key === 'Enter') {
       addSelected();
     } else return;

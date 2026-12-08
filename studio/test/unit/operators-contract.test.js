@@ -8,6 +8,7 @@ import { operatorList, registryErrors, collectOperators, validateManifest, param
 import { createStore, createRegistry } from '../../src/core/graph/index.js';
 import { serialize, parse } from '../../src/core/project/file.js';
 import { fxProtectRef } from '../../src/core/render/fx.js';
+import { CATEGORIES } from '../../src/operators/validate.js';
 import { config, manifests, rng, fixedNow } from './core/fixtures.js';
 
 // ---- sahte ctx: tüm türlerin ihtiyacını karşılar (body ADR-0021 §3, assets ertelenmiş çözümler, girdi sağlayıcıları) ----
@@ -50,13 +51,18 @@ const fxEnv = () => ({ time: uniform(0), aspect: uniform(1), size: uniform(new T
 const fxList = operatorList.filter((m) => m.kind === 'fx');
 
 describe('registry', () => {
-  it('tüm manifestler geçerli, kind kümesi tanınır, id klasörle aynı, fx\'te siyah sınıfı bildirilir', () => {
+  it('tüm manifestler geçerli, kind kümesi tanınır, id klasörle aynı, fx\'te siyah sınıfı bildirilir, her operatör kategorili (ADR-0032)', () => {
     expect(registryErrors).toEqual([]);
     expect(operatorList.length).toBeGreaterThan(10);
     for (const m of operatorList) {
       expect(['object', 'signal', 'operator', 'fx'], m.id).toContain(m.kind);
       if (m.kind === 'fx') expect(['zero', 'halo', 'lifts'], m.id).toContain(m.fx?.black);
+      expect(CATEGORIES, m.id).toContain(m.category);
     }
+    // category isteğe bağlı: yoksa geçerli, listede değilse hata
+    const m = { id: 'ornek', kind: 'object', name: 'Ö', description: 'd', params: {}, create() {} };
+    expect(validateManifest(m, { folder: 'ornek' })).toEqual([]);
+    expect(validateManifest({ ...m, category: 'Işıklar' }, { folder: 'ornek' }).join()).toMatch(/category/);
   });
 
   it('platform parametreleri (opacity, mix) operatör tarafından tanımlanamaz; ayrılmış anahtarlar config ile aynı', () => {

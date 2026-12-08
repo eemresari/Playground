@@ -14,6 +14,8 @@ export const KINDS = ['object', 'signal', 'operator', 'fx'];
 export const FX_BLACK = ['zero', 'halo', 'lifts'];
 export const NEEDS = ['body', 'camera', 'audio', 'hand', 'pose'];
 export const GROUPS = ['temel', 'gelismis'];
+/** Kütüphane kategorileri (ADR-0032; görünen sıra). Manifest `category` isteğe bağlıdır, varsa bunlardan biri olmalı. */
+export const CATEGORIES = ['Stilize', 'Retro/Glitch', 'Geometri', 'Geri besleme', 'Renk', 'Işık', 'Visualizer', 'Simülasyon', 'Beden', 'Sinyal'];
 const PARAM_TYPES = ['number', 'bool', 'color', 'enum', 'text', 'asset', 'node'];
 export const NODE_ACCEPTS = ['maskSource'];
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
@@ -182,6 +184,8 @@ export function validateManifest(manifest, opts = {}) {
   if (!isStr(manifest.description)) errs.push('description (dize) gerekli');
   if (manifest.tags !== undefined && !(Array.isArray(manifest.tags) && manifest.tags.every((t) => typeof t === 'string')))
     errs.push('tags dize dizisi olmalı');
+  if (manifest.category !== undefined && !CATEGORIES.includes(manifest.category))
+    errs.push(`category ${CATEGORIES.join('|')} olmalı`);
   if (manifest.order !== undefined && !isNum(manifest.order)) errs.push('order sayı olmalı');
   if (manifest.thumbnail !== undefined && typeof manifest.thumbnail !== 'string') errs.push('thumbnail dize olmalı');
   if (typeof manifest.create !== 'function') errs.push('create fonksiyon olmalı');
