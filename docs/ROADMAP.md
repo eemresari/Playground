@@ -7,7 +7,7 @@ kullanıcı onayıyla checkbox işaretlenir, ölçümler "Notlar" altına yazıl
 var mı bakılır. Uygun olan uygulama içinde denenir, geçerse kütüphane kataloğuna ve (efekt/operatör içeriyorsa)
 uygulamanın efekt kütüphanesine eklenir. `architect` her faz planında "kütüphane adayları" bölümü yazar.
 
-> **Devam noktası (2026-12-08):** F11 ve F12 (a/b/c) tamam (main'de, v0.12.0). F12d tamam (v0.12.1). Sıradaki: **F13a** Stilize + renk (asciiFx `faz/13a-ascii` dalında başladı), önce ADR-0033 "Efekt kaynakları ve lisans" (`/faz F13a`). Plan: `docs/phases/F11-13-plan.md` §F13; `scripts/thumbs.mjs` render'ı F13a başında. Emre F11–F13 için kararları Claude'a bıraktı; faz kapılarında yine dur.
+> **Devam noktası (2026-12-08):** F11 ve F12 (a/b/c) tamam (main'de, v0.12.0). F12d tamam (v0.12.1). F13a tamam (v0.13.0). Sıradaki: **F13b** Retro/glitch + geometri, önce ADR-0033 "Efekt kaynakları ve lisans" (`/faz F13a`). Plan: `docs/phases/F11-13-plan.md` §F13; `scripts/thumbs.mjs` render'ı F13a başında. Emre F11–F13 için kararları Claude'a bıraktı; faz kapılarında yine dur.
 
 ---
 
@@ -290,7 +290,7 @@ paketleri) ve F10b `uretkenDoku` "Sonra"ya indi.
 - [x] **F12c Inspector grupları, Kütüphane v2 (ızgara + kategori + önizleme görseli), komut paleti (`⌘K`), çekmeceler.**
   Plan: `docs/phases/F12c-plan.md` (T1–T12; yeni ADR yok). Sapmalar: `scripts/thumbs.mjs` iskelet (çalışan sürüm F13a), Inspector grupları `temel|gelismis` (serbest gruplar yok), dockview düzen sürümü artmaz, çekmece yerel `<dialog>` + CSS. Sonda Electron tam paket bir kez.
 - [x] **F12d Giriş ekranı ve proje türleri (ADR-0034 Kabul):** açılışta tür seçimi (beden / el-görüntü / ses / boş-karma), son projeler, otomatik kayıttan devam. Tür kilit değil, başlangıç önayarı. Plan: `docs/phases/F12d-plan.md`. Tasarım: C · Seç, önizle, karıştır (2026-12-08). Emre isteği 2026-12-08.
-- [ ] **F13a Stilize + renk (ADR-0033):** _asciiFx (aniso MIT) erken birleşti, 2026-12-08, v0.12.1 paketinde._ ASCII, dither, halftone, piksel, posterize, Sobel, Kuwahara, tarama, renk ayarı, gradyan haritası, LUT, termal, vinyet.
+- [x] **F13a Stilize + renk (ADR-0033):** _asciiFx (aniso MIT) erken birleşti, 2026-12-08, v0.12.1 paketinde._ ASCII, dither, halftone, piksel, posterize, Sobel, Kuwahara, tarama, renk ayarı, gradyan haritası, LUT, termal, vinyet.
 - [ ] **F13b Retro/glitch + geometri:** CRT, VHS, glitch, Bad TV, kromatik, kaleydoskop, ayna, dalga, şok dalgası, lens bozulma, bulanıklık.
 - [ ] **F13c Geri besleme + visualizer:** zoom geri besleme, Comet Tails, RGB iz, slit-scan; spektrum halka, dalga formu, spektrogram, lissajous; Milkdrop (butterchurn, lab).
 - [ ] **F13d Simülasyon:** sıvı (el/beden itmeli), reaksiyon-difüzyon, sürü, parçacık alanı.
@@ -308,6 +308,7 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
 - _F1 (2026-11-30):_ Kod yok, ölçüm yok. 7/7 ekran için seçilen tasarım `docs/design/README.md` ve ADR-0011'de.
   Açık sorular (V kısayolu, Ayarlar ekranı, tarayıcı kısayolu, telefonda sensör sekmesi) README'de.
 - _F12d (2026-12-08):_ Birim 559/559. e2e Chromium tam 42/45 (E36 test hatası düzeltildi; E91 bloom ve E124 yükte dalgalandı, tek başına yeşil), Electron 11/12 (E43 smoke: açık eski `Playground.app` tek kopya kilidi; uygulama hatası değil). Chromium tam 4,0 dk, Electron 40 s. Test modunda giriş ekranı yalnız `?giris=1` ile açılır; Electron production e2e'de yardımcı Esc ile kapatır.
+- _F13a (2026-12-09):_ 13 fx (ascii, dither, halftone, piksel, posterize, kenar, kuwahara, tarama, renkAyar, gradyanHarita, LUT, termal, vinyet). Birim 585/585, e2e Chromium 45/45 (3,6 dk). 15 görselde en koyu şerit ve köşe maks 0. fx e2e `maxActive`=6 dilimleriyle; E161 yüz koruması "fx elips içine ışık eklemez" (tek yönlü; koyulaştıran fx'ler yüzü karartır). Headless rAF 60 fps (vsync; gerçek GPU ms ölçülmedi).
 - _F2 (2026-12-01):_ M-serisi Mac, headless Chromium 159 (`channel: 'chromium'`), Metal WebGPU. Birim 88/88
   (~0,3 s), e2e 13/13 (~1,1 dk, 3 ardışık koşu yeşil). FPS 60 (16,67 ms), `ready` ~0,8 s. Yüz/gövde oranı (lineer)
   0,148 (bloom açık 0,090). Boş sahne tüm pikseller 0, efektli sahne 4 köşe 0. Gommage gövde RGB 204,196,200.
