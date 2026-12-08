@@ -1,6 +1,6 @@
 # 0034: Proje türleri ve giriş ekranı
 
-- **Durum:** Önerildi
+- **Durum:** Kabul (Emre, 2026-12-08)
 - **Tarih:** 2026-12-08
 - **İlgili:** ADR-0011 (tasarımı kullanıcı seçer), ADR-0017 (proje dosyası), ADR-0019 (girdi sağlayıcıları),
   ADR-0026 (çekirdek önce), ADR-0032 (çalışma alanı v2)
