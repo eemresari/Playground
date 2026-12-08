@@ -84,15 +84,19 @@ uniform, `setParams` derlemesiz, `dispose`). Mevcut 4 fx'e dokunulmaz. Her yeni 
   ditherFx (Bayer 2/4/8, 1-bit veya 2–8 renk paleti), halftoneFx (CMYK/nokta), pikselFx, posterizeFx, kenarFx (Sobel),
   kuwaharaFx (yağlı boya), taramaFx (crosshatch), renkAyarFx (parlaklık/kontrast/doygunluk/ton), gradyanHaritaFx
   (TD "Lookup": parlaklık → 2–4 renk), lutFx (sıcak/soğuk/teal-turuncu), termalFx, vinyetFx.
+  Ek: tekCizgi nesnesi (pintr BSD-3 çekirdeği uyarlanır, worker'da; "anı yakala, çizgiyi canlı çiz"), ditherFx'e
+  didder fikirleri (ek matrisler, lineer RGB, palet), ışık arka planları (Paper Shaders Apache-2.0'dan GLSL → TSL:
+  mesh-gradient, warp, god-rays, waves; Wayglim görünümleri kopyalanmaz).
 - **F13b Retro/glitch + geometri (11 fx):** crtFx (tarama çizgisi + maske + eğrilik), vhsFx, glitchFx (blok + analog
-  titreme; Kino), kotuTvFx (ISF Bad TV, MIT), kromatikFx, kaleydoskopFx, aynaFx (yatay/dikey/dörtlü), dalgaFx (ripple),
+  titreme; Kino), kotuTvFx (ISF Bad TV, MIT), kromatikFx, kaleydoskopFx, aynaFx (yatay/dikey/dörtlü), dalgaFx (ripple), dilimFx (görüntüyü N şeride böl, şerit başına kaydırma → girişim/sözde 3B; sift MIT, sinyale bağlanır),
   sokDalgasiFx, lensBozulmaFx, bulaniklikFx/yonBulaniklikFx (r181 hazır).
 - **F13c Geri besleme + visualizer:** fx: zoomGeriBeslemeFx, kuyrukluYildizFx (Comet Tails), rgbIzFx (RGB Trails),
   slitScanFx (`env.previous` geçmişi). Nesne (ses sinyaline bağlı, `audio` sinyalinin FFT çıkışı): spektrumHalka
   (dairesel çubuklar), dalgaFormu (osiloskop çizgisi), spektrogram (kayan ısı haritası), lissajous. **Milkdrop**:
   `lab/butterchurn`'de denenir (WebGL2 ekran dışı canvas → `CanvasTexture`); geçerse `/add-library` ile `milkdrop`
   nesnesi, yalnız lisansı açık preset'lerle. Geçmezse kesilir, rapora yazılır.
-- **F13d Simülasyon (el/beden etkileşimli):** sivi (Pavel fluid, el/beden = itme kaynağı), reaksiyonDifuzyon,
+- **F13d Simülasyon (el/beden etkileşimli):** sivi (Pavel fluid, el/beden = itme kaynağı), reaksiyonDifuzyon
+  (Gray-Scott ping-pong; TD tarzı: beden maskesi tohum, desen silüetten büyür),
   suru (boids, three compute örneği), parcacikAlani (curl noise). F10-plan §7–8'deki kabul kriterleri uyarlanır.
 
 Her fx'in siyah sınıfı (`zero/halo/lifts`) ADR-0030'a göre bildirilir; yüz koruma ve saf siyah zemin platformda kalır.
