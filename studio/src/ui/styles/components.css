@@ -244,3 +244,17 @@ textarea.st-input { height: auto; min-height: calc(var(--control-h) * 2); paddin
 @media (prefers-reduced-motion: reduce) {
   .st-root *, .st-pane *, .st-dialog * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+
+/* --- Çekmece (F12c T9; ADR-0032): <dialog data-drawer> sağdan kayan tam boy panel. Ayarlar 380 px, Kurulum ≤ 440 px (--drawer-w). -----------
+   Dış tıklama `e.target === dialog` ile kapandığı için kökte padding/margin ile boşluk verilmez; iç boşluk iç kaplardadır. */
+dialog[data-drawer] { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(var(--drawer-w, 380px), 100vw); max-width: none;
+  height: 100vh; height: 100dvh; max-height: none; padding: 0; border-width: 0 0 0 1px; border-radius: 0;
+  translate: 100% 0; transition: translate .2s ease, overlay .2s allow-discrete, display .2s allow-discrete; }
+dialog[data-drawer][open] { translate: 0 0; }
+@starting-style { dialog[data-drawer][open] { translate: 100% 0; } }
+dialog[data-drawer]::backdrop { opacity: 0; transition: opacity .2s ease, overlay .2s allow-discrete, display .2s allow-discrete; }
+dialog[data-drawer][open]::backdrop { opacity: .5; }
+@starting-style { dialog[data-drawer][open]::backdrop { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  dialog[data-drawer], dialog[data-drawer]::backdrop { transition: none; }
+}

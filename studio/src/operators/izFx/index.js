@@ -13,6 +13,7 @@ export default {
   name: 'İz',
   description: 'Hareket eden parlak şeylerin arkasında yavaşça sönen bir kuyruk bırakır.',
   tags: ['efekt', 'iz', 'hareket'],
+  category: 'Geri besleme',
   thumbnail,
   order: C.order,
   fx: { black: 'halo' },

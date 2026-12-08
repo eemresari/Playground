@@ -13,6 +13,7 @@ export default {
   name: 'RGB kaydır',
   description: 'Kırmızı ve mavi kanalı zıt yöne kaydırarak renkli kenar ayrışması verir.',
   tags: ['efekt', 'glitch', 'kromatik'],
+  category: 'Retro/Glitch',
   thumbnail,
   order: C.order,
   fx: { black: 'zero' },

@@ -3,6 +3,8 @@
 // ADR-0019 (sinyal çıkışları). Sayılar config'ten (config.ui.*, config.project.nameMaxLength); burada yalnız mantık ve
 // Türkçe etiketler var.
 
+import { CATEGORIES } from '../operators/validate.js';
+
 const has = Object.hasOwn;
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 
@@ -198,31 +200,60 @@ export function foldText(s) {
     .replace(/[\u0300-\u036f]/g, '');
 }
 
-/** Kütüphane grupları (görünen başlık + `kind`). Sıra tasarımdaki gibi. */
-export const LIBRARY_GROUPS = Object.freeze([
-  Object.freeze({ id: 'objects', label: 'Nesneler', kind: 'object' }),
-  Object.freeze({ id: 'signals', label: 'Sinyaller', kind: 'signal' }),
-  Object.freeze({ id: 'fx', label: 'Çıktı efektleri', kind: 'fx' }),
+/** Kategorisiz öğelerin kümesi (`kind: 'signal'` hariç; o Sinyal'e düşer). */
+export const OTHER_CATEGORY = 'Diğer';
+
+/** `category` yokken `kind` → kategori (açık tablo; object, fx ve operator "Diğer"e düşer). */
+const KIND_FALLBACK = Object.freeze([
+  { kind: 'signal', category: 'Sinyal' },
+  { kind: 'object', category: OTHER_CATEGORY },
+  { kind: 'fx', category: OTHER_CATEGORY },
 ]);
 
+/** Kütüphane grupları: kategori (`CATEGORIES` sırası) + sonda "Diğer". `id` = kategori adı. */
+export const LIBRARY_GROUPS = Object.freeze([
+  ...CATEGORIES.map((c) => Object.freeze({ id: c, label: c })),
+  Object.freeze({ id: OTHER_CATEGORY, label: OTHER_CATEGORY }),
+]);
+
+/** Manifestin kütüphane kategorisi: `category` → yoksa `signal` ise Sinyal, değilse Diğer. */
+export function categoryOf(m) {
+  if (m.category && CATEGORIES.includes(m.category)) return m.category;
+  return KIND_FALLBACK.find((f) => f.kind === m.kind)?.category ?? OTHER_CATEGORY;
+}
+
 /**
- * Manifest listesi + arama → gruplu liste. Arama ad, açıklama, etiket ve kimlikte (katlanmış, alt dize).
- * Kaynak sırası (registry `order`) korunur; boş grup atılır.
- * @param {{ id: string, kind: string, name: string, description?: string, tags?: string[] }[]} manifests
+ * Manifest listesi + arama (+ isteğe bağlı kategori süzgeci) → gruplu liste. Arama ad, açıklama, etiket ve kimlikte
+ * (katlanmış, alt dize). Kaynak sırası (registry `order`) korunur; boş grup atılır. `category` boş/'all' → hepsi.
+ * @param {{ id: string, kind: string, name: string, category?: string, description?: string, tags?: string[] }[]} manifests
+ * @param {string} [query]
+ * @param {string} [category]  kategori adı ya da 'all'
  * @returns {{ id: string, label: string, items: object[] }[]}
  */
-export function libraryGroups(manifests, query = '') {
+export function libraryGroups(manifests, query = '', category = 'all') {
   const q = foldText(query).trim();
   const match = (m) => {
     if (!q) return true;
     const hay = foldText([m.name, m.id, m.description, ...(m.tags ?? [])].join(' '));
     return q.split(/\s+/).every((term) => hay.includes(term));
   };
-  return LIBRARY_GROUPS.map((g) => ({
-    id: g.id,
-    label: g.label,
-    items: manifests.filter((m) => m.kind === g.kind && match(m)),
-  })).filter((g) => g.items.length > 0);
+  const all = !category || category === 'all';
+  return LIBRARY_GROUPS.filter((g) => all || g.id === category)
+    .map((g) => ({ id: g.id, label: g.label, items: manifests.filter((m) => categoryOf(m) === g.id && match(m)) }))
+    .filter((g) => g.items.length > 0);
+}
+
+/**
+ * Kategori çipleri: Tümü + yalnız ≥1 öğeli kategoriler (CATEGORIES sırası, sonda gerekiyorsa Diğer). Sayılar arama dışı.
+ * @returns {{ id: string, label: string, count: number }[]}
+ */
+export function categoryChips(manifests) {
+  const counts = new Map();
+  for (const m of manifests) counts.set(categoryOf(m), (counts.get(categoryOf(m)) ?? 0) + 1);
+  return [
+    { id: 'all', label: 'Tümü', count: manifests.length },
+    ...LIBRARY_GROUPS.filter((g) => counts.has(g.id)).map((g) => ({ id: g.id, label: g.label, count: counts.get(g.id) })),
+  ];
 }
 
 /** Gruplu listenin düz sırası (klavye gezinmesi için). */

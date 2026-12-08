@@ -167,7 +167,7 @@ export function buildLegacyContext(ctx) {
  *    çağırır; light/objects/update/trigger/reset/stats/phase/dispose aynen geçer.
  * @param {object} effectManifest  eski EffectManifest
  * @param {{ ranges?: object, labels?: object, units?: object, skip?: string[], overrides?: object,
- *           name?: string, description?: string, tags?: string[], order?: number }} [portConfig]
+ *           name?: string, description?: string, tags?: string[], order?: number, category?: string }} [portConfig]
  *   ranges: { 'yol': [min, max, step] | {min,max,step} } (eksik aralık = hata); overrides: ParamSpec yamaları
  * @returns {import('../types.js').OperatorManifest}
  */
@@ -211,6 +211,7 @@ export function fromLegacyEffect(effectManifest, portConfig = {}) {
     name: portConfig.name ?? e.name,
     description: portConfig.description ?? e.description,
     tags: portConfig.tags ?? e.tags,
+    ...(portConfig.category !== undefined ? { category: portConfig.category } : {}),
     order: portConfig.order ?? e.order,
     thumbnail: e.thumbnail,
     needs: ['body'],

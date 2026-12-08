@@ -12,7 +12,8 @@ Başlamak için `_template/` klasörünü kopyala, `id`'yi klasör adıyla aynı
 |---|---|
 | `id` | Klasör adıyla aynı. Düğümün `type`'ı; **sonradan değişmez** (proje dosyaları buna bağlı). |
 | `kind` | `object` (sahnede çizilen), `signal` (sayı üreten), `fx` (program çıktısını işleyen çıktı efekti; aşağıda "fx"), `operator` (ayrılmış, örnek yok). |
-| `name`, `description`, `tags`, `order`, `thumbnail` | Kütüphane kartı. `thumbnail`: `import t from './thumb.svg?raw'` (200x96). |
+| `name`, `description`, `tags`, `order`, `thumbnail` | Kütüphane kartı. `thumbnail`: `import t from './thumb.svg?raw'` (200x96). Klasörde `thumb.webp` varsa registry onu `thumbUrl` olarak öne alır (`npm run thumbs`, elle; F12c'de yalnız `--dry` iskeleti). |
+| `category` | İsteğe bağlı kütüphane kategorisi: `Stilize`, `Retro/Glitch`, `Geometri`, `Geri besleme`, `Renk`, `Işık`, `Visualizer`, `Simülasyon`, `Beden`, `Sinyal` (`validate.js` `CATEGORIES`; ADR-0032). Yoksa `signal` → Sinyal, diğerleri "Diğer". Geçersiz değer doğrulama hatası. |
 | `params` | **Tek kaynak**: şema, varsayılan, Inspector, bağlanabilirlik. Aşağıda. |
 | `outputs` | Yalnız `signal`: `{ anahtar: { label, min, max } }`. |
 | `needs` | İstenen platform girdileri: `body`, `camera`, `audio`, `hand`, `pose` (F7/F8). `audio`: `ctx.inputs.audio.frame()` (skaler öznitelikler) ve `raw()` (ADR-0028: `{ wave, spectrum, sampleRate }` ya da null; sağlayıcının tamponları, salt okunur, her karede çağır, referans saklama). |

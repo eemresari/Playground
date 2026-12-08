@@ -48,6 +48,7 @@ export default {
   name: 'Ses görselleştirici',
   description: 'Sesi dalga, bar ya da daire olarak çizer.',
   tags: ['ses', 'görselleştirici'],
+  category: 'Visualizer',
   thumbnail,
   order: C.order,
   needs: ['audio'],

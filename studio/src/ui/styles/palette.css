@@ -1,0 +1,49 @@
+/* Komut paleti + kısayol kartı (F12c T9; ADR-0032 §6). Görünüm: docs/design/kaynak/ekranlar/calisma-alani-v2.html `.dlg`.
+   DOM: ui/palette.js. Renk/boşluk yalnız tokens.css değişkenlerinden. Kapatma `closedby="any"` (dış tıklama) ile; kökte padding yok. */
+
+/* --- Ortak kabuk: ortada üstte, 560 px, yukarıdan hafif kayarak açılır ------------------------------------------------ */
+.dlg { box-sizing: border-box; width: min(560px, calc(100vw - var(--space-3))); max-width: none; max-height: calc(100dvh - 16vh); margin: 12vh auto auto; padding: 0; overflow: hidden;
+  background: var(--panel); color: var(--text); font: var(--type-body); border: 1px solid var(--line-2); border-radius: var(--radius-md); box-shadow: var(--shadow-pop);
+  opacity: 0; translate: 0 -8px;
+  transition: opacity var(--dur), translate var(--dur), overlay var(--dur) allow-discrete, display var(--dur) allow-discrete; }
+.dlg *, .dlg *::before, .dlg *::after { box-sizing: border-box; }
+.dlg[open] { display: flex; flex-direction: column; opacity: 1; translate: 0 0; }
+@starting-style { .dlg[open] { opacity: 0; translate: 0 -8px; } }
+.dlg::backdrop { background: var(--out-black); opacity: 0; transition: opacity var(--dur), overlay var(--dur) allow-discrete, display var(--dur) allow-discrete; }
+.dlg[open]::backdrop { opacity: .4; }
+@starting-style { .dlg[open]::backdrop { opacity: 0; } }
+.dlg:focus-visible, .dlg :focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.dlg kbd { display: inline-block; min-width: 20px; padding: 1px 5px; font: var(--type-meta); color: var(--muted); text-align: center;
+  background: var(--raised); border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 4px; }
+
+/* --- Palet ------------------------------------------------------------------------------------------------------ */
+.pal-search { display: flex; align-items: center; gap: 10px; flex: none; height: 48px; padding: 0 var(--space-2); border-bottom: 1px solid var(--line); color: var(--muted); }
+.pal-input { flex: 1; min-width: 0; height: 100%; padding: 0; background: none; border: 0; color: var(--strong); font: 400 15px/20px var(--font-ui); }
+.pal-input:focus-visible { outline: none; } /* odak halkası arama satırında kabuğun çizgisiyle verilir */
+.pal-search:has(.pal-input:focus-visible) { box-shadow: inset 0 -2px 0 var(--accent); }
+.pal-input::placeholder { color: var(--muted); }
+.pal-list { flex: 1 1 auto; min-height: 0; max-height: min(46vh, 340px); overflow: auto; padding: 6px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+.pal-item { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px; border-radius: var(--radius-ctl); cursor: pointer; color: var(--text); }
+.pal-label { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pal-hint { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-meta); color: var(--muted); }
+.pal-item[aria-selected="true"] { background: var(--accent-soft); color: var(--strong); box-shadow: inset 2px 0 0 var(--accent); }
+.pal-empty:not([hidden]) { padding: var(--space-3); text-align: center; color: var(--muted); }
+.pal-foot { display: flex; flex: none; flex-wrap: wrap; gap: var(--space-2); padding: 8px var(--space-2); border-top: 1px solid var(--line); font: var(--type-meta); color: var(--muted); }
+
+/* --- Kısayol kartı ---------------------------------------------------------------------------------------------- */
+.shortcuts-card { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+.dlg-h { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 10px var(--space-2); border-bottom: 1px solid var(--line); }
+.dlg-h h1 { margin: 0; font: var(--type-title); color: var(--strong); }
+.dlg .icon-btn { display: inline-grid; place-items: center; width: var(--control-h); height: var(--control-h); padding: 0; font-size: 20px; line-height: 1;
+  background: transparent; color: var(--muted); border: 1px solid transparent; border-radius: var(--radius-ctl); cursor: pointer; }
+.dlg .icon-btn:hover { color: var(--strong); background: var(--raised); border-color: var(--line-2); }
+.keys-group { margin: 0; padding: var(--space-2) var(--space-2) 0; font: var(--type-meta); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.keys { display: grid; grid-template-columns: 1fr 1fr; gap: 4px var(--space-4); margin: 0; padding: var(--space-1) var(--space-2) var(--space-2); }
+.keys > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; border-bottom: 1px solid var(--line); }
+.keys dt { color: var(--text); }
+.keys dd { display: flex; gap: 4px; margin: 0; }
+
+@media (max-width: 480px) { .keys { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) {
+  .dlg, .dlg::backdrop { transition: none; }
+}

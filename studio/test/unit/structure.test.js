@@ -69,9 +69,9 @@ const IMPORT_RULES = [
     if (resolved === null) return `paket yasak: ${spec}`;
     return /^src\/ui\/overlay\//.test(resolved) || /^src\/core\/(render\/(previewGeometry|overlayMath)|calib\/homography|inputs\/landmarkTopology)\.js$/.test(resolved) ? null : `izinsiz: ${resolved}`;
   }],
-  ['ui/setup: paket/three/platform yok; yalnız setup, dom.js, calib/setup.js', () => inDir('src/ui/setup'), ({ resolved, spec }) => {
+  ['ui/setup: paket/three/platform yok; yalnız setup, dom.js, dialog-dismiss.js, calib/setup.js', () => inDir('src/ui/setup'), ({ resolved, spec }) => {
     if (resolved === null) return `paket yasak: ${spec}`;
-    return /^src\/ui\/(setup\/|dom\.js$)/.test(resolved) || resolved === 'src/core/calib/setup.js' ? null : `izinsiz: ${resolved}`;
+    return /^src\/ui\/(setup\/|dom\.js$|dialog-dismiss\.js$)/.test(resolved) || resolved === 'src/core/calib/setup.js' ? null : `izinsiz: ${resolved}`;
   }],
   ['ui/edit + dnd: three ve core/render içe aktarmaz; edit-model yalnız config', () => [...inDir('src/ui/edit'), abs('src/ui/dnd.js'), abs('src/ui/dnd-model.js')], ({ file, resolved, spec }) => {
     if (isThree(spec)) return `three yasak: ${spec}`;

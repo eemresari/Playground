@@ -18,12 +18,13 @@ export const reservedFxParamKeys = Object.keys(config.fxParams ?? {});
  * Modül haritasından (glob çıktısı biçimi: { './shape/index.js': { default: manifest } }) kayıt kurar.
  * Saf ve test edilebilir; glob'dan bağımsız.
  * @param {Record<string, { default?: any }>} modules
- * @param {{ reservedKeys?: string[], fxReservedKeys?: string[], keyPattern?: string, warn?: (msg: string) => void }} [opts]
+ * @param {{ reservedKeys?: string[], fxReservedKeys?: string[], keyPattern?: string, warn?: (msg: string) => void,
+ *   thumbs?: Record<string, string> }} [opts]  thumbs: './<id>/thumb.webp' → url (glob `?url`); dosya yoksa operatörde `thumbUrl` olmaz
  * @returns {{ operators: Map<string, import('./types.js').OperatorManifest>,
  *             list: import('./types.js').OperatorManifest[], errors: { path: string, errors: string[] }[] }}
  */
 export function collectOperators(modules, opts = {}) {
-  const { reservedKeys = reservedParamKeys, fxReservedKeys = reservedFxParamKeys, keyPattern = config.project.paramKeyPattern, warn = console.warn } = opts;
+  const { reservedKeys = reservedParamKeys, fxReservedKeys = reservedFxParamKeys, keyPattern = config.project.paramKeyPattern, warn = console.warn, thumbs = {} } = opts;
   const found = [];
   const errors = [];
   for (const [path, mod] of Object.entries(modules)) {
@@ -35,7 +36,8 @@ export function collectOperators(modules, opts = {}) {
       warn(`[operatör] ${path} atlandı: ${errs.join('; ')}`);
       continue;
     }
-    found.push({ tags: [], order: 100, ...mod.default });
+    const thumbUrl = thumbs[`./${folder}/thumb.webp`];
+    found.push({ tags: [], order: 100, ...mod.default, ...(thumbUrl ? { thumbUrl } : {}) });
   }
   found.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'tr'));
   const operators = new Map();
@@ -49,7 +51,8 @@ export function collectOperators(modules, opts = {}) {
   return { operators, list: [...operators.values()], errors };
 }
 
-const built = collectOperators(import.meta.glob('./*/index.js', { eager: true }));
+const thumbs = import.meta.glob('./*/thumb.webp', { query: '?url', import: 'default', eager: true });
+const built = collectOperators(import.meta.glob('./*/index.js', { eager: true }), { thumbs });
 
 /** id → manifest (sıralı). `createRegistry`'ye (core/graph) main.js bunu verir. */
 export const operators = built.operators;

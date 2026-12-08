@@ -27,6 +27,7 @@ export default {
   name: 'El',
   description: 'Kameradaki elin konumu, parmak kıstırması ve açıklığı; görünen el sayısı.',
   tags: ['sinyal', 'kamera', 'el'],
+  category: 'Sinyal',
   thumbnail,
   order: C.order,
   needs: ['hand'],

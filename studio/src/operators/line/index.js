@@ -18,6 +18,7 @@ export default {
   name: 'Çizgi',
   description: 'Dalgalı, kalınlığı ayarlanan çizgi.',
   tags: ['temel', 'çizgi'],
+  category: 'Geometri',
   thumbnail,
   order: C.order,
 

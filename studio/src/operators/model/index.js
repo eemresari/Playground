@@ -31,6 +31,7 @@ export default {
   name: '3D model',
   description: 'GLB 3D model; ışıklı, döndürülebilir.',
   tags: ['temel', '3d', 'model', 'glb'],
+  category: 'Geometri',
   thumbnail,
   order: C.order,
 

@@ -6,4 +6,4 @@
 import { fromLegacyEffect } from '../_legacy/bridge.js';
 import effect from './effect.js';
 
-export default fromLegacyEffect(effect, { ranges: { burst: [0.1, 3, 0.05] } });
+export default fromLegacyEffect(effect, { ranges: { burst: [0.1, 3, 0.05] }, category: 'Beden' });

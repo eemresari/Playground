@@ -19,6 +19,7 @@ export default {
   name: 'Ses',
   description: 'Mikrofon ya da dosya sesinin seviyesi, bas/orta/tiz bantları, vuruşu ve temposu.',
   tags: ['sinyal', 'ses'],
+  category: 'Sinyal',
   thumbnail,
   order: C.order,
   needs: ['audio'],

@@ -28,6 +28,7 @@ export default {
   name: 'Video',
   description: 'Sessiz, döngülü MP4 ya da WebM video.',
   tags: ['temel', 'video', 'film', 'hareketli'],
+  category: 'Geometri',
   thumbnail,
   order: C.order,
 

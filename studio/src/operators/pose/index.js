@@ -23,6 +23,7 @@ export default {
   name: 'Poz',
   description: 'Kameradaki bedenin seçilen eklemi, kol açıklığı ve gövde eğimi.',
   tags: ['sinyal', 'kamera', 'beden'],
+  category: 'Sinyal',
   thumbnail,
   order: C.order,
   needs: ['pose'],

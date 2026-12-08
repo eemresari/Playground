@@ -21,6 +21,7 @@
 // Davranış: ilk adımda Geri, son adımda İleri `disabled`. Adım değişince eski adım `onHide()`, `calibration.clearDot()`, yeni adım `onShow()`.
 // Kapanışta (Esc, X, programatik close) etkin adım `onHide()`, `calibration.clearDot()` ve otomatik ölçüm sürüyorsa `calibration.cancel()` (desen kapanır).
 import { el, uniqueId } from '../dom.js';
+import { closeOnBackdrop } from '../dialog-dismiss.js';
 import { createStep as createCameraStep } from './step-camera.js';
 import { createStep as createProjectorStep } from './step-projector.js';
 import { createStep as createCalibrationStep } from './step-calibration.js';
@@ -66,7 +67,7 @@ export function createSetupWizard({ model, deps }) {
   const dialogTitleId = uniqueId('setup-dialog-title');
   const element = el(
     'dialog',
-    { className: 'su-dialog', 'aria-modal': 'true', 'aria-labelledby': dialogTitleId },
+    { className: 'su-dialog', 'aria-modal': 'true', 'aria-labelledby': dialogTitleId, dataset: { drawer: '' } },
     el('header', {}, el('h2', { id: dialogTitleId, textContent: 'Kurulum' }), closeBtn),
     el('div', { className: 'su-main' }, el('ol', { className: 'su-steps', 'aria-label': 'Kurulum adımları' }, ...stepButtons), card),
     el('footer', { className: 'su-nav' }, backBtn, skipBtn, nextBtn),
@@ -142,6 +143,8 @@ export function createSetupWizard({ model, deps }) {
     e.preventDefault();
     close();
   });
+  // Dış tıklama (F12c T6): kutunun dışında basış + tıklama (ortak yardımcı; içerik boşluğu/sürükleme kapatmaz)
+  closeOnBackdrop(element, close);
   element.addEventListener('close', () => {
     if (unsub || shown !== null) teardown();
   });

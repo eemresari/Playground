@@ -58,16 +58,23 @@
 .vz-scope button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 
 /* --- Ayarlar diyaloğu: Görünüm › Vision paneli düzeni ------------------------------------------------------------- */
-.vz-dialog { box-sizing: border-box; width: min(720px, calc(100vw - var(--space-4))); max-height: calc(100vh - var(--space-4)); overflow: auto; margin: auto; padding: var(--space-4);
-  display: flex; flex-direction: column; gap: var(--space-3); background: var(--panel); color: var(--text); font: var(--type-body);
+.vz-dialog { --drawer-w: 380px; box-sizing: border-box; width: min(var(--drawer-w), 100vw); overflow: auto; margin: 0; padding: 0;
+  display: flex; flex-direction: column; background: var(--panel); color: var(--text); font: var(--type-body);
   border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-pop); scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+/* Çekmece: boşluk iç öğelerin padding'inden gelir (kökte padding olursa dış tıklama hedefi bozulur) */
+.vz-dialog[data-drawer] > * { flex: none; padding-inline: var(--space-4); }
+.vz-dialog[data-drawer] > header { padding-block: var(--space-3) var(--space-2); border-bottom: 1px solid var(--line); margin-bottom: var(--space-3); }
+.vz-dialog[data-drawer] > fieldset { padding-block: 0 var(--space-3); }
+.vz-dialog[data-drawer] > p { padding-block: 0 var(--space-4); }
 dialog.vz-dialog:not([open]) { display: none; }
-dialog.vz-dialog::backdrop { background: var(--out-black); opacity: .6; }
+dialog.vz-dialog::backdrop { background: var(--out-black); }
 /* Yerel <dialog> değilse (div role=dialog): görünüm penceresinin ortasında */
 div.vz-dialog { position: fixed; z-index: 50; inset: 50% auto auto 50%; transform: translate(-50%, -50%); margin: 0; }
 .vz-dialog:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .vz-dialog h2, .vz-dialog legend { margin: 0; padding: 0; font: var(--type-title); color: var(--strong); }
-.vz-dialog > header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
+.vz-dialog > header { display: flex; align-items: center; gap: var(--space-2); }
+.vz-dialog > header .vz-crumb { margin-right: auto; min-width: 0; }
+.vz-dialog > header [data-action="close"] { width: var(--control-h); padding: 0; flex: none; margin-left: auto; font-size: 20px; line-height: 1; }
 .vz-dialog > header :where(small, .vz-crumb) { font: 600 13px/18px var(--font-ui); color: var(--muted); }
 .vz-dialog fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .vz-dialog legend { margin-bottom: 4px; }
@@ -87,11 +94,15 @@ div.vz-dialog { position: fixed; z-index: 50; inset: 50% auto auto 50%; transfor
 .vz-layout-card:has(input:checked), .vz-layout-card[aria-checked="true"], .vz-layout-card[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .vz-layout-card:has(input:focus-visible), .vz-layout-card:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .vz-layout-card:has(input:disabled), .vz-layout-card:disabled, .vz-layout-card[aria-disabled="true"] { opacity: .5; cursor: default; }
+/* Kart başlığı: radyo + etiket tek satır (kırılmaz, taşarsa üç nokta); "sonra" rozeti alt satırda etiketin altına */
+.vz-layout-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px; row-gap: 4px; min-width: 0; }
+.vz-layout-head > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vz-layout-head > .vz-soon { grid-column: 2; justify-self: start; margin-left: 0; }
 /* "sonra" rozeti (B, C, D kartları) */
 .vz-soon { margin-left: auto; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--panel); border: 1px solid var(--line-2); color: var(--muted); font: 500 11px/16px var(--font-mono); }
 
 @media (max-width: 480px) {
-  .vz-dialog { padding: var(--space-3); }
+  .vz-dialog[data-drawer] > * { padding-inline: var(--space-3); }
   .vz-layouts, .vz-dialog fieldset:has(.vz-layout-card) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {

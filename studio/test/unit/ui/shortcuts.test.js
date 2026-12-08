@@ -1,6 +1,6 @@
 // shortcuts.test.js: U-UI-5 kısayol eşlemesi (ui/shortcuts.js, saf). K6: metin alanında Delete/Cmd+Z graph'a gitmez.
 import { describe, it, expect, vi } from 'vitest';
-import { shortcutFor, bindShortcuts, isBlackoutKey, detectMac, EDIT_SHORTCUTS, MENU_SHORTCUTS, GRAPH_SHORTCUTS } from '../../../src/ui/shortcuts.js';
+import { shortcutFor, bindShortcuts, isBlackoutKey, detectMac, EDIT_SHORTCUTS, MENU_SHORTCUTS, GRAPH_SHORTCUTS, SHORTCUT_HELP } from '../../../src/ui/shortcuts.js';
 import { config } from '../../../src/config.js';
 
 const MAC = { isMac: true };
@@ -106,23 +106,57 @@ describe('U-UI-5 bindShortcuts (sahte hedef)', () => {
     expect(s.commands.toggleSceneMode).toHaveBeenCalledTimes(3);
   });
 
-  it('açık diyalog varken seçim kısayolları (Delete/F2/Esc) çalışmaz; dosya kısayolları çalışır', () => {
-    const s = setup();
+  it('açık diyalog varken seçim/geri al/dosya/görünüm kısayolları çalışmaz; karartma (B) çalışır', () => {
+    const s = setup({ names: ['undo', 'redo', 'newProject', 'openProject', 'saveProject', 'saveProjectAs', 'deleteSelection', 'renameSelection', 'clearSelection', 'toggleMirror', 'viewSimulation', 'toggleLayer1', 'toggleBlackout'] });
     s.state.dialog = true;
     for (const k of ['Delete', 'F2', 'Escape']) {
       const e = s.fire(k);
       expect(e.preventDefault).not.toHaveBeenCalled();
     }
     s.fire('s', { ctrlKey: true });
-    expect(s.commands.deleteSelection).not.toHaveBeenCalled();
-    expect(s.commands.renameSelection).not.toHaveBeenCalled();
-    expect(s.commands.clearSelection).not.toHaveBeenCalled();
-    expect(s.commands.saveProject).toHaveBeenCalledTimes(1);
+    s.fire('z', { ctrlKey: true });
+    s.fire('y', { ctrlKey: true });
+    s.fire('n', { ctrlKey: true });
+    s.fire('o', { ctrlKey: true });
+    s.fire('m');
+    s.fire('1', { code: 'Digit1' });
+    s.fire('1', { code: 'Digit1', shiftKey: true });
+    for (const n of ['deleteSelection', 'renameSelection', 'clearSelection', 'saveProject', 'undo', 'redo', 'newProject', 'openProject', 'toggleMirror', 'viewSimulation', 'toggleLayer1']) expect(s.commands[n], n).not.toHaveBeenCalled();
+    s.fire('b'); // güvenlik: karartma açık diyalogda da çalışır
+    expect(s.commands.toggleBlackout).toHaveBeenCalledTimes(1);
     s.state.dialog = false;
     s.fire('Escape');
     expect(s.commands.clearSelection).toHaveBeenCalledTimes(1);
+    s.fire('s', { ctrlKey: true });
+    expect(s.commands.saveProject).toHaveBeenCalledTimes(1);
   });
 
+  it('F12c T5 Cmd/Ctrl+K palet (metin alanında da), ? kısayol kartı (metin alanı/diyalog/tekrar → yok); SHORTCUT_HELP her eylemi kapsar', () => {
+    expect(shortcutFor(key('k', { metaKey: true }), MAC)).toBe('openPalette');
+    expect(shortcutFor(key('k', { ctrlKey: true }), WIN)).toBe('openPalette');
+    expect(shortcutFor(key('k', { ctrlKey: true }), MAC)).toBeNull();
+    expect(shortcutFor(key('?', { code: 'Slash', shiftKey: true }), MAC)).toBe('openShortcuts');
+    expect(shortcutFor(key('?'), WIN)).toBe('openShortcuts');
+    expect(shortcutFor(key('/', { code: 'Digit7', shiftKey: true }), MAC)).toBe('toggleLayer7'); // Shift+rakam katman kısayolu bozulmadı
+    const s = setup({ names: ['openPalette', 'openShortcuts'] });
+    s.state.active = input;
+    expect(s.fire('k', { ctrlKey: true }).preventDefault).toHaveBeenCalled();
+    s.fire('?', { code: 'Slash', shiftKey: true });
+    expect(s.commands.openPalette).toHaveBeenCalledTimes(1);
+    expect(s.commands.openShortcuts).not.toHaveBeenCalled(); // metin alanında `?` yazılır
+    s.state.active = null;
+    s.fire('?', { code: 'Slash', shiftKey: true });
+    expect(s.commands.openShortcuts).toHaveBeenCalledTimes(1);
+    s.fire('?', { code: 'Slash', shiftKey: true, repeat: true });
+    s.state.dialog = true;
+    s.fire('?', { code: 'Slash', shiftKey: true });
+    s.fire('k', { ctrlKey: true });
+    expect(s.commands.openShortcuts).toHaveBeenCalledTimes(1);
+    expect(s.commands.openPalette).toHaveBeenCalledTimes(1);
+    const covered = new Set(SHORTCUT_HELP.flatMap((h) => h.actions));
+    for (const a of [...EDIT_SHORTCUTS, ...MENU_SHORTCUTS, 'openPalette', 'openShortcuts']) expect(covered.has(a), a).toBe(true);
+    expect(SHORTCUT_HELP.every((h) => h.label && h.group && h.keys.length > 0)).toBe(true);
+  });
 });
 
 describe('K66 karartma kısayolu (B)', () => {

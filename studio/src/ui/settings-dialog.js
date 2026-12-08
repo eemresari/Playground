@@ -4,6 +4,7 @@
 // Düzen 4 kart (radyo): A "Katman listesi" seçili/etkin; B, C, D `disabled` + "sonra" rozeti (yalnız `available` olan seçilir).
 // Değer kullanıcı ayarlarına yazılır (`playground.vision.layout`), proje dosyasına değil: vision-model.setLayout.
 import { el, uniqueId } from './dom.js';
+import { closeOnBackdrop } from './dialog-dismiss.js';
 import { LAYOUT_CARDS } from './vision-panel-model.js';
 
 /** Düzen küçük resimleri (viewBox 160×90): sol/sağ panel + sahne; renkler token'dan (CSS değişkeni). Sabit, kullanıcı verisi içermeyen işaretleme. */
@@ -42,12 +43,12 @@ export function createSettingsDialog({ visionModel: model, config }) {
   });
 
   const fieldset = el('fieldset', {}, el('legend', { textContent: 'Vision paneli düzeni' }), el('div', { className: 'vz-layouts' }, ...cards));
-  const closeBtn = el('button', { type: 'button', className: 'btn', textContent: 'Kapat' });
-  const element = el('dialog', { className: 'vz-dialog', 'aria-modal': 'true', 'aria-labelledby': titleId },
-    el('header', {}, el('h2', { id: titleId, textContent: 'Ayarlar' }), el('span', { className: 'vz-crumb', textContent: 'Ayarlar › Görünüm' })),
+  // Çekmece (F12c T6): başlıkta × düğmesi (aria-label "Kapat"); `data-drawer` CSS'e sağdan kayan çekmece işareti verir
+  const closeBtn = el('button', { type: 'button', className: 'btn', textContent: '×', 'aria-label': 'Kapat', dataset: { action: 'close' } });
+  const element = el('dialog', { className: 'vz-dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, dataset: { drawer: '' } },
+    el('header', {}, el('h2', { id: titleId, textContent: 'Ayarlar' }), el('span', { className: 'vz-crumb', textContent: 'Ayarlar › Görünüm' }), closeBtn),
     fieldset,
-    el('p', { textContent: 'Seçim proje dosyasına değil kullanıcı ayarlarına yazılır. Yüz koruma her düzende görünür ve kapatılamaz.' }),
-    el('footer', {}, closeBtn));
+    el('p', { textContent: 'Seçim proje dosyasına değil kullanıcı ayarlarına yazılır. Yüz koruma her düzende görünür ve kapatılamaz.' }));
 
   let opener = null;
   const isOpen = () => element.hasAttribute('open');
@@ -63,6 +64,8 @@ export function createSettingsDialog({ visionModel: model, config }) {
     if (o?.isConnected) o.focus();
   }
   closeBtn.addEventListener('click', close);
+  // Dış tıklama: kutunun dışında basış + tıklama (ortak yardımcı; içerik boşluğu/sürükleme kapatmaz)
+  closeOnBackdrop(element, close);
   // Native Esc: `cancel` → `close` olayı; odağı biz geri veririz
   element.addEventListener('close', onClosed);
   element.addEventListener('keydown', (e) => {
