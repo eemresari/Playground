@@ -522,3 +522,12 @@ Yeni çalışma zamanı bağımlılığı yok (ADR-0020 §5): görsel, video ve 
 Ölçümler (T10b, macOS M-serisi, Electron 45.5.0): `varlik://` 206 aralıkla video arama 3–6 ms, döngü çalışıyor; H.264
 MP4 Electron'da ve Playwright Chromium 159'da oynuyor (Windows doğrulanmadı); 256 MB IPC 8 MB parçayla ~600 MB/s, ping
 p95 ≤ 7 ms; `maxTextureDimension2D` varsayılan aygıtta 8192 (adaptör 16384, `requiredLimits` gerekir).
+
+## F13 efekt referansları (yalnız fikir/algoritma; kod alınmaz)
+
+Efekt kütüphanesi (F13, ADR-0033) için kaynak olarak tutulan repolar. Kendi TSL kodumuzla sıfırdan yazılır; GPL kod kopyalanmaz.
+
+| Ad | Kaynak | Lisans | Ne alınır | Sonuç |
+|---|---|---|---|---|
+| didder | https://github.com/makew0rld/didder (Go CLI, 535 yıldız, son push 2026-02-04) | GPL-3.0 (GitHub API) | F13a `ditherFx` için: ordered matris çeşitleri (Bayer n×n, kümelenmiş nokta, yatay/dikey çizgi), lineer RGB'de dither, özel palet; hata yayma görünümü için blue-noise yaklaşımı | **referans** · CLI dosya işler, canlı 60 fps için uygun değil; hata yayma (Floyd-Steinberg, Atkinson) sıralı olduğu için GPU'da yalnız yaklaşık |
+| dither | https://github.com/makew0rld/dither (didder'ın algoritma kütüphanesi, Go) | MPL-2.0 (GitHub API) | Matris tabloları ve lineer renk işleme mantığı (okuma amaçlı) | **referans** · Go, doğrudan kullanılamaz |
