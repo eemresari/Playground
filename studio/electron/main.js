@@ -738,7 +738,11 @@ if (gotLock) app.whenReady().then(async () => {
     ipcMain,
     dialog,
     shell,
-    paths: { projectsDir: studioShell.projectsDir, documentsDir: app.getPath('documents') },
+    paths: {
+      projectsDir: studioShell.projectsDir,
+      documentsDir: app.getPath('documents'),
+      recentFile: join(app.getPath('userData'), shell.files.recentName),
+    },
     getControlWindow: () => studioShell.controlWindow,
     originRules,
     log,

@@ -1,6 +1,6 @@
 // outliner-model.test.js: Outliner / Kütüphane / sinyal şeridi saf mantığı (ui/outliner-model.js).
 import { describe, it, expect } from 'vitest';
-import { displayIds, moveIndexFor, sanitizeName, sceneTitle, audioFooterText, libraryGroups, categoryChips, flattenGroups, stripChips, chipsSignature } from '../../../src/ui/outliner-model.js';
+import { displayIds, moveIndexFor, sanitizeName, sceneTitle, audioFooterText, libraryGroups, categoryChips, orderedGroups, flattenGroups, stripChips, chipsSignature } from '../../../src/ui/outliner-model.js';
 
 const node = (id, kind, type, extra = {}) => ({ id, kind, type, name: id, enabled: true, params: {}, ...extra });
 /** order: a(obj) s(signal) b(obj) c(obj) */
@@ -63,6 +63,26 @@ describe('alt bilgi metinleri', () => {
     expect(audioFooterText({ source: 'none', status: 'off' })).toBe('Ses · Kaynak yok');
     expect(audioFooterText({ source: 'file', status: 'denied' })).toBe('Ses · Dosya (izin verilmedi)');
     expect(audioFooterText(null)).toBe('Ses · yok');
+  });
+});
+
+describe('Kütüphane sırası (proje türü, ADR-0034)', () => {
+  const list = [
+    { id: 'lfo', kind: 'signal', name: 'LFO' },
+    { id: 'body', kind: 'operator', name: 'Beden', category: 'Beden' },
+    { id: 'shape', kind: 'object', name: 'Şekil' },
+  ];
+  it('verilen kategoriler önde, kalanlar varsayılan sırada, Diğer sonda; hiçbiri elenmez', () => {
+    const g = orderedGroups(['Sinyal', 'Beden']);
+    expect(g.slice(0, 2).map((x) => x.id)).toEqual(['Sinyal', 'Beden']);
+    expect(g.at(-1).id).toBe('Diğer');
+    expect(g.length).toBe(orderedGroups().length);
+    expect(libraryGroups(list, '', 'all', ['Sinyal']).map((x) => x.id)).toEqual(['Sinyal', 'Beden', 'Diğer']);
+    expect(libraryGroups(list, '', 'all', ['Beden']).map((x) => x.id)).toEqual(['Beden', 'Sinyal', 'Diğer']);
+    expect(categoryChips(list, ['Sinyal']).map((c) => c.id)).toEqual(['all', 'Sinyal', 'Beden', 'Diğer']);
+  });
+  it('boş/yok sıra varsayılana düşer', () => {
+    expect(orderedGroups(null)).toBe(orderedGroups([]));
   });
 });
 

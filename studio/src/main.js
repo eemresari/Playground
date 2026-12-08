@@ -7,7 +7,7 @@
 // window.studio (ADR-0016 §3; kabuk menüsü electron/config.js `studioApi`, e2e test/e2e/e2e.config.js `studioApi`):
 //   { version, platform: 'browser'|'electron',
 //     store: { state, canUndo, canRedo, history, registry, dispatch, undo, redo, load, subscribe, emptyState },
-//     commands: { undo, redo, newProject, openProject, saveProject, saveProjectAs, resetLayout },  // Promise döner
+//     commands: { undo, redo, newProject(opts?: { tur, items }), showStart, openProject, openRecent(path), saveProject, saveProjectAs, resetLayout },  // Promise döner
 //     projector: { open, close, connected (değer), message (değer) },
 //     inputs: { audio: { useMic, useFile(ArrayBuffer|Blob|File), stop (Promise döner),
 //               status, source, bpm, bpmStatus, error (değer) } },                    // ADR-0019 §3
@@ -43,6 +43,8 @@ import { operators } from './operators/registry.js';
 import { createStore, getModel, referencedAssetIds } from './core/graph/index.js';
 import { assetError } from './core/assets/index.js';
 import { createAutosave } from './core/project/autosave.js';
+import { buildStarterState, PROJECT_TYPES, STARTER_ITEMS, derivedInputs, isMixed } from './core/project/templates.js';
+import { createGiris } from './ui/giris/giris.js';
 import { serialize, parse } from './core/project/file.js';
 import { createRenderer, createBridge } from './core/render/index.js';
 import { createAudioInput, audioView } from './core/inputs/audio.js';
@@ -168,6 +170,70 @@ async function boot() {
     return false;
   }
 
+  /**
+   * Aç akışı (dosya diyaloğu ya da son projeler): onay → seç → ayrıştır → yükle → "mevcut proje" (K14). `pick` seçilen
+   * `{ name, text, token }` ya da iptalde null döner.
+   */
+  async function openFlow(pick) {
+    if (!(await confirmDiscard())) return { ok: false, canceled: true };
+    let picked;
+    try {
+      picked = await pick();
+    } catch (err) {
+      return notifyError('Proje açılamadı', err);
+    }
+    if (!picked) return { ok: false, canceled: true };
+    const p = parse(picked.text, fileOpts);
+    if (!p.ok) return notifyError('Proje açılamadı', p.error);
+    const loaded = store.load(p.state);
+    if (!loaded.ok) return notifyError('Proje açılamadı', loaded.error);
+    releaseAllAssets();
+    tracker?.markClean();
+    // Yalnız yükleme başarılıysa dosya "mevcut proje" olur; yoksa sonraki Kaydet önceki dosyaya/diyaloğa gider.
+    try {
+      await platform.project.opened?.(picked);
+    } catch (err) {
+      console.warn('[studio] açılan dosya mevcut proje yapılamadı (Kaydet diyalog açar):', err);
+    }
+    if (p.warnings.length) {
+      platform.notify('warn', `Proje ${p.warnings.length} uyarıyla açıldı: ${p.warnings[0].message}`);
+      status(`Açıldı (${p.warnings.length} uyarı): ${picked.name}`, 'warn');
+    } else status(`Açıldı: ${picked.name}`);
+    if (giris?.isOpen) giris.close(); // menü (⌘O) giriş ekranı açıkken proje açtıysa ekran arkada kalmasın
+    const missingAssets = await warnMissingAssets();
+    return { ok: true, name: picked.name, warnings: p.warnings.length, missingAssets };
+  }
+
+  /** Giriş ekranı (ADR-0034): tembel kurulur, mountApp sonrası açılır. Son projeler platformdan alınır (hata → boş liste). */
+  let giris = null;
+  async function openStart() {
+    giris ??= createGiris({
+      document,
+      types: PROJECT_TYPES,
+      items: STARTER_ITEMS,
+      derive: (ids) => derivedInputs(ids, store.registry),
+      isMixed,
+    });
+    if (giris.isOpen) return;
+    let recent = [];
+    try {
+      const list = await platform.project.recent?.();
+      if (Array.isArray(list)) recent = list;
+    } catch (err) {
+      console.warn('[studio] son projeler okunamadı:', err);
+    }
+    const s = store.state;
+    giris.open({
+      recent,
+      autosave: s.order.length > 0 ? { name: s.meta.name, tur: s.meta.tur ?? 'bos' } : null,
+      version,
+      onStart: ({ tur, items }) => void commands.newProject({ tur, items }),
+      onContinue: () => {},
+      onOpen: () => commands.openProject(),
+      onOpenRecent: (path) => commands.openRecent(path),
+    });
+  }
+
   // Kullanıcı komutları: menü (Electron), kısayol, panel düğmeleri ve e2e aynı yolu kullanır.
   const commands = {
     /** Karartma aç/kapat (F9 T35; oturum durumu: dirty/undo/proje yok). Eşzamanlı: yeni durumu (boolean) döndürür. */
@@ -184,13 +250,20 @@ async function boot() {
     async redo() {
       return store.redo();
     },
-    async newProject() {
+    // opts.tur ('beden'|'etkilesim'|'ses'|'bos') + opts.items (starter öğe kimlikleri; verilmezse türün varsayılanı): şablonlu proje (ADR-0034).
+    // Verilmezse boş proje (tur 'bos'). Başarısızlıkta eski proje korunur.
+    async newProject(opts = {}) {
       if (!(await confirmDiscard())) return { ok: false, canceled: true };
       try {
-        await platform.project.reset?.();
-        store.load(store.emptyState());
+        const tur = typeof opts?.tur === 'string' ? opts.tur : 'bos';
+        const built = buildStarterState({ store, tur, items: Array.isArray(opts?.items) ? opts.items : undefined });
+        if (!built.ok) return notifyError('Yeni proje açılamadı', built.error);
+        const loaded = store.load(built.state);
+        if (!loaded.ok) return notifyError('Yeni proje açılamadı', loaded.error);
+        await platform.project.reset?.(); // yükleme başarılıysa son kayıt yolu unutulur (başarısızsa eski proje + yolu kalır)
         releaseAllAssets(); // eski düğümler load'da eşzamanlı bırakıldı; yeni URL istekleri sonraki mikro görevde
         tracker?.markClean();
+        if (giris?.isOpen) giris.close(); // menü/kısayolla yeni proje kurulduysa giriş ekranı arkada kalmasın
         status('Yeni proje');
         return { ok: true };
       } catch (err) {
@@ -198,32 +271,16 @@ async function boot() {
       }
     },
     async openProject() {
-      if (!(await confirmDiscard())) return { ok: false, canceled: true };
-      let picked;
-      try {
-        picked = await platform.project.open();
-      } catch (err) {
-        return notifyError('Proje açılamadı', err);
-      }
-      if (!picked) return { ok: false, canceled: true };
-      const p = parse(picked.text, fileOpts);
-      if (!p.ok) return notifyError('Proje açılamadı', p.error);
-      const loaded = store.load(p.state);
-      if (!loaded.ok) return notifyError('Proje açılamadı', loaded.error);
-      releaseAllAssets();
-      tracker?.markClean();
-      // Yalnız yükleme başarılıysa dosya "mevcut proje" olur; yoksa sonraki Kaydet önceki dosyaya/diyaloğa gider.
-      try {
-        await platform.project.opened?.(picked);
-      } catch (err) {
-        console.warn('[studio] açılan dosya mevcut proje yapılamadı (Kaydet diyalog açar):', err);
-      }
-      if (p.warnings.length) {
-        platform.notify('warn', `Proje ${p.warnings.length} uyarıyla açıldı: ${p.warnings[0].message}`);
-        status(`Açıldı (${p.warnings.length} uyarı): ${picked.name}`, 'warn');
-      } else status(`Açıldı: ${picked.name}`);
-      const missingAssets = await warnMissingAssets();
-      return { ok: true, name: picked.name, warnings: p.warnings.length, missingAssets };
+      return openFlow(() => platform.project.open());
+    },
+    /** Son projeler listesinden aç (giriş ekranı; yol renderer'a gösterilmez, platform çözer; ADR-0034). */
+    async openRecent(path) {
+      return openFlow(() => platform.project.openRecent(path));
+    },
+    /** Giriş ekranını (yeni proje / devam / aç) gösterir; ⌘N ve Dosya › Yeni buraya bağlıdır. */
+    async showStart() {
+      await openStart();
+      return { ok: true };
     },
     /** Beden efektini tetikler / sıfırlar (köprü; hazır ve açık düğüm için true). */
     async trigger(nodeId) {
@@ -601,6 +658,9 @@ async function boot() {
     sceneMode: () => app.workspace.sceneMode,
     commands: {
       ...commands,
+      newProject() {
+        void commands.showStart(); // ⌘N: giriş ekranı (ADR-0034); komut paleti/e2e `commands.newProject()` doğrudan boş proje
+      },
       deleteSelection() {
         const id = selection.get();
         if (!id || !store.state.nodes[id]) return;
@@ -806,6 +866,10 @@ async function boot() {
 
   // Otomatik kayıttan geri yüklenen projenin eksik varlıkları (açılışı bekletmez)
   void warnMissingAssets();
+
+  // Giriş ekranı (ADR-0034): her açılışta; test kancası açıkken yalnız ?giris=1 (mevcut e2e'ler arayüzü doğrudan kullanır).
+  const girisWanted = !testHooks || new URLSearchParams(location.search).get(config.test.girisQuery) === '1';
+  if (girisWanted) void openStart();
 }
 
 boot().catch((err) => {

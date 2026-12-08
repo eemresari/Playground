@@ -83,6 +83,30 @@ export const config = deepFreeze({
     nameMaxLength: 120,
     paramKeyPattern: '^[a-z][A-Za-z0-9_.]*$',
     defaultName: 'Adsız',
+    // Proje türleri ve başlangıç öğeleri (ADR-0034; core/project/templates.js). `signal`: arayüzde renk tokenı (--sig-<signal>).
+    // `libraryOrder`: kütüphane panelinde kategori sırası (ilgili olanlar önde; tam liste). `defaults`: starterItems kimlikleri.
+    templates: {
+      types: [
+        { id: 'beden', title: 'Beden projeksiyonu', desc: 'Kamera bedeni ayırır, efekt silüete düşer.', key: '1', signal: 'pose', defaults: ['silhouetteGlow'],
+          libraryOrder: ['Beden', 'Işık', 'Retro/Glitch', 'Stilize', 'Geri besleme', 'Renk', 'Geometri', 'Visualizer', 'Simülasyon', 'Sinyal'] },
+        { id: 'etkilesim', title: 'El ve görüntü', desc: 'El hareketi ya da görüntü işleme.', key: '2', signal: 'hand', defaults: ['hand', 'izFx'],
+          libraryOrder: ['Geri besleme', 'Sinyal', 'Simülasyon', 'Işık', 'Retro/Glitch', 'Stilize', 'Renk', 'Geometri', 'Visualizer', 'Beden'] },
+        { id: 'ses', title: 'Ses reaktif', desc: 'Müzik ya da mikrofonla görselleştirici.', key: '3', signal: 'audio', defaults: ['audio', 'audioViz'],
+          libraryOrder: ['Visualizer', 'Sinyal', 'Işık', 'Geometri', 'Retro/Glitch', 'Stilize', 'Renk', 'Geri besleme', 'Simülasyon', 'Beden'] },
+        { id: 'bos', title: 'Boş / karma', desc: 'Hiçbir şey eklenmez, kendin birleştir.', key: '4', signal: null, defaults: [],
+          libraryOrder: ['Stilize', 'Retro/Glitch', 'Geometri', 'Geri besleme', 'Renk', 'Işık', 'Visualizer', 'Simülasyon', 'Beden', 'Sinyal'] },
+      ],
+      starterItems: [
+        { id: 'silhouetteGlow', label: 'Silüet parıltısı', operatorId: 'silhouetteGlow', signal: 'pose' },
+        { id: 'hand', label: 'El izleme', operatorId: 'hand', signal: 'hand' },
+        { id: 'izFx', label: 'İz efekti', operatorId: 'izFx', signal: 'hand' },
+        { id: 'audio', label: 'Ses girişi', operatorId: 'audio', signal: 'audio' },
+        { id: 'audioViz', label: 'Spektrum', operatorId: 'audioViz', signal: 'audio' },
+      ],
+      // Operatör `needs` → platform girdileri (UI: "Kamera açılır · Segmentasyon açılır")
+      needsToInputs: { body: ['camera', 'segmentation'], pose: ['camera', 'segmentation'], hand: ['camera', 'hand'], audio: ['audio'] },
+      inputOrder: ['camera', 'segmentation', 'hand', 'audio'],
+    },
   },
 
   // Her nesne düğümünün ortak parametreleri (ADR-0018)
@@ -501,5 +525,5 @@ export const config = deepFreeze({
   },
 
   // Test kancaları yalnız `?test=1` ve paketsiz sürümde açılır
-  test: { query: 'test' },
+  test: { query: 'test', girisQuery: 'giris' }, // girisQuery: test kancası açıkken giriş ekranını `?giris=1` ile aç (ADR-0034)
 });

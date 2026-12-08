@@ -160,6 +160,22 @@ export function createElectronPlatform(
        */
       save: async (text, { as = false, suggestedName = '' } = {}) =>
         unwrap(await host.projectSave(text, { as, suggestedName })),
+      /**
+       * Son projeler (ADR-0034 §6): var olan dosyalar, en yeni başta.
+       * @returns {Promise<Array<{ path: string, name: string, tur: string, at: number }>>}
+       */
+      recent: async () => {
+        if (typeof host.projectRecent !== 'function') return [];
+        const v = unwrap(await host.projectRecent());
+        return Array.isArray(v) ? v : [];
+      },
+      /**
+       * Listedeki yolu açar; dönüş `open()` ile aynı ({ name, text, token }); yükleme sonrası `opened(picked)` çağrılır.
+       * Listede olmayan yol → hata (Error).
+       * @param {string} path
+       * @returns {Promise<{ name, text, token }>}
+       */
+      openRecent: async (path) => unwrap(await host.projectOpenRecent(path)),
       /** Yeni proje: ana süreç son kaydedilen yolu unutur (sonraki Kaydet diyalog açar). */
       reset: async () => {
         unwrap(await host.projectReset());

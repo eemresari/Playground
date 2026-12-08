@@ -41,6 +41,13 @@ test.describe('E41 Electron dosya', () => {
       expect(r1, 'Kaydet').toMatchObject({ ok: true, name: 'birinci' });
       expect(existsSync(file1), 'dosya yazıldı').toBe(true);
       const bytes1 = readFileSync(file1);
+      // F12d (ADR-0034 §6): kaydedilen yol son projeler listesinde (platform.project.recent → studioHost.projectRecent)
+      const recent = await s.page.evaluate(async () => {
+        const r = await window.studioHost.projectRecent();
+        return r?.ok === false ? r : (r?.value ?? r?.data ?? r);
+      });
+      const list = Array.isArray(recent) ? recent : [];
+      expect(list.map((r) => r.path), `son projeler: ${JSON.stringify(recent)}`).toContain(file1);
       expect(bytes1.length).toBeGreaterThan(50);
       expect(JSON.parse(bytes1.toString('utf8')).format).toBe(config.project.format);
       // atomik yazım: yan dosya kalmamalı

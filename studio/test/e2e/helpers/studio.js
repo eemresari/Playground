@@ -109,6 +109,14 @@ export const test = base.extend({
         }
         if (ready) await waitReady(page);
         else await page.waitForLoadState('load');
+        // Üretim derlemesinde test kancası yok → giriş ekranı her açılışta gelir (ADR-0034) ve modal olduğu için tıklamaları keser:
+        // Esc ile kapat (otomatik kayıt yok → 'Boş' ile başlar). Giriş ekranını sınayan testler `giris=1` sorgusuyla açar.
+        if (ready && isElectron && (eo.mode ?? 'dev') === 'production') {
+          const giris = page.getByTestId('giris');
+          await giris.waitFor({ state: 'visible', timeout: e2e.timeouts.ready });
+          await page.keyboard.press('Escape');
+          await giris.waitFor({ state: 'hidden', timeout: e2e.timeouts.ready });
+        }
         const s = {
           context, page, errors, external, url, browserVersion, electron: el, projector: null, projectorMs: null,
           api: null,
