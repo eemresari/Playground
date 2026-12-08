@@ -80,7 +80,9 @@ Kuwahara), PavelDoGreat/WebGL-Fluid-Simulation (MIT), keijiro/Kino (Unlicense), 
 **Ucuzlatma:** önce `operators/_fx/defineFx.js` yardımcısı (uniform'lu tek geçişli fx'ler için ~20 satır: params →
 uniform, `setParams` derlemesiz, `dispose`). Mevcut 4 fx'e dokunulmaz. Her yeni fx: `index.js` + `config.js` (+ thumb).
 
-- **F13a Stilize + renk (13 fx):** asciiFx (glyph atlas + Sobel yön karakterleri, mono/renkli; Acerola MIT),
+- **F13a Stilize + renk (13 fx):** asciiFx (glyph atlas + Sobel yön karakterleri, mono/renkli; Acerola MIT. Ana kaynak aniso MIT: incelik/hücre boyu,
+  karakter sınırı, kullanıcı karakter dizisi → çalışma anında canvas ile atlas (yerel DM Mono), renk ezme, gri ton, ters,
+  piksel doldurma, "matrix" akışı; F13a'nın ilk fx'i, Emre isteği 2026-12-08),
   ditherFx (Bayer 2/4/8, 1-bit veya 2–8 renk paleti), halftoneFx (CMYK/nokta), pikselFx, posterizeFx, kenarFx (Sobel),
   kuwaharaFx (yağlı boya), taramaFx (crosshatch), renkAyarFx (parlaklık/kontrast/doygunluk/ton), gradyanHaritaFx
   (TD "Lookup": parlaklık → 2–4 renk), lutFx (sıcak/soğuk/teal-turuncu), termalFx, vinyetFx.
