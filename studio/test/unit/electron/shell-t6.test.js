@@ -9,6 +9,7 @@ import { shell } from '../../../electron/config.js';
 import { writeAtomic, writeAtomicSync } from '../../../electron/lib/files.js';
 import { senderAllowed } from '../../../electron/lib/ipcRules.js';
 import { registerIpc } from '../../../electron/lib/ipc.js';
+import { addRecent, parseMeta, parseRecent, readRecent, recordRecent } from '../../../electron/lib/recent.js';
 import { config } from '../../../src/config.js';
 
 const root = resolve(import.meta.dirname, '../../..');
@@ -101,4 +102,90 @@ describe('registerIpc (sahte ipcMain/dialog)', () => {
     expect(await handlers[C.projectOpen](ev)).toEqual({ ok: true, value: { name: 'Gösteri', text: 'v3', token: expect.any(String) } });
   });
 
+});
+
+describe('son projeler (ADR-0034 §6)', () => {
+  const turler = shell.files.recentTurler;
+  const max = shell.files.recentMax;
+  const e = (path, at = 1) => ({ path, name: path, tur: 'bos', at });
+
+  it('Electron tür listesi uygulama proje türleriyle aynı (tek kaynak denetimi)', () => {
+    expect([...turler]).toEqual(config.project.templates.types.map((t) => t.id));
+  });
+
+  it('parseMeta: ad ve tür; tür yok/geçersiz/bozuk metin → bos', () => {
+    expect(parseMeta(JSON.stringify({ meta: { name: 'Gösteri', tur: 'ses' } }), turler)).toEqual({ name: 'Gösteri', tur: 'ses' });
+    expect(parseMeta(JSON.stringify({ meta: { name: 'A' } }), turler)).toEqual({ name: 'A', tur: 'bos' });
+    expect(parseMeta(JSON.stringify({ meta: { name: 'A', tur: 'x' } }), turler).tur).toBe('bos');
+    expect(parseMeta('{bozuk', turler)).toEqual({ name: '', tur: 'bos' });
+    expect(parseMeta(null, turler)).toEqual({ name: '', tur: 'bos' });
+  });
+
+  it('addRecent: en üste ekler, tekrarlı yol taşınır, sınır uygulanır', () => {
+    let l = [];
+    for (let i = 0; i < 10; i++) l = addRecent(l, e(`/p${i}`), max, 'darwin');
+    expect(l).toHaveLength(8);
+    expect(l[0].path).toBe('/p9');
+    l = addRecent(l, e('/p5', 99), max, 'darwin');
+    expect(l.map((x) => x.path).slice(0, 2)).toEqual(['/p5', '/p9']);
+    expect(l.filter((x) => x.path === '/p5')).toHaveLength(1);
+    expect(addRecent([e('C:\\A.studyo')], e('c:\\a.studyo'), max, 'win32')).toHaveLength(1);
+  });
+
+  it('parseRecent: bozuk JSON → boş + uyarı; geçersiz kayıtlar atılır', () => {
+    expect(parseRecent('{bozuk', turler)).toEqual({ list: [], warn: true });
+    expect(parseRecent('{"a":1}', turler)).toEqual({ list: [], warn: true });
+    expect(parseRecent(null, turler)).toEqual({ list: [], warn: false });
+    const r = parseRecent(JSON.stringify([{ path: '/a', name: 'A', tur: 'zzz', at: 5 }, { name: 'yol yok' }, 7]), turler);
+    expect(r.list).toEqual([{ path: '/a', name: 'A', tur: 'bos', at: 5 }]);
+  });
+
+  it('readRecent/recordRecent: eksik dosya düşer, bozuk dosya uyarı loglar, 8 sınırı', () => {
+    const file = join(dir, 'son-projeler.json');
+    const logs = [];
+    const o = { turler, max, retry: shell.files.renameRetry, log: (m) => logs.push(m) };
+    const files = [];
+    for (let i = 0; i < 10; i++) {
+      const f = join(dir, `p${i}.studyo`);
+      realFs.writeFileSync(f, '{}');
+      files.push(f);
+      recordRecent(file, e(f, i), o);
+    }
+    expect(readRecent(file, o).map((x) => x.path)).toEqual(files.slice(2).reverse());
+    rmSync(files[9]);
+    expect(readRecent(file, o)[0].path).toBe(files[8]);
+    realFs.writeFileSync(file, '{bozuk');
+    expect(readRecent(file, o)).toEqual([]);
+    expect(logs.some((m) => m.includes('bozuk'))).toBe(true);
+    expect(readRecent(join(dir, 'yok.json'), o)).toEqual([]);
+  });
+
+  it('registerIpc: kaydet ve açma onayı listeyi günceller; openRecent yalnız listedeki yolu açar', async () => {
+    const handlers = {};
+    const wc = { id: 7, send: vi.fn() };
+    const win = { webContents: wc, isDestroyed: () => false };
+    const target = join(dir, 'Tur');
+    const dialog = { showSaveDialog: vi.fn(async () => ({ canceled: false, filePath: target })), showMessageBox: vi.fn(async () => ({})) };
+    registerIpc({
+      ipcMain: { handle: (c, f) => (handlers[c] = f), on: () => {} }, dialog, shell,
+      paths: { projectsDir: join(dir, 'projeler'), documentsDir: dir },
+      getControlWindow: () => win,
+      originRules: { protocol: shell.protocol, start: 'studio://app/index.html', loopbackHosts: shell.security.loopbackHosts },
+      log: () => {}, fail: () => {},
+    });
+    const ev = { sender: wc, senderFrame: { parent: null, url: 'studio://app/index.html' } };
+    const C = shell.ipc.channels;
+    const text = JSON.stringify({ meta: { name: 'Gece', tur: 'beden' } });
+    await handlers[C.projectSave](ev, text, { suggestedName: 'Tur' });
+    const list = (await handlers[C.projectRecent](ev)).value;
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ path: `${target}.studyo`, name: 'Gece', tur: 'beden' });
+
+    expect((await handlers[C.projectOpenRecent](ev, join(dir, 'baska.studyo'))).ok).toBe(false);
+    expect((await handlers[C.projectOpenRecent](ev, 5)).ok).toBe(false);
+    const opened = await handlers[C.projectOpenRecent](ev, list[0].path);
+    expect(opened).toEqual({ ok: true, value: { name: 'Tur', text, token: expect.any(String) } });
+    expect((await handlers[C.projectOpened](ev, opened.value.token)).value).toBe(true);
+    expect((await handlers[C.projectRecent](ev)).value).toHaveLength(1);
+  });
 });

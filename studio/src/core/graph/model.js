@@ -1,7 +1,7 @@
 // model.js: çalışma durumu (ADR-0017 §1), dosya nesnesine kanonik dönüşüm ve paylaşılan bağlam (kayıt + şemalar).
 // Saf: three/DOM/platform yok.
 //
-// state = { version, meta: { name, created }, nodes: { [id]: Node }, order: [id...], connections: { [id]: Connection },
+// state = { version, meta: { name, created, tur? }, nodes: { [id]: Node }, order: [id...], connections: { [id]: Connection },
 //           assets: { [id]: Asset } }
 // Node = { id, type, kind, name, enabled, params }
 // Connection = { id, kind: 'signal', from: { node, output }, to: { node, param }, map: { range, smooth, curve, invert } }
@@ -29,10 +29,10 @@ export class GraphError extends Error {
 }
 
 /** Boş proje. `now` testte sabitlenir. */
-export function createEmptyState({ config, now = () => new Date(), name = config.project.defaultName }) {
+export function createEmptyState({ config, now = () => new Date(), name = config.project.defaultName, tur }) {
   return {
     version: config.project.version,
-    meta: { name, created: now().toISOString() },
+    meta: { name, created: now().toISOString(), ...(tur !== undefined ? { tur } : {}) },
     nodes: {},
     order: [],
     connections: {},
@@ -122,7 +122,7 @@ export function toFileObject(state, model) {
   return {
     format: model.config.project.format,
     version: state.version,
-    meta: { name: state.meta.name, created: state.meta.created },
+    meta: { name: state.meta.name, created: state.meta.created, ...(state.meta.tur !== undefined ? { tur: state.meta.tur } : {}) },
     nodes: nodes.map((node) => canonicalNode(node, model)),
     connections: Object.keys(state.connections)
       .sort(compareIds)
@@ -138,7 +138,7 @@ const compareIds = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 export function fromFileObject(file) {
   return {
     version: file.version,
-    meta: { name: file.meta.name, created: file.meta.created },
+    meta: { name: file.meta.name, created: file.meta.created, ...(file.meta.tur !== undefined ? { tur: file.meta.tur } : {}) },
     nodes: Object.fromEntries(file.nodes.map((n) => [n.id, n])),
     order: file.nodes.map((n) => n.id),
     connections: Object.fromEntries(file.connections.map((c) => [c.id, c])),

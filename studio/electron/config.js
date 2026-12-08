@@ -39,7 +39,7 @@ export const shell = {
   // Kabuk → uygulama: menü öğeleri sayfadaki window.studio API'sini çağırır (ADR-0016 §3; DOM seçicisi yok).
   // Değerler window.studio altındaki yol (yalnız harf ve nokta). T7 API'si değişirse yalnız bu tablo değişir.
   studioApi: {
-    newProject: 'commands.newProject',
+    newProject: 'commands.showStart', // Dosya › Yeni: giriş ekranı (ADR-0034); yeni proje oradan başlar
     openProject: 'commands.openProject',
     saveProject: 'commands.saveProject',
     saveProjectAs: 'commands.saveProjectAs',
@@ -63,6 +63,8 @@ export const shell = {
       projectOpened: 'studio:project-opened', // invoke(token): renderer yüklemeyi onayladı → açılan yol mevcut proje olur
       projectSave: 'studio:project-save', // invoke(text, { as, suggestedName }) → { name } | null
       projectReset: 'studio:project-reset', // invoke: yeni proje, son kaydedilen yol unutulur
+      projectRecent: 'studio:project-recent', // invoke → [{ path, name, tur, at }] (son projeler, var olanlar)
+      projectOpenRecent: 'studio:project-open-recent', // invoke(path) → { name, text, token } (yalnız listedeki yol; ADR-0034 §6)
       confirmUnsaved: 'studio:confirm-unsaved', // invoke(name) → 'save'|'discard'|'cancel' (yerel diyalog; yalnız Yeni/Aç'ta)
       documentEdited: 'studio:document-edited', // invoke(bool): macOS pencere "değişti" noktası
       notify: 'studio:notify', // invoke(level, message)
@@ -109,6 +111,9 @@ export const shell = {
     filterName: 'Stüdyo projesi',
     defaultName: appConfig.project.defaultName, // 'Adsız'
     nameMaxLength: appConfig.project.nameMaxLength,
+    recentName: 'son-projeler.json', // userData/<recentName> (ADR-0034 §6)
+    recentMax: 8,
+    recentTurler: ['beden', 'etkilesim', 'ses', 'bos'], // meta.tur izinli değerleri; yoksa 'bos'
     // Windows: rename üstüne yazarken antivirüs/indeksleyici EPERM/EBUSY verebilir → sınırlı yeniden deneme
     renameRetry: { attempts: 3, delayMs: 50, codes: ['EPERM', 'EACCES', 'EBUSY'] },
   },

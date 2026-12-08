@@ -147,6 +147,14 @@ export function createBrowserPlatform({
       setTimeout(() => url.revokeObjectURL(href));
       return { name: nameFromFile(fileName, ext) };
     },
+    /** Son projeler: tarayıcıda dosya yolu tutulmaz → her zaman boş. */
+    async recent() {
+      return [];
+    },
+    /** Tarayıcıda son proje açılamaz (yol yok). */
+    async openRecent() {
+      throw new Error('Tarayıcıda son projeler açılamaz.');
+    },
     /** Yeni proje: tarayıcıda tutulan dosya yolu yok. */
     async reset() {},
     /** Açılan proje yüklendi: tarayıcıda tutulan dosya yolu yok. */

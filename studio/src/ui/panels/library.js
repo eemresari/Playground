@@ -11,6 +11,7 @@
 // (`--over` sürüklerken, `--busy` + aria-busy içe aktarırken), "Dosya seç…" düğmesi + `input[type=file][data-asset-drop-input]`
 // (`multiple`). Bırakılan dosyalar `importer.importDrop` ile nesneye dönüşür (tek geri al adımı).
 import { el, setAttr } from '../dom.js';
+import { libraryOrderFor } from '../../core/project/templates.js';
 import { libraryGroups, categoryChips, categoryOf, flattenGroups, operatorStats, statsText, stepSelection } from '../outliner-model.js';
 import { dropAccept, formatsLine } from '../assets-model.js';
 
@@ -96,6 +97,8 @@ export function createLibraryPanel({ store, registry, selection, platform, onAdd
   let groups = [];
   let selected = null; // seçili operatör kimliği (arayüz durumu)
   const optionEls = new Map();
+  const orderNow = () => libraryOrderFor(store.state?.meta?.tur); // proje türüne göre kategori sırası (ADR-0034)
+  let orderTur = store.state?.meta?.tur ?? null;
 
   // Graph kaydı (list/entry); verilen kayıt o arayüzde değilse store'un kaydı (her zaman graph kaydı)
   const reg = typeof registry?.list === 'function' && typeof registry?.entry === 'function' ? registry : store.registry;
@@ -186,6 +189,13 @@ export function createLibraryPanel({ store, registry, selection, platform, onAdd
     setAttr(dropEl, 'aria-busy', busy ? 'true' : null);
   }
   const unsubBusy = importer?.subscribe?.(syncBusy);
+  // Proje türü değişince (yeni/aç/yükle) sırayı yeniden kur; çip imzası sırayı da içerir
+  const unsubTur = store.subscribe?.(({ state }) => {
+    const tur = state?.meta?.tur ?? null;
+    if (tur === orderTur) return;
+    orderTur = tur;
+    render();
+  });
 
   const element = el('div', { className: 'library-panel' },
     el('div', { className: 'library-search' }, search),
@@ -236,7 +246,7 @@ export function createLibraryPanel({ store, registry, selection, platform, onAdd
 
   /** Çipler: kümeler/sayılar değişmediyse yalnız `aria-pressed` (odak kaybolmasın). */
   function renderChips() {
-    const chips = categoryChips(manifests());
+    const chips = categoryChips(manifests(), orderNow());
     if (!chips.some((c) => c.id === category)) category = 'all';
     const sig = chips.map((c) => `${c.id}:${c.count}`).join('|');
     if (sig !== chipSig) {
@@ -261,7 +271,7 @@ export function createLibraryPanel({ store, registry, selection, platform, onAdd
 
   function render() {
     renderChips();
-    groups = libraryGroups(manifests(), query, category);
+    groups = libraryGroups(manifests(), query, category, orderNow());
     optionEls.clear();
     const children = groups.map((g) =>
       el('div', { className: 'library-group', role: 'group', 'aria-label': g.label, dataset: { group: g.id } },
@@ -365,6 +375,7 @@ export function createLibraryPanel({ store, registry, selection, platform, onAdd
     },
     dispose() {
       unsubBusy?.();
+      unsubTur?.();
       element.replaceChildren();
     },
   };

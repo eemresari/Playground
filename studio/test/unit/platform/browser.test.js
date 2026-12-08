@@ -71,7 +71,7 @@ describe('platform seçimi (ADR-0016 §3)', () => {
       expect(Object.keys(p.settings).sort()).toEqual(['get', 'set']);
       for (const f of [p.confirmUnsaved, p.setDirty, p.settings.get, p.settings.set]) expect(typeof f).toBe('function');
       expect(Object.keys(p.autosave).sort()).toEqual(['flush', 'keepCorrupt', 'read', 'write']);
-      expect(Object.keys(p.project).sort()).toEqual(['open', 'opened', 'reset', 'save']);
+      expect(Object.keys(p.project).sort()).toEqual(['open', 'openRecent', 'opened', 'recent', 'reset', 'save']);
       for (const f of [p.notify, p.onBeforeClose, ...Object.values(p.autosave), ...Object.values(p.project)]) expect(typeof f).toBe('function');
     }
   });

@@ -9,6 +9,7 @@
 import { join } from 'node:path';
 import { existsSync, mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { readRecent, recordRecent, parseMeta, pathKey } from './recent.js';
 import { keepCorruptSync, readText, readTextSync, writeAtomic, writeAtomicSync } from './files.js';
 import { assetDecl, assetErrorResponse, assetIds, checkText, confirmChoice, confirmOptions, displayChoice, displayList, displayName, notifyArgs, openedToken, sanitizeFileName, saveOptions, savePath, senderAllowed } from './ipcRules.js';
 
@@ -17,7 +18,8 @@ import { assetDecl, assetErrorResponse, assetIds, checkText, confirmChoice, conf
  * @param {import('electron').IpcMain} deps.ipcMain
  * @param {import('electron').Dialog} deps.dialog
  * @param {object} deps.shell electron/config.js
- * @param {{ projectsDir: string, documentsDir: string }} deps.paths
+ * @param {{ projectsDir: string, documentsDir: string, recentFile?: string }} deps.paths recentFile verilmezse
+ *   <projectsDir>/../son-projeler.json (userData)
  * @param {() => import('electron').BrowserWindow|null} deps.getControlWindow
  * @param {object} deps.originRules isAppOrigin kuralları
  * @param {(msg: string) => void} deps.log
@@ -33,14 +35,31 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
   const { maxBytes } = shell.ipc;
   const { extension: ext, renameRetry: retry } = shell.files;
   const autosaveFile = join(paths.projectsDir, shell.files.autosaveName);
+  const recentFile = paths.recentFile ?? join(paths.projectsDir, '..', shell.files.recentName);
+  const recentOpts = { turler: shell.files.recentTurler, max: shell.files.recentMax, retry, log };
   const filters = [{ name: shell.files.filterName, extensions: [ext] }];
   const lastPath = new Map(); // webContents.id → son açılan/kaydedilen yol (renderer görmez)
-  const pendingOpen = new Map(); // webContents.id → { token, file }: okundu, renderer onayı bekleniyor
+  const pendingOpen = new Map(); // webContents.id → { token, file, text }: okundu, renderer onayı bekleniyor
   const dirtyById = new Map(); // webContents.id → renderer'ın son bildirdiği kirli bayrağı (documentEdited yansıması)
   const ok = (value = null) => ({ ok: true, value });
   const err = (error) => ({ ok: false, error });
 
   const ensureDir = () => mkdirSync(paths.projectsDir, { recursive: true });
+
+  /** Son projeler listesine yazar (en üste). Hata projeyi bozmaz. */
+  function remember(file, text) {
+    const meta = parseMeta(text, recentOpts.turler);
+    recordRecent(recentFile, { path: file, name: meta.name || displayName(file, ext), tur: meta.tur, at: Date.now() }, recentOpts);
+  }
+
+  /** Dosyayı okuyup açılışı onay bekleyene koyar (projectOpen ve projectOpenRecent ortak yolu). */
+  async function loadForOpen(event, file) {
+    const r = await readText(file, maxBytes);
+    if (!r.ok) return err(r.error);
+    const token = randomUUID();
+    pendingOpen.set(event.sender.id, { token, file, text: r.text });
+    return ok({ name: displayName(file, ext), text: r.text, token });
+  }
 
   function controlWindow() {
     const w = getControlWindow();
@@ -133,12 +152,16 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
       filters,
     });
     if (res.canceled || !res.filePaths?.length) return ok(null);
-    const file = res.filePaths[0];
-    const r = await readText(file, maxBytes);
-    if (!r.ok) return err(r.error);
-    const token = randomUUID();
-    pendingOpen.set(event.sender.id, { token, file });
-    return ok({ name: displayName(file, ext), text: r.text, token });
+    return loadForOpen(event, res.filePaths[0]);
+  });
+
+  // Son projeler (ADR-0034 §6): var olan dosyalar, en yeni başta. Açma yalnız listedeki yolu kabul eder.
+  handle(C.projectRecent, () => ok(readRecent(recentFile, recentOpts)));
+  handle(C.projectOpenRecent, async (event, path) => {
+    if (typeof path !== 'string' || path === '') return err('Geçersiz proje yolu.');
+    const entry = readRecent(recentFile, recentOpts).find((e) => pathKey(e.path) === pathKey(path));
+    if (!entry) return err('Bu proje son projeler listesinde yok.');
+    return loadForOpen(event, entry.path);
   });
 
   // Renderer açılan metni ayrıştırıp yükledi: yol artık mevcut proje (Kaydet diyalogsuz buraya yazar).
@@ -146,7 +169,10 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
     const p = pendingOpen.get(event.sender.id);
     pendingOpen.delete(event.sender.id);
     const file = openedToken(p, token);
-    if (file) lastPath.set(event.sender.id, file);
+    if (file) {
+      lastPath.set(event.sender.id, file);
+      remember(file, p.text);
+    }
     return ok(Boolean(file));
   });
 
@@ -171,6 +197,7 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
     }
     await writeAtomic(file, text, { retry });
     lastPath.set(event.sender.id, file);
+    remember(file, text);
     return ok({ name: displayName(file, ext) });
   });
 

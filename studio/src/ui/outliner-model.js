@@ -216,6 +216,17 @@ export const LIBRARY_GROUPS = Object.freeze([
   Object.freeze({ id: OTHER_CATEGORY, label: OTHER_CATEGORY }),
 ]);
 
+/**
+ * Kategori sırası: `order`'daki bilinen kategoriler önde (verilen sırada), kalanlar varsayılan sırada, "Diğer" sonda.
+ * Filtre değil: hiçbir grup elenmez (ADR-0034). `order` boş/yok → varsayılan `LIBRARY_GROUPS`.
+ */
+export function orderedGroups(order = null) {
+  if (!Array.isArray(order) || order.length === 0) return LIBRARY_GROUPS;
+  const first = order.map((id) => LIBRARY_GROUPS.find((g) => g.id === id)).filter(Boolean);
+  const rest = LIBRARY_GROUPS.filter((g) => !first.includes(g));
+  return [...new Set([...first, ...rest])];
+}
+
 /** Manifestin kütüphane kategorisi: `category` → yoksa `signal` ise Sinyal, değilse Diğer. */
 export function categoryOf(m) {
   if (m.category && CATEGORIES.includes(m.category)) return m.category;
@@ -228,9 +239,10 @@ export function categoryOf(m) {
  * @param {{ id: string, kind: string, name: string, category?: string, description?: string, tags?: string[] }[]} manifests
  * @param {string} [query]
  * @param {string} [category]  kategori adı ya da 'all'
+ * @param {string[]|null} [order]  kategori sırası (`orderedGroups`; proje türüne göre, ADR-0034)
  * @returns {{ id: string, label: string, items: object[] }[]}
  */
-export function libraryGroups(manifests, query = '', category = 'all') {
+export function libraryGroups(manifests, query = '', category = 'all', order = null) {
   const q = foldText(query).trim();
   const match = (m) => {
     if (!q) return true;
@@ -238,7 +250,7 @@ export function libraryGroups(manifests, query = '', category = 'all') {
     return q.split(/\s+/).every((term) => hay.includes(term));
   };
   const all = !category || category === 'all';
-  return LIBRARY_GROUPS.filter((g) => all || g.id === category)
+  return orderedGroups(order).filter((g) => all || g.id === category)
     .map((g) => ({ id: g.id, label: g.label, items: manifests.filter((m) => categoryOf(m) === g.id && match(m)) }))
     .filter((g) => g.items.length > 0);
 }
@@ -247,12 +259,12 @@ export function libraryGroups(manifests, query = '', category = 'all') {
  * Kategori çipleri: Tümü + yalnız ≥1 öğeli kategoriler (CATEGORIES sırası, sonda gerekiyorsa Diğer). Sayılar arama dışı.
  * @returns {{ id: string, label: string, count: number }[]}
  */
-export function categoryChips(manifests) {
+export function categoryChips(manifests, order = null) {
   const counts = new Map();
   for (const m of manifests) counts.set(categoryOf(m), (counts.get(categoryOf(m)) ?? 0) + 1);
   return [
     { id: 'all', label: 'Tümü', count: manifests.length },
-    ...LIBRARY_GROUPS.filter((g) => counts.has(g.id)).map((g) => ({ id: g.id, label: g.label, count: counts.get(g.id) })),
+    ...orderedGroups(order).filter((g) => counts.has(g.id)).map((g) => ({ id: g.id, label: g.label, count: counts.get(g.id) })),
   ];
 }
 

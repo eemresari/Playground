@@ -169,6 +169,8 @@ export function createBaseSchemas(config, connection) {
   const meta = v.strictObject({
     name,
     created: v.pipe(v.string('tarih metin olmalı'), v.isoTimestamp('created ISO tarih-saat olmalı')),
+    // Proje türü (ADR-0034): isteğe bağlı; yoksa 'bos' sayılır. Yalnız giriş ekranı/kütüphane sırası için, çalışma davranışını etkilemez.
+    tur: v.optional(v.picklist((config.project.templates?.types ?? []).map((t) => t.id), 'tür geçersiz')),
   });
 
   return { id, key, name, operatorId, kind, missingNode, map, connection: connectionSchema, meta, ...createAssetSchemas(config) };

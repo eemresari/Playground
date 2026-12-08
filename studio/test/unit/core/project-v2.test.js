@@ -7,6 +7,8 @@ import { migrate, migrations } from '../../../src/core/project/migrate.js';
 import { createDirtyTracker, contentFingerprint } from '../../../src/core/project/dirty.js';
 import { operators } from '../../../src/operators/registry.js';
 import { registry as baseRegistry, config, rng, fixedNow } from './fixtures.js';
+import { PROJECT_TYPES, STARTER_ITEMS, buildStarterState, derivedInputs, isMixed, libraryOrderFor } from '../../../src/core/project/templates.js';
+import { CATEGORIES } from '../../../src/operators/validate.js';
 import { sha256 } from '../support/asset-fixtures.js';
 
 const A = config.assets;
@@ -165,3 +167,63 @@ describe('U-FILE-v2-5 gidiş-dönüş ve dirty parmak izi (K26)', () => {
   });
 });
 
+
+describe('proje türleri ve şablonlar (ADR-0034, F12d)', () => {
+  const realStore = () => createStore({ registry: operators, config, random: rng(5), now: fixedNow });
+  const types = (state) => state.order.map((id) => state.nodes[id].type);
+  const EXPECT = { beden: ['silhouetteGlow'], etkilesim: ['hand', 'izFx'], ses: ['audio', 'audioViz'], bos: [] };
+
+  it.each(PROJECT_TYPES.map((t) => [t.id]))('buildStarterState(%s): beklenen operatörler, meta.tur, geçerli durum', (tur) => {
+    const store = realStore();
+    const r = buildStarterState({ store, tur });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(types(r.state)).toEqual(EXPECT[tur]);
+    expect(r.state.meta.tur).toBe(tur);
+    const live = realStore();
+    expect(live.load(r.state).ok).toBe(true);
+    expect(live.canUndo).toBe(false); // geçmiş temiz
+    expect(store.state.order).toEqual([]); // canlı store'a dokunulmadı
+  });
+
+  it('items verilirse varsayılan yerine onlar eklenir; bilinmeyen öğe atlanır', () => {
+    const r = buildStarterState({ store: realStore(), tur: 'ses', items: ['audioViz', 'yok'] });
+    expect(types(r.state)).toEqual(['audioViz']);
+    expect(r.state.meta.tur).toBe('ses');
+  });
+
+  it('meta.tur kaydet → yükle gidiş-dönüşü; tur\'suz eski dosya yüklenir ve tur alanı yazılmaz', () => {
+    const store = realStore();
+    const { state } = buildStarterState({ store, tur: 'etkilesim' });
+    const p = parse(serialize(state, { registry: operators }), { registry: operators });
+    expect(p.ok, JSON.stringify(p)).toBe(true);
+    expect(p.state.meta.tur).toBe('etkilesim');
+    const old = JSON.parse(serialize(realStore().state, { registry: operators }));
+    expect(old.meta).not.toHaveProperty('tur');
+    const q = parse(JSON.stringify(old), { registry: operators });
+    expect(q.ok).toBe(true);
+    expect(q.state.meta.tur ?? 'bos').toBe('bos');
+    const bad = { ...old, meta: { ...old.meta, tur: 'yok' } };
+    expect(parse(JSON.stringify(bad), { registry: operators }).ok).toBe(false);
+  });
+
+  it('derivedInputs ve isMixed', () => {
+    expect(derivedInputs(['silhouetteGlow'], operators)).toEqual({ camera: true, segmentation: true, hand: false, audio: false });
+    expect(derivedInputs(['hand', 'izFx'], operators)).toMatchObject({ camera: true, hand: true, audio: false });
+    expect(derivedInputs(['audio', 'audioViz'], operators)).toEqual({ camera: false, segmentation: false, hand: false, audio: true });
+    expect(derivedInputs([], operators)).toEqual({ camera: false, segmentation: false, hand: false, audio: false });
+    expect(isMixed('ses', ['audioViz', 'audio'])).toBe(false);
+    expect(isMixed('ses', ['audio'])).toBe(true);
+    expect(isMixed('bos', [])).toBe(false);
+    expect(isMixed('bos', ['hand'])).toBe(true);
+  });
+
+  it('starter operatörleri kayıtlı; libraryOrderFor tüm kategorileri kapsar', () => {
+    for (const i of STARTER_ITEMS) expect(operators.has(i.operatorId), i.operatorId).toBe(true);
+    for (const t of PROJECT_TYPES) {
+      expect([...libraryOrderFor(t.id)].sort()).toEqual([...CATEGORIES].sort());
+      for (const id of t.defaults) expect(STARTER_ITEMS.some((i) => i.id === id)).toBe(true);
+    }
+    expect(libraryOrderFor('beden')[0]).toBe('Beden');
+    expect(libraryOrderFor('?')).toEqual(libraryOrderFor('bos'));
+  });
+});

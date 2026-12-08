@@ -47,10 +47,14 @@ test.describe('E67 Electron kaydedilmemiş değişiklik', () => {
       expect(JSON.stringify(await s.api.state()), 'Vazgeç: durum aynı').toBe(state);
       expect(await ui.history(), 'Vazgeç: geçmiş aynı').toEqual(history);
 
-      // menüden Yeni (aynı yol): Vazgeç
-      await queueMessage(app, IDX.cancel);
+      // menüden Yeni (F12d, ADR-0034): giriş ekranını açar (onay yok); Boş + Başlat → newProject aynı onayı sorar → Vazgeç
       expect(await clickMenu(app, 'file-new')).toBe(true);
-      await expect.poll(async () => (await calls()).length, { message: 'menü Yeni de sorar' }).toBe(2);
+      await expect(s.page.getByTestId('giris'), 'menü Yeni giriş ekranını açar').toBeVisible();
+      expect(await calls(), 'giriş ekranı açılınca onay sorulmaz').toHaveLength(1);
+      await queueMessage(app, IDX.cancel);
+      await s.page.getByTestId('giris-tur-bos').click();
+      await s.page.getByTestId('giris-baslat').click();
+      await expect.poll(async () => (await calls()).length, { message: 'giriş Başlat de onay sorar' }).toBe(2);
       expect(JSON.stringify(await s.api.state())).toBe(state);
 
       // Aç: Vazgeç → açma diyaloğu hiç açılmaz
