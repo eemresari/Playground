@@ -498,7 +498,7 @@ export const e2e = {
     // Uç parametre geçersiz kılma: ascii/piksel 64 px hücre merkezi 0.12 genişlikli smallBright'ı ıskalar; gradyanHarita
     // ranges.position dört parametrenin (position1..4) ortak aralığı, parametre değil (undefined = uç nesneden çıkar);
     // kenarFx 'kenar' modu düz sahnede kenar bulmaz (çıktı 0): 'ust' hem pozitif kontrolü yakar hem yüze ışık ekleme sınamasını sertleştirir.
-    extremeOverride: { asciiFx: { granularity: 32 }, pikselFx: { cell: 32, cellY: 32 }, gradyanHaritaFx: { position: undefined }, kenarFx: { mode: 'ust' } },
+    extremeOverride: { asciiFx: { granularity: 32 }, pikselFx: { cell: 32, cellY: 32 }, gradyanHaritaFx: { position: undefined }, kenarFx: { mode: 'ust' }, kaleydoskopFx: { yakinlik: 1, merkezX: 0.5, merkezY: 0.5 }, kotuTvFx: { yatayKayma: 0, dikKayma: 0 }, aynaFx: { merkezX: 0.5, merkezY: 0.5 }, crtFx: { egrilik: 0.25, maskeSiddet: 0 } /* maske çıktı pikseli uzayında: önizleme ≠ projektör çözünürlüğü (K191) */, lensBozulmaFx: { k1: 0.6, zoom: 1, merkezX: 0.5, merkezY: 0.5 }, dilimFx: { kayma: 0.3 }, dalgaFx: { merkezX: 0.5, merkezY: 0.5 }, sokDalgasiFx: { merkezX: 0.5, merkezY: 0.5, yaricap: 0.1 }, kromatikFx: { x: 0.5, y: 0.5 } },
     smallBright: { form: 'rect', x: 0, y: 0, width: 0.12, height: 0.12, color: '#ffffff' }, // K189/K197: tek küçük parlak nesne
     bloomStrong: { strength: 3, radius: 1, threshold: 0 }, // K197: belirgin eklenen ışık
     addedLightMin: 1.05, // K197: Bloom açıkken toplam çıktı ışığı (sRGB) / kapalı ≥ bu oran
