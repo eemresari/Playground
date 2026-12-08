@@ -7,7 +7,7 @@ kullanıcı onayıyla checkbox işaretlenir, ölçümler "Notlar" altına yazıl
 var mı bakılır. Uygun olan uygulama içinde denenir, geçerse kütüphane kataloğuna ve (efekt/operatör içeriyorsa)
 uygulamanın efekt kütüphanesine eklenir. `architect` her faz planında "kütüphane adayları" bölümü yazar.
 
-> **Devam noktası (2026-12-08):** F11 ve F12 (a/b/c) tamam (main'de, v0.12.0). Sıradaki: **F12d** giriş ekranı (ADR-0034 Kabul; `/tasarim` seçimi bekliyor), sonra **F13a** Stilize + renk, önce ADR-0033 "Efekt kaynakları ve lisans" (`/faz F13a`). Plan: `docs/phases/F11-13-plan.md` §F13; `scripts/thumbs.mjs` render'ı F13a başında. Emre F11–F13 için kararları Claude'a bıraktı; faz kapılarında yine dur.
+> **Devam noktası (2026-12-08):** F11 ve F12 (a/b/c) tamam (main'de, v0.12.0). Sıradaki: **F12d** giriş ekranı (ADR-0034 Kabul, tasarım C seçildi), sonra **F13a** Stilize + renk, önce ADR-0033 "Efekt kaynakları ve lisans" (`/faz F13a`). Plan: `docs/phases/F11-13-plan.md` §F13; `scripts/thumbs.mjs` render'ı F13a başında. Emre F11–F13 için kararları Claude'a bıraktı; faz kapılarında yine dur.
 
 ---
 
@@ -289,7 +289,7 @@ paketleri) ve F10b `uretkenDoku` "Sonra"ya indi.
   Plan: `docs/phases/F12b-plan.md` (T1–T10; yeni ADR yok).
 - [x] **F12c Inspector grupları, Kütüphane v2 (ızgara + kategori + önizleme görseli), komut paleti (`⌘K`), çekmeceler.**
   Plan: `docs/phases/F12c-plan.md` (T1–T12; yeni ADR yok). Sapmalar: `scripts/thumbs.mjs` iskelet (çalışan sürüm F13a), Inspector grupları `temel|gelismis` (serbest gruplar yok), dockview düzen sürümü artmaz, çekmece yerel `<dialog>` + CSS. Sonda Electron tam paket bir kez.
-- [ ] **F12d Giriş ekranı ve proje türleri (ADR-0034 Kabul):** açılışta tür seçimi (beden / el-görüntü / ses / boş-karma), son projeler, otomatik kayıttan devam. Tür kilit değil, başlangıç önayarı. Plan: `docs/phases/F12d-plan.md`. Önce `/tasarim` (Emre seçer). Emre isteği 2026-12-08.
+- [ ] **F12d Giriş ekranı ve proje türleri (ADR-0034 Kabul):** açılışta tür seçimi (beden / el-görüntü / ses / boş-karma), son projeler, otomatik kayıttan devam. Tür kilit değil, başlangıç önayarı. Plan: `docs/phases/F12d-plan.md`. Tasarım: C · Seç, önizle, karıştır (2026-12-08). Emre isteği 2026-12-08.
 - [ ] **F13a Stilize + renk (ADR-0033):** ASCII, dither, halftone, piksel, posterize, Sobel, Kuwahara, tarama, renk ayarı, gradyan haritası, LUT, termal, vinyet.
 - [ ] **F13b Retro/glitch + geometri:** CRT, VHS, glitch, Bad TV, kromatik, kaleydoskop, ayna, dalga, şok dalgası, lens bozulma, bulanıklık.
 - [ ] **F13c Geri besleme + visualizer:** zoom geri besleme, Comet Tails, RGB iz, slit-scan; spektrum halka, dalga formu, spektrogram, lissajous; Milkdrop (butterchurn, lab).

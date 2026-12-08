@@ -46,3 +46,4 @@ F1'de (2026-11-30) kullanıcı seçti. Ayrıntı, bağlantılar ve seçilmeyenle
 | Kurulum / kalibrasyon | 1 · Sihirbaz (6 adım) |
 | Kütüphane / içe aktarma | 1 · Panel sekmesi + 2 · Tam ekran tarayıcı (içe aktarma raporu) |
 | Telefon kumandası | A · Kontrol listesi (yayınlanan parametreler + Karart) |
+| Giriş ekranı | C · Seç, önizle, karıştır (2026-12-08, F12d) |

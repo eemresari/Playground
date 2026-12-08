@@ -1,12 +1,14 @@
 # F12d: Giriş ekranı ve proje türleri (ADR-0034)
 
-Önkoşul: ADR-0034 `Kabul` ve `/tasarim` ile seçilmiş giriş ekranı tasarımı. İkisi olmadan T2 sonrası başlamaz.
+Önkoşul: ADR-0034 `Kabul` (2026-12-08). Tasarım: **C · Seç, önizle, karıştır** (`docs/design/kaynak/ekranlar/GirisOdak.dc.html`,
+Emre seçti 2026-12-08). Türün başlangıç girdileri kutularla değiştirilebilir: şablon `templates.js`'te tür + açık
+girdi listesiyle kurulur (`buildStarter(tur, acik)`); liste türün varsayılanından farklıysa ekranda "karma" etiketi.
 
 ## Görevler
 
 | # | Görev | Agent | Çıktı |
 |---|---|---|---|
-| T1 | `/tasarim`: giriş ekranı 2–3 varyasyon (tür kartları, son projeler, devam kartı), Emre seçer | ana oturum | `docs/design/README.md` satırı |
+| T1 | ~~Tasarım~~ tamam: C seçildi | ana oturum | `docs/design/README.md` satırı |
 | T2 | Şema: `meta.tur` isteğe bağlı (`schema.js`, `model.js` yükle/kaydet), eski dosya → `bos` | studio-dev | şema + birim |
 | T3 | `core/project/templates.js` + `config.js` `project.templates`: dört türün başlangıç graph'ı | studio-dev | saf modül |
 | T4 | `newProject(tur)`: komut ve `⌘N` giriş ekranını açar; tür seçilince şablon yüklenir | studio-dev | `main.js`, `shortcuts.js` |

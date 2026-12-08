@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Giriş ekranı · B · Kenar çubuğu</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;family=DM+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#0d0f12}
+a{color:#7b95ff}a:hover{color:#a3b5ff}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; background: #0d0f12; color: #c8ced7; font-family: Manrope, system-ui, sans-serif; font-size: 13px; line-height: 18px; display: flex">
+  <aside style="width: 380px; flex: none; background: #13161a; border-right: 1px solid #23272d; display: flex; flex-direction: column; padding: 24px 20px; gap: 20px; box-sizing: border-box">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7b95ff" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="3"></circle></svg>
+      <span style="font-weight: 700; font-size: 16px; color: #eef1f6">Stüdyo</span>
+      <span style="font-family: 'DM Mono', monospace; font-size: 11px; color: #8a919d">v0.12</span>
+    </div>
+
+    <section aria-label="Kaldığın yerden devam" style="border-radius: 10px; background: #1a2038; border: 1px solid #2c3866; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+      <div style="font-family: 'DM Mono', monospace; font-size: 11px; color: #a9b4d6">OTOMATİK KAYIT · bugün 14:32</div>
+      <div style="font-weight: 600; font-size: 15px; color: #eef1f6">Konser sahne 2</div>
+      <div style="display: flex; align-items: center; gap: 8px; color: #a9b4d6"><span style="width: 8px; height: 8px; border-radius: 999px; background: #ffb347"></span>Ses reaktif · 7 düğüm</div>
+      <button style="height: 32px; border-radius: 6px; border: 0; background: #7b95ff; color: #0b1030; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px">Kaldığın yerden devam <span style="font-family: 'DM Mono', monospace; font-size: 11px">↵</span></button>
+    </section>
+
+    <section aria-label="Son projeler" style="display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0">
+      <h2 style="margin: 0 0 4px; font-size: 11px; font-family: 'DM Mono', monospace; font-weight: 500; letter-spacing: .04em; color: #8a919d">SON PROJELER</h2>
+      <sc-for list="{{recent}}" as="r" hint-placeholder-count="6">
+        <a href="#" style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 6px; color: #c8ced7; text-decoration: none; background: {{r.bg}}">
+          <span style="display: flex; align-items: center; gap: 8px; font-weight: 600; color: #eef1f6"><span style="width: 8px; height: 8px; border-radius: 999px; background: {{r.color}}"></span>{{r.name}}<span style="margin-left: auto; font-family: 'DM Mono', monospace; font-size: 11px; font-weight: 400; color: #8a919d">{{r.when}}</span></span>
+          <span style="padding-left: 16px; font-family: 'DM Mono', monospace; font-size: 11px; color: #8a919d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.path}}</span>
+        </a>
+      </sc-for>
+    </section>
+
+    <button style="height: 32px; border-radius: 6px; border: 1px solid #30353d; background: #1a1d22; color: #eef1f6; display: flex; align-items: center; justify-content: center; gap: 8px">Başka bir proje aç… <span style="font-family: 'DM Mono', monospace; font-size: 11px; color: #8a919d">⌘O</span></button>
+  </aside>
+
+  <main style="flex: 1; padding: 48px 56px; display: flex; flex-direction: column; gap: 24px; min-width: 0; box-sizing: border-box">
+    <div>
+      <h1 style="margin: 0; font-size: 26px; line-height: 32px; font-weight: 700; color: #eef1f6">Ne yapacaksın?</h1>
+      <p style="margin: 6px 0 0; color: #8a919d; max-width: 640px">Tür, projenin hangi girdilerle başlayacağını seçer. Kilit değil: ses projesine kamera, beden projesine ses sonradan eklenebilir.</p>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <sc-for list="{{types}}" as="t" hint-placeholder-count="4">
+        <button style="text-align: left; display: grid; grid-template-columns: 56px 1fr 300px 112px; align-items: center; gap: 20px; padding: 16px 20px; border-radius: 10px; border: 1px solid #23272d; background: #13161a; color: inherit">
+          <span style="width: 56px; height: 56px; border-radius: 10px; background: #000000; border: 1px solid #23272d; display: flex; align-items: center; justify-content: center">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="{{t.color}}" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="{{t.icon}}"></path></svg>
+          </span>
+          <span style="display: flex; flex-direction: column; gap: 4px">
+            <span style="font-weight: 700; font-size: 16px; line-height: 22px; color: #eef1f6">{{t.title}}</span>
+            <span style="color: #8a919d">{{t.desc}}</span>
+          </span>
+          <span style="display: flex; flex-wrap: wrap; gap: 6px">
+            <sc-for list="{{t.chips}}" as="c" hint-placeholder-count="3">
+              <span style="font-family: 'DM Mono', monospace; font-size: 11px; line-height: 20px; padding: 0 8px; border-radius: 999px; background: #1a1d22; border: 1px solid #30353d">{{c}}</span>
+            </sc-for>
+          </span>
+          <span style="justify-self: end; display: flex; align-items: center; gap: 10px; color: #eef1f6; font-weight: 600">Başlat <span style="font-family: 'DM Mono', monospace; font-size: 11px; font-weight: 400; color: #8a919d; border: 1px solid #30353d; border-radius: 4px; padding: 0 6px">{{t.key}}</span></span>
+        </button>
+      </sc-for>
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 10px; border: 1px dashed #30353d; color: #8a919d">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8a919d" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16v.5"></path></svg>
+      Kamera, ses ve el izleme her türde Kütüphane'den eklenebilir. Tür yalnız başlangıç düğümlerini ve Kütüphane sırasını belirler.
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      types: [
+        { key: '1', title: 'Beden projeksiyonu', color: '#b48cff', icon: 'M12 3.5a2.5 2.5 0 1 1 0 5a2.5 2.5 0 1 1 0-5M7 21v-7a5 5 0 0 1 10 0v7', desc: 'Kamera bedeni ayırır, efekt silüetin üstüne düşer.', chips: ['Kamera', 'Segmentasyon', 'Silüet parıltısı'] },
+        { key: '2', title: 'El ve görüntü', color: '#39c5cf', icon: 'M8 13V5a1.5 1.5 0 0 1 3 0v6M11 11V3.5a1.5 1.5 0 0 1 3 0V11M14 11V5a1.5 1.5 0 0 1 3 0v7M17 12v-2a1.5 1.5 0 0 1 3 0v4a7 7 0 0 1-7 7h-1a7 7 0 0 1-5.6-2.8L4 15', desc: 'El hareketiyle ya da görüntü işleyerek etkileşim.', chips: ['Kamera', 'El izleme', 'Görüntü efekti'] },
+        { key: '3', title: 'Ses reaktif', color: '#ffb347', icon: 'M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4', desc: 'Müzik ya da mikrofonla çalışan görselleştirici. Kamera kapalı başlar.', chips: ['Ses girişi', 'Spektrum'] },
+        { key: '4', title: 'Boş / karma', color: '#8a919d', icon: 'M12 5v14M5 12h14', desc: 'Hiçbir şey eklenmez. Ses ve görüntüyü kendin birleştir.', chips: ['Boş sahne'] }
+      ],
+      recent: [
+        { name: 'Konser sahne 2', color: '#ffb347', path: '~/Belgeler/Stüdyo/konser-sahne-2.studio', when: 'bugün', bg: '#1a1d22' },
+        { name: 'Dans gösterisi', color: '#b48cff', path: '~/Belgeler/Stüdyo/dans-gosterisi.studio', when: 'dün', bg: 'transparent' },
+        { name: 'Sergi el etkileşimi', color: '#39c5cf', path: '~/Belgeler/Stüdyo/sergi-el.studio', when: '3 gün', bg: 'transparent' },
+        { name: 'Deneme karma', color: '#8a919d', path: '~/Masaüstü/deneme-karma.studio', when: '1 hafta', bg: 'transparent' },
+        { name: 'Atölye ışık', color: '#ffb347', path: '~/Belgeler/Stüdyo/atolye-isik.studio', when: '2 hafta', bg: 'transparent' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
