@@ -49,4 +49,5 @@ Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
 | [0030](0030-cikti-efekti-fx-turu.md) | Çıktı efekti (`fx`) türü: program çıktısı üstünde sıralı son işlem zinciri | Kabul | 2026-12-03 |
 | [0031](0031-test-butcesi.md) | Test bütçesi (test diyeti) | Kabul | 2026-12-07 |
 | [0032](0032-calisma-alani-v2.md) | Çalışma alanı v2 (arayüz yeniden düzeni) | Kabul | 2026-12-08 |
+| [0033](0033-efekt-kaynaklari-ve-lisans.md) | Efekt kaynakları ve lisans | Kabul | 2026-12-09 |
 | [0034](0034-proje-turleri-ve-giris-ekrani.md) | Proje türleri ve giriş ekranı | Kabul | 2026-12-08 |
