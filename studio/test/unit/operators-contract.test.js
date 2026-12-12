@@ -47,7 +47,7 @@ function makeCtx(over = {}) {
   };
 }
 const fxInput = () => texture(new THREE.RenderTarget(4, 4).texture);
-const fxEnv = () => ({ time: uniform(0), aspect: uniform(1), size: uniform(new THREE.Vector2(4, 4)) });
+const fxEnv = (m) => ({ time: uniform(0), aspect: uniform(1), size: uniform(new THREE.Vector2(4, 4)), ...(m?.fx?.feedback ? { previous: fxInput() } : {}) }); // feedback fx: env.previous (fx.js fbRT)
 const fxList = operatorList.filter((m) => m.kind === 'fx');
 
 describe('registry', () => {
@@ -111,7 +111,15 @@ describe('her operatör: create → setParams → update/build → dispose', () 
     }
     inst.setParams(defaults);
     if (m.kind === 'fx') {
-      expect(inst.build(fxInput(), fxEnv())?.isNode).toBe(true);
+      expect(inst.build(fxInput(), fxEnv(m))?.isNode).toBe(true);
+      if (m.fx.feedback) { // F13c K1/K2: geri besleme ışık biriktirmez, siyaha iner (ADR-0030 §5)
+        expect(m.fx.black, `${m.id}: feedback fx halo`).toBe('halo');
+        for (const [k, q] of Object.entries(m.params)) {
+          if (k.startsWith('sonum')) expect(q.max, `${m.id}.${k} ≤ 0,98`).toBeLessThanOrEqual(0.98);
+          if (k === 'kazanc') expect(q.max, `${m.id}.kazanc ≤ 1`).toBeLessThanOrEqual(1);
+        }
+        inst.update?.({ dt: 1 / 30 });
+      }
     } else {
       for (let i = 0; i < 3; i++) inst.update?.({ dt: 1 / 30, now: i / 30, outAspect: 16 / 9 });
       if (m.kind === 'object') expect(Array.isArray(inst.objects) || inst.light?.isNode, 'objects ya da light').toBeTruthy();
@@ -263,5 +271,27 @@ describe('hand eşlemesi', async () => {
     const r = read(null);
     expect([r.present, r.count]).toEqual([0, 0]);
     for (const k of ['x', 'y', 'pinch', 'open']) expect(r[k]).toBeNaN();
+  });
+});
+
+// F13c K7: geri besleme sönümü kare hızından bağımsız (1 sn sonundaki kalan ışık dt=1/30 ve 1/60'ta ±%5); slit kayması tam piksel
+describe('geri besleme fx: dt bağımsızlığı (F13c K7)', () => {
+  const ids = ['zoomGeriBeslemeFx', 'kuyrukluYildizFx', 'rgbIzFx', 'slitScanFx'];
+  it.each(ids)('%s geriBeslemeAdim', async (id) => {
+    const mod = await import(`../../src/operators/${id}/config.js`);
+    for (const sonum of [0.5, 0.9, 0.98]) {
+      const at = (fps) => Math.pow(mod.geriBeslemeAdim(sonum, 1 / fps).decay, fps);
+      expect(Math.abs(at(30) / at(60) - 1), `${id} sonum ${sonum}`).toBeLessThanOrEqual(0.05);
+      expect(mod.geriBeslemeAdim(sonum, 1 / 60).decay).toBeLessThanOrEqual(0.98 + 1e-9);
+    }
+    const bad = mod.geriBeslemeAdim(0.9, NaN).decay;
+    expect(Number.isFinite(bad) && bad <= 0.98, `${id}: geçersiz dt sonlu`).toBe(true);
+  });
+  it('slitKaymaPx tam piksel, en az 1', async () => {
+    const { slitKaymaPx } = await import('../../src/operators/slitScanFx/config.js');
+    for (const hiz of [1, 2, 5, 8]) for (const dt of [1 / 120, 1 / 60, 1 / 30]) {
+      const px = slitKaymaPx(hiz, dt);
+      expect(Number.isInteger(px) && px >= 1, `hiz ${hiz} dt ${dt}`).toBe(true);
+    }
   });
 });

@@ -1,4 +1,4 @@
-// audioViz: ses görselleştirici (kind: 'object', needs: ['audio']). Üç biçim: dalga (şerit), bar (sütunlar), daire (halka).
+// audioViz: ses görselleştirici (kind: 'object', needs: ['audio']). Dört biçim: dalga (şerit), bar (sütunlar), daire (halka), radyal (dairesel çubuklar; bar mesh'ini paylaşır).
 // Geometri CPU'da, dinamik BufferAttribute: şerit/halka tek paylaşımlı şerit mesh'i, bar ayrı mesh (maxBars için bir kez
 // ayrılır, bar sayısı değişince setDrawRange). Ham ses `ctx.inputs.audio.raw()` (ADR-0028): salt okunur, referans saklanmaz.
 // Kurallar ve sözleşme: operators/README.md. Yüz koruma ve siyah zemin platformdadır; bu dosya yalnız kendi nesnesini
@@ -6,7 +6,7 @@
 
 import * as THREE from 'three/webgpu';
 import { audioVizConfig as C } from './config.js';
-import { binSpectrum, sampleWave, smoothBars, ribbonIndices, barIndices, ribbonVertexCount, fillRibbon, fillBars, fillRing } from './layout.js';
+import { binSpectrum, sampleWave, smoothBars, ribbonIndices, barIndices, ribbonVertexCount, fillRibbon, fillBars, fillRing, fillRadial } from './layout.js';
 import thumbnail from './thumb.svg?raw';
 
 const DEG = Math.PI / 180;
@@ -46,7 +46,7 @@ export default {
   id: 'audioViz',
   kind: 'object',
   name: 'Ses görselleştirici',
-  description: 'Sesi dalga, bar ya da daire olarak çizer.',
+  description: 'Sesi dalga, bar, daire ya da radyal çubuklar olarak çizer.',
   tags: ['ses', 'görselleştirici'],
   category: 'Visualizer',
   thumbnail,
@@ -88,7 +88,8 @@ export default {
     const ribbonMesh = new THREE.Mesh(ribbon.geometry, material);
     const barMesh = new THREE.Mesh(barGeo.geometry, material);
     for (const m of [ribbonMesh, barMesh]) m.frustumCulled = false; // köşeler CPU'da kayar; sınır küresi güncel değil
-    barMesh.visible = C.defaults.form === 'bars';
+    const barLike = (f) => f === 'bars' || f === 'radyal'; // bar mesh'i kullanan biçimler
+    barMesh.visible = barLike(C.defaults.form);
     ribbonMesh.visible = !barMesh.visible;
 
     // Kalıcı tamponlar (kare başı ayırma yok)
@@ -120,7 +121,7 @@ export default {
         if (raw) binSpectrum(raw.spectrum, raw.sampleRate, nBars, C.fMinHz, C.fMaxHz, C.curve, bands);
         else bands.fill(0, 0, nBars);
         smoothBars(smooth, bands, p.smoothing, dt, C.maxSmoothSec, C.attackRatio); // yalnız spektrum yumuşar
-      } else if (p.form === 'bars') {
+      } else if (barLike(p.form)) {
         if (raw) sampleWave(raw.wave, nBars, wave);
         else wave.fill(0, 0, nBars);
         for (let i = 0; i < nBars; i++) smooth[i] = Math.abs(wave[i]); // bar yalnız yukarı
@@ -129,13 +130,13 @@ export default {
         else wave.fill(0, 0, C.waveSegments + 1);
       }
 
-      if (p.form === 'bars') {
+      if (barLike(p.form)) {
         barArgs.bars = nBars;
         barArgs.width = p.width;
         barArgs.height = p.height;
         barArgs.thickness = p.thickness;
         barArgs.gain = p.gain;
-        const { indexCount } = fillBars(barGeo.positions, smooth, barArgs);
+        const { indexCount } = (p.form === 'radyal' ? fillRadial : fillBars)(barGeo.positions, smooth, barArgs);
         barGeo.geometry.setDrawRange(0, indexCount);
         barGeo.attr.needsUpdate = true;
       } else {
@@ -159,7 +160,7 @@ export default {
         if (has('rotation')) for (const m of [ribbonMesh, barMesh]) m.rotation.z = p.rotation * DEG;
         if (has('color')) material.color.set(p.color);
         if (has('form')) {
-          barMesh.visible = p.form === 'bars';
+          barMesh.visible = barLike(p.form);
           ribbonMesh.visible = !barMesh.visible;
         }
         // Veri kaynağı/biçim/bar sayısı değişince yumuşatma durumu eski anlamını yitirir
@@ -184,6 +185,7 @@ export default {
         const w = Math.max(p.width, C.epsilon);
         let h;
         if (p.form === 'circle') h = w;
+        else if (p.form === 'radyal') return { w: Math.max(w + C.boundsSpan.radyal * p.height * p.gain, C.epsilon), h: Math.max(w + C.boundsSpan.radyal * p.height * p.gain, C.epsilon) }; // dış çap
         else h = p.thickness + C.boundsSpan[p.form === 'bars' ? 'bars' : 'wave'] * p.height * p.gain;
         return { w, h: Math.max(h, C.epsilon) };
       },

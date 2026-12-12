@@ -1,6 +1,6 @@
 # 0032: Çalışma alanı v2 (arayüz yeniden düzeni)
 
-- **Durum:** Kabul (Emre maketi onayladı, 2026-12-08)
+- **Durum:** Kabul (Emre maketi onayladı, 2026-12-08); §2 ve §6 yerini aldı: 0035 (2026-12-12)
 - **Tarih:** 2026-12-08
 - **İlgili:** ADR-0011 (tasarımı kullanıcı seçer), ADR-0015 (arayüz yığını), ADR-0029 (Düzenle görünümü), ADR-0030 (fx)
 

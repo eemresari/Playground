@@ -729,6 +729,8 @@ if (!gotLock) {
 
 if (gotLock) app.whenReady().then(async () => {
   const ses = session.defaultSession;
+  // Geliştirme sürümünde Dock simgesi Electron'unkidir; paketli sürüm simgesini .icns'ten alır.
+  if (!app.isPackaged && process.platform === 'darwin') app.dock?.setIcon(join(electronDir, '..', 'assets-src', 'icon.png'));
   if (smoke) installSmokeNet(ses);
   installProtocol(ses);
   installPermissionHandlers(ses);

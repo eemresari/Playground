@@ -26,6 +26,8 @@ export default {
     '!node_modules/{three,immer,valibot,realtime-bpm-analyzer,@mediapipe}{,/**}', // @mediapipe/tasks-vision de dist/'e gömülü; wasm ve modeller dist/mediapipe, dist/models
   ],
   asar: true,
+  // Uygulama simgesi: 1024 px PNG; electron-builder macOS için .icns, Windows için .ico üretir.
+  icon: 'assets-src/icon.png',
   mac: {
     category: 'public.app-category.graphics-design',
     target: [{ target: 'dir' }],

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Mürekkep çalışma alanı</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0D1014}
+a{color:#5FC3A8}a:hover{color:#7FD6BE}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
+button:focus-visible{outline:2px solid #5FC3A8;outline-offset:2px}
+.m{font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums}
+.k{font-family:'IBM Plex Mono',monospace;font-size:11px;color:#8592A0;border:1px solid #2C343E;border-radius:4px;padding:0 4px;line-height:16px}
+.row{height:28px;display:flex;align-items:center;gap:10px;padding:0 10px;margin:0 6px;border-radius:6px;color:#CDD5DD}
+.fs{position:relative;height:28px;border-radius:6px;background:#1C222A;display:flex;align-items:center;padding:0 10px;overflow:hidden;color:#A3AEBA;font-size:12.5px}
+.fill{position:absolute;left:0;top:0;bottom:0;background:#28303A}
+.lbl{position:relative;flex:1}
+.val{position:relative;font-family:'IBM Plex Mono',monospace;color:#DCE3EA;font-size:12px}
+</style>
+</helmet>
+<div style="width:100%;height:900px;display:flex;flex-direction:column;background:#0D1014;color:#DCE3EA;font-family:'IBM Plex Sans',sans-serif;font-size:13px;overflow:hidden">
+
+  <!-- Üst çubuk -->
+  <header style="height:48px;flex:none;display:flex;align-items:center;gap:16px;padding:0 12px 0 18px">
+    <span style="font-weight:600">Gece provası</span>
+    <span style="color:#8592A0;font-size:12px">Kaydedilmedi</span>
+    <div style="display:flex;background:#151A20;border-radius:7px;padding:2px;margin-left:8px">
+      <button style="padding:5px 14px;border-radius:5px;color:#A3AEBA">Kurulum</button>
+      <button style="padding:5px 14px;border-radius:5px;background:#222932;color:#EEF2F6">Sahne</button>
+      <button style="padding:5px 14px;border-radius:5px;color:#A3AEBA">Canlı</button>
+    </div>
+    <div style="flex:1"></div>
+    <button style="color:#A3AEBA;font-size:12.5px">Kamera: FaceTime HD</button>
+    <button style="color:#A3AEBA;font-size:12.5px">Ses: Scarlett 2i2</button>
+    <button style="color:#A3AEBA;font-size:12.5px">Projektör: 1920×1080</button>
+    <span class="m" style="color:#8592A0;font-size:12px">60 fps</span>
+    <button style="height:30px;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:7px;background:#2A1D1A;border:1px solid #5A2E28;color:#F0A090;font-weight:600">Karart <span class="k" style="color:#C98B7E;border-color:#5A2E28">B</span></button>
+  </header>
+
+  <div style="flex:1;min-height:0;display:flex;gap:8px;padding:0 8px 8px">
+
+    <!-- Önizleme sütunu -->
+    <main style="flex:1;min-width:0;display:flex;flex-direction:column;background:#151A20;border-radius:10px;overflow:hidden">
+      <div style="height:40px;flex:none;display:flex;align-items:center;gap:12px;padding:0 12px;background:#151A20">
+        <div style="display:flex;gap:2px">
+          <button style="display:flex;gap:6px;align-items:center;padding:5px 10px;border-radius:6px;color:#A3AEBA">Simülasyon <span class="k">1</span></button>
+          <button style="display:flex;gap:6px;align-items:center;padding:5px 10px;border-radius:6px;color:#A3AEBA">Maske <span class="k">2</span></button>
+          <button style="display:flex;gap:6px;align-items:center;padding:5px 10px;border-radius:6px;color:#A3AEBA">Hizalama <span class="k">3</span></button>
+          <button style="display:flex;gap:6px;align-items:center;padding:5px 10px;border-radius:6px;color:#A3AEBA">Çıktı <span class="k">4</span></button>
+          <button style="display:flex;gap:6px;align-items:center;padding:5px 10px;border-radius:6px;background:#222932;color:#EEF2F6">Düzenle <span class="k">5</span></button>
+        </div>
+        <div style="flex:1"></div>
+        <button style="color:#A3AEBA;font-size:12.5px;padding:5px 8px">Ayna</button>
+        <button style="color:#A3AEBA;font-size:12.5px;padding:5px 8px">Izgara</button>
+        <button class="m" style="color:#A3AEBA;font-size:12px;padding:5px 8px">%100</button>
+        <button aria-label="Sağ paneli gizle" style="color:#A3AEBA;padding:5px 8px;display:flex;gap:6px;align-items:center;font-size:12.5px">Paneli gizle <span class="k">⌘\</span></button>
+      </div>
+
+      <div style="flex:1;min-height:0;display:grid;place-items:center;padding:4px 16px 12px;background:#151A20">
+        <div style="width:100%;aspect-ratio:16/9;background:#000;position:relative;border-radius:4px">
+          <span style="position:absolute;top:13%;left:0;right:0;text-align:center;font-size:56px;font-weight:600;letter-spacing:.3em;color:#E4EAF0">GECE</span>
+          <div style="position:absolute;left:27%;right:27%;top:42%;bottom:20%;display:flex;align-items:flex-end;gap:1.1%">
+            <span style="flex:1;height:30%;background:#E4EAF0"></span><span style="flex:1;height:48%;background:#E4EAF0"></span><span style="flex:1;height:70%;background:#E4EAF0"></span><span style="flex:1;height:86%;background:#E4EAF0"></span><span style="flex:1;height:62%;background:#E4EAF0"></span><span style="flex:1;height:44%;background:#E4EAF0"></span><span style="flex:1;height:78%;background:#E4EAF0"></span><span style="flex:1;height:96%;background:#E4EAF0"></span><span style="flex:1;height:72%;background:#E4EAF0"></span><span style="flex:1;height:50%;background:#E4EAF0"></span><span style="flex:1;height:60%;background:#E4EAF0"></span><span style="flex:1;height:82%;background:#E4EAF0"></span><span style="flex:1;height:58%;background:#E4EAF0"></span><span style="flex:1;height:38%;background:#E4EAF0"></span><span style="flex:1;height:52%;background:#E4EAF0"></span><span style="flex:1;height:30%;background:#E4EAF0"></span><span style="flex:1;height:22%;background:#E4EAF0"></span><span style="flex:1;height:26%;background:#E4EAF0"></span>
+          </div>
+          <div style="position:absolute;left:26%;right:26%;top:40%;bottom:18%;border:1px solid #EEF2F6">
+            <span style="position:absolute;left:-5px;top:-5px;width:8px;height:8px;background:#000;border:1px solid #EEF2F6"></span><span style="position:absolute;right:-5px;top:-5px;width:8px;height:8px;background:#000;border:1px solid #EEF2F6"></span><span style="position:absolute;left:-5px;bottom:-5px;width:8px;height:8px;background:#000;border:1px solid #EEF2F6"></span><span style="position:absolute;right:-5px;bottom:-5px;width:8px;height:8px;background:#000;border:1px solid #EEF2F6"></span>
+            <span class="m" style="position:absolute;left:0;top:-22px;font-size:11px;color:#A3AEBA">x 0,50  y 0,62  g 0,48</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sinyal şeridi -->
+      <div style="height:34px;flex:none;display:flex;align-items:center;gap:22px;padding:0 14px;background:#1A2028;font-size:12px;color:#A3AEBA">
+        <span style="color:#DCE3EA">Ses</span>
+        <span style="display:flex;align-items:center;gap:6px">bas <span style="width:44px;height:4px;background:#222932;border-radius:2px;display:inline-block;position:relative"><span style="position:absolute;inset:0 28% 0 0;background:#E3AE5B;border-radius:2px"></span></span><span class="m" style="color:#EBC07A">0,72</span></span>
+        <span style="display:flex;align-items:center;gap:6px">orta <span style="width:44px;height:4px;background:#222932;border-radius:2px;display:inline-block;position:relative"><span style="position:absolute;inset:0 59% 0 0;background:#8592A0;border-radius:2px"></span></span><span class="m">0,41</span></span>
+        <span style="display:flex;align-items:center;gap:6px">tiz <span style="width:44px;height:4px;background:#222932;border-radius:2px;display:inline-block;position:relative"><span style="position:absolute;inset:0 82% 0 0;background:#8592A0;border-radius:2px"></span></span><span class="m">0,18</span></span>
+        <span class="m">124 BPM</span>
+        <span style="width:1px;height:16px;background:#222932"></span>
+        <span style="color:#DCE3EA">LFO</span><span class="m">0,81</span>
+        <div style="flex:1"></div>
+        <span style="color:#8592A0">Yüz koruma açık, 1 yüz</span>
+      </div>
+    </main>
+
+    <!-- Sağ sütun -->
+    <aside style="width:340px;flex:none;display:flex;flex-direction:column;gap:8px;min-height:0">
+      <div style="padding:12px 0 8px;background:#151A20;border-radius:10px">
+        <div style="display:flex;align-items:center;padding:0 16px 6px">
+          <span style="font-weight:600">Sahne</span>
+          <div style="flex:1"></div>
+          <button style="display:flex;align-items:center;gap:8px;height:26px;padding:0 10px;border-radius:6px;background:#222932;color:#DCE3EA;font-size:12.5px">Ekle <span class="k">⌘K</span></button>
+        </div>
+        <div style="padding:6px 16px 2px;font-size:12px;color:#8592A0">Nesneler</div>
+        <div class="row">Metin<span style="color:#8592A0">GECE</span></div>
+        <div class="row" style="background:#173029;color:#EEF2F6;box-shadow:inset 0 0 0 1px #24574A">Ses görselleştirici<span style="margin-left:auto;font-size:12px;color:#EBC07A">1 bağ</span></div>
+        <div class="row">Gommage<span style="color:#8592A0">kamera bedeni</span></div>
+        <div style="padding:8px 16px 2px;font-size:12px;color:#8592A0">Çıktı zinciri, yukarıdan aşağı uygulanır</div>
+        <div class="row"><span class="m" style="color:#8592A0;font-size:12px;width:12px">1</span>Bloom</div>
+        <div class="row" style="color:#8592A0"><span class="m" style="font-size:12px;width:12px">2</span>Kaleydoskop<span style="margin-left:auto;font-size:12px">gizli</span></div>
+        <div class="row"><span class="m" style="color:#8592A0;font-size:12px;width:12px">3</span>Film gren</div>
+      </div>
+
+      <!-- Inspector -->
+      <div style="flex:1;min-height:0;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:8px;background:#151A20;border-radius:10px">
+        <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:4px">
+          <span style="font-size:16px;font-weight:600;color:#EEF2F6">Ses görselleştirici</span>
+          <span style="font-size:12px;color:#8592A0">Nesne</span>
+        </div>
+        <div style="display:flex;background:#0F1317;border-radius:7px;padding:2px;font-size:12.5px">
+          <button style="flex:1;padding:4px;border-radius:5px;background:#222932;color:#EEF2F6">Bar</button><button style="flex:1;padding:4px;border-radius:5px;color:#A3AEBA">Dalga</button><button style="flex:1;padding:4px;border-radius:5px;color:#A3AEBA">Daire</button><button style="flex:1;padding:4px;border-radius:5px;color:#A3AEBA">Radyal</button>
+        </div>
+        <div class="fs"><span class="fill" style="width:40%"></span><span class="lbl">Çubuk sayısı</span><span class="val">18</span></div>
+        <div class="fs"><span class="lbl">Renk</span><span style="position:relative;width:16px;height:16px;border-radius:4px;background:#E4EAF0;margin-right:8px"></span><span class="val">#E4EAF0</span></div>
+
+        <div style="font-size:12px;color:#8592A0;margin-top:8px">Hareket</div>
+        <div style="background:#2A2418;border-radius:8px;padding:6px 6px 8px;display:flex;flex-direction:column;gap:6px">
+          <div class="fs" style="background:#33291A;color:#F3DDB4"><span class="fill" style="width:72%;background:#4A3A20"></span><span class="lbl">Yükseklik</span><span style="position:relative;font-size:12px;color:#EBC07A;margin-right:10px">Ses, bas</span><span class="val" style="color:#F3DDB4">0,72</span>
+            <span style="position:absolute;left:10%;right:0;bottom:0;height:2px;background:#E3AE5B;opacity:.6"></span></div>
+          <div style="display:flex;flex-wrap:wrap;gap:2px 12px;padding:0 4px;font-size:12px;color:#C9B48E"><span>Aralık <span class="m">0,10-1,00</span></span><span>Yumuşatma <span class="m">0,30</span></span><span>Eğri üstel</span></div>
+        </div>
+        <div class="fs" style="background:#1F262E"><span class="fill" style="width:30%"></span><span class="lbl">Tepki süresi</span><button style="position:relative;font-size:12px;color:#E3AE5B;margin-right:10px">Bağla</button><span class="val">0,30</span></div>
+
+        <div style="font-size:12px;color:#8592A0;margin-top:8px">Yerleşim</div>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px">
+          <div class="fs"><span class="lbl">X</span><span class="val">0,50</span></div>
+          <div class="fs"><span class="lbl">Y</span><span class="val">0,62</span></div>
+          <div class="fs"><span class="lbl">Genişlik</span><span class="val">0,48</span></div>
+          <div class="fs"><span class="lbl">Dönüş</span><span class="val">0°</span></div>
+        </div>
+        <button style="text-align:left;font-size:12.5px;color:#A3AEBA;margin-top:6px">Gelişmiş ayarlar (6)</button>
+      </div>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
