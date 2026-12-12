@@ -7,7 +7,7 @@ kullanıcı onayıyla checkbox işaretlenir, ölçümler "Notlar" altına yazıl
 var mı bakılır. Uygun olan uygulama içinde denenir, geçerse kütüphane kataloğuna ve (efekt/operatör içeriyorsa)
 uygulamanın efekt kütüphanesine eklenir. `architect` her faz planında "kütüphane adayları" bölümü yazar.
 
-> **Devam noktası (2026-12-12):** F13a (v0.13.0), F13b (v0.14.0), F13c (v0.15.0) tamam. Sıradaki: **F13d** Simülasyon (`/faz F13d`, plan `docs/phases/F13d-plan.md`). F14 Arayüz v3 otomasyonla başlamaz, Emre ile planlanır. Paketleme/son hal işleri Emre kararıyla ertelendi (2026-12-12).
+> **Devam noktası (2026-12-13):** F13a (v0.13.0), F13b (v0.14.0), F13c (v0.15.0), F13d (v0.16.0) tamam; F11–F13 bitti. Sıradaki: **F14** Arayüz v3 (ADR-0035), otomasyonla başlamaz, Emre ile planlanır (`docs/phases/F14-plan.md`). Paketleme/son hal işleri Emre kararıyla ertelendi (2026-12-12).
 
 ---
 
@@ -295,7 +295,7 @@ paketleri) ve F10b `uretkenDoku` "Sonra"ya indi.
   Plan: `docs/phases/F13b-plan.md` (13 fx, 3 paralel operator-author: G1 retro, G2 geometri, G3 dilim/lens/kromatik/bulanıklık; yeni ADR yok). kromatikFx radyal, rgbKaydirFx yönlü: ayrı kalır. Yeni test dosyası yok; e2e 45/45 kalır (dilimlerle). `thumb.webp` render'ı kapsam dışı (Sonra).
 - [x] **F13c Geri besleme + visualizer:** zoom geri besleme, Comet Tails, RGB iz, slit-scan; spektrum halka, dalga formu, spektrogram, lissajous; Milkdrop (butterchurn, lab).
   Plan: `docs/phases/F13c-plan.md` (4 halo fx `env.previous` ile, platform değişikliği yok; A1 zoom + canlı doğrulama kapısı → A2 diğer 3 fx; B spektrogram + lissajous; C audioViz `radyal` biçimi; `dalgaFormu`/`spektrumHalka` ayrı açılmaz, audioViz karşılar; Milkdrop Sonra; yeni ADR yok).
-- [ ] **F13d Simülasyon:** sıvı (el/beden itmeli), reaksiyon-difüzyon, sürü, parçacık alanı.
+- [x] **F13d Simülasyon:** sıvı (el/beden itmeli), reaksiyon-difüzyon, sürü, parçacık alanı.
   Plan: `docs/phases/F13d-plan.md` (4 `object` operatörü, TSL compute; ortak saf `inject.js` 4 klasörde bayt-eş kopya; ölçüm `lab/sim/OLCUM.md`; yeni ADR yok).
 - [ ] **F14 Arayüz v3 (ADR-0035) · planlı, plan bekliyor:** Grafit dili (tokens + font), tek sağ sütun, esnek düzen (sürüklenen kenarlar, panel sağ/sol,
   Dengeli/Geniş/Ayar/Odak, `⌘\`), Kütüphane "Ekle ⌘K" katmanı, Vision Maske görünümüne, alan-kaydırıcı ve bağlı parametre gösterimi.
