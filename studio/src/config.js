@@ -435,12 +435,7 @@ export const config = deepFreeze({
     // Dock düzeni (ui/layout.js, dockview-core). Kullanıcı ayarı (platform.settings), proje dosyası değil.
     layout: {
       storageKey: 'playground.layout',
-      version: 2, // kayıt biçimi sürümü (ADR-0032); eski sürüm sessizce varsayılan düzene döner
-      rightWidth: 320, // px; sağ `inspector` sütunu
-      minRight: 280,
-      sections: { scene: 244, library: 292, vision: 244 }, // px; sol `sahne` panelinin bölümleri (yan yana; açık olanların toplamı = grup genişliği)
-      minLeft: 200, // sol grubun en küçük genişliği (tek bölüm açıkken bile sığar)
-      railWidth: 48, // px; dockview dışı rail (sol kenar)
+      version: 3, // kayıt biçimi sürümü (ADR-0032, v3: ADR-0035 tek sütun); eski sürüm sessizce varsayılan düzene döner
       stripClosed: 32, // px; `sinyaller` şeridi kapalı yükseklik
       stripOpen: 96, // px; `sinyaller` şeridi açık yükseklik
       workspaceKey: 'playground.workspace', // çalışma alanı durumu (açık bölümler, şerit); kullanıcı ayarı, dockview JSON'una girmez
@@ -449,6 +444,22 @@ export const config = deepFreeze({
       gap: 6, // px; gruplar arası boşluk (ADR-0032 maketi)
       pinMaxTries: 3, // sabit boyut uygulama döngüsü: en çok deneme (sınırda grup hedefe ulaşamayabilir)
       pinTolerancePx: 0.5, // sabit boyut uygulama döngüsü: hedefe yakınlık toleransı (px)
+      sceneExitHideMs: 2500, // ms; sahne modundan çıkış sonrası geçici öğelerin gizlenme gecikmesi (F14b)
+      // Esnek panel düzeni (F14b; ui/panel-layout-model.js). Sayılar docs/design/kaynak/v3/tokens.json `hazirDuzen` ile aynı.
+      panel: {
+        minWidth: 260, // px; sütun genişliği alt sınırı
+        maxWidth: 480, // px; üst sınır
+        defaultWidth: 340, // px
+        defaultSide: 'right', // 'right' | 'left'
+        sceneHeight: 300, // px; sütunda Sahne grubunun varsayılan yüksekliği (Sahne/Inspector sınırı; B1 spike 300/550)
+        constraintPad: 3, // px; dockview kısıtı kutuya gap/2 payıyla verilir (260/480 kutu için 263/483; B1 sonucu)
+        presets: {
+          dengeli: { width: 340, strip: true },
+          genis: { width: 280, strip: false },
+          ayar: { width: 460, strip: true },
+          odak: { width: 0, strip: false }, // width 0 = sütun gizli (uygulanırken kayıtlı genişlik korunur)
+        },
+      },
     },
     // Kurulum sihirbazı (F8b2; ui/setup-model.js + ui/setup/**). Kullanıcı ayarı değil: yalnız adım sırası ve etkileşim sabitleri.
     setup: {

@@ -72,7 +72,6 @@ button.app-dev:hover { background: var(--field); color: var(--strong); }
 /* Dock alanı: dockview kökü (theme sınıfı) tüm alanı kaplar; kenar boşluğu 12 px */
 .st-dock, .app-dock { position: relative; flex: 1 1 auto; min-height: 0; min-width: 0; }
 .st-dock > .dockview-theme-playground, .app-dock > .dockview-theme-playground { position: absolute; inset: 0; padding: var(--gap); }
-.app-dock { position: relative; z-index: 0; } /* rail ipucu dock'un üstünde kalır */
 
 /* Viewport paneli: başlık + saf siyah sahne (ADR-0006) */
 .st-view { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--preview-surround); }
@@ -111,28 +110,17 @@ button.app-dev:hover { background: var(--field); color: var(--strong); }
 .pg-tab { display: flex; align-items: center; height: 100%; min-width: 0; }
 .pg-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Rail (F12b T3/T8, ADR-0032): dockview dışı 48 px dikey şerit; düğmeler üstte (bölümler + Kurulum), Ayarlar altta.
-   Düğme 36 px; açık bölüm: raised zemin + sol kenarda 2 px accent şerit. İpucu: `title` (fare) ve odaktayken CSS ipucu (klavye). */
+/* Ana alan: dock kökü. */
 .app-main { display: flex; flex: 1 1 auto; min-height: 0; min-width: 0; }
-.rail { position: relative; z-index: 20; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: var(--gap) 0; background: var(--bg); }
-.rail-group { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.rail .rail-btn { position: relative; width: 36px; height: 36px; min-width: 0; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-ctl);
-  background: transparent; color: var(--muted); transition: background-color var(--dur), color var(--dur); }
-.rail .rail-btn:hover { background: var(--field); color: var(--strong); }
-.rail .rail-btn:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
-.rail .rail-btn[aria-pressed="true"] { background: var(--selected); color: var(--strong); }
-.rail .rail-btn[aria-pressed="true"]::before { content: ""; position: absolute; left: calc(var(--gap) * -1); top: 9px; bottom: 9px; width: 2px; border-radius: 2px; background: var(--accent); }
-.rail .rail-btn .ic { width: 20px; height: 20px; }
-.rail .rail-btn[data-tip]:focus-visible::after { content: attr(data-tip); position: absolute; left: calc(100% + 8px); top: 50%; translate: 0 -50%; z-index: 20; padding: 3px 8px;
-  border: 1px solid var(--kbd-line); border-radius: var(--radius-ctl); background: var(--field); color: var(--strong); font: var(--type-label); white-space: nowrap; pointer-events: none; }
 
-/* Sol panel bölümleri (scene.js): Sahne, Kütüphane, Vision yan yana; genişlik config.ui.layout.sections (satır içi).
-   Bölümler dockview grubunun içine sığar (flex-shrink + min-width 0): toplam genişlik grup kutusunu aşmaz. İç dolgu 6 px (--gap). */
+/* Sütun üst paneli (scene.js): başlıkta segment `Sahne | Kütüphane | Vision` (geçici erişim, F14b), altında tek açık bölüm.
+   Başlık yüksekliği --head-h; segment .st-seg (components.css) dilinde, sütun genişliğine yayılır. */
+.sol-head { flex: none; display: flex; align-items: center; height: var(--head-h); padding: 0 var(--space-2); border-bottom: 1px solid var(--line); }
+.sol-seg { flex: 1 1 auto; min-width: 0; }
+.sol-seg button { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 var(--space-1); position: relative; }
 .sol-sections { display: flex; flex: 1 1 auto; min-height: 0; min-width: 0; overflow: hidden; }
-.sol-section { flex: 0 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: auto; border-right: 1px solid var(--line); }
+.sol-section { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
 .sol-section[hidden] { display: none; }
-.sol-section:last-child { border-right: 0; }
-.sol-section-title { flex: none; display: flex; align-items: center; height: var(--head-h); margin: 0; padding: 0 var(--space-2); border-bottom: 1px solid var(--line); font: var(--type-heading); color: var(--strong); }
 .sol-section > .outliner { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--gap); }
 .sol-section .library-search { padding: var(--gap); }
 .sol-section .library-list { padding: 0 var(--gap) var(--gap); }
@@ -176,5 +164,5 @@ button.app-dev:hover { background: var(--field); color: var(--strong); }
 .scene-hint[data-fade="1"] { opacity: 0; }
 @media (max-width: 1000px) { .scene-hint { bottom: 64px; } } /* araç çubuğuyla örtüşmesin */
 @media (prefers-reduced-motion: reduce) {
-  .rail .rail-btn, .chip, .scene-hint { transition: none; }
+  .chip, .scene-hint { transition: none; }
 }

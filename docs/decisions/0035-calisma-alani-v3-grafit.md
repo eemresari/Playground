@@ -56,5 +56,7 @@ https://claude.ai/artifact/VUBABoj1K7AtwneRJvZrBn (sayfa "2. tur").
 - `layout.js`, `panels/`, `workspace-model.js`, Outliner/Inspector/kütüphane/Vision paneli etkilenir. Arayüz e2e akışları
   güncellenir (ADR-0031 bütçesiyle). Kayıtlı dock düzeni sürümü artırılır.
 - Kurulum, giriş, sahne modu, telefon ekranları yeni dile ayrıca uyarlanır (sonraki tasarım turu).
+  _Ek (2026-12-13, Emre):_ ayrı tasarım turu yapılmadı; F14a'da bu ekranların düzeni korunarak Grafit dili uygulandı
+  (`docs/phases/F14-plan.md` Kararlar 2). Telefon sayfası studio'da yok, kapsam dışı.
 - **Doğrulanacaklar:** Atkinson Hyperlegible Next/Mono'nun Türkçe glifleri (ı İ ğ ş) ve yerel paketlenmesi; dockview-core
   ile sütun içi dikey bölme ve panel tarafı değiştirme; renk kontrastları (`#8F897F` ikincil metin ≥ 4,5:1).
