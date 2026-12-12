@@ -498,7 +498,7 @@ export const e2e = {
     // Uç parametre geçersiz kılma: ascii/piksel 64 px hücre merkezi 0.12 genişlikli smallBright'ı ıskalar; gradyanHarita
     // ranges.position dört parametrenin (position1..4) ortak aralığı, parametre değil (undefined = uç nesneden çıkar);
     // kenarFx 'kenar' modu düz sahnede kenar bulmaz (çıktı 0): 'ust' hem pozitif kontrolü yakar hem yüze ışık ekleme sınamasını sertleştirir.
-    extremeOverride: { asciiFx: { granularity: 32 }, pikselFx: { cell: 32, cellY: 32 }, gradyanHaritaFx: { position: undefined }, kenarFx: { mode: 'ust' }, kaleydoskopFx: { yakinlik: 1, merkezX: 0.5, merkezY: 0.5 }, kotuTvFx: { yatayKayma: 0, dikKayma: 0 }, aynaFx: { merkezX: 0.5, merkezY: 0.5 }, crtFx: { egrilik: 0.25, maskeSiddet: 0 } /* maske çıktı pikseli uzayında: önizleme ≠ projektör çözünürlüğü (K191) */, lensBozulmaFx: { k1: 0.6, zoom: 1, merkezX: 0.5, merkezY: 0.5 }, dilimFx: { kayma: 0.3 }, dalgaFx: { merkezX: 0.5, merkezY: 0.5 }, sokDalgasiFx: { merkezX: 0.5, merkezY: 0.5, yaricap: 0.1 }, kromatikFx: { x: 0.5, y: 0.5 } },
+    extremeOverride: { asciiFx: { granularity: 32 }, pikselFx: { cell: 32, cellY: 32 }, gradyanHaritaFx: { position: undefined }, kenarFx: { mode: 'ust' }, kaleydoskopFx: { yakinlik: 1, merkezX: 0.5, merkezY: 0.5 }, kotuTvFx: { yatayKayma: 0, dikKayma: 0 }, aynaFx: { merkezX: 0.5, merkezY: 0.5 }, crtFx: { egrilik: 0.25, maskeSiddet: 0 } /* maske çıktı pikseli uzayında: önizleme ≠ projektör çözünürlüğü (K191) */, lensBozulmaFx: { k1: 0.6, zoom: 1, merkezX: 0.5, merkezY: 0.5 }, dilimFx: { kayma: 0.3 }, dalgaFx: { merkezX: 0.5, merkezY: 0.5 }, sokDalgasiFx: { merkezX: 0.5, merkezY: 0.5, yaricap: 0.1 }, kromatikFx: { x: 0.5, y: 0.5 }, zoomGeriBeslemeFx: { donme: 0, kaydirX: 0, kaydirY: 0 }, kuyrukluYildizFx: { uzaklik: 0 }, rgbIzFx: { kaydirX: 0, kaydirY: 0 }, slitScanFx: { sonum: 0.5 } /* F13c: kayma/dönme izi halo-uzak bölgeye taşır */ },
     smallBright: { form: 'rect', x: 0, y: 0, width: 0.12, height: 0.12, color: '#ffffff' }, // K189/K197: tek küçük parlak nesne
     bloomStrong: { strength: 3, radius: 1, threshold: 0 }, // K197: belirgin eklenen ışık
     addedLightMin: 1.05, // K197: Bloom açıkken toplam çıktı ışığı (sRGB) / kapalı ≥ bu oran
@@ -509,6 +509,7 @@ export const e2e = {
     previewCells: { cols: 8, rows: 4 },
     rgbSeparationPx: 1, // K197
     settleFrames: 6, // fx eklenip çıktı oturana dek
+    feedbackBlackFrames: 120, // K4 (F13c): sonum 0,98 → 60 Hz'de ≈ 73, 120 Hz'de ≈ 98 kare (sönüm süreye, blackFloor kareye bağlı)
     iz: { frames: 30 }, // K188/K189: geri beslemeli fx'in birikmesi için bekleme
     lfo: { rate: 2, samples: 24, minDistinct: 4, strength: { min: 0, max: 3 } }, // K182/K185
     perf: { fpsMin: 55, sampleMs: 4_000, fxMsBudget: 4 }, // K199

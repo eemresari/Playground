@@ -259,3 +259,43 @@ export function fillRing(positions, values, { width, height, thickness, gain, co
   }
   return 2 * (n + 1);
 }
+
+/**
+ * Dairesel çubuklar (radyal): merkezden dışa `bars` çubuk, tepeden başlayıp saat yönünde. İç yarıçap = width/2;
+ * çubuk uzunluğu = max(değer,0) x height x gain (sessizde 0: çubuk iç çembere çöker). Çubuğun teğetsel genişliği
+ * iç çember yayı x (1 - gap). `fillBars` ile aynı köşe düzeni ve indeks dizisi (sol-alt, sağ-alt, sağ-üst, sol-üst;
+ * "alt" = iç yarıçap). `bars` [1, maxBars] aralığına kırpılır; kullanılmayan köşeler (0,0,0).
+ * @param {Float32Array} positions xyz, en az 4 x maxBars x 3
+ * @param {ArrayLike<number>} values en az `bars` değer, [0,1]
+ * @param {{bars:number,maxBars:number,width:number,height:number,gain:number,gap:number}} p width: iç çember çapı
+ * @returns {{vertexCount:number,indexCount:number}} setDrawRange için
+ */
+export function fillRadial(positions, values, { bars, maxBars, width, height, gain, gap }) {
+  const cap = Math.max(1, Math.min(Math.floor(fin(maxBars, 1)), Math.floor(positions.length / 12)));
+  const b = clamp(Math.floor(fin(bars, 1)), 1, cap);
+  const r0 = pos0(width) / 2;
+  const halfW = ((TAU * r0) / b) * (1 - clamp(fin(gap, 0), 0, C.maxGap)) / 2; // teğetsel yarı genişlik
+  const amp = fin(height, 0) * fin(gain, 0);
+  for (let i = 0; i < b; i++) {
+    const v = i < values.length ? Math.max(fin(values[i], 0), 0) : 0;
+    const r1 = r0 + Math.max(v * amp, 0);
+    const ang = (i / b) * TAU;
+    const s = Math.sin(ang); // radyal birim: (s, c); teğet birim: (c, -s)
+    const c = Math.cos(ang);
+    const o = 12 * i;
+    positions[o] = r0 * s - halfW * c;
+    positions[o + 1] = r0 * c + halfW * s;
+    positions[o + 2] = 0;
+    positions[o + 3] = r0 * s + halfW * c;
+    positions[o + 4] = r0 * c - halfW * s;
+    positions[o + 5] = 0;
+    positions[o + 6] = r1 * s + halfW * c;
+    positions[o + 7] = r1 * c - halfW * s;
+    positions[o + 8] = 0;
+    positions[o + 9] = r1 * s - halfW * c;
+    positions[o + 10] = r1 * c + halfW * s;
+    positions[o + 11] = 0;
+  }
+  positions.fill(0, 12 * b, 12 * cap);
+  return { vertexCount: 4 * b, indexCount: 6 * b };
+}

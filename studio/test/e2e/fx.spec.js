@@ -90,7 +90,7 @@ test.describe('F10a1 çıktı efektleri', () => {
     await setOnly(order0);
     await s.shot('fx-siyah-bos', 'projector');
     // her fx tek başına: küçük parlak nesne etrafında halo sınırı (halo sınıfı) ve köşeler
-    await addSmallBright(s);
+    const bright = await addSmallBright(s);
     const ids = {};
     for (const nid of await fxOrder(s)) ids[(await s.api.state()).nodes[nid].type] = nid;
     for (const { id, black } of ops) {
@@ -108,6 +108,22 @@ test.describe('F10a1 çıktı efektleri', () => {
       }
     }
     await s.shot('fx-halo', 'projector');
+    // K4 (F13c): geri besleme izi nesne kalkınca ≤ F.feedbackBlackFrames karede tam (0,0,0) (sonum ≤ 0,98 + halo blackFloor, ADR-0030 §5)
+    // hareketli varsayılan parametreler (kayma/dönme/zoom açık) + en uzun sönüm (sonum* = max): en kötü gerçek kullanım
+    const fbOps = ops.filter((o) => o.feedback);
+    const fb = fbOps.map((o) => o.id);
+    if (fb.length) {
+      for (const o of fbOps) for (const [k, v] of Object.entries(o.defaults)) await s.api.setParam(ids[o.id], k, k.startsWith('sonum') ? o.ranges[k].max : v);
+      for (const [type, nid] of Object.entries(ids)) await s.api.dispatchOk({ type: 'node.setEnabled', id: nid, enabled: fb.includes(type) });
+      await s.api.frames(F.iz.frames);
+      expect((await fxStats(s))?.active, 'K4 pozitif kontrol: tüm geri besleme fx etkin').toBe(fb.length);
+      expect(whole(await readOut(s)).max, 'K4 pozitif kontrol: geri besleme açık, nesne yanıyor').toBeGreaterThan(200);
+      await s.api.dispatchOk({ type: 'node.setEnabled', id: bright, enabled: false });
+      await s.api.frames(2);
+      expect(whole(await readOut(s)).max, 'K4 pozitif kontrol: nesne kalkınca iz kalıntısı var (geri besleme çalışıyor)').toBeGreaterThan(0);
+      await s.api.frames(F.feedbackBlackFrames);
+      expectPureBlack(await readOut(s), `K4 nesne kalkınca geri besleme izi ${F.feedbackBlackFrames} karede siyah (${fb.join(', ')})`);
+    }
   });
 
   test('E161 yüz elipsi ±2/255, B karartma, önizleme = projektör (K190, K191)', async ({ studio }) => {

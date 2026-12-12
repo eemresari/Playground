@@ -7,7 +7,7 @@ kullanıcı onayıyla checkbox işaretlenir, ölçümler "Notlar" altına yazıl
 var mı bakılır. Uygun olan uygulama içinde denenir, geçerse kütüphane kataloğuna ve (efekt/operatör içeriyorsa)
 uygulamanın efekt kütüphanesine eklenir. `architect` her faz planında "kütüphane adayları" bölümü yazar.
 
-> **Devam noktası (2026-12-09):** F11 ve F12 (a/b/c/d) tamam. F13a (v0.13.0) ve F13b (v0.14.0) tamam. Sıradaki: **F13c** Geri besleme + visualizer (`/faz F13c`). Plan: `docs/phases/F11-13-plan.md` §F13; F13b ayrıntısı `docs/phases/F13b-plan.md`. Emre F11–F13 için kararları Claude'a bıraktı; faz kapılarında yine dur.
+> **Devam noktası (2026-12-12):** F13a (v0.13.0), F13b (v0.14.0), F13c (v0.15.0) tamam. Sıradaki: **F13d** Simülasyon (`/faz F13d`, plan `docs/phases/F13d-plan.md`). F14 Arayüz v3 otomasyonla başlamaz, Emre ile planlanır. Paketleme/son hal işleri Emre kararıyla ertelendi (2026-12-12).
 
 ---
 
@@ -293,8 +293,12 @@ paketleri) ve F10b `uretkenDoku` "Sonra"ya indi.
 - [x] **F13a Stilize + renk (ADR-0033):** _asciiFx (aniso MIT) erken birleşti, 2026-12-08, v0.12.1 paketinde._ ASCII, dither, halftone, piksel, posterize, Sobel, Kuwahara, tarama, renk ayarı, gradyan haritası, LUT, termal, vinyet.
 - [x] **F13b Retro/glitch + geometri:** CRT, VHS, glitch, Bad TV, kromatik, kaleydoskop, ayna, dalga, şok dalgası, lens bozulma, bulanıklık.
   Plan: `docs/phases/F13b-plan.md` (13 fx, 3 paralel operator-author: G1 retro, G2 geometri, G3 dilim/lens/kromatik/bulanıklık; yeni ADR yok). kromatikFx radyal, rgbKaydirFx yönlü: ayrı kalır. Yeni test dosyası yok; e2e 45/45 kalır (dilimlerle). `thumb.webp` render'ı kapsam dışı (Sonra).
-- [ ] **F13c Geri besleme + visualizer:** zoom geri besleme, Comet Tails, RGB iz, slit-scan; spektrum halka, dalga formu, spektrogram, lissajous; Milkdrop (butterchurn, lab).
+- [x] **F13c Geri besleme + visualizer:** zoom geri besleme, Comet Tails, RGB iz, slit-scan; spektrum halka, dalga formu, spektrogram, lissajous; Milkdrop (butterchurn, lab).
+  Plan: `docs/phases/F13c-plan.md` (4 halo fx `env.previous` ile, platform değişikliği yok; A1 zoom + canlı doğrulama kapısı → A2 diğer 3 fx; B spektrogram + lissajous; C audioViz `radyal` biçimi; `dalgaFormu`/`spektrumHalka` ayrı açılmaz, audioViz karşılar; Milkdrop Sonra; yeni ADR yok).
 - [ ] **F13d Simülasyon:** sıvı (el/beden itmeli), reaksiyon-difüzyon, sürü, parçacık alanı.
+- [ ] **F14 Arayüz v3 (ADR-0035) · planlı, plan bekliyor:** Grafit dili (tokens + font), tek sağ sütun, esnek düzen (sürüklenen kenarlar, panel sağ/sol,
+  Dengeli/Geniş/Ayar/Odak, `⌘\`), Kütüphane "Ekle ⌘K" katmanı, Vision Maske görünümüne, alan-kaydırıcı ve bağlı parametre gösterimi.
+  Taslak: `docs/phases/F14-plan.md`. **Otomasyon başlatmaz:** F13c ve F13d bitince Emre ile planlama sürer (2026-12-12 kararı).
 
 ## Sonraki fazlar
 
@@ -311,6 +315,7 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
 - _F12d (2026-12-08):_ Birim 559/559. e2e Chromium tam 42/45 (E36 test hatası düzeltildi; E91 bloom ve E124 yükte dalgalandı, tek başına yeşil), Electron 11/12 (E43 smoke: açık eski `Playground.app` tek kopya kilidi; uygulama hatası değil). Chromium tam 4,0 dk, Electron 40 s. Test modunda giriş ekranı yalnız `?giris=1` ile açılır; Electron production e2e'de yardımcı Esc ile kapatır.
 - _F13a (2026-12-09):_ 13 fx (ascii, dither, halftone, piksel, posterize, kenar, kuwahara, tarama, renkAyar, gradyanHarita, LUT, termal, vinyet). Birim 585/585, e2e Chromium 45/45 (3,6 dk). 15 görselde en koyu şerit ve köşe maks 0. fx e2e `maxActive`=6 dilimleriyle; E161 yüz koruması "fx elips içine ışık eklemez" (tek yönlü; koyulaştıran fx'ler yüzü karartır). Headless rAF 60 fps (vsync; gerçek GPU ms ölçülmedi).
 - _F13b (2026-12-09):_ 13 fx (crt, vhs, glitch, kotuTv, dilim, kromatik; ayna, kaleydoskop, dalga, şok dalgası, lens bozulma, bulanıklık, yön bulanıklığı). Hepsi kendi TSL; r181 hazır blur/kromatik düğümleri derleme gerektirdiği için kullanılmadı. Bulanıklıklar `halo`, diğerleri `zero`. glitch/dilim `hiz`/`tohum` bağlanamaz (≤ 12 Hz kıskacı delinmesin). crt tarama çizgisi 2–4 px/çizgide ortalamaya erir (önizleme = projektör 1,52/255). Birim 611/611; e2e Chromium tam paket 41/45 → düzeltme sonrası fx.spec + assets.spec yeşil (tam paket yeniden koşulmadı). 6 fx zinciri headless 59,9 fps. thumb.webp render'ı Sonra.
+- _F13c (2026-12-12):_ 4 geri besleme fx (zoomGeriBesleme, kuyrukluYildiz, rgbIz, slitScan; `env.previous`, halo, `max(girdi, önceki×sönüm)`), spektrogram + lissajous nesneleri, audioViz `radyal` biçimi; ek: sesBulutu (GPU compute ~100k parçacık, ses spektrumu). Birim 635/635; e2e Chromium 45/46 tam paket (4,2 dk), düşen E91 cyberScan yüz kısma 0,782 < 0,8 F13c dışı ve kararsız (yeniden 2/2 geçti). sesBulutu headless 60 fps. Milkdrop Sonra. Paketleme yapılmadı (ertelendi).
 - _F2 (2026-12-01):_ M-serisi Mac, headless Chromium 159 (`channel: 'chromium'`), Metal WebGPU. Birim 88/88
   (~0,3 s), e2e 13/13 (~1,1 dk, 3 ardışık koşu yeşil). FPS 60 (16,67 ms), `ready` ~0,8 s. Yüz/gövde oranı (lineer)
   0,148 (bloom açık 0,090). Boş sahne tüm pikseller 0, efektli sahne 4 köşe 0. Gommage gövde RGB 204,196,200.

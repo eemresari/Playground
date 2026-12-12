@@ -101,7 +101,7 @@ export async function fxOperators() {
     for (const [k, r] of Object.entries(cfg.ranges)) extreme[k] = F.lowIsStrong.includes(k) ? r.min : r.max;
     Object.assign(extreme, F.extremeOverride?.[d.name]); // uç değer test nesnesini yutuyorsa (ör. ASCII hücresi > nesne)
     for (const k of Object.keys(extreme)) if (extreme[k] === undefined) delete extreme[k]; // undefined = parametre değil (ortak aralık)
-    out.push({ id: d.name, extreme, black: /black:\s*'(\w+)'/.exec(src)?.[1] });
+    out.push({ id: d.name, extreme, black: /black:\s*'(\w+)'/.exec(src)?.[1], feedback: /feedback:\s*true/.test(src), defaults: cfg.defaults, ranges: cfg.ranges });
   }
   return out;
 }

@@ -1,0 +1,127 @@
+{
+ "v": 3,
+ "attachments": {},
+ "boards": {
+  "Dil.dc.html": {
+   "h": 820,
+   "title": "Üç dilin token ve bileşen karşılaştırması",
+   "w": 1440,
+   "x": 0,
+   "y": 1020,
+   "page": "tur1"
+  },
+  "Main.dc.html": {
+   "expand": "fill",
+   "h": 900,
+   "title": "A · Gece Konsolu: sağ sütun, büyük önizleme",
+   "w": 1440,
+   "x": 0,
+   "y": 0,
+   "page": "tur1"
+  },
+  "Sahne.dc.html": {
+   "expand": "fill",
+   "h": 900,
+   "title": "C · Sahne: üstte önizleme, altta fader konsolu",
+   "w": 1440,
+   "x": 3040,
+   "y": 0,
+   "page": "tur1"
+  },
+  "Yumusak.dc.html": {
+   "expand": "fill",
+   "h": 900,
+   "title": "B · Yumuşak Karanlık: tam ekran önizleme, yüzen paneller",
+   "w": 1440,
+   "x": 1520,
+   "y": 0,
+   "page": "tur1"
+  },
+  "Grafit.dc.html": {
+   "expand": "fill",
+   "h": 900,
+   "title": "Grafit: çalışma alanı",
+   "w": 1440,
+   "x": 0,
+   "y": 0,
+   "page": "tur2"
+  },
+  "GrafitOdak.dc.html": {
+   "expand": "fill",
+   "h": 900,
+   "title": "Grafit: panel kapalı, projektör yok",
+   "w": 1440,
+   "x": 1520,
+   "y": 0,
+   "page": "tur2"
+  },
+  "Murekkep.dc.html": {
+   "expand": "fill",
+   "h": 900,
+   "title": "Mürekkep: çalışma alanı",
+   "w": 1440,
+   "x": 0,
+   "y": 1020,
+   "page": "tur2"
+  },
+  "GrafitEsnek.dc.html": {
+   "expand": "fill",
+   "h": 900,
+   "title": "Grafit: esnek çalışma alanı (oynanabilir)",
+   "w": 1440,
+   "x": 1520,
+   "y": 1020,
+   "page": "tur2",
+   "is_interactive": true
+  }
+ },
+ "createdOnFiles": {
+  "at": "2026-12-12T19:11:20Z",
+  "v": 1
+ },
+ "designSystems": [],
+ "launch": {
+  "view": "canvas",
+  "page": "tur2"
+ },
+ "notes": {
+  "baslik": {
+   "kind": "title1",
+   "maxW": 4480,
+   "text": "Stüdyo · Tasarım dili yönleri (çalışma alanı)",
+   "w": 240,
+   "x": 0,
+   "y": -300,
+   "page": "tur1"
+  },
+  "baslik2": {
+   "kind": "title1",
+   "maxW": 2960,
+   "text": "2. tur: sakin, ergonomik çalışma alanı",
+   "x": 0,
+   "y": -300,
+   "page": "tur2"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Yumusak.dc.html",
+  "Sahne.dc.html",
+  "Dil.dc.html",
+  "Grafit.dc.html",
+  "GrafitOdak.dc.html",
+  "Murekkep.dc.html",
+  "GrafitEsnek.dc.html"
+ ],
+ "pages": [
+  {
+   "id": "tur2",
+   "name": "2. tur"
+  },
+  {
+   "id": "tur1",
+   "name": "1. tur"
+  }
+ ],
+ "title": "Stüdyo · Yeni tasarım dili"
+}

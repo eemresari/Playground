@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Grafit, esnek çalışma alanı</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600&amp;family=Atkinson+Hyperlegible+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#171615}
+a{color:#E0A456}a:hover{color:#EDB76D}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
+button:focus-visible{outline:2px solid #E0A456;outline-offset:2px}
+.m{font-family:'Atkinson Hyperlegible Mono',monospace;font-variant-numeric:tabular-nums}
+.k{font-family:'Atkinson Hyperlegible Mono',monospace;font-size:11px;color:#8F897F;border:1px solid #3A3733;border-radius:4px;padding:0 4px;line-height:16px}
+.row{height:28px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;margin:0 6px;border-radius:6px;color:#D9D3C9}
+.fs{position:relative;height:28px;flex:none;border-radius:6px;background:#262422;display:flex;align-items:center;padding:0 10px;overflow:hidden;color:#B3ADA3;font-size:12.5px}
+.fill{position:absolute;left:0;top:0;bottom:0;background:#34312C}
+.lbl{position:relative;flex:1}
+.val{position:relative;font-family:'Atkinson Hyperlegible Mono',monospace;color:#E6E1D8;font-size:12px}
+.sv{width:7px;flex:none;cursor:col-resize;display:flex;justify-content:center;touch-action:none}
+.sh{height:7px;flex:none;cursor:row-resize;display:flex;align-items:center;touch-action:none}
+.sv span,.sh span{background:#2E2C29;transition:background-color 120ms ease}
+.sv:hover span,.sh:hover span{background:#E0A456}
+</style>
+</helmet>
+<div ref="{{rootRef}}" style="width:100%;height:900px;display:flex;flex-direction:column;background:#171615;color:#E6E1D8;font-family:'Atkinson Hyperlegible Next',sans-serif;font-size:13px;overflow:hidden;user-select:none">
+
+  <header style="height:44px;flex:none;display:flex;align-items:center;gap:16px;padding:0 10px 0 16px;background:#1D1C1A;border-bottom:1px solid #2E2C29">
+    <span style="font-weight:600">Gece provası</span>
+    <span style="color:#8F897F;font-size:12px">Kaydedilmedi</span>
+    <div style="display:flex;background:#151412;border-radius:7px;padding:2px;margin-left:8px">
+      <button style="padding:5px 14px;border-radius:5px;color:#B3ADA3">Kurulum</button>
+      <button style="padding:5px 14px;border-radius:5px;background:#2E2C29;color:#F2EDE4">Sahne</button>
+      <button style="padding:5px 14px;border-radius:5px;color:#B3ADA3">Canlı</button>
+    </div>
+    <div style="flex:1"></div>
+    <button style="color:#B3ADA3;font-size:12.5px">Kamera: FaceTime HD</button>
+    <button style="color:#B3ADA3;font-size:12.5px">Ses: Scarlett 2i2</button>
+    <button style="color:#B3ADA3;font-size:12.5px">Projektör: 1920×1080</button>
+    <span class="m" style="color:#8F897F;font-size:12px">60 fps</span>
+    <button style="height:30px;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:7px;background:#2A1D1A;border:1px solid #5A2E28;color:#F0A090;font-weight:600">Karart <span class="k" style="color:#C98B7E;border-color:#5A2E28">B</span></button>
+  </header>
+
+  <div style="flex:1;min-height:0;display:flex;flex-direction:{{rowDir}}">
+
+    <main style="flex:1;min-width:0;display:flex;flex-direction:column">
+      <div style="height:40px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid #2E2C29;background:#1A1918;white-space:nowrap">
+        <div style="display:flex;gap:2px">
+          <button style="padding:5px 10px;border-radius:6px;color:#B3ADA3">Simülasyon</button>
+          <button style="padding:5px 10px;border-radius:6px;color:#B3ADA3">Maske</button>
+          <button style="padding:5px 10px;border-radius:6px;color:#B3ADA3">Hizalama</button>
+          <button style="padding:5px 10px;border-radius:6px;color:#B3ADA3">Çıktı</button>
+          <button style="padding:5px 10px;border-radius:6px;background:#2E2C29;color:#F2EDE4">Düzenle</button>
+        </div>
+        <div style="flex:1"></div>
+        <span style="font-size:12px;color:#8F897F">Düzen</span>
+        <div style="display:flex;background:#151412;border-radius:7px;padding:2px;font-size:12.5px">
+          <button onClick="{{pDengeli}}" style="{{sDengeli}}">Dengeli</button>
+          <button onClick="{{pGenis}}" style="{{sGenis}}">Geniş</button>
+          <button onClick="{{pAyar}}" style="{{sAyar}}">Ayar</button>
+          <button onClick="{{pOdak}}" style="{{sOdak}}">Odak</button>
+        </div>
+        <button onClick="{{swapSide}}" style="font-size:12.5px;color:#B3ADA3;padding:5px 8px;border-radius:6px">{{sideLabel}}</button>
+        <button onClick="{{toggleStrip}}" style="{{sStrip}}">Sinyal şeridi</button>
+      </div>
+
+      <div style="flex:1;min-height:0;display:grid;place-items:center;padding:16px 16px 28px;background:#121110;position:relative">
+        <div style="{{frameStyle}}">
+          <span style="position:absolute;top:13%;left:0;right:0;text-align:center;font-size:{{titleSize}}px;font-weight:600;letter-spacing:.3em;color:#EDE7DC">GECE</span>
+          <div style="position:absolute;left:27%;right:27%;top:42%;bottom:20%;display:flex;align-items:flex-end;gap:1.1%">
+            <span style="flex:1;height:30%;background:#E0A456"></span><span style="flex:1;height:48%;background:#E0A456"></span><span style="flex:1;height:70%;background:#E0A456"></span><span style="flex:1;height:86%;background:#E0A456"></span><span style="flex:1;height:62%;background:#E0A456"></span><span style="flex:1;height:44%;background:#E0A456"></span><span style="flex:1;height:78%;background:#E0A456"></span><span style="flex:1;height:96%;background:#E0A456"></span><span style="flex:1;height:72%;background:#E0A456"></span><span style="flex:1;height:50%;background:#E0A456"></span><span style="flex:1;height:60%;background:#E0A456"></span><span style="flex:1;height:82%;background:#E0A456"></span><span style="flex:1;height:58%;background:#E0A456"></span><span style="flex:1;height:38%;background:#E0A456"></span><span style="flex:1;height:52%;background:#E0A456"></span><span style="flex:1;height:30%;background:#E0A456"></span><span style="flex:1;height:22%;background:#E0A456"></span><span style="flex:1;height:26%;background:#E0A456"></span>
+          </div>
+          <div style="position:absolute;left:26%;right:26%;top:40%;bottom:18%;border:1px solid #F2EDE4">
+            <span style="position:absolute;left:-5px;top:-5px;width:8px;height:8px;background:#000;border:1px solid #F2EDE4"></span><span style="position:absolute;right:-5px;top:-5px;width:8px;height:8px;background:#000;border:1px solid #F2EDE4"></span><span style="position:absolute;left:-5px;bottom:-5px;width:8px;height:8px;background:#000;border:1px solid #F2EDE4"></span><span style="position:absolute;right:-5px;bottom:-5px;width:8px;height:8px;background:#000;border:1px solid #F2EDE4"></span>
+          </div>
+        </div>
+        <div class="m" style="position:absolute;right:14px;bottom:8px;font-size:11.5px;color:#8F897F">Önizleme {{pw}}×{{ph}}  ·  bugünkünün {{ratio}} katı alan</div>
+      </div>
+
+      <sc-if value="{{stripOn}}" hint-placeholder-val="{{ true }}">
+        <div style="height:34px;flex:none;display:flex;align-items:center;gap:22px;padding:0 14px;border-top:1px solid #2E2C29;background:#1A1918;font-size:12px;color:#B3ADA3;white-space:nowrap;overflow:hidden">
+          <span style="color:#E6E1D8">Ses</span>
+          <span style="display:flex;align-items:center;gap:6px">bas <span style="width:44px;height:4px;background:#2E2C29;border-radius:2px;display:inline-block;position:relative"><span style="position:absolute;inset:0 28% 0 0;background:#7FB6C8;border-radius:2px"></span></span><span class="m" style="color:#9CC6D4">0,72</span></span>
+          <span style="display:flex;align-items:center;gap:6px">orta <span style="width:44px;height:4px;background:#2E2C29;border-radius:2px;display:inline-block;position:relative"><span style="position:absolute;inset:0 59% 0 0;background:#8F897F;border-radius:2px"></span></span><span class="m">0,41</span></span>
+          <span style="display:flex;align-items:center;gap:6px">tiz <span style="width:44px;height:4px;background:#2E2C29;border-radius:2px;display:inline-block;position:relative"><span style="position:absolute;inset:0 82% 0 0;background:#8F897F;border-radius:2px"></span></span><span class="m">0,18</span></span>
+          <span class="m">124 BPM</span>
+          <span style="width:1px;height:16px;background:#2E2C29"></span>
+          <span style="color:#E6E1D8">LFO</span><span class="m">0,81</span>
+        </div>
+      </sc-if>
+    </main>
+
+    <sc-if value="{{panelOn}}" hint-placeholder-val="{{ true }}">
+      <button aria-label="Panel genişliğini sürükle" class="sv" onPointerDown="{{downW}}" onPointerMove="{{move}}" onPointerUp="{{up}}"><span style="width:1px;height:100%"></span></button>
+      <aside ref="{{asideRef}}" style="width:{{panelW}}px;flex:none;display:flex;flex-direction:column;background:#1D1C1A;min-height:0">
+        <div style="height:{{listH}}px;flex:none;display:flex;flex-direction:column;padding-top:10px;overflow:auto">
+          <div style="display:flex;align-items:center;padding:0 16px 6px">
+            <span style="font-weight:600">Sahne</span>
+            <div style="flex:1"></div>
+            <button onClick="{{hidePanel}}" style="font-size:12.5px;color:#B3ADA3;margin-right:10px">Gizle <span class="k">⌘\</span></button>
+            <button style="display:flex;align-items:center;gap:8px;height:26px;padding:0 10px;border-radius:6px;background:#2E2C29;color:#E6E1D8;font-size:12.5px">Ekle <span class="k">⌘K</span></button>
+          </div>
+          <div style="padding:6px 16px 2px;font-size:12px;color:#8F897F">Nesneler</div>
+          <div class="row">Metin<span style="color:#8F897F">GECE</span></div>
+          <div class="row" style="background:#33302A;color:#F2EDE4">Ses görselleştirici<span style="margin-left:auto;font-size:12px;color:#9CC6D4">1 bağ</span></div>
+          <div class="row">Gommage<span style="color:#8F897F">kamera bedeni</span></div>
+          <div style="padding:8px 16px 2px;font-size:12px;color:#8F897F">Çıktı zinciri, yukarıdan aşağı uygulanır</div>
+          <div class="row"><span class="m" style="color:#8F897F;font-size:12px;width:12px">1</span>Bloom</div>
+          <div class="row" style="color:#8F897F"><span class="m" style="font-size:12px;width:12px">2</span>Kaleydoskop<span style="margin-left:auto;font-size:12px">gizli</span></div>
+          <div class="row"><span class="m" style="color:#8F897F;font-size:12px;width:12px">3</span>Film gren</div>
+        </div>
+        <button aria-label="Liste yüksekliğini sürükle" class="sh" onPointerDown="{{downH}}" onPointerMove="{{move}}" onPointerUp="{{up}}"><span style="height:1px;width:100%"></span></button>
+        <div style="flex:1;min-height:0;overflow:auto;padding:10px 16px 14px;display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:4px">
+            <span style="font-size:16px;font-weight:600;color:#F2EDE4">Ses görselleştirici</span>
+            <span style="font-size:12px;color:#8F897F">Nesne</span>
+          </div>
+          <div style="display:flex;background:#151412;border-radius:7px;padding:2px;font-size:12.5px;flex:none">
+            <button style="flex:1;padding:4px;border-radius:5px;background:#2E2C29;color:#F2EDE4">Bar</button><button style="flex:1;padding:4px;border-radius:5px;color:#B3ADA3">Dalga</button><button style="flex:1;padding:4px;border-radius:5px;color:#B3ADA3">Daire</button><button style="flex:1;padding:4px;border-radius:5px;color:#B3ADA3">Radyal</button>
+          </div>
+          <div class="fs"><span class="fill" style="width:40%"></span><span class="lbl">Çubuk sayısı</span><span class="val">18</span></div>
+          <div class="fs"><span class="lbl">Renk</span><span style="position:relative;width:16px;height:16px;border-radius:4px;background:#E0A456;margin-right:8px"></span><span class="val">#E0A456</span></div>
+          <div style="font-size:12px;color:#8F897F;margin-top:8px">Hareket</div>
+          <div style="background:#1F2A2E;border-radius:8px;padding:6px 6px 8px;display:flex;flex-direction:column;gap:6px;flex:none">
+            <div class="fs" style="background:#23343A;color:#CFE3EA"><span class="fill" style="width:72%;background:#2D4750"></span><span class="lbl">Yükseklik</span><span style="position:relative;font-size:12px;color:#9CC6D4;margin-right:10px">Ses, bas</span><span class="val" style="color:#CFE3EA">0,72</span><span style="position:absolute;left:10%;right:0;bottom:0;height:2px;background:#7FB6C8;opacity:.6"></span></div>
+            <div style="display:flex;flex-wrap:wrap;gap:2px 12px;padding:0 4px;font-size:12px;color:#A7B9BF"><span>Aralık <span class="m">0,10-1,00</span></span><span>Yumuşatma <span class="m">0,30</span></span><span>Eğri üstel</span></div>
+          </div>
+          <div class="fs" style="background:#2C2A27"><span class="fill" style="width:30%"></span><span class="lbl">Tepki süresi</span><span style="position:relative;font-size:12px;color:#7FB6C8;margin-right:10px">Bağla</span><span class="val">0,30</span></div>
+          <div style="font-size:12px;color:#8F897F;margin-top:8px">Yerleşim</div>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex:none">
+            <div class="fs"><span class="lbl">X</span><span class="val">0,50</span></div>
+            <div class="fs"><span class="lbl">Y</span><span class="val">0,62</span></div>
+            <div class="fs"><span class="lbl">Genişlik</span><span class="val">0,48</span></div>
+            <div class="fs"><span class="lbl">Dönüş</span><span class="val">0°</span></div>
+          </div>
+          <button style="text-align:left;font-size:12.5px;color:#B3ADA3;margin-top:6px;flex:none">Gelişmiş ayarlar (6)</button>
+        </div>
+      </aside>
+    </sc-if>
+
+    <sc-if value="{{panelOff}}" hint-placeholder-val="{{ false }}">
+      <aside style="width:40px;flex:none;display:flex;flex-direction:column;align-items:center;padding-top:10px;background:#1D1C1A;border-left:1px solid #2E2C29;border-right:1px solid #2E2C29">
+        <button onClick="{{showPanel}}" aria-label="Paneli aç" style="width:28px;height:28px;border-radius:6px;background:#2E2C29;display:grid;place-items:center;color:#E6E1D8"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 3.5h8M3 7h8M3 10.5h8"/></svg></button>
+      </aside>
+    </sc-if>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  state = { panelW: 340, listH: 286, panelOn: true, stripOn: true, side: 'right', rootW: 1440, drag: null };
+
+  componentDidMount() {
+    if (this.root && window.ResizeObserver) {
+      this.ro = new ResizeObserver(() => { if (this.root) this.setState({ rootW: this.root.offsetWidth }); });
+      this.ro.observe(this.root);
+    }
+  }
+  componentWillUnmount() { if (this.ro) this.ro.disconnect(); }
+
+  seg(on) {
+    return on
+      ? 'padding:4px 10px;border-radius:5px;background:#2E2C29;color:#F2EDE4'
+      : 'padding:4px 10px;border-radius:5px;color:#B3ADA3';
+  }
+
+  renderVals() {
+    const s = this.state;
+    const panel = s.panelOn ? s.panelW + 7 : 40;
+    const colW = s.rootW - panel - 32;
+    const colH = 900 - 44 - 40 - (s.stripOn ? 34 : 0) - 44;
+    const fw = Math.max(200, Math.floor(Math.min(colW, colH * 16 / 9)));
+    const fh = Math.floor(fw * 9 / 16);
+    const ratio = ((fw * fh) / (856 * 480)).toFixed(1).replace('.', ',');
+    const set = (o) => () => this.setState(o);
+    const is = (w, strip, on) => s.panelOn === on && (!on || s.panelW === w) && s.stripOn === strip;
+    const scale = () => { const r = this.root.getBoundingClientRect(); return r.width / this.root.offsetWidth || 1; };
+    return {
+      rootRef: (el) => { this.root = el; },
+      asideRef: (el) => { this.aside = el; },
+      rowDir: s.side === 'right' ? 'row' : 'row-reverse',
+      panelW: s.panelW, listH: s.listH,
+      panelOn: s.panelOn, panelOff: !s.panelOn, stripOn: s.stripOn,
+      frameStyle: 'width:' + fw + 'px;height:' + fh + 'px;background:#000;position:relative;border-radius:2px;box-shadow:0 0 0 1px #2E2C29',
+      titleSize: Math.round(fw / 19),
+      pw: fw, ph: fh, ratio,
+      sideLabel: s.side === 'right' ? 'Paneli sola al' : 'Paneli sağa al',
+      swapSide: () => this.setState({ side: s.side === 'right' ? 'left' : 'right' }),
+      toggleStrip: () => this.setState({ stripOn: !s.stripOn }),
+      sStrip: (s.stripOn ? 'background:#2E2C29;color:#F2EDE4;' : 'color:#B3ADA3;') + 'font-size:12.5px;padding:5px 8px;border-radius:6px',
+      hidePanel: set({ panelOn: false }), showPanel: set({ panelOn: true }),
+      pDengeli: set({ panelOn: true, panelW: 340, stripOn: true }),
+      pGenis: set({ panelOn: true, panelW: 280, stripOn: false }),
+      pAyar: set({ panelOn: true, panelW: 460, stripOn: true }),
+      pOdak: set({ panelOn: false, stripOn: false }),
+      sDengeli: this.seg(is(340, true, true)), sGenis: this.seg(is(280, false, true)),
+      sAyar: this.seg(is(460, true, true)), sOdak: this.seg(!s.panelOn && !s.stripOn),
+      downW: (e) => { e.currentTarget.setPointerCapture(e.pointerId); this.setState({ drag: 'w' }); },
+      downH: (e) => { e.currentTarget.setPointerCapture(e.pointerId); this.setState({ drag: 'h' }); },
+      up: () => this.setState({ drag: null }),
+      move: (e) => {
+        const d = this.state.drag;
+        if (!d || !this.root) return;
+        const k = scale();
+        if (d === 'w') {
+          const r = this.root.getBoundingClientRect();
+          const raw = this.state.side === 'right' ? (r.right - e.clientX) / k : (e.clientX - r.left) / k;
+          this.setState({ panelW: Math.max(260, Math.min(480, Math.round(raw))) });
+        } else if (this.aside) {
+          const r = this.aside.getBoundingClientRect();
+          this.setState({ listH: Math.max(120, Math.min(520, Math.round((e.clientY - r.top) / k))) });
+        }
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>
