@@ -36,13 +36,13 @@ test.describe('E103 önizleme görünümleri', () => {
     }
     // metin alanı odakta: tuş etkisiz (Kütüphane arama kutusu)
     await viewBtn(s, 'output').click();
-    await s.page.locator('nav.rail').getByRole('button', { name: 'Kütüphane' }).click();
+    await s.page.locator('.sol-seg').getByRole('button', { name: 'Kütüphane' }).click();
     const box = s.page.getByRole('searchbox', { name: 'Kütüphanede ara' });
     await box.focus();
     await s.page.keyboard.press(KEY('mask'));
     expect(await viewOf(s), 'arama kutusunda 2 tuşu görünümü değiştirmemeli').toBe('output');
     expect(await box.inputValue()).toBe(KEY('mask'));
-    await s.page.locator('nav.rail').getByRole('button', { name: 'Kütüphane' }).click(); // katla
+    await s.page.locator('.sol-seg').getByRole('button', { name: 'Sahne', exact: true }).click(); // segment: Sahne bölümüne dön
     // diyalog açıkken tuş etkisiz
     await blurAll(s);
     await s.page.locator('.app-settings').click();

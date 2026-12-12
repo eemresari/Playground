@@ -20,7 +20,7 @@ export const PALETTE_COMMANDS = Object.freeze([
 ]);
 
 /**
- * Palet öğeleri: komutlar + rail bölümleri (aç/kat) + her operatör için "Ekle: <ad>" + `extra`.
+ * Palet öğeleri: komutlar + sütun bölümleri (aç/kat) + her operatör için "Ekle: <ad>" + `extra`.
  * Öğe: `{ id, label, hint, kind: 'add'|'panel'|'command', target, keywords: string[], run? }`.
  * `id`: `command:<ad>` / `panel:<bölüm>` / `add:<operatör>`; `target`: komut adı / bölüm kimliği / operatör kimliği.
  * Sıra: komut, panel, ekle (her kendi içinde girdi sırası); `extra` kendi `kind`'ına göre aynı sıraya girer.

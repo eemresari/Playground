@@ -8,7 +8,7 @@
 // `B` karartma (F9 T36; tuş config.safety.blackout.shortcutKey): değiştiricisiz, tekrarsız; odak/diyalog kısıtı YOK (düğme, kaydırıcı,
 // canvas odağında ve açık diyalogda da çalışır), yalnız metin alanında yazım sürer. Projektör penceresi aynı eşlemeyi kullanır (projector.js).
 // `Tab` sahne modu (F12b T7, ADR-0032 §3): GİRİŞ yalnız odak gövde/canvas'tayken (açılışta gövde odağında ilk Tab moda girer;
-// düğme, bağlantı, kontrol odaktayken normal odak gezintisi sürer, rail düğmeleri Tab ile gezilir). ÇIKIŞ (mod açıkken) odak
+// düğme, bağlantı, kontrol odaktayken normal odak gezintisi sürer, segment düğmeleri Tab ile gezilir). ÇIKIŞ (mod açıkken) odak
 // metin alanı/select/contenteditable değilse her yerden (ör. araç çubuğu düğmesi odaktayken de). İkisi de açık diyalog yokken,
 // değiştiricisiz ve tekrarsız.
 // `Cmd/Ctrl+K` komut paleti (F12c T5): metin alanında da çalışır; açık diyalog varken açılmaz. `?` kısayol kartı: yalnız odak metin

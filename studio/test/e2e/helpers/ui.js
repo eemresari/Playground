@@ -364,9 +364,9 @@ export function createUi(s) {
     async openScene() {
       await ui.openSection(SEL.sceneTab);
     },
-    /** F12b: rail düğmesi kapalıysa tıklayıp bölümü açar (açıksa dokunmaz); `aria-pressed=true` beklenir. */
+    /** F14b1: sahne paneli başlığındaki segment (.sol-seg) düğmesi kapalıysa tıklayıp bölümü açar (açıksa dokunmaz); `aria-pressed=true` beklenir. */
     async openSection(spec) {
-      const btn = byRole(page.locator('nav.rail'), spec);
+      const btn = byRole(page.locator('.sol-seg'), spec);
       if ((await btn.getAttribute('aria-pressed')) !== 'true') await btn.click();
       await page.waitForFunction((el) => el.getAttribute('aria-pressed') === 'true', await btn.elementHandle());
     },

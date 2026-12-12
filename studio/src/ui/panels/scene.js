@@ -1,13 +1,14 @@
-// scene.js: sol panel (dock kimliği `sahne`), çalışma alanı v2 (F12b T3, ADR-0032). Sekme şeridi yok: Sahne (Outliner),
-// Kütüphane (library.js gömülü) ve Vision (vision.js; `visionModel` verilmişse) bölümleri YAN YANA durur; açık/kapalı durumunu
-// rail düğmeleri belirler (ui/workspace-model.js; `deps.workspace`, yoksa kalıcılıksız yerel model). Panel bir `sections`
-// yüzü döner (set/open/toggle/isOpen); app.js sol grubun genişliğini açık bölümlerin toplamına çevirir. Outliner `object` düğümlerini üstteki önce listeler; seç, yeniden
+// scene.js: sütunun üst paneli (dock kimliği `sahne`), çalışma alanı v3 (F14b B3b, ADR-0035). Sekme şeridi yok: panel başlığında
+// segment `Sahne | Kütüphane | Vision` (`<button aria-pressed>`, aynı anda tek bölüm; geçici erişim, F14c'de Kütüphane katmana,
+// Vision katman listesine taşınınca kalkar). Bölüm durumu ui/workspace-model.js'te (`deps.workspace`, yoksa kalıcılıksız yerel
+// model); seçim `workspace.setSection`. Panel bir `sections` yüzü döner (set/open/toggle/isOpen). Outliner `object` düğümlerini üstteki önce listeler; seç, yeniden
 // adlandır (node.rename), sürükle-bırak sırala (node.move), Delete ile sil (node.remove). Tüm yazımlar graph komutu
 // (ADR-0017; geri al'a girer); seçim arayüz durumudur (graph'ta değil). Canlı güncelleme T2'nin UI saatinden (ui.tick).
 // Stil T1'in: yalnız sınıf + ARIA. Saf mantık: ../outliner-model.js.
 //
 // Seçici sözleşmesi: listbox "Sahne nesneleri", öğe role=option + aria-selected + data-node-id; bölümler
-// `[data-section="scene|library|vision"]` (id `sol-panel-sahne|kutuphane|vision`, kapalıyken `hidden`).
+// `[data-section="scene|library|vision"]` (id `sol-panel-sahne|kutuphane|vision`, kapalıyken `hidden`); segment düğmeleri
+// `.sol-seg button` (erişilebilir ad: Sahne, Kütüphane, Vision; `data-seg`, `aria-pressed`).
 //
 // Beklenen config (T6 src/config.js `ui` bölümüne taşır):
 //   ui.outliner { maxDots, dropTiePx }, ui.signalColors { <operatör>: '<token adı>' }, ui.library { returnToScene }
@@ -78,7 +79,7 @@ export function createSpringLoad({ ms, onFire, timers = { set: (fn, t) => setTim
 }
 
 /**
- * Sahne bırakma hedefleri (F9b-1, K89): Outliner listesi ve "Sahne" bölüm başlığı operatör/dosya kabul eder.
+ * Sahne bırakma hedefleri (F9b-1, K89): Outliner listesi ve "Sahne" segment düğmesi operatör/dosya kabul eder.
  * Sekme başlığında kabul edilen sürükleme `springLoadMs` kalınca `openScene` çağrılır (çıkış/bırakma sayacı iptal eder);
  * başlığa bırakma da ekler ve sekmeyi açar. Outliner'ın kendi satır sürüklemesi (`text/plain`) `none` sınıflanır: vurgu/kabul yok.
  * @returns {() => void} detach
@@ -148,7 +149,6 @@ export function createScenePanel({ store, registry, selection, config, platform,
 
   // --- iskelet ---------------------------------------------------------------------------------------------------------
   const ws = workspace ?? createWorkspaceModel(config.ui.layout, null);
-  const widths = config.ui.layout.sections;
 
   const meta = el('span', { className: 'outliner-meta' });
   const listbox = el('div', { className: 'outliner-list', role: 'listbox', tabindex: '0', 'aria-label': 'Sahne nesneleri' });
@@ -163,44 +163,48 @@ export function createScenePanel({ store, registry, selection, config, platform,
   const footOut = el('span', { className: 'panel-foot-line', dataset: { line: 'output' } });
   const foot = el('div', { className: 'panel-foot' }, footAudio, footOut);
 
-  // Bölüm kabı: başlık (bırakma hedefi için `head`) + gövde. Genişlik config'ten; kapalıyken `hidden` (DOM'da kalır).
-  const sectionBox = (id, domId, title, ...body) => {
-    const head = el('h2', { className: 'sol-section-title' }, title);
-    const box = el('section', {
+  // Bölüm kabı: gövde (başlık segmentte). Kapalıyken `hidden` (DOM'da kalır; kaynak Kütüphane öğesi sürüklenebilsin).
+  const sectionBox = (id, domId, title, ...body) =>
+    el('section', {
       className: 'sol-section tabpanel', id: `sol-panel-${domId}`, role: 'region', 'aria-label': title,
       dataset: { section: id }, hidden: true,
-    }, head, ...body);
-    box.style.width = `${widths[id]}px`;
-    return { box, head };
-  };
-  const scene = sectionBox('scene', 'sahne', 'Sahne', el('div', { className: 'outliner' }, meta, listbox, emptyHint, fxSection, addBtn), foot);
-  scene.head.id = 'sol-tab-sahne'; // bırakma hedefi + vurgu (assets.css)
+    }, ...body);
+  const sceneBox = sectionBox('scene', 'sahne', 'Sahne', el('div', { className: 'outliner' }, meta, listbox, emptyHint, fxSection, addBtn), foot);
 
   const library = createLibraryPanel({
     store, registry: reg, selection, platform, config, importer,
-    // Ekleme sonrası Sahne açık kalır (kapalıysa açılır); Kütüphane açık kalır
+    // Ekleme sonrası Sahne bölümü açılır (returnToScene)
     onAdded: () => {
-      if (cfg.returnToScene) ws.open('scene');
+      if (cfg.returnToScene) ws.setSection('scene');
     },
   });
-  const libSec = sectionBox('library', 'kutuphane', 'Kütüphane', library.element);
+  const libBox = sectionBox('library', 'kutuphane', 'Kütüphane', library.element);
 
   const visionPanel = visionModel ? createVisionPanel({ visionModel, visionStats, selection, config, ui }) : null;
-  const visionSec = visionPanel ? sectionBox('vision', 'vision', 'Vision', visionPanel.element) : null;
+  const visionBox = visionPanel ? sectionBox('vision', 'vision', 'Vision', visionPanel.element) : null;
 
-  const boxes = { scene: scene.box, library: libSec.box, ...(visionSec ? { vision: visionSec.box } : {}) };
-  const order = ['scene', 'library', 'vision'].filter((id) => boxes[id]); // rail sırası
+  const boxes = { scene: sceneBox, library: libBox, ...(visionBox ? { vision: visionBox } : {}) };
+  const LABELS = { scene: 'Sahne', library: 'Kütüphane', vision: 'Vision' };
+  const order = ['scene', 'library', 'vision'].filter((id) => boxes[id]); // segment sırası
+  const segBtns = new Map(order.map((id) => [id, el('button', {
+    type: 'button', textContent: LABELS[id], 'aria-pressed': 'false', dataset: { seg: id }, onclick: () => ws.setSection(id),
+  })]));
+  segBtns.get('scene').id = 'sol-tab-sahne'; // bırakma hedefi + vurgu (assets.css)
+  const seg = el('div', { className: 'st-seg sol-seg', role: 'group', 'aria-label': 'Bölüm' }, ...segBtns.values());
+  const head = el('header', { className: 'sol-head' }, seg);
   const rowEl = el('div', { className: 'sol-sections' }, ...order.map((id) => boxes[id]));
-  const element = el('aside', { className: 'panel panel-left' }, rowEl);
+  const element = el('aside', { className: 'panel panel-left' }, head, rowEl);
 
-  // --- bölümler (rail ↔ DOM) -------------------------------------------------------------------------------------------
+  // --- bölümler (segment ↔ DOM) ----------------------------------------------------------------------------------------
   const shown = new Set();
   function syncSections() {
     if (disposed) return;
-    const open = new Set(ws.openSections());
+    const cur = ws.section();
     for (const id of order) {
-      const on = open.has(id);
+      const on = id === cur;
       if (boxes[id].hidden === on) boxes[id].hidden = !on;
+      const btn = segBtns.get(id);
+      if (btn.getAttribute('aria-pressed') !== String(on)) btn.setAttribute('aria-pressed', String(on));
       if (on && !shown.has(id)) {
         shown.add(id);
         if (id === 'library') library.onShow();
@@ -209,14 +213,14 @@ export function createScenePanel({ store, registry, selection, config, platform,
     }
   }
   const sections = Object.freeze({
-    set: (id, on) => (on ? ws.open(id) : ws.close(id)),
-    open: (id) => ws.open(id),
-    toggle: (id) => ws.toggle(id),
-    isOpen: (id) => ws.isOpen(id),
+    set: (id, on) => (on ? ws.setSection(id) : id === ws.section() && id !== 'scene' && ws.setSection('scene')),
+    open: (id) => ws.setSection(id),
+    toggle: (id) => (ws.section() === id ? id !== 'scene' && ws.setSection('scene') : ws.setSection(id)),
+    isOpen: (id) => ws.section() === id,
   });
   disposers.push(ws.subscribe(syncSections));
   const showLibrary = (focus = true) => {
-    ws.open('library');
+    ws.setSection('library');
     syncSections();
     if (focus) library.focusSearch();
   };
@@ -224,8 +228,8 @@ export function createScenePanel({ store, registry, selection, config, platform,
 
   // Bırakma hedefleri + spring-load (F9b-1). Bölüm gizleme `hidden` (display:none): kaynak Kütüphane öğesi DOM'da kalır.
   disposers.push(attachSceneDropTargets({
-    dropRouter, listbox, tabScene: scene.head, springLoadMs: C.dnd?.springLoadMs ?? 0,
-    isSceneOpen: () => ws.isOpen('scene'), openScene: () => ws.open('scene'),
+    dropRouter, listbox, tabScene: segBtns.get('scene'), springLoadMs: C.dnd?.springLoadMs ?? 0,
+    isSceneOpen: () => ws.section() === 'scene', openScene: () => ws.setSection('scene'),
   }));
   // Kütüphane'den sürüklenen fx bölüme de bırakılabilir (konumsuz, sona eklenir: node.add)
   if (dropRouter) disposers.push(attachDropTarget(fxSection, { router: dropRouter }));
@@ -375,7 +379,7 @@ export function createScenePanel({ store, registry, selection, config, platform,
     const item = id ? rows.get(id) : null;
     const node = id ? store.state.nodes[id] : null;
     if (!item || !node || renamingId) return;
-    ws.open('scene');
+    ws.setSection('scene');
     renamingId = id;
     item.row.draggable = false;
     const input = el('input', { type: 'text', className: 'outliner-rename', value: node.name, 'aria-label': 'Nesne adı', maxLength: cfg.nameMax });
@@ -535,7 +539,7 @@ export function createScenePanel({ store, registry, selection, config, platform,
     },
     startRename: (id) => beginRename(id),
     showLibrary,
-    showScene: () => ws.open('scene'),
+    showScene: () => ws.setSection('scene'),
     sections,
     dispose() {
       if (disposed) return;

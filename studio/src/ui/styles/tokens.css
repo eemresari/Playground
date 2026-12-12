@@ -89,7 +89,6 @@
   --panel-w-max: 480px;
   --splitter-w: 7px;
   --head-h: 36px; /* panel başlık şeridi */
-  --rail-w: 48px; /* sol simge şeridi (DOM sonra: F12b T3/T8) */
   --knob: 20px;
 
   /* Yazı ailesi (ADR-0035). Paketler (@fontsource-variable/atkinson-hyperlegible-next, @fontsource/atkinson-hyperlegible-mono)

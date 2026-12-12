@@ -152,14 +152,15 @@ export const e2e = {
   // Metin etiketleri (Türkçe arayüz) ve eşikler buradadır; arayüz metni değişirse yalnız burası değişir.
   // F12b çalışma alanı v2 (docs/phases/F12b-plan.md K1-K9; W1 + E103 araç çubuğu). Piksel ölçüleri 1440×900.
   workspace: {
-    railWidth: 48, railTol: 1, railButtons: ['Sahne', 'Kütüphane', 'Vision'], topbarButtons: ['Kurulum', 'Sahne', 'Canlı', 'Karart', 'Ayarlar'], // F14a T5: Kurulum/Ayarlar üst çubukta (nav.rail dışı; header.app-bar)
+    segButtons: ['Sahne', 'Kütüphane', 'Vision'], column: { min: 260, max: 480, balanced: 340, tol: 3 }, previewBalancedMin: { w: 1068, h: 600 }, // F14b1: sol rail yok; tek sütun (sahne+inspector), segment .sol-seg
+    topbarButtons: ['Kurulum', 'Sahne', 'Canlı', 'Karart', 'Ayarlar'], // F14a T5: Kurulum/Ayarlar üst çubukta (nav.rail dışı; header.app-bar)
     previewClosedMin: 1050, // üç bölüm kapalıyken önizleme en az (K3)
     sceneModeMin: 1430, sceneModeTol: 1, // sahne modunda önizleme en az; geri dönüş ± (K5)
     stripClosed: 32, stripOpen: 96, stripTol: 1, // K4
     chipHeight: 24, chipTol: 1, chipClosedText: /kapalı/i, // K7
     gap: 6, gapTol: 1, // K8
     toolbarBottom: 12, toolbarBottomTol: 2, toolbarCenterTol: 4, // K6
-    v1Seed: { version: 1, open: ['scene'], stripOpen: true }, // K9: eski sürüm kayıt
+    v1Seed: { version: 1, open: ['scene'], stripOpen: true }, // K9: eski sürüm kayıt (workspace v1)
     layoutKey: 'playground.layout', workspaceKey: 'playground.workspace',
   },
   ui: {
@@ -172,7 +173,7 @@ export const e2e = {
       hideOverlayCss: '.vp-badge, .vp-toolbar, .vp-tag { visibility: hidden !important; }', // sunum ekran görüntüsünde rozeti ve (F12b) canvas üstüne yüzen araç çubuğu + başlık etiketini gizle
       sash: '.dv-sash', // dockview ayraç yakalama alanı (8.11.0); T2 farklı sınıf kullanırsa burası
       outliner: { role: 'listbox', name: 'Sahne nesneleri' },
-      libraryTab: { role: 'button', name: 'Kütüphane' }, // F12b: rail düğmesi (aria-pressed ile bölüm aç/katla)
+      libraryTab: { role: 'button', name: 'Kütüphane' }, // F14b1: sahne paneli segmenti (.sol-seg; aria-pressed, tek bölüm açık)
       sceneTab: { role: 'button', name: 'Sahne' },
       librarySearch: { role: 'searchbox', name: 'Kütüphanede ara' },
       addButton: { role: 'button', name: /Sahneye ekle/ },
