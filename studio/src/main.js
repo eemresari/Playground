@@ -48,6 +48,7 @@ import { createGiris } from './ui/giris/giris.js';
 import { serialize, parse } from './core/project/file.js';
 import { createRenderer, createBridge } from './core/render/index.js';
 import { createAudioInput, audioView } from './core/inputs/audio.js';
+import { createAudioDevicesModel } from './ui/audio-devices-model.js';
 import { createCameraInput } from './core/inputs/camera.js';
 import { createVision, releaseMask } from './core/inputs/vision.js';
 import { createMask } from './core/inputs/mask.js';
@@ -327,6 +328,12 @@ async function boot() {
   const audio = createAudioInput({ config, notify: (level, msg) => platform.notify(level, msg), measure: testHooks });
 
   window.addEventListener('pagehide', () => void audio.dispose()); // iz ve AudioContext bırakılır
+
+  // Ses cihazı seçimi (F14a T6/T7): kayıtlı giriş/çıkış kimliği sağlayıcıya açılışta uygulanır; liste `devicechange`'de yenilenir.
+  // Üst çubuk menüsü bu modele sonra bağlanır (`audioDevices`: state, subscribe, selectInput, selectOutput).
+  const audioDevices = createAudioDevicesModel({ config, settings: platform.settings ?? null, audio });
+  void audioDevices.init();
+  window.addEventListener('pagehide', () => audioDevices.dispose());
 
   // ---- Kamera ve vision hattı (ADR-0021..0024) ----
   // Kamera ses gibi KENDİLİĞİNDEN AÇILMAZ (kullanıcı eylemi: window.studio.inputs.camera.start / teknik kabuk düğmesi). Vision worker'ı
@@ -624,6 +631,8 @@ async function boot() {
     overlay,
     visionStats: () => vision.stats(),
     setupWizard,
+    audioDevices, // F14a: üst çubuk "Ses: ..." metni ve cihaz menüsü
+    camera, // F14a: üst çubuk "Kamera: ..." metni
     panels: {
       onizleme: (d) => createViewportPanel({ ...d, dropRouter, bridge }), // etkin olması için ui/app.js factories: `onizleme: panels.onizleme ?? createViewportPanel`; bridge: Düzenle katmanı (F9b-3)
       sahne: (d) => createScenePanel({ ...d, assetsView, importer, dropRouter }),

@@ -3,33 +3,33 @@
    Renk YALNIZ var(--token) (K11). Anlamsal durum ARIA ile (aria-pressed). Overlay canvas (.vp-overlay) stilini JS inline verir. */
 
 
-/* --- Görünüm düğmeleri (hap segment: Simülasyon / Maske / Hizalama / Çıktı) ----------------------------------- */
-.vp-views { display: inline-flex; flex-wrap: wrap; max-width: 100%; padding: 4px; gap: 2px; margin-right: auto;
-  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-pill); }
-.vp-view { height: calc(var(--control-h-sm) + 4px); padding: 0 14px; border: 0; border-radius: var(--radius-pill); background: transparent;
-  color: var(--muted); font: var(--type-label); display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; white-space: nowrap;
-  transition: color .12s, background-color .12s; }
-.vp-view:hover { color: var(--text); }
-.vp-view[aria-pressed="true"] { background: var(--raised); color: var(--strong); box-shadow: inset 0 0 0 1px var(--line-2); }
+/* --- Görünüm düğmeleri (Grafit segment: Simülasyon / Maske / Hizalama / Çıktı / Düzenle). Seçili: --selected zemin, güçlü metin ------ */
+.vp-views { display: inline-flex; flex-wrap: wrap; max-width: 100%; padding: 2px; gap: 2px; margin-right: auto;
+  background: var(--segment); border: 0; border-radius: var(--radius-segment); }
+.vp-view { height: var(--control-h-sm); padding: 0 12px; border: 0; border-radius: 5px; background: transparent;
+  color: var(--text-2); font: var(--type-label); display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; white-space: nowrap;
+  transition: color var(--dur), background-color var(--dur); }
+.vp-view:hover { color: var(--strong); }
+.vp-view[aria-pressed="true"] { background: var(--selected); color: var(--strong); }
 .vp-view:focus-visible, .vp-mirror:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-/* Kısayol tuşu: "1".."4" */
-.vp-view-key { font: 500 11px/1 var(--font-mono); color: var(--muted); }
-.vp-view[aria-pressed="true"] .vp-view-key { color: var(--text); }
+/* Kısayol tuşu: "1".."5" (Grafit .k: ince kenarlı mono rakam) */
+.vp-view-key { font: 500 11px/14px var(--font-mono); color: var(--muted); border: 1px solid var(--kbd-line); border-radius: 4px; padding: 0 4px; }
+.vp-view[aria-pressed="true"] .vp-view-key { color: var(--text-2); }
 
-/* Ayna (M): hap düğme, basılıyken vurgulu. Çıktı görünümünde anlamsızdır: JS `disabled`/`aria-disabled` verir. */
-.vp-mirror { height: calc(var(--control-h-sm) + 4px); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-pill);
-  background: var(--panel); color: var(--muted); font: var(--type-label); display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; white-space: nowrap; }
-.vp-mirror:hover:not(:disabled):not([aria-disabled="true"]) { color: var(--text); border-color: var(--line-2); }
-.vp-mirror[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--strong); }
+/* Ayna (M): araç düğmesi, basılıyken kehribar metin. Çıktı görünümünde anlamsızdır: JS `disabled`/`aria-disabled` verir. */
+.vp-mirror { height: calc(var(--control-h-sm) + 4px); padding: 0 var(--space-2); border: 1px solid transparent; border-radius: var(--radius-ctl);
+  background: transparent; color: var(--text-2); font: var(--type-label); display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; white-space: nowrap; }
+.vp-mirror:hover:not(:disabled):not([aria-disabled="true"]) { color: var(--strong); background: var(--field); }
+.vp-mirror[aria-pressed="true"] { background: var(--row-selected); color: var(--accent); }
 .vp-mirror:disabled, .vp-mirror[aria-disabled="true"] { opacity: .45; cursor: default; }
 
 /* --- Kaynak düğmeleri (F9b-1, T51): Kamera / Sahne, .vp-sources (role=group) içinde; tek tıkla kaynak seçimi. Çıktı görünümünde aria-disabled. */
 .vp-sources { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
-.vp-source { height: calc(var(--control-h-sm) + 4px); min-height: var(--control-h-sm); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-pill);
-  background: var(--panel); color: var(--muted); font: var(--type-label); display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; white-space: nowrap;
-  transition: color .12s, background-color .12s, border-color .12s; }
-.vp-source:hover:not(:disabled):not([aria-disabled="true"]) { color: var(--text); border-color: var(--line-2); }
-.vp-source[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--strong); }
+.vp-source { height: calc(var(--control-h-sm) + 4px); min-height: var(--control-h-sm); padding: 0 var(--space-2); border: 1px solid transparent; border-radius: var(--radius-ctl);
+  background: transparent; color: var(--text-2); font: var(--type-label); display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; white-space: nowrap;
+  transition: color var(--dur), background-color var(--dur); }
+.vp-source:hover:not(:disabled):not([aria-disabled="true"]) { color: var(--strong); background: var(--field); }
+.vp-source[aria-pressed="true"] { background: var(--selected); color: var(--strong); }
 .vp-source:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .vp-source:disabled, .vp-source[aria-disabled="true"] { opacity: .45; cursor: default; }
 
@@ -41,9 +41,10 @@
 /* Gösterge: sol alt, açık katmanların renk anahtarı (çip dizisi) */
 .vp-legend { left: var(--space-2); bottom: var(--space-2); max-width: calc(100% - var(--space-4)); display: flex; flex-wrap: wrap; gap: var(--space-1); }
 
-/* Çip: koyu zeminli hap etiket; sol noktası `--c` (satıra inline `--c: var(--token)`), yoksa muted. */
-.vp-chip { --c: var(--muted); display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 5px 10px; border-radius: var(--radius-pill);
-  background: var(--bg); color: var(--text); font: 500 12px/16px var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Çip: yarı saydam zeminli etiket; sol karesi `--c` (satıra inline `--c: var(--token)`), yoksa muted. Katman göstergesinde renk, kaynağı
+   (el/poz/telefon) ayırt eden anlamdır; yalnız dekor değildir. */
+.vp-chip { --c: var(--muted); display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 5px 10px; border-radius: var(--radius-ctl);
+  background: var(--panel-glass); color: var(--text); font: var(--type-value); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vp-legend .vp-chip::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 3px; background: var(--c); }
 .vp-chip[data-token="muted"] { --c: var(--muted); } .vp-chip[data-token="warn"] { --c: var(--warn); } .vp-chip[data-token="sig-pose"] { --c: var(--sig-pose); }
 .vp-chip[data-token="accent"] { --c: var(--accent); } .vp-chip[data-token="sig-phone"] { --c: var(--sig-phone); } .vp-chip[data-token="sig-hand"] { --c: var(--sig-hand); }
@@ -83,12 +84,12 @@
 .vp-edit-handle[data-handle="ne"], .vp-edit-handle[data-handle="sw"] { cursor: nesw-resize; }
 .vp-edit-handle-hit { fill: transparent; stroke: none; pointer-events: all; }
 .vp-edit-handle-box { rx: 2px; pointer-events: none;
-  fill: var(--raised); stroke: var(--accent); stroke-width: 1.5px; vector-effect: non-scaling-stroke; transition: fill .12s; }
+  fill: var(--field); stroke: var(--accent); stroke-width: 1.5px; vector-effect: non-scaling-stroke; transition: fill var(--dur); }
 .vp-edit-handle:hover .vp-edit-handle-box, .vp-edit-handle:active .vp-edit-handle-box { fill: var(--accent); }
 /* Kilit: tutamaklar görünür kalır ama imleç yasak; sürükleme başlamaz (edit-controller). */
 .vp-edit[data-edit-lock="true"] .vp-edit-handle, .vp-stage[data-edit-lock="true"] .vp-edit-handle { cursor: not-allowed; }
 .vp-edit[data-edit-lock="true"] .vp-edit-handle:hover .vp-edit-handle-box,
-.vp-stage[data-edit-lock="true"] .vp-edit-handle:hover .vp-edit-handle-box { fill: var(--raised); }
+.vp-stage[data-edit-lock="true"] .vp-edit-handle:hover .vp-edit-handle-box { fill: var(--field); }
 
 @media (max-width: 480px) {
   .vp-view { padding: 0 var(--space-2); }
@@ -103,24 +104,22 @@
    çok dar sahnede (kapsayıcı sorgusu) kısayol rakamları ve meta gizlenir; son çare yatay kayar (odaklanan düğme görünür kalır). */
 .vp-stage { container: vp / inline-size; }
 .vp-toolbar { position: absolute; z-index: 3; left: 50%; bottom: var(--vp-toolbar-bottom, 12px); translate: -50% 0; display: flex; flex-wrap: nowrap; align-items: center;
-  gap: var(--space-1); height: 40px; width: max-content; max-width: calc(100% - 16px); padding: 0 6px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
-  background: var(--panel-glass); backdrop-filter: blur(8px); border: 1px solid var(--line-2); border-radius: var(--radius-pill); cursor: default; user-select: none; }
+  gap: var(--space-1); height: var(--toolbar-h); width: max-content; max-width: calc(100% - 16px); padding: 0 6px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  background: var(--panel-glass); backdrop-filter: blur(8px); border: 1px solid var(--kbd-line); border-radius: var(--radius-group); cursor: default; user-select: none; }
 .vp-toolbar > * { flex: none; }
 .vp-toolbar button { cursor: pointer; }
 .vp-toolbar button:focus-visible { outline-offset: -2px; }
-/* Görünüm segmenti: koyu yol içinde hap düğmeler, etkin olan accent dolgu (maket `.seg`) */
-.vp-toolbar .vp-views { flex-wrap: nowrap; margin-right: 0; padding: 2px; gap: 2px; background: var(--bg); border: 0; }
-.vp-toolbar .vp-view { height: var(--control-h-sm); padding: 0 10px; }
-.vp-toolbar .vp-view:hover { color: var(--strong); }
-.vp-toolbar .vp-view[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
-.vp-toolbar .vp-view[aria-pressed="true"] .vp-view-key { color: inherit; }
+/* Görünüm segmenti: koyu yol içinde düğmeler, etkin olan --selected zemin (Grafit) */
+.vp-toolbar .vp-views { flex-wrap: nowrap; margin-right: 0; }
+.vp-toolbar .vp-view { padding: 0 10px; }
 /* Ayna ve kaynak: çerçevesiz araç düğmeleri (maket `.tb-btn`) */
 .vp-toolbar .vp-sources { flex-wrap: nowrap; gap: 2px; }
 .vp-toolbar .vp-mirror, .vp-toolbar .vp-source { height: 28px; padding: 0 10px; border-color: transparent; background: transparent; color: var(--text); }
-.vp-toolbar .vp-mirror:hover:not(:disabled):not([aria-disabled="true"]), .vp-toolbar .vp-source:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--raised); border-color: transparent; color: var(--strong); }
-.vp-toolbar .vp-mirror[aria-pressed="true"], .vp-toolbar .vp-source[aria-pressed="true"] { background: var(--accent-soft); border-color: transparent; color: var(--strong); }
+.vp-toolbar .vp-mirror:hover:not(:disabled):not([aria-disabled="true"]), .vp-toolbar .vp-source:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--field); border-color: transparent; color: var(--strong); }
+.vp-toolbar .vp-mirror[aria-pressed="true"] { background: var(--row-selected); border-color: transparent; color: var(--accent); }
+.vp-toolbar .vp-source[aria-pressed="true"] { background: var(--selected); border-color: transparent; color: var(--strong); }
 .vp-toolbar .vp-meta { flex: 0 1 auto; min-width: 0; padding: 0 var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vp-tb-sep { flex: none; width: 1px; height: 16px; background: var(--line-2); }
+.vp-tb-sep { flex: none; width: 1px; height: 16px; background: var(--kbd-line); }
 @container vp (max-width: 760px) {
   .vp-toolbar .vp-view { padding: 0 8px; }
   .vp-toolbar .vp-view-key { display: none; }
@@ -132,10 +131,21 @@
   .vp-toolbar .vp-meta, .vp-toolbar .vp-sources + .vp-tb-sep { display: none; }
 }
 /* Gösterge araç çubuğunun üstünde durur (alt kenarda çubukla örtüşmesin) */
-.vp-legend { bottom: calc(var(--vp-toolbar-bottom, 12px) + 40px + var(--space-1)); max-width: calc(100% - var(--space-4)); }
+.vp-legend { bottom: calc(var(--vp-toolbar-bottom, 12px) + var(--toolbar-h) + var(--space-1)); max-width: calc(100% - var(--space-4)); }
 .vp-tag { position: absolute; z-index: 2; left: var(--space-2); top: var(--space-2); font: var(--type-meta); color: var(--muted); pointer-events: none; user-select: none; }
 /* Rozet etiketin altına iner (ikisi de sol üst). */
 .vp-stage > .vp-badge { top: calc(var(--space-2) + 22px); }
 @media (prefers-reduced-motion: reduce) {
   .vp-toolbar .vp-view, .vp-toolbar .vp-mirror, .vp-toolbar .vp-source { transition: none; }
 }
+
+/* --- Canlı (sahne modu, `workspace.sceneMode`; F14a T10, ADR-0035): önizleme tüm pencere, yüzen yüzeyler araç çubuğuyla aynı dilde.
+   Kök kuralları app.css'te; bu dosya sonra yüklendiği için aynı özgüllükte buradaki değerler kazanır. Çıktı zemini ve yüz koruma etkilenmez. */
+/* Projektör çipi (sağ üst): yarı saydam panel + blur + ince kenar; durum rengi yalnız sorun olunca (Karart kırmızı, bağlı değil sarı) */
+[data-scene-mode="1"] .chip { background: var(--panel-glass); backdrop-filter: blur(8px); border-color: var(--kbd-line); color: var(--text); }
+[data-scene-mode="1"] .chip:hover { border-color: var(--text-2); color: var(--strong); }
+[data-scene-mode="1"] .chip.is-blackout { border-color: var(--danger); }
+/* Mod ipucu "Tab: çık" (sağ alt, önizleme kutusunda): Grafit klavye ipucu, mono meta; soluklaşması `data-fade` ile (DOM'da kalır) */
+.scene-hint { padding: 3px 8px; border: 1px solid var(--kbd-line); border-radius: var(--radius-ctl); background: var(--panel-glass);
+  backdrop-filter: blur(8px); color: var(--text-2); font: var(--type-meta); }
+@media (prefers-reduced-motion: reduce) { .scene-hint { transition: none; } }

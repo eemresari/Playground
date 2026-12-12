@@ -5,7 +5,7 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test, expect } from './helpers/studio.js';
+import { test, expect, waitReady } from './helpers/studio.js';
 import { dominantFrequency, findPeaks, swing } from './helpers/series.js';
 import { audioToShape, recordFrames, useFixture } from './helpers/signals.js';
 import { expectPureBlack, readOut, round } from './helpers/scene.js';
@@ -42,6 +42,56 @@ test.describe('F7 sinyal çekirdeği', () => {
     expect(Math.abs(peaks.length - S.opacity.peaks), `tepe sayısı ${peaks.length}`).toBeLessThanOrEqual(S.opacity.peaksTol);
     expect(sw, 'tepe-dip').toBeGreaterThanOrEqual(S.opacity.swingMin);
     expect(await s.api.get('inputs.audio.error'), 'ses hatası yok').toBeNull();
+    // F14a ses cihazı menüsü dilimi (yalnız Chromium; sahte cihaz bayrakları)
+    if (!studio.isElectron) {
+      const KEY = 'playground.audio.devices';
+      const page = s.page;
+      const btn = () => page.locator('header.app-bar .app-audio');
+      const stored = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null'), KEY);
+      await expect(btn()).toContainText('Ses:');
+      // mikrofon açık (sahte cihaz): menüden giriş seçimi yeniden başlatır
+      await page.evaluate(() => window.studio.inputs.audio.useMic());
+      await expect.poll(() => s.api.get('inputs.audio.status'), { timeout: 5_000 }).toBe('running');
+      await btn().click();
+      const menu = page.locator('[data-panel="ses-cihazi"]');
+      await expect(menu).toBeVisible();
+      await expect(menu.getByRole('listbox')).toHaveCount(2); // Giriş + Çıkış
+      await s.shot?.('f14a-ses-menusu', 'control').catch(() => {});
+      const opts = menu.locator('[data-section="input"] [role="option"]');
+      const n = await opts.count();
+      expect(n, 'Varsayılan + en az bir sahte cihaz').toBeGreaterThanOrEqual(2);
+      const pick = opts.nth(1);
+      const pickId = await pick.getAttribute('data-id');
+      const pickLabel = (await pick.innerText()).trim();
+      await pick.click();
+      await expect(menu).toBeHidden();
+      await expect.poll(() => s.api.get('inputs.audio.status'), { timeout: 5_000, message: 'seçimden sonra running' }).toBe('running');
+      await expect.poll(async () => (await stored())?.inputId, { timeout: 5_000 }).toBe(pickId);
+      expect((await stored()).version).toBe(1);
+      // Esc kapatır
+      await btn().click();
+      await expect(menu).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(menu).toBeHidden();
+      // yenileme sonrası kalır
+      await page.reload();
+      await waitReady(page);
+      expect((await stored())?.inputId, 'yenilemede kayıt kalır').toBe(pickId);
+      // olmayan kimlik → varsayılan + uyarı, kayıt silinmez
+      const warns = [];
+      page.on('console', (m) => { if (m.type() === 'warning') warns.push(m.text()); });
+      await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ version: 1, inputId: 'yok-olmayan-cihaz', outputId: '' })), KEY);
+      await page.reload();
+      await waitReady(page);
+      await expect.poll(() => warns.filter((w) => w.includes('Kayıtlı ses cihazı bulunamadı, varsayılan kullanılıyor')).length, { timeout: 5_000, message: `uyarı: ${JSON.stringify(warns)}` }).toBe(1);
+      await page.evaluate(() => window.studio.inputs.audio.useMic());
+      await expect.poll(() => s.api.get('inputs.audio.status'), { timeout: 5_000 }).toBe('running');
+      expect(warns.filter((w) => w.includes('Kayıtlı ses cihazı bulunamadı')).length, 'uyarı bir kez').toBe(1);
+      await expect(btn(), 'ses açıkken düşen kimlik → Varsayılan').toHaveText('Ses: Varsayılan');
+      expect((await stored())?.inputId, 'kayıt silinmedi').toBe('yok-olmayan-cihaz');
+      console.log(`[e2e] E45 ses menüsü ses menüsü: seçilen "${pickLabel}" (${n} giriş seçeneği)`);
+
+    }
   });
 
   test('E51 kaydet → aç: bağlantılar derin eşit, bağlama çalışır, ses kendiliğinden başlamaz', async ({ studio }) => {

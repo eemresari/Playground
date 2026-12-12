@@ -1,4 +1,4 @@
-/* Vision paneli A ve Ayarlar diyaloğu (F8b1, T23). Tasarım: docs/design/kaynak/ekranlar/VisionKatman.dc.html (liste A),
+/* Vision paneli A ve Ayarlar diyaloğu (F8b1, T23; Grafit dili F14a T10, ADR-0035: köşe 6/7/8, hap yalnız çip, renk yalnız anlam). Tasarım: docs/design/kaynak/ekranlar/VisionKatman.dc.html (liste A),
    VisionAyar.dc.html (Ayarlar › Görünüm › Vision paneli düzeni). Önek `vz-`. Renk YALNIZ var(--token) (K11).
    Katman rengi: öğeye inline `--c: var(--<token>)` (tercih) ya da `data-token="<token>"` (muted, warn, sig-pose, accent, sig-phone, sig-hand, ok).
    Anlamsal durumlar ARIA ile: göz `aria-pressed`, seçili satır `aria-selected`/`aria-current`, kilitli satır `data-locked`. */
@@ -7,20 +7,20 @@
 .vz-list { list-style: none; margin: 0; padding: var(--space-2); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 
 .vz-row { --c: var(--muted); display: grid; grid-template-columns: 32px 12px minmax(0, 1fr) auto; align-items: center; column-gap: 8px; row-gap: 0;
-  min-height: 48px; padding: 6px 10px 6px 4px; border-radius: 12px; border: 0; background: transparent; color: var(--text); font: var(--type-body);
+  min-height: 48px; padding: 6px 10px 6px 4px; border-radius: var(--radius-ctl); border: 0; background: transparent; color: var(--text); font: var(--type-body);
   text-align: left; min-width: 0; cursor: pointer; }
-.vz-row:hover { background: var(--raised); }
-.vz-row[aria-selected="true"], .vz-row[aria-current="true"], .vz-row[data-selected] { background: var(--accent-soft); }
+.vz-row:hover { background: var(--field); }
+.vz-row[aria-selected="true"], .vz-row[aria-current="true"], .vz-row[data-selected] { background: var(--row-selected); }
 .vz-row:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .vz-row[data-token="muted"] { --c: var(--muted); } .vz-row[data-token="warn"] { --c: var(--warn); } .vz-row[data-token="sig-pose"] { --c: var(--sig-pose); }
 .vz-row[data-token="accent"] { --c: var(--accent); } .vz-row[data-token="sig-phone"] { --c: var(--sig-phone); } .vz-row[data-token="sig-hand"] { --c: var(--sig-hand); }
 .vz-row[data-token="ok"] { --c: var(--ok); }
 
-/* Göz düğmesi: 32px yuvarlak, basılı = katman açık */
-.vz-eye { grid-column: 1; grid-row: 1 / span 2; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border: 0; border-radius: var(--radius-pill);
+/* Göz düğmesi: 32px kontrol köşesi, basılı = katman açık */
+.vz-eye { grid-column: 1; grid-row: 1 / span 2; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border: 0; border-radius: var(--radius-ctl);
   background: transparent; color: var(--strong); cursor: pointer; }
 .vz-eye svg { width: 18px; height: 18px; }
-.vz-eye:hover { background: var(--raised); }
+.vz-eye:hover { background: var(--field); }
 .vz-row[aria-selected="true"] .vz-eye:hover { background: var(--bg); }
 .vz-eye[aria-pressed="false"] { color: var(--muted); }
 .vz-eye:focus-visible { outline: var(--focus-ring); outline-offset: 0; }
@@ -28,14 +28,14 @@
 /* Renk karesi: katmanın overlay rengi */
 .vz-swatch { grid-column: 2; grid-row: 1 / span 2; width: 12px; height: 12px; border-radius: 4px; background: var(--c, var(--muted)); flex: none; }
 
-.vz-name { grid-column: 3; grid-row: 1; align-self: end; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 14px/20px var(--font-ui); color: var(--strong); }
-.vz-sub { grid-column: 3; grid-row: 2; align-self: start; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12px/16px var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.vz-name { grid-column: 3; grid-row: 1; align-self: end; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-label); color: var(--strong); }
+.vz-sub { grid-column: 3; grid-row: 2; align-self: start; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-meta); color: var(--muted); font-variant-numeric: tabular-nums; }
 .vz-name:not(:has(~ .vz-sub)):not(:has(.vz-sub)) { grid-row: 1 / span 2; align-self: center; }
 .vz-name:has(.vz-sub) { grid-row: 1 / span 2; align-self: center; display: flex; flex-direction: column; white-space: normal; }
 .vz-name .vz-sub { grid-column: auto; grid-row: auto; }
 
 /* Opaklık değeri (sağda): "%55" */
-.vz-op { grid-column: 4; grid-row: 1 / span 2; justify-self: end; font: 500 12px/16px var(--font-mono); color: var(--strong); font-variant-numeric: tabular-nums; }
+.vz-op { grid-column: 4; grid-row: 1 / span 2; justify-self: end; font: var(--type-value); color: var(--text-2); font-variant-numeric: tabular-nums; }
 
 /* Kapalı katman: ad, alt metin ve renk karesi soluk (göz `aria-pressed="false"`) */
 .vz-row:has(.vz-eye[aria-pressed="false"]) .vz-name { color: var(--muted); }
@@ -49,18 +49,18 @@
 .vz-row[data-locked]::before { content: ""; grid-column: 1; grid-row: 1 / span 2; }
 .vz-row[data-locked] > .vz-swatch { grid-column: 2; }
 
-/* --- Önizleme kapsamı (Hepsi / Seçili / Çıktı üstünde): hap segment ---------------------------------------------- */
-.vz-scope { display: flex; flex-wrap: wrap; padding: 4px; gap: 2px; margin: 0 var(--space-2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-pill); }
-.vz-scope button { flex: 1 1 auto; height: calc(var(--control-h-sm) + 4px); padding: 0 10px; border: 0; border-radius: var(--radius-pill); background: transparent;
-  color: var(--muted); font: var(--type-label); cursor: pointer; white-space: nowrap; }
-.vz-scope button:hover { color: var(--text); }
-.vz-scope button[aria-pressed="true"], .vz-scope button[aria-checked="true"] { background: var(--raised); color: var(--strong); box-shadow: inset 0 0 0 1px var(--line-2); }
+/* --- Önizleme kapsamı (Hepsi / Seçili / Çıktı üstünde): Grafit segment (koyu yol, seçili --selected) ----------------- */
+.vz-scope { display: flex; flex-wrap: wrap; padding: 2px; gap: 2px; margin: 0 var(--space-2); background: var(--segment); border: 0; border-radius: var(--radius-segment); }
+.vz-scope button { flex: 1 1 auto; height: var(--control-h-sm); padding: 0 10px; border: 0; border-radius: 5px; background: transparent;
+  color: var(--text-2); font: var(--type-label); cursor: pointer; white-space: nowrap; }
+.vz-scope button:hover { color: var(--strong); }
+.vz-scope button[aria-pressed="true"], .vz-scope button[aria-checked="true"] { background: var(--selected); color: var(--strong); }
 .vz-scope button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 
 /* --- Ayarlar diyaloğu: Görünüm › Vision paneli düzeni ------------------------------------------------------------- */
 .vz-dialog { --drawer-w: 380px; box-sizing: border-box; width: min(var(--drawer-w), 100vw); overflow: auto; margin: 0; padding: 0;
   display: flex; flex-direction: column; background: var(--panel); color: var(--text); font: var(--type-body);
-  border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-pop); scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+  border: 1px solid var(--kbd-line); border-radius: var(--radius-group); box-shadow: var(--shadow-pop); scrollbar-width: thin; scrollbar-color: var(--kbd-line) transparent; }
 /* Çekmece: boşluk iç öğelerin padding'inden gelir (kökte padding olursa dış tıklama hedefi bozulur) */
 .vz-dialog[data-drawer] > * { flex: none; padding-inline: var(--space-4); }
 .vz-dialog[data-drawer] > header { padding-block: var(--space-3) var(--space-2); border-bottom: 1px solid var(--line); margin-bottom: var(--space-3); }
@@ -75,31 +75,31 @@ div.vz-dialog { position: fixed; z-index: 50; inset: 50% auto auto 50%; transfor
 .vz-dialog > header { display: flex; align-items: center; gap: var(--space-2); }
 .vz-dialog > header .vz-crumb { margin-right: auto; min-width: 0; }
 .vz-dialog > header [data-action="close"] { width: var(--control-h); padding: 0; flex: none; margin-left: auto; font-size: 20px; line-height: 1; }
-.vz-dialog > header :where(small, .vz-crumb) { font: 600 13px/18px var(--font-ui); color: var(--muted); }
+.vz-dialog > header :where(small, .vz-crumb) { font: var(--type-heading); color: var(--muted); }
 .vz-dialog fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .vz-dialog legend { margin-bottom: 4px; }
-.vz-dialog p, .vz-dialog small { margin: 0; font-size: 12px; line-height: 16px; color: var(--muted); }
+.vz-dialog p, .vz-dialog small { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-2); }
 .vz-dialog footer { display: flex; justify-content: flex-end; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
 
 /* Düzen kartları: 4 kart yan yana, dar genişlikte 2 sütun */
 .vz-layouts, .vz-dialog fieldset:has(.vz-layout-card) { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-2); }
 .vz-dialog fieldset:has(.vz-layout-card) > legend { grid-column: 1 / -1; }
-.vz-layout-card { position: relative; box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: var(--space-2); border-radius: 14px;
-  border: 1px solid var(--line); background: var(--bg); color: var(--text); font: var(--type-body); text-align: left; cursor: pointer; }
+.vz-layout-card { position: relative; box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: var(--space-2); border-radius: var(--radius-group);
+  border: 1px solid var(--line); background: var(--field); color: var(--text); font: var(--type-body); text-align: left; cursor: pointer; }
 .vz-layout-card svg { display: block; width: 100%; height: auto; }
 .vz-layout-card input[type="radio"] { accent-color: var(--accent); width: 18px; height: 18px; margin: 0; flex: none; }
-.vz-layout-card :where(strong, b) { font: 600 14px/20px var(--font-ui); color: var(--strong); }
-.vz-layout-card :where(small, p) { font-size: 12px; line-height: 16px; color: var(--muted); margin: 0; }
-.vz-layout-card:hover:not(:has(:disabled)):not([aria-disabled="true"]) { border-color: var(--line-2); }
-.vz-layout-card:has(input:checked), .vz-layout-card[aria-checked="true"], .vz-layout-card[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.vz-layout-card :where(strong, b) { font: var(--type-heading); color: var(--strong); }
+.vz-layout-card :where(small, p) { font-size: 12px; line-height: 16px; color: var(--text-2); margin: 0; }
+.vz-layout-card:hover:not(:has(:disabled)):not([aria-disabled="true"]) { border-color: var(--kbd-line); }
+.vz-layout-card:has(input:checked), .vz-layout-card[aria-checked="true"], .vz-layout-card[aria-pressed="true"] { border-color: var(--accent); background: var(--row-selected); }
 .vz-layout-card:has(input:focus-visible), .vz-layout-card:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .vz-layout-card:has(input:disabled), .vz-layout-card:disabled, .vz-layout-card[aria-disabled="true"] { opacity: .5; cursor: default; }
 /* Kart başlığı: radyo + etiket tek satır (kırılmaz, taşarsa üç nokta); "sonra" rozeti alt satırda etiketin altına */
 .vz-layout-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px; row-gap: 4px; min-width: 0; }
 .vz-layout-head > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vz-layout-head > .vz-soon { grid-column: 2; justify-self: start; margin-left: 0; }
-/* "sonra" rozeti (B, C, D kartları) */
-.vz-soon { margin-left: auto; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--panel); border: 1px solid var(--line-2); color: var(--muted); font: 500 11px/16px var(--font-mono); }
+/* "sonra" rozeti (B, C, D kartları): Grafit .k (ince kenarlı mono etiket) */
+.vz-soon { margin-left: auto; padding: 0 4px; border-radius: 4px; border: 1px solid var(--kbd-line); color: var(--muted); font: 500 11px/16px var(--font-mono); }
 
 @media (max-width: 480px) {
   .vz-dialog[data-drawer] > * { padding-inline: var(--space-3); }

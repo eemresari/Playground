@@ -1,9 +1,13 @@
-/* UI fontları, yerelden (çevrimdışı; ADR-0006, T0b). Google Fonts bağlantısı YOK.
-   Paketlerin index/400/500 girişleri tüm alt kümeleri (latin, latin-ext, ...) unicode-range ile tanımlar: Türkçe harfler
-   (ğ ş ı İ) latin-ext dosyasından gelir. Alt küme dosyalarını (latin-400.css vb.) tek tek içe aktarma: unicode-range
-   olmadan Türkçe harfleri bozar.
-   Manrope: değişken font, 200-800 ağırlık, aile adı 'Manrope Variable' (tokens.css --font-ui).
-   DM Mono: 400 ve 500 statik. */
-@import '@fontsource-variable/manrope/index.css';
+/* UI fontları, yerelden (çevrimdışı; ADR-0006, ADR-0035). Google Fonts bağlantısı YOK.
+   Paketlerin index/400/500 girişleri tüm alt kümeleri (latin, latin-ext) unicode-range ile tanımlar: Türkçe harfler
+   (ğ ş İ) latin-ext dosyasından, ı latin dosyasından gelir. Alt küme dosyalarını (latin-400.css vb.) tek tek içe aktarma:
+   unicode-range olmadan Türkçe harfleri bozar.
+   Atkinson Hyperlegible Next: değişken font, 200-800 ağırlık, aile adı 'Atkinson Hyperlegible Next Variable' (tokens.css --font-ui).
+   Atkinson Hyperlegible Mono: 400 ve 500 statik (--font-mono). Lisans OFL-1.1 (THIRD_PARTY.md, public/fonts/OFL.txt). */
+@import '@fontsource-variable/atkinson-hyperlegible-next/index.css';
+@import '@fontsource/atkinson-hyperlegible-mono/400.css';
+@import '@fontsource/atkinson-hyperlegible-mono/500.css';
+
+/* asciiFx glif atlası (operators/asciiFx/config.js atlas.fontFamily = 'DM Mono', ağırlık 400); arayüz fontu değil.
+   Yalnız 400: atlas bu ağırlığı çizer; tarayıcı dosyayı atlas ilk yüklendiğinde (document.fonts.load) indirir. */
 @import '@fontsource/dm-mono/400.css';
-@import '@fontsource/dm-mono/500.css';

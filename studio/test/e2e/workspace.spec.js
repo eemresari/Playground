@@ -48,6 +48,56 @@ test('W1 çalışma alanı: rail, bölümler, şerit, sahne modu, projektör çi
   await expect(railBtn('Kütüphane')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('#sol-panel-kutuphane')).toBeHidden();
 
+  // ===== F14a: üst çubuk (yükseklik, mod düğmeleri, font, büyük harf yok, .st-led yok) =====
+  {
+    const D = e2e.ui.design;
+    const bar = page.locator('header.app-bar');
+    const bb = await box(bar);
+    expect(Math.abs(bb.height - D.topbarH), `üst çubuk yüksekliği ${bb.height}`).toBeLessThanOrEqual(D.topbarTol);
+    for (const n of ['Kurulum', 'Sahne', 'Canlı']) await expect(bar.getByRole('button', { name: n, exact: true }), `mod ${n}`).toBeVisible();
+    await expect(bar.locator('.app-blackout'), 'Karart görünür').toBeVisible();
+    await expect(bar.locator('.app-settings'), 'Ayarlar görünür').toBeVisible();
+    await expect(bar.getByRole('button', { name: 'Sahne', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    // Canlı → sahne modu (üst çubukta mod grubu sahne modunda gizlenir, app.js syncSceneMode); geri dönüş Tab ile
+    await bar.getByRole('button', { name: 'Canlı', exact: true }).click();
+    await expect(page.locator('[data-scene-mode="1"]')).toHaveCount(1);
+    await expect.poll(async () => (await preview()).width).toBeGreaterThanOrEqual(W.sceneModeMin);
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await page.keyboard.press('Tab');
+    await expect(page.locator('[data-scene-mode="1"]')).toHaveCount(0);
+    await expect(bar.getByRole('button', { name: 'Sahne', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(bar.getByRole('button', { name: 'Canlı', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    expect(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Tab çıkışı: odak Sahne mod düğmesinde').toBe('Sahne');
+    expect(await page.evaluate(() => document.activeElement?.dataset?.mode), 'odak .app-mode[data-mode=scene]').toBe('scene');
+    // ses menüsü açıkken Canlı'ya girilirse menü kapanır
+    await bar.locator('.app-audio').click();
+    await expect(page.locator('[data-panel="ses-cihazi"]')).toBeVisible();
+    await bar.getByRole('button', { name: 'Canlı', exact: true }).click();
+    await expect(page.locator('[data-scene-mode="1"]')).toHaveCount(1);
+    await expect(page.locator('[data-panel="ses-cihazi"]'), 'Canlı girişinde ses menüsü kapanır').toBeHidden();
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await page.keyboard.press('Tab');
+    await expect(page.locator('[data-scene-mode="1"]')).toHaveCount(0);
+    // Kurulum → sihirbaz diyaloğu açılır, Esc kapatır
+    await bar.getByRole('button', { name: 'Kurulum', exact: true }).click();
+    await expect(page.getByRole('dialog').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // font: Türkçe glifler yüklü
+    expect(await page.evaluate(([f, g]) => document.fonts.check(f, g), [D.uiFontTr, D.trGlyphs]), 'Atkinson Türkçe glif').toBe(true);
+    expect(Object.values(await ui.fontsOk()).every(Boolean), 'fontChecks').toBe(true);
+    // büyük harf dönüşümü yok (birkaç etiket), .st-led yok
+    const tt = await page.evaluate(() => ['.app-bar button', '.app-brand', 'nav.rail button', '.app-modes button', '.app-blackout']
+      .flatMap((q) => [...document.querySelectorAll(q)].slice(0, 5).map((e) => getComputedStyle(e).textTransform)));
+    expect(tt.length, 'etiket örneklendi').toBeGreaterThan(5);
+    expect(tt.filter((v) => v === 'uppercase'), 'uppercase yok').toEqual([]);
+    // .st-led DOM'da yok (projektör popover'ı kapalıyken ve açıkken)
+    expect(await page.locator('.st-led').count(), '.st-led yok').toBe(0);
+    await bar.locator('.chip-wrap button, .chip-wrap .chip').first().click().catch(() => {});
+    expect(await page.locator('.st-led').count(), '.st-led yok (projektör popover açık)').toBe(0);
+    await page.keyboard.press('Escape');
+  }
+
   // K8: grup arası boşluk (sol grup ile önizleme grubu yatay)
   const left = await ui.groupBox('sahne');
   // önizleme paneli `renderer: always` (içerik dock grubunun dışında): sol grubun sağındaki en yakın `.dv-groupview` alınır

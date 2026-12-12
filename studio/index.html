@@ -7,9 +7,10 @@
   <title>Playground</title>
   <link rel="icon" href="data:," />
   <style>
-    /* Stil src/ui/styles/ (main.js içe aktarır). Burada yalnız CSS yüklenmeden önceki ilk kare: koyu zemin, #app tam
+    /* Stil src/ui/styles/ (main.js içe aktarır). Burada yalnız CSS yüklenmeden önceki ilk kare: koyu zemin (color-scheme; renk sabiti yalnız tokens.css), #app tam
        pencere (ADR-0011, Sahne görünümü A). Çıktı zemini (önizleme canvas'ı) renderer'da saf siyahtır (ADR-0006). */
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d10; }
+    html { color-scheme: dark; }
+    html, body { margin: 0; height: 100%; overflow: hidden; }
     #app { position: fixed; inset: 0; }
   </style>
 </head>
