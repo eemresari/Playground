@@ -544,3 +544,6 @@ Efekt kütüphanesi (F13, ADR-0033) için kaynak olarak tutulan repolar. Kendi T
 | BadTVShader (Felix Turner) + ISF Bad TV | https://github.com/Vidvox/ISF-Files | MIT | `kotuTvFx` ilhamı; kendi kod | **referans (F13b)** |
 | three.js TSL display (F13b) | r181: ChromaticAberrationNode, hashBlur, boxBlur, GaussianBlurNode | MIT | İncelendi, kullanılmadı (sigma derleme zamanı, CPU boyut okuma, kenar yinelemesi); `kromatikFx`, `bulaniklikFx`, `yonBulaniklikFx` kendi tek geçişli TSL | **referans (F13b)** |
 | CRT/VHS/lens/ayna/kaleydoskop/dalga | yayımlanmış ilkeler (Brown-Conrady, tarama çizgisi + gölge maskesi) | — | Kendi TSL; Shadertoy türevleri yalnız ilham (CC BY-NC-SA) | **F13b** |
+| WebGL-Fluid-Simulation (Pavel Dobryakov) | https://github.com/PavelDoGreat/WebGL-Fluid-Simulation | MIT (c) 2017 | `sivi`: stable fluids adım sırası ve varsayılanlar (SIM 128, Jacobi 20, CURL 30); WebGL → TSL compute portu, son commit 2024-11-12 | **referans (F13d)** |
+| three.js webgpu compute örnekleri | r181 `webgpu_compute_{birds,particles,texture_pingpong}.html` | MIT | `suru` boids bölge eşikleri, `parcacikAlani` instancedArray kalıbı; kopya yok | **referans (F13d)** |
+| Gray-Scott reaksiyon-difüzyon | Karl Sims, karlsims.com/rd.html; Pearson 1993 | yayımlanmış formül | `reaksiyonDifuzyon`: D_A 1, D_B 0,5, 3×3 Laplace; f/k ön ayarları | **referans (F13d)** |

@@ -25,9 +25,39 @@ Eski koddan bir efekt ya da varlık taşındığında (F8) ilgili satır buraya 
 | LUT örnekleme yöntemi (`lutFx`) | three.js `examples/jsm/tsl/display/Lut3DNode.js` | MIT | Yöntem (yarım-texel ölçek/kaydırma) izlendi, kod kopyalanmadı; tablolar prosedürel (F13a) |
 | Dijital/analog glitch yöntemi (`glitchFx`) | [keijiro/KinoGlitch](https://github.com/keijiro/KinoGlitch) (Copyright (C) 2015 Keijiro Takahashi) | MIT | Blok kayması, analog titreme, renk ayrımı fikri; kod kopyalanmadı, TSL'de yeniden yazıldı (F13b, ADR-0033) |
 | Bad TV görünümü (`kotuTvFx`) | Felix Turner BadTVShader; [Vidvox/ISF-Files](https://github.com/Vidvox/ISF-Files) "Bad TV.fs" | MIT | Yalnız ilham; kendi gürültüsüyle yazıldı, Ashima webgl-noise kullanılmadı (F13b) |
+| Akışkan simülasyonu (`sivi`) | [PavelDoGreat/WebGL-Fluid-Simulation](https://github.com/PavelDoGreat/WebGL-Fluid-Simulation) | MIT, Copyright (c) 2017 Pavel Dobryakov | Algoritma portu (advect, girdap, diverjans, basınç Jacobi, gradyan çıkarma, splat) TSL compute'a yeniden yazıldı; MIT bildirimi `src/operators/sivi/solver.js` başında, tam metin aşağıda "Lisans metinleri" (F13d) |
+| Boids / compute kalıbı (`suru`, `parcacikAlani`) | three.js r181 `examples/webgpu_compute_birds.html`, `webgpu_compute_particles.html` | MIT | Tarif; kod kopyalanmadı, kendi TSL (F13d) |
 | Eski efektler (gommage, silhouetteGlow, neonGlitch, hologram, cyberScan) | `legacy/app/src/effects/` (bu proje) | proje kodu | `src/operators/<id>/effect.js` kopya + uyarlama; legacy satırlarındaki üçüncü taraf notları geçerli |
 | Electron 45.5.0 ve Chromium | [electron/electron](https://github.com/electron/electron) | MIT (Electron); Chromium bileşen lisansları | Paketli uygulamada `LICENSE.electron.txt`, `LICENSES.chromium.html` (electron-builder ekler) |
 
 Geliştirme bağımlılıkları (dağıtıma girmez): vite, vitest, @playwright/test, pngjs, electron-builder, msdf-bmfont-xml 2.8.0 (atlas üretimi) (MIT / Apache-2.0).
 
 Test fikstürü üretim araçları (yalnız `node scripts/make-asset-fixtures.mjs --regen`; dağıtıma ve `package.json`'a girmez): ffmpeg (yerel kurulum; LGPL/GPL, yalnız çalıştırılır), `@gltf-transform/cli` 4.5.1 (MIT; `npx`, draco3dgltf Apache-2.0 ve meshoptimizer MIT kodlayıcılarıyla). Üretilen fikstürler ve komutları: `test/fixtures/assets/KAYNAK.md`.
+
+## Lisans metinleri
+
+### WebGL-Fluid-Simulation (`src/operators/sivi/solver.js`, algoritma portu)
+
+```
+MIT License
+
+Copyright (c) 2017 Pavel Dobryakov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

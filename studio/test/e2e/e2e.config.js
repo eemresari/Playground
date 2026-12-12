@@ -240,6 +240,26 @@ export const e2e = {
     missingChar: '\u{1F600}', // atlasta olmayan karakter → tek warn, hata yok
   },
 
+  // F13d simülasyon nesneleri (sivi, reaksiyonDifuzyon, suru, parcacikAlani) e2e'si; ses-bulutu.spec.js içinde adım olarak koşar (ADR-0031)
+  sim: {
+    ids: ['sivi', 'reaksiyonDifuzyon', 'suru', 'parcacikAlani'],
+    timeoutMs: 300_000, // 4 nesne × (ısınma + iniş 8-12 s + fps) birleşik test
+    warmFrames: 120,
+    smallWarmFrames: 420, // küçük boyuta geçince eski konumdaki parçacıkların ömrü (parcacikAlani omur 6 s = 360 kare) dolsun
+ // ekledikten sonra ısınma (GPU compute kurulumu, otonom enjeksiyon)
+    litMin: 200, // otonom/varsayılan: yanan piksel (litLevel üstü) tabanı
+    samples: 8, sampleGap: 7, // kare-kare değişim ve flaş örneği
+    changeMin: 20, // örnekler arası en büyük yanan piksel sayısı farkı (değişiyor)
+    maxFlashDelta: 12, // /255: ardışık örnekler arası ortalama parlaklık (luma) farkı üst sınırı (flaş yok)
+    decayFrames: { sivi: 480, reaksiyonDifuzyon: 720 }, // ADR: sivi ≤ 8 s, RD ≤ 12 s (60 fps rAF); +%25 pay aşağıda decayStep ile
+    decayStep: 60,
+    // dikdörtgen dışı siyah sınaması: küçük boyut, kutunun yarı yüksekliği (dünya) ve varsayılan boyut (geri yüklemek için)
+    small: { sivi: { boyut: 0.8, half: 0.4, def: 1.6 }, reaksiyonDifuzyon: { boyut: 0.3, half: 0.3, def: 1 }, suru: { boyut: 0.3, half: 0.3, def: 1 }, parcacikAlani: { boyut: 0.3, half: 0.15, def: 2 } },
+    rectMarginPx: 10,
+    faceTol: 2, // /255: yüz elipsi çekirdeği, nesne varken yokken farkı üst sınırı
+    faceIds: ['suru', 'parcacikAlani', 'sivi', 'reaksiyonDifuzyon'],
+    fpsFrames: 180, fpsMin: 55, fpsAllMin: 40,
+  },
   // F9b-2 Ses görselleştirici e2e'si (docs/phases/F9b2-plan.md K106-K117, E129-E136). Sayılar buradadır, testte sabit yok.
   audioViz: {
     name: 'Ses görselleştirici', // Kütüphane/Outliner görünen adı
