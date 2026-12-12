@@ -11,8 +11,11 @@
 // `deps.visionModel` (ui/vision-model.js); GPU çizimi core/render/preview.js (main.js `render.preview.setSources`).
 // Görünümler yalnız önizleme canvas'ını etkiler; projektör ve yüz koruma aynı (ADR-0006).
 //
-// F12b T4 (K6): eski `.vp-head` kalktı; görünüm/ayna/kaynak/meta `.vp-stage` içinde alta yüzen `.vp-toolbar` (role=toolbar; alt boşluk
-// `config.ui.viewport.toolbarBottomPx`), panel adı sol üstte `.vp-tag`. Çubuk olayları stage'e yayılmaz (seçim/gizmo etkilenmez).
+// F12b T4 (K6): eski `.vp-head` kalktı; panel adı sol üstte `.vp-tag`.
+// F14b B4a (ADR-0035): görünüm/ayna/kaynak/meta çubuğu (`.vp-toolbar`, role=toolbar, "Önizleme araçları") artık yüzen değil: panelin ÜSTÜNDE sabit
+// `config.ui.viewport.toolbarHeightPx` (40) yüksekliğinde, `.vp-stage` onun altındaki alanı doldurur (canvas'a binmez). Sağda "Düzen ▾" menüsü
+// (ui/layout-menu.js): yalnız olay yayar → `onLayoutAction({type:'preset',id} | {type:'side',side} | {type:'toggleColumn'})`; seçili durum
+// dışarıdan `setLayoutState({preset, side, columnHidden})` ile verilir. Bağlama (app.js/dock) B4b'dedir.
 //
 // F9b-1: başlıkta Kamera/Sahne kaynak düğmeleri (`.vp-sources`; `aria-pressed` = katman görünürlüğü, Çıktı görünümünde
 // `aria-disabled`, tıklama etkisiz) ve `.vp-stage` bırakma hedefi (dosya + Kütüphane operatörü; `deps.dropRouter`, yoksa
@@ -30,6 +33,7 @@ import { attachDropTarget } from '../dnd.js';
 import { createEditLayer } from '../edit/edit-layer.js';
 import { screenToWorld } from '../edit/edit-geometry.js';
 import { createEditController, selectionCorners } from '../edit/edit-controller.js';
+import { createLayoutMenu } from '../layout-menu.js';
 
 /** Görünüm kimliği → { etiket, HUD açıklaması }. */
 export const VIEW_TEXT = Object.freeze({
@@ -86,9 +90,11 @@ export function viewportMeta(size, rate) {
  * @param {object | null} [deps.store] F9b-3: graph store'u (Düzenle için; `store`, `selection`, `bridge` üçü de gerekir)
  * @param {{ get(): string|null, set(id: string|null): boolean, subscribe(fn: Function): () => void } | null} [deps.selection]
  * @param {{ get(id: string): object | null } | null} [deps.bridge] render köprüsü (main.js verir; örnek `bounds()` için)
- * @returns {{ element: HTMLElement, dispose(): void }}
+ * @param {((action: { type: 'preset', id: string } | { type: 'side', side: 'left'|'right' } | { type: 'toggleColumn' }) => void) | null} [deps.onLayoutAction]
+ *   B4a: "Düzen ▾" menüsü eylemleri (yalnız olay; uygulama B4b)
+ * @returns {{ element: HTMLElement, setLayoutState(s: { preset?: string|null, side?: 'left'|'right', columnHidden?: boolean }): void, dispose(): void }}
  */
-export function createViewportPanel({ canvas, render = null, projector = null, config, ui, visionModel = null, overlay = null, visionStats = null, dropRouter = null, store = null, selection = null, bridge = null }) {
+export function createViewportPanel({ canvas, render = null, projector = null, config, ui, visionModel = null, overlay = null, visionStats = null, dropRouter = null, store = null, selection = null, bridge = null, onLayoutAction = null }) {
   const statsMs = config.ui.viewport.statsMs;
   const virtual = { w: config.output.virtualWidth, h: config.output.virtualHeight };
   const getProjector = typeof projector === 'function' ? projector : () => projector;
@@ -144,24 +150,23 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
     }
   }
   const sep = () => el('span', { className: 'vp-tb-sep', 'aria-hidden': 'true' });
-  const toolbar = el('div', { className: 'vp-toolbar', role: 'toolbar', 'aria-label': 'Önizleme araçları' }, ...(views ? [views, sep(), mirrorBtn, sources, sep()] : []), meta);
-  toolbar.style.setProperty('--vp-toolbar-bottom', `${config.ui.viewport.toolbarBottomPx}px`);
-  // Çubuk üzerindeki işaretçi/tıklama canvas'a, seçime ve gizmo'ya (stage dinleyicileri: edit-controller, bırakma) geçmez.
-  for (const type of ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'click', 'dblclick', 'contextmenu']) {
-    toolbar.addEventListener(type, (e) => e.stopPropagation());
-  }
+  const layoutMenu = createLayoutMenu({ onAction: (action) => onLayoutAction?.(action) });
+  const spacer = el('span', { className: 'vp-tb-spacer', 'aria-hidden': 'true' });
+  // Çubuk sahnenin dışında (üstünde) durur: stage dinleyicileri (seçim/gizmo/bırakma) çubuk olaylarını görmez.
+  const toolbar = el('div', { className: 'vp-toolbar', role: 'toolbar', 'aria-label': 'Önizleme araçları' }, ...(views ? [views, sep(), mirrorBtn, sources, sep()] : []), meta, spacer, layoutMenu.element);
+  toolbar.style.setProperty('--vp-toolbar-h', `${config.ui.viewport.toolbarHeightPx}px`);
   const badge = el('span', { className: 'vp-badge', textContent: 'Yüz koruma açık', title: 'Yüz koruma her zaman açıktır' });
   // Düzen için en az satır içi stil: canvas sahneyi doldurur, sahne paneli doldurur (renderer CSS kutusunu okur).
   const legend = el('span', { className: 'vp-legend' });
   const chip = el('span', { className: 'vp-chip', textContent: CHIP_TEXT, hidden: true });
   const hud = el('div', { className: 'vp-hud', hidden: true }, legend, chip);
-  const stage = el('div', { className: 'vp-stage', style: 'position:relative;flex:1 1 auto;min-height:0;overflow:hidden' }, canvas, ...(overlay ? [overlay.element] : []), hud, title, badge, toolbar);
+  const stage = el('div', { className: 'vp-stage', style: 'position:relative;flex:1 1 auto;min-height:0;overflow:hidden' }, canvas, ...(overlay ? [overlay.element] : []), hud, title, badge);
   canvas.style.position = 'absolute';
   canvas.style.inset = '0';
   canvas.style.width = '100%';
   canvas.style.height = '100%';
   canvas.style.display = 'block';
-  const element = el('section', { className: 'vp', 'aria-label': 'Önizleme', style: 'display:flex;flex-direction:column;height:100%;min-height:0' }, stage);
+  const element = el('section', { className: 'vp', 'aria-label': 'Önizleme', style: 'display:flex;flex-direction:column;height:100%;min-height:0' }, toolbar, stage);
 
   // --- Düzenle katmanı (F9b-3a) ----------------------------------------------------------------------------------------
   const E = config.ui.edit;
@@ -317,7 +322,16 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
 
   return {
     element,
+    /** Düzen menüsünün seçili durumu (B4b dock durumundan çağırır). Menü açıksa yeniden çizilir. */
+    setLayoutState(s) {
+      layoutMenu.setState(s);
+    },
+    /** Odağı Düzen düğmesine verir (taraf değişiminde önizleme yeniden kurulunca odak düşmesin). */
+    focusLayoutButton() {
+      layoutMenu.button.focus();
+    },
     dispose() {
+      layoutMenu.dispose();
       stop();
       unbindKeys();
       unsubscribe();

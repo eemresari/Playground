@@ -72,6 +72,8 @@ button.app-dev:hover { background: var(--field); color: var(--strong); }
 /* Dock alanı: dockview kökü (theme sınıfı) tüm alanı kaplar; kenar boşluğu 12 px */
 .st-dock, .app-dock { position: relative; flex: 1 1 auto; min-height: 0; min-width: 0; }
 .st-dock > .dockview-theme-playground, .app-dock > .dockview-theme-playground { position: absolute; inset: 0; padding: var(--gap); }
+/* Yan sütun gizliyken (⌘\ ya da Odak) yatay dolgu 0: önizleme pencere genişliğini doldurur (F14b2 karar 1); dikey dolgu kalır. Canlı modu kendi kuralıyla (tüm dolgu 0) zaten tam. */
+.app-dock[data-column-hidden="1"] > .dockview-theme-playground { padding-left: 0; padding-right: 0; }
 
 /* Viewport paneli: başlık + saf siyah sahne (ADR-0006) */
 .st-view { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--preview-surround); }

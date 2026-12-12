@@ -89,3 +89,29 @@ export function serializePanelState(state) {
   const { side, width, hidden, strip } = state;
   return { side, width, hidden, strip };
 }
+
+/** Hazır düzen menü etiketleri (kimlik → görünen ad; sayılar config'te, yalnız metin burada). */
+export const PRESET_LABELS = Object.freeze({ dengeli: 'Dengeli', genis: 'Geniş', ayar: 'Ayar', odak: 'Odak' });
+
+/**
+ * Önizleme araç çubuğunun "Düzen" menüsü öğeleri (saf; DOM `ui/layout-menu.js`). Eylemler `onLayoutAction` olaylarıdır:
+ * `{type:'preset', id}` · `{type:'side', side}` · `{type:'toggleColumn'}`. Etkin taraftaki "al" maddesi disabled; gizliyken
+ * "Paneli gizle" metni "Paneli göster" olur.
+ * @param {{ preset?: string|null, side?: 'left'|'right', columnHidden?: boolean }} [state]
+ */
+export function layoutMenuItems({ preset = null, side = 'right', columnHidden = false } = {}) {
+  const items = PRESET_IDS.map((id) => ({
+    kind: 'preset',
+    id,
+    label: PRESET_LABELS[id] ?? id,
+    checked: id === preset,
+    disabled: false,
+    action: { type: 'preset', id },
+  }));
+  items.push({ kind: 'separator' });
+  for (const [s, label] of [['left', 'Paneli sola al'], ['right', 'Paneli sağa al']]) {
+    items.push({ kind: 'side', side: s, label, checked: false, disabled: s === side, action: { type: 'side', side: s } });
+  }
+  items.push({ kind: 'toggle', label: columnHidden ? 'Paneli göster' : 'Paneli gizle', hint: '⌘\\', checked: false, disabled: false, action: { type: 'toggleColumn' } });
+  return items;
+}

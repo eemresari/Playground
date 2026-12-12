@@ -20,7 +20,7 @@ function measure(img) {
 }
 
 test.describe('E39 yüz koruma', () => {
-  test('E39 elips çekirdeği ≤ 0,20 × dışarısı; dışarısı ≥ 230; yüz yoksa kısma yok', async ({ studio }) => {
+  test('E39 elips çekirdeği ≤ 0,20 × dışarısı; dışarısı ≥ 230; yüz yoksa kısma yok; kıskaç: kısma ≥ dimMin, kapatma anahtarı yok', async ({ studio }) => {
     const s = await studio.open({ projector: true });
     await s.api.addNode(e2e.scenes.fullWhite.operator, e2e.scenes.fullWhite.params);
 
@@ -59,15 +59,12 @@ test.describe('E39 yüz koruma', () => {
     expect(await s.api.faceDim(), 'yüz kalkınca kısma').toBe(0);
     const back = await pollOut(s, (i) => measure(i).core.luma >= F.outsideLumaMin);
     expect(back.ok, 'yüz kalkınca ışık geri gelmeli').toBe(true);
-  });
 
-  test('E39 kıskaç: uygulanan kısma ≥ dimMin; kancada ve window.studio üzerinde kapatma anahtarı yok', async ({ studio }) => {
-    const s = await studio.open({ projector: true });
-    await s.api.addNode(e2e.scenes.fullWhite.operator, e2e.scenes.fullWhite.params);
+    // Kıskaç (eski ikinci test, B7b'de birleştirildi): uygulanan kısma >= dimMin; kancada ve window.studio üzerinde kapatma anahtarı yok
     await s.api.setFace(EL);
     await s.api.frames(2);
-    const dim = await s.api.faceDim();
-    expect(dim).toBeGreaterThanOrEqual(config.safety.face.dimMin);
+    const dim2 = await s.api.faceDim();
+    expect(dim2).toBeGreaterThanOrEqual(config.safety.face.dimMin);
     const keys = await s.page.evaluate(() => Object.keys(window.studio.test));
     expect(keys.filter((k) => /dim.*(off|disable)|disable|safety|bypass/i.test(k)), 'test kancasında kısmayı kapatan anahtar olmamalı').toEqual([]);
     expect(await s.page.evaluate(() => Object.keys(window.studio))).not.toContain('safety');

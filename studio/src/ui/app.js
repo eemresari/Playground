@@ -21,11 +21,11 @@ import {
   CORE_PANELS, PANEL_IDS, PANEL_TITLES, PIN_KEYS, columnConstraints, defaultLayoutPlan, defaultPins, loadLayout, sanitizePins,
   saveLayout, wrapLayout,
 } from './layout.js';
-import { defaultPanelState, setWidth } from './panel-layout-model.js';
+import { defaultPanelState, setWidth, setSide, toggleHidden, applyPreset } from './panel-layout-model.js';
 import { createViewportPanel, frameRate } from './panels/viewport.js';
 import { blackoutButtonView, createProjectorChip, createProjectorPanel } from './panels/projector.js';
 import { createAudioMenu } from './audio-menu.js';
-import { deviceTextView, fpsText as formatFps, topbarModeView } from './topbar-model.js';
+import { deviceTextView, fpsText as formatFps, topbarModeView, sceneExitView } from './topbar-model.js';
 import { createSettingsDialog } from './settings-dialog.js';
 import { createWorkspaceModel } from './workspace-model.js';
 import { addOperator } from './panels/library.js';
@@ -235,6 +235,34 @@ export function mountApp({
 
   // Sahne modu (F12b T7, ADR-0032 §3): paneller/üst çubuk gizlenir, önizleme tüm alanı alır. İpucu önizleme kutusunda durur.
   const sceneHint = el('div', { className: 'scene-hint', role: 'status', hidden: true, textContent: 'Tab: çık' });
+  // Canlı'dan fareyle çıkış (F14b2 B6): yalnız bu (kontrol) pencerenin DOM'unda; Tab akışına girmez, klavye çıkışı sürer.
+  const sceneExit = el('button', { className: 'scene-exit', type: 'button', tabIndex: -1, hidden: true, textContent: 'Sahne', 'aria-label': 'Sahne moduna dön', onclick: () => workspace.exitSceneMode() });
+  let exitTimer = 0;
+  let exitLastMove = null;
+  let exitHover = false;
+  const syncSceneExit = () => {
+    clearTimeout(exitTimer);
+    const v = sceneExitView({ sceneMode: workspace.sceneMode, lastMoveAt: exitLastMove, now: Date.now(), hideMs: L.sceneExitHideMs, hover: exitHover });
+    sceneExit.hidden = v.hidden;
+    if (v.faded) {
+      sceneExit.dataset.fade = '1';
+      sceneExit.setAttribute('aria-hidden', 'true');
+    } else {
+      delete sceneExit.dataset.fade;
+      sceneExit.removeAttribute('aria-hidden');
+    }
+    if (!v.hidden && !v.faded && !exitHover) exitTimer = setTimeout(syncSceneExit, Math.max(0, exitLastMove + L.sceneExitHideMs - Date.now()));
+  };
+  const onExitMove = () => {
+    if (!workspace.sceneMode) return;
+    exitLastMove = Date.now();
+    syncSceneExit();
+  };
+  const onExitEnter = () => { exitHover = true; syncSceneExit(); };
+  const onExitLeave = () => { exitHover = false; exitLastMove = Date.now(); syncSceneExit(); };
+  sceneExit.addEventListener('pointerenter', onExitEnter);
+  sceneExit.addEventListener('pointerleave', onExitLeave);
+  root.addEventListener('pointermove', onExitMove);
   let scenePre = null; // mod girişinde saklanan kutular (PIN_KEYS); null = mod uygulanmamış
   const captureScenePre = () => {
     if (!workspace.sceneMode || scenePre) return;
@@ -245,6 +273,7 @@ export function mountApp({
 
   // Düzen için en az satır içi stil: dock kalan yüksekliği doldurur (dockview kapsayıcısının boyutu olmalı).
   const dockHost = el('div', { className: 'app-dock', style: 'position:relative;flex:1 1 auto;min-height:0;min-width:0' });
+  if (workspace.panel().hidden) dockHost.dataset.columnHidden = '1'; // karar 1: gizli sütunda yatay dolgu 0 (app.css); ilk ölçümden önce
   const main = el('div', { className: 'app-main', style: 'display:flex;flex:1 1 auto;min-height:0;min-width:0' }, dockHost);
   root.classList.add('app');
   root.style.display = 'flex';
@@ -275,7 +304,7 @@ export function mountApp({
     },
     onRun: runPaletteItem,
   });
-  root.replaceChildren(...[bar, main, settingsDialog?.element, setupWizard?.element, palette.element, shortcutCard.element].filter(Boolean));
+  root.replaceChildren(...[bar, main, settingsDialog?.element, setupWizard?.element, palette.element, shortcutCard.element, sceneExit].filter(Boolean));
   if (settingsDialog) disposers.push(() => settingsDialog.dispose());
   if (setupWizard) disposers.push(() => setupWizard.dispose());
   disposers.push(() => palette.dispose(), () => shortcutCard.dispose());
@@ -375,6 +404,7 @@ export function mountApp({
     visionModel,
     overlay,
     visionStats,
+    onLayoutAction: (action) => handleLayoutAction(action), // F14b: önizleme "Düzen ▾" menüsü olayları → applyPanelState
     setupWizard,
     workspace,
   });
@@ -419,6 +449,7 @@ export function mountApp({
       try {
         inst = factory(deps);
         instances.set(name, inst);
+        if (name === 'onizleme') pushLayoutState(); // yeniden kurulan (taraf değişimi/sıfırlama) önizlemede "Düzen" menüsü durumu hemen doğru
         inst.element.style.flex ||= '1 1 auto';
         inst.element.style.minHeight ||= '0';
         host.append(inst.element);
@@ -496,7 +527,10 @@ export function mountApp({
   }
   // Gizli grubun (Odak/gizli sütun/sahne modu) son görünür kutusu: gizliyken grup boyutu anlamsızdır, geri açılışta bu uygulanır (B1 #6).
   const lastBox = {};
-  function currentPins() {
+  // Karar 2 (F14b2): Kütüphane/Vision açıkken Sahne grubu geçici büyür; kullanıcının Sahne/Inspector sınırı (pin) `lastBox`'ta kalır, kayda büyütülmüş yükseklik yazılmaz.
+  let grown = false;
+  /** `live`: gerçek (büyütülmüş) kutular, yeniden ölçeklemede korunur · aksi: kalıcı pinler (büyütülmüşken Sahne yüksekliği = kullanıcının pini). */
+  function currentPins(live = false) {
     const out = {};
     for (const key of PIN_KEYS) {
       const g = pinGroup(key);
@@ -504,6 +538,10 @@ export function mountApp({
       const v = g.api[key.split('.')[1]];
       if (g.isVisible === false || !(v > 0)) {
         if (lastBox[key] > 0) out[key] = lastBox[key];
+        continue;
+      }
+      if (grown && key === 'sahne.height') {
+        out[key] = live || !(lastBox[key] > 0) ? v : lastBox[key];
         continue;
       }
       out[key] = v;
@@ -550,7 +588,7 @@ export function mountApp({
     if (!groups.length) return;
     captureColumnWidth(); // sash sürüklemesi debounce'u beklemeden modele işlensin (eski genişlik geri pinlenmesin)
     const { hidden, width } = workspace.panel();
-    const keep = withStrip(currentPins()); // dockview boşluğu komşulara oranlı dağıtır: şerit ve Sahne/Inspector sınırı önceki kutusuna geri sabitlenir
+    const keep = withStrip(currentPins(true)); // dockview boşluğu komşulara oranlı dağıtır: şerit ve Sahne/Inspector sınırı önceki kutusuna geri sabitlenir
     for (const g of groups) if (g.isVisible === hidden) g.api.setVisible(!hidden);
     if (!hidden) pinBoxes({ ...keep, 'sahne.width': workspace.panel().width });
   }
@@ -586,9 +624,12 @@ export function mountApp({
     const h = workspace.stripHeight();
     return h > 0 ? { ...pins, 'sinyaller.height': h } : pins;
   }
+  /** Şerit görünürlüğü hazır düzenin `strip` alanından (false → grup gizli; sinyal akışı sürer, yalnız görünüm); boyut kapalı/açık kullanıcı durumundan. */
   function syncStrip() {
+    const g = pinGroup('sinyaller.height');
+    if (g && g.isVisible !== workspace.panel().strip) g.api.setVisible(workspace.panel().strip);
     stripConstraints();
-    pinBoxes(withStrip(currentPins()));
+    pinBoxes(withStrip(currentPins(true)));
   }
 
   /**
@@ -611,6 +652,9 @@ export function mountApp({
     for (const dev of bar.querySelectorAll('.app-devices > :not(.chip-wrap)')) dev.style.display = on ? 'none' : '';
     if (on) audioMenu?.close(false); // Canlı'ya girerken cihaz menüsü açık kalmasın
     clearTimeout(hintTimer);
+    exitLastMove = null; // mod değişince düğme gizli başlar; ilk pointermove ile görünür
+    exitHover = false;
+    syncSceneExit();
     sceneHint.hidden = !on;
     delete sceneHint.dataset.fade;
     const groups = SCENE_GROUPS.map((id) => dock.getPanel(id)?.group).filter(Boolean);
@@ -627,7 +671,8 @@ export function mountApp({
       for (const g of groups) g.element.style.display = '';
       const column = new Set(columnGroups());
       const hidden = workspace.panel().hidden;
-      for (const g of groups) g.api.setVisible(column.has(g) ? !hidden : true);
+      const stripG = dock.getPanel('sinyaller')?.group;
+      for (const g of groups) g.api.setVisible(column.has(g) ? !hidden : g === stripG ? workspace.panel().strip : true);
       const pre = scenePre;
       scenePre = null;
       applyConstraints();
@@ -635,16 +680,110 @@ export function mountApp({
       pinBoxes(withStrip({ ...(pre ?? {}), 'sahne.width': workspace.panel().width }));
     }
   }
+  // --- panel düzeni durumu (F14b2 B4b) -----------------------------------------------------------------------------------
+  // Tek kapı: `applyPanelState(next)` workspace'e yazar; dock'u workspace aboneliği günceller (aşağıdaki abone: taraf → clear + yeniden kurma,
+  // yatay dolgu, sütun genişliği/gizli, şerit görünürlüğü, bölüm büyütmesi), ardından Düzen menüsü durumu ve kayıt.
+  let appliedSide = workspace.panel().side;
+  const layoutStateOf = () => {
+    const p = workspace.panel();
+    return { preset: p.preset, side: p.side, columnHidden: p.hidden };
+  };
+  function pushLayoutState() {
+    instances.get('onizleme')?.setLayoutState?.(layoutStateOf());
+  }
+  /** Taraf değişimi: dockview grubu taşımak dikey oranı korumaz (B1) → `clear()` + `defaultLayoutPlan({side})` + pinlerin geri yazımı. */
+  function syncSide() {
+    const panel = workspace.panel();
+    if (panel.side === appliedSide || !dock.getPanel('onizleme')) return;
+    const pins = currentPins(); // kalıcı pinler (büyütülmüşse kullanıcının Sahne/Inspector sınırı); genişlik modelden
+    const was = restoring;
+    restoring = true;
+    try {
+      widthDirty = false;
+      dock.clear();
+      if (hostW > 0) dock.layout(hostW, hostH, true); // B1: clear sonrası zorunlu
+      for (const p of defaultLayoutPlan(L, panel).panels) dock.addPanel(p);
+      hideHeaders();
+      applyConstraints();
+      pinBoxes(withStrip({ ...pins, 'sahne.width': panel.width }));
+      dock.getPanel('onizleme')?.api.setActive();
+    } finally {
+      restoring = was;
+    }
+    appliedSide = panel.side;
+  }
+  /** Karar 1: sütun gizliyken `.app-dock` yatay dolgusu 0 (app.css `data-column-hidden`); değişince dockview yeniden ölçülür. */
+  function syncPadding() {
+    const on = workspace.panel().hidden;
+    if ((dockHost.dataset.columnHidden === '1') === on) return;
+    if (on) dockHost.dataset.columnHidden = '1';
+    else delete dockHost.dataset.columnHidden;
+    measureDock();
+  }
+  /**
+   * Karar 2: Kütüphane/Vision açıkken Sahne grubu sütun yüksekliğinin `sectionGrowRatio` oranına (kullanıcının pininden küçükse pin) büyür,
+   * Sahne'ye dönünce pine iner. Geçicidir: pin (`lastBox`) ve kayıt değişmez. Büyütülmüşken sınırı elle sürüklemek pini değiştirmez
+   * (sürükleme o oturum için görünür kalır, bir sonraki senkronda büyütme hedefi yeniden uygulanır).
+   */
+  function syncGrow() {
+    const sg = dock.getPanel('sahne')?.group;
+    const ig = dock.getPanel('inspector')?.group;
+    if (!sg || !ig) return;
+    const want = !workspace.sceneMode && !workspace.panel().hidden && workspace.section() !== 'scene';
+    if (!want) {
+      if (!grown) return;
+      grown = false;
+      if (lastBox['sahne.height'] > 0) pinBoxes({ 'sahne.height': lastBox['sahne.height'] });
+      return;
+    }
+    if (!grown) {
+      currentPins(); // grown=false iken çağrı: lastBox, kullanıcının güncel sınırına işlenir
+      grown = true;
+    }
+    if (sg.isVisible === false || ig.isVisible === false) return;
+    const total = sg.api.height + ig.api.height;
+    pinBoxes({ 'sahne.height': Math.max(lastBox['sahne.height'] ?? 0, Math.round(total * L.panel.sectionGrowRatio)) });
+  }
+  /** Düzen eylemi (önizleme "Düzen ▾" menüsü, ⌘\): sahne modunda yok sayılır. */
+  function handleLayoutAction(action) {
+    if (!action || workspace.sceneMode) return;
+    const cur = workspace.panel();
+    if (action.type === 'preset') applyPanelState(applyPreset(cur, action.id));
+    else if (action.type === 'side') {
+      applyPanelState(setSide(cur, action.side));
+      // clear() ile eski düğme DOM'dan çıktı: odak yeni önizlemenin Düzen düğmesine. dockview içeriği aynı turda
+      // belgeye bağlamayabilir; bir kare sonra (bağlıysa) odaklanır.
+      requestAnimationFrame(() => instances.get('onizleme')?.focusLayoutButton?.());
+    }
+    else if (action.type === 'toggleColumn') applyPanelState(toggleHidden(cur));
+  }
+  function applyPanelState(next) {
+    if (workspace.sceneMode) return false;
+    widthDirty = false; // programatik durum, bekleyen sash işaretini geçersiz kılar (eski DOM genişliği modeli ezmesin)
+    workspace.setPanel(next); // abone dock'u günceller ve Düzen menüsü durumunu iter
+    pushLayoutState();
+    persistLayout();
+    return true;
+  }
+
   // Tek abone, sabit sıra: önce sahne modu (görünürlük), sonra sol grup ve şerit sabitleme. Modda grupları sabitlemeyi atla.
   disposers.push(
     workspace.subscribe(() => {
       syncSceneMode();
-      if (workspace.sceneMode) return;
+      if (workspace.sceneMode || restoring) return; // `restoring`: resetLayout kendi kurulumunu yapar
+      syncSide(); // taraf değiştiyse düzen yeniden kurulur (iç içe tüm senkronları yapar)
+      syncPadding();
       syncColumn();
       syncStrip();
+      syncGrow();
+      pushLayoutState();
     }),
   );
   disposers.push(() => clearTimeout(hintTimer));
+  disposers.push(() => {
+    clearTimeout(exitTimer);
+    root.removeEventListener('pointermove', onExitMove);
+  });
 
   function applyDefault() {
     const panel = workspace.panel();
@@ -675,6 +814,12 @@ export function mountApp({
     } finally {
       restoring = false;
     }
+    appliedSide = workspace.panel().side;
+    syncPadding();
+    syncStrip();
+    grown = false;
+    syncGrow();
+    pushLayoutState();
     if (persist) persistLayout();
     return { ok: true };
   }
@@ -685,21 +830,23 @@ export function mountApp({
   function relayout(w, h, force = false) {
     if (!(w > 0 && h > 0)) return;
     if (!force && w === hostW && h === hostH) return;
-    const pins = hostW > 0 ? currentPins() : null;
+    const pins = hostW > 0 ? currentPins(true) : null;
     hostW = w;
     hostH = h;
     dock.layout(w, h, true);
     pinBoxes(pins);
+    if (grown) syncGrow(); // pencere boyutu değişti: büyütme hedefi sütun yüksekliğine göre yeniden
   }
   // dockview'un kök öğesi (tema sınıflı, dolgulu; dockview kendi gözlemcisinde de bunun contentRect'ini kullanır)
   const dockEl = dockHost.firstElementChild ?? dockHost;
-  {
-    // İçerik kutusu (ResizeObserver contentRect ile aynı ölçü: dolgu hariç)
+  /** İçerik kutusunu (ResizeObserver contentRect ile aynı ölçü: dolgu hariç) ölçüp dockview'u zorla yeniden boyutlar. */
+  function measureDock() {
     const cs = getComputedStyle(dockEl);
     const w = dockEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     const h = dockEl.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
     relayout(Math.round(w), Math.round(h), true);
   }
+  measureDock();
   const ro = new ResizeObserver((entries) => {
     const box = entries[entries.length - 1].contentRect;
     relayout(Math.round(box.width), Math.round(box.height));
@@ -742,6 +889,9 @@ export function mountApp({
       else {
         hideHeaders();
         syncColumn();
+        syncStrip(); // kayıtlı hazır düzen: şerit görünürlüğü
+        syncGrow(); // kayıtlı bölüm Kütüphane/Vision ise Sahne grubu büyük açılır
+        pushLayoutState();
       }
     } else resetLayout({ persist: false });
     if (warn) console.warn(`[studio] ${warn}; varsayılan düzen kullanıldı.`);
@@ -757,7 +907,7 @@ export function mountApp({
     saveTimer = 0;
     persistLayout(true);
   }
-  const onPointerDown = () => { dragging = true; };
+  const onPointerDown = (e) => { dragging = Boolean(e.target?.closest?.('.dv-sash')); }; // yalnız sash sürüklemesi genişliği modele yazar (menü/düğme tıklaması eski DOM genişliğini modele geri yazmasın)
   const onPointerUp = () => {
     if (dragging) widthDirty = true; // dockview düzen olayını bırakmadan sonra verebilir: bırakışta da işaretle (değişmediyse capture no-op)
     dragging = false;
@@ -815,6 +965,10 @@ export function mountApp({
     openShortcuts: () => shortcutCard.open(),
     /** Projektör kartı içeriği (dock dışı; T6 çipin kartına bağlar) ya da null. */
     projectorCard,
+    /** Panel düzeni durumu uygula (hazır düzen/taraf/gizli/genişlik; panel-layout-model.js çıktısı). Sahne modunda false. */
+    applyPanelState,
+    /** ⌘\: yan sütunu gizle/göster (sahne modunda yok sayılır). */
+    toggleColumn: () => handleLayoutAction({ type: 'toggleColumn' }),
     /** "Düzeni sıfırla": varsayılan düzen kurulur ve kaydedilir. */
     resetLayout: () => resetLayout(),
     /** Geçerli düzen (kalıcı kayıt zarfı biçiminde). */

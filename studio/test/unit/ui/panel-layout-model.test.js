@@ -6,6 +6,7 @@ import {
   clampWidth,
   defaultPanelState,
   detectPreset,
+  layoutMenuItems,
   parsePanelState,
   serializePanelState,
   setSide,
@@ -108,5 +109,23 @@ describe('panel-layout-model', () => {
     expect(ser).not.toHaveProperty('preset');
     expect(parsePanelState(ser)).toEqual(s);
     expect(parsePanelState(JSON.stringify(ser))).toEqual(s);
+  });
+  it('layoutMenuItems: dört hazır düzen, ayraç, iki taraf, gizle; seçili ve disabled doğru', () => {
+    const items = layoutMenuItems({ preset: 'genis', side: 'right', columnHidden: false });
+    expect(items.map((i) => i.kind)).toEqual(['preset', 'preset', 'preset', 'preset', 'separator', 'side', 'side', 'toggle']);
+    expect(items.filter((i) => i.kind === 'preset').map((i) => [i.label, i.checked])).toEqual([
+      ['Dengeli', false], ['Geniş', true], ['Ayar', false], ['Odak', false],
+    ]);
+    const sides = items.filter((i) => i.kind === 'side');
+    expect(sides.map((i) => [i.label, i.disabled])).toEqual([['Paneli sola al', false], ['Paneli sağa al', true]]);
+    expect(items.at(-1).action).toEqual({ type: 'toggleColumn' });
+    expect(items[0].action).toEqual({ type: 'preset', id: 'dengeli' });
+  });
+
+  it('layoutMenuItems: sol taraf ve gizli sütun; preset yoksa hiçbiri işaretli değil', () => {
+    const items = layoutMenuItems({ preset: null, side: 'left', columnHidden: true });
+    expect(items.some((i) => i.checked)).toBe(false);
+    expect(items.filter((i) => i.kind === 'side').map((i) => i.disabled)).toEqual([true, false]);
+    expect(items.at(-1).label).toBe('Paneli göster');
   });
 });

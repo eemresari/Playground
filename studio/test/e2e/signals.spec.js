@@ -156,10 +156,21 @@ test.describe('F7 sinyal çekirdeği', () => {
   test('E53 yüz koruma: ses → opaklık bağlı tam ekran beyaz, yüz/gövde ≤ 0,20; sinyal düğümlü sahne siyah', async ({ studio }) => {
     const s = await studio.open({ projector: true });
     // 1) yalnız sinyal düğümleri (lfo + audio, çalışan ses): projektör ve önizleme tüm pikseller 0
-    await s.api.addNode('lfo');
+    const lfoId = await s.api.addNode('lfo');
     await s.api.addNode('audio');
     expect((await useFixture(s)).result.ok).toBe(true);
     await s.api.frames(4);
+    // F14b2: şerit kapalıyken (34 px) sinyal değerleri güncellenmeye devam eder (LFO çubuğu data-value değişir)
+    if (!studio.isElectron) {
+      const toggle = s.page.locator('button.signal-strip-toggle');
+      if ((await toggle.getAttribute('aria-expanded')) === 'true') await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      const bar = s.page.locator(`.signal-chip[data-node-id="${lfoId}"] [role="meter"]`).first();
+      const seen = new Set();
+      for (let i = 0; i < 12; i++) { seen.add(await bar.getAttribute('data-value')); await s.page.waitForTimeout(120); }
+      expect(seen.size, `şerit kapalıyken LFO değeri güncellenir (${[...seen].slice(0, 4)})`).toBeGreaterThan(2);
+      await toggle.click();
+    }
     expectPureBlack(await readOut(s, 'projector'), 'yalnız sinyal düğümleri: projektör');
     expectPureBlack(await readOut(s, 'preview'), 'yalnız sinyal düğümleri: önizleme');
 

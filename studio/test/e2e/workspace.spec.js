@@ -1,9 +1,11 @@
 // Çalışma alanı v2 e2e'si: W1 tek açılışta F12b K1-K5, K7, K8, K9 (docs/phases/F12b-plan.md; K6 preview.spec E103'te)
 // ve F12c P1 K1, K3, K4, K6, K7, K8 (docs/phases/F12c-plan.md: Inspector grupları, Kütüphane v2, palet, kısayol kartı, çekmece).
+// F14b2 B7b: düzen araçları (araç çubuğu 40, hazır düzenler, ⌘\, taraf, Kütüphane büyümesi, .scene-exit).
 // Yalnız Chromium. Sayılar e2e.config.js `workspace`. Sürüm-1 kayıtlar yalnız ilk yüklemede tohumlanır (yenilemede ezilmesin).
 import { test, expect } from './helpers/studio.js';
 import { e2e } from './e2e.config.js';
 import { openUi, uiOf } from './helpers/ui-flows.js';
+import { config } from '../../src/config.js';
 
 const W = e2e.workspace;
 
@@ -139,6 +141,103 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
   await page.reload();
   await expect(page.locator('[data-panel="sahne"]').first()).toBeVisible();
   await page.waitForTimeout(e2e.waits.settleMs);
+
+  // ===== F14b2 B7b: düzen araçları (araç çubuğu, hazır düzenler, ⌘\, taraf, Kütüphane büyümesi) =====
+  const B2 = '/private/tmp/claude-501/-Users-emresari-Documents-GitHub-Playground/3739ea80-eccf-461d-adc5-4d941fb9d739/scratchpad/f14b2';
+  const b2shot = (n) => page.screenshot({ path: `${B2}/${n}.png` });
+  // 'canvas' ölçüsü = önizleme sahnesi (.vp-stage); Düzenle görünümünde #preview kenar payı (--vp-edit-pad) kadar küçüktür, ayrıca MEAS'a yazılır
+  const canvasBox = () => box(page.locator('.vp-stage'));
+  const innerCanvas = async () => { const b = await box(page.locator(e2e.ui.selectors.canvasPreview)); return [b.width, b.height]; };
+  const layoutBtn = page.locator('.vp-layout-btn');
+  const menuPick = async (role, name) => { await layoutBtn.click(); await page.getByRole(role, { name }).click(); await page.waitForTimeout(e2e.waits.settleMs + 200); };
+  const preset = (name) => menuPick('menuitemradio', name);
+  const tb = await box(page.locator('.vp-toolbar'));
+  expect(Math.abs(tb.height - W.toolbarHeight), `araç çubuğu ${tb.height}`).toBeLessThanOrEqual(1);
+  await expect(page.getByRole('toolbar', { name: 'Önizleme araçları' })).toBeVisible();
+  await preset(/^Dengeli/);
+  await expect(page.locator('.vp-layout-menu')).toBeHidden();
+  {
+    const cv = await canvasBox(); const c = await colBox(); const pn = await preview();
+    MEAS.b2Panel = [pn.width, pn.height];
+    MEAS.b2Balanced = { stage: [cv.width, cv.height], canvasEl: await innerCanvas(), column: c.width };
+    expect(pn.width, `Dengeli önizleme paneli ${pn.width}x${pn.height} (sütun ${c.width}); sahne ${cv.width}x${cv.height}`).toBeGreaterThanOrEqual(1068);
+    expect(cv.height, `Dengeli canvas yükseklik ${cv.height}`).toBeGreaterThanOrEqual(600);
+    expect(Math.abs(c.width - 340), `Dengeli sütun ${c.width}`).toBeLessThanOrEqual(2);
+    await b2shot('dengeli');
+  }
+  // Kütüphane segmenti: sahne grubu sütun yüksekliğinin ~%60'ı; Sahne'ye dönünce eski yükseklik ±3
+  {
+    const hs = async () => { const a = await colBox(); const b = await ui.groupBox('inspector'); return { sahne: a.height, total: a.height + b.height }; };
+    const h0 = await hs();
+    await railBtn('Kütüphane').click();
+    await page.waitForTimeout(e2e.waits.settleMs + 300);
+    const h1 = await hs();
+    MEAS.b2Grow = { before: h0, lib: h1, ratio: h1.sahne / h1.total };
+    expect(Math.abs(h1.sahne / h1.total - 0.6), `Kütüphane açıkken sahne oranı ${(h1.sahne / h1.total).toFixed(3)}`).toBeLessThanOrEqual(0.05);
+    await railBtn('Sahne').click();
+    await page.waitForTimeout(e2e.waits.settleMs + 300);
+    const h2 = await hs();
+    expect(Math.abs(h2.sahne - h0.sahne), `Sahne'ye dönüş ${h0.sahne} → ${h2.sahne}`).toBeLessThanOrEqual(3);
+  }
+  await preset(/^Geniş/);
+  { const c = await colBox(); expect(Math.abs(c.width - 280), `Geniş sütun ${c.width}`).toBeLessThanOrEqual(2); await b2shot('genis'); }
+  await preset(/^Ayar/);
+  { const c = await colBox(); expect(Math.abs(c.width - 460), `Ayar sütun ${c.width}`).toBeLessThanOrEqual(2); await b2shot('ayar'); }
+  await layoutBtn.click();
+  await expect(page.getByRole('menuitemradio', { name: /^Ayar/ })).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
+  await dragTo(await colSash(), 60, 0); // elle sürükleme: hiçbir hazır düzen seçili kalmaz
+  await page.waitForTimeout(e2e.waits.settleMs);
+  await layoutBtn.click();
+  expect(await page.getByRole('menuitemradio').evaluateAll((els) => els.filter((e) => e.getAttribute('aria-checked') === 'true').length), 'elle sürüklemeden sonra seçili hazır düzen yok').toBe(0);
+  await page.keyboard.press('Escape');
+  await preset(/^Odak/);
+  {
+    const cv = await canvasBox(); const pn = await preview();
+    MEAS.b2FocusPanel = [pn.width, pn.height];
+    MEAS.b2Focus = { stage: [cv.width, cv.height], canvasEl: await innerCanvas() };
+    expect(pn.width, `Odak önizleme paneli ${pn.width}x${pn.height}; sahne ${cv.width}x${cv.height}`).toBeGreaterThanOrEqual(1330);
+    expect(cv.height, `Odak canvas yükseklik ${cv.height}`).toBeGreaterThanOrEqual(750);
+    await expect(page.locator('.app-dock[data-column-hidden="1"]')).toHaveCount(1);
+    await b2shot('odak');
+  }
+  await preset(/^Dengeli/);
+  // ⌘\: sütunu gizle / göster
+  {
+    await page.evaluate(() => document.activeElement?.blur?.());
+    const w0 = (await preview()).width;
+    await page.keyboard.press('ControlOrMeta+Backslash');
+    await expect(page.locator('.app-dock[data-column-hidden="1"]')).toHaveCount(1);
+    await page.waitForTimeout(e2e.waits.settleMs + 200);
+    const wh = (await preview()).width;
+    MEAS.b2Hidden = wh;
+    expect(wh, `⌘\\ gizli önizleme ${wh}`).toBeGreaterThanOrEqual(1430);
+    await page.keyboard.press('ControlOrMeta+Backslash');
+    await expect(page.locator('.app-dock[data-column-hidden="1"]')).toHaveCount(0);
+    await page.waitForTimeout(e2e.waits.settleMs + 200);
+    expect(Math.abs((await preview()).width - w0), 'tekrar ⌘\\ önceki genişlik').toBeLessThanOrEqual(2);
+  }
+  // taraf: sola al → sütun önizlemenin solunda, yenilemede kalır, sağa geri
+  await menuPick('menuitem', /^Paneli sola al/);
+  expect(await page.evaluate(() => document.activeElement?.className + '|' + document.activeElement?.tagName), 'taraf değişiminde odak Düzen düğmesinde').toContain('vp-layout-btn');
+  {
+    const c = await colBox(); const p = await preview();
+    expect(c.x + c.width, 'sola al: sütun önizlemenin solunda').toBeLessThanOrEqual(p.x + 1);
+    const ib = await ui.groupBox('inspector');
+    expect(ib.y, 'Inspector Sahne altında').toBeGreaterThanOrEqual(c.y + c.height - 1);
+    await b2shot('sol-taraf');
+    await page.waitForTimeout(e2e.waits.settleMs + 400);
+    await page.reload();
+    await expect(page.locator('[data-panel="sahne"]').first()).toBeVisible();
+    await page.waitForTimeout(e2e.waits.settleMs);
+    const c2 = await colBox(); const p2 = await preview();
+    expect(c2.x + c2.width, 'yenilemede sütun solda kalır').toBeLessThanOrEqual(p2.x + 1);
+  }
+  await menuPick('menuitem', /^Paneli sağa al/);
+  { const c = await colBox(); const p = await preview(); expect(c.x, 'sağa geri').toBeGreaterThanOrEqual(p.x + p.width - 1); }
+  await preset(/^Dengeli/);
+  console.log('W1-B2-MEAS', JSON.stringify(MEAS));
+
   const colBase = (await colBox()).width; // sahne modu geri dönüşü için taban
   console.log('W1-MEAS', JSON.stringify(MEAS));
 
@@ -153,12 +252,21 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
     await expect(bar.locator('.app-settings'), 'Ayarlar görünür').toBeVisible();
     await expect(bar.getByRole('button', { name: 'Sahne', exact: true })).toHaveAttribute('aria-pressed', 'true');
     // Canlı → sahne modu (üst çubukta mod grubu sahne modunda gizlenir, app.js syncSceneMode); geri dönüş Tab ile
+    const prevBeforeLive = (await preview()).width;
     await bar.getByRole('button', { name: 'Canlı', exact: true }).click();
     await expect(page.locator('[data-scene-mode="1"]')).toHaveCount(1);
     await expect.poll(async () => (await preview()).width).toBeGreaterThanOrEqual(W.sceneModeMin);
+    // F14b2 B6: .scene-exit fare hareketinden sonra <=300 ms görünür, hareketsizlikte söner (data-fade)
+    const exitBtn = page.locator('.scene-exit');
+    await page.mouse.move(400, 300); await page.mouse.move(420, 320);
+    await expect(exitBtn).toBeVisible({ timeout: 300 });
+    await expect(exitBtn).not.toHaveAttribute('data-fade', /.*/, { timeout: 300 });
+    await b2shot('canli-scene-exit');
+    await expect(exitBtn, 'hareketsizlikte söner').toHaveAttribute('data-fade', '1', { timeout: config.ui.layout.sceneExitHideMs + 1500 });
     await page.evaluate(() => document.activeElement?.blur?.());
     await page.keyboard.press('Tab');
     await expect(page.locator('[data-scene-mode="1"]')).toHaveCount(0);
+    await expect(exitBtn, 'sahne modu dışında .scene-exit görünmez').toBeHidden();
     await expect(bar.getByRole('button', { name: 'Sahne', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(bar.getByRole('button', { name: 'Canlı', exact: true })).toHaveAttribute('aria-pressed', 'false');
     expect(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Tab çıkışı: odak Sahne mod düğmesinde').toBe('Sahne');
@@ -169,9 +277,13 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
     await bar.getByRole('button', { name: 'Canlı', exact: true }).click();
     await expect(page.locator('[data-scene-mode="1"]')).toHaveCount(1);
     await expect(page.locator('[data-panel="ses-cihazi"]'), 'Canlı girişinde ses menüsü kapanır').toBeHidden();
-    await page.evaluate(() => document.activeElement?.blur?.());
-    await page.keyboard.press('Tab');
+    // çıkış düğmesine tıklama sahne modunu kapatır; önizleme ±1 geri döner; odak Sahne mod düğmesinde
+    await page.mouse.move(500, 400); await page.mouse.move(520, 420);
+    await expect(exitBtn).toBeVisible({ timeout: 300 });
+    await exitBtn.click();
     await expect(page.locator('[data-scene-mode="1"]')).toHaveCount(0);
+    await expect.poll(async () => Math.abs((await preview()).width - prevBeforeLive)).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => document.activeElement?.dataset?.mode), '.scene-exit tıklaması: odak .app-mode[data-mode=scene]').toBe('scene');
     // Kurulum → sihirbaz diyaloğu açılır, Esc kapatır
     await bar.getByRole('button', { name: 'Kurulum', exact: true }).click();
     await expect(page.getByRole('dialog').first()).toBeVisible();

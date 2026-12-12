@@ -25,12 +25,43 @@ describe('U-UI-5 sabit listeler', () => {
     // F8b2 (K54 kasıtlı değişiklik): Space/R (triggerSelection, resetSelection) de metin alanında bastırılır
     // F8b1 (K44 kasıtlı değişiklik): önizleme/vision kısayolları (görünüm, ayna, katman) metin alanında da bastırılır
     expect([...EDIT_SHORTCUTS].sort()).toEqual(
-      ['clearSelection', 'deleteSelection', 'redo', 'renameSelection', 'resetSelection', 'triggerSelection', 'undo', 'toggleLayer1', 'toggleLayer2', 'toggleLayer3', 'toggleLayer4', 'toggleLayer5', 'toggleLayer6', 'toggleLayer7', 'toggleMirror', 'toggleBlackout', 'toggleSceneMode', 'viewAlign', 'viewMask', 'viewOutput', 'viewSimulation', 'viewEdit'].sort(),
+      ['clearSelection', 'deleteSelection', 'redo', 'renameSelection', 'resetSelection', 'triggerSelection', 'undo', 'toggleLayer1', 'toggleLayer2', 'toggleLayer3', 'toggleLayer4', 'toggleLayer5', 'toggleLayer6', 'toggleLayer7', 'toggleMirror', 'toggleBlackout', 'toggleSceneMode', 'toggleColumn', 'viewAlign', 'viewMask', 'viewOutput', 'viewSimulation', 'viewEdit'].sort(),
     );
     expect([...MENU_SHORTCUTS].sort()).toEqual(['newProject', 'openProject', 'redo', 'saveProject', 'saveProjectAs', 'undo']);
     expect([...GRAPH_SHORTCUTS]).toEqual(['undo', 'redo']);
   });
 
+});
+
+describe('F14b2 ⌘\\ toggleColumn', () => {
+  it('Mac: Cmd+\\, diğer: Ctrl+\\ → toggleColumn; yanlış değiştirici, Shift, Alt, düz tuş → yok', () => {
+    expect(shortcutFor(key('\\', { metaKey: true }), MAC)).toBe('toggleColumn');
+    expect(shortcutFor(key('\\', { ctrlKey: true }), WIN)).toBe('toggleColumn');
+    expect(shortcutFor(key('\\', { ctrlKey: true }), MAC)).toBeNull();
+    expect(shortcutFor(key('\\', { metaKey: true }), WIN)).toBeNull();
+    expect(shortcutFor(key('\\', { metaKey: true, shiftKey: true }), MAC)).toBeNull();
+    expect(shortcutFor(key('\\', { metaKey: true, altKey: true }), MAC)).toBeNull();
+    expect(shortcutFor(key('\\'), MAC)).toBeNull();
+    expect(shortcutFor({ ...key('', { metaKey: true }), code: 'Backslash' }, MAC)).toBe('toggleColumn'); // Latin olmayan düzende fiziksel tuş
+  });
+
+  it('metin alanında etkisiz, gövdede çalışır; kısayol kartında listelenir', () => {
+    const target = new EventTarget();
+    const commands = { toggleColumn: vi.fn() };
+    const state = { active: { tagName: 'BODY' } };
+    bindShortcuts({ target, commands, isMac: true, activeElement: () => state.active, dialogOpen: () => false });
+    const fire = () => {
+      const ev = new Event('keydown', { cancelable: true });
+      Object.assign(ev, key('\\', { metaKey: true }));
+      target.dispatchEvent(ev);
+    };
+    fire();
+    expect(commands.toggleColumn).toHaveBeenCalledTimes(1);
+    state.active = { tagName: 'INPUT', type: 'text' };
+    fire();
+    expect(commands.toggleColumn).toHaveBeenCalledTimes(1);
+    expect(SHORTCUT_HELP.some((h) => h.actions.includes('toggleColumn'))).toBe(true);
+  });
 });
 
 describe('U-UI-5 detectMac', () => {

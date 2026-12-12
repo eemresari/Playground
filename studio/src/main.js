@@ -692,6 +692,9 @@ async function boot() {
       toggleSceneMode() {
         app.workspace.toggleSceneMode(); // F12b T7: Tab; yalnız gövde/canvas odağında (shortcuts.js)
       },
+      toggleColumn() {
+        app.toggleColumn(); // F14b2: ⌘\ yan sütunu gizle/göster (sahne modunda yok sayılır)
+      },
       triggerSelection() {
         const id = selection.get();
         if (!id || !store.state.nodes[id]) return status('Önce bir düğüm seçin', 'warn');
