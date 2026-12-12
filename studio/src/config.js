@@ -175,6 +175,15 @@ export const config = deepFreeze({
       // File/Blob türü: MIME audio/* ya da bu uzantılar (bazı sistemler türü boş/video/* verir). Bayt girdisinde yok.
       fileExtensions: ['wav', 'mp3', 'ogg', 'oga', 'opus', 'flac', 'm4a', 'aac', 'webm', 'weba', 'aif', 'aiff'],
       statsWindow: 240, // update süresi ölçüm penceresi (kare; yalnız test kancası açıkken, studio.test.audioUpdateMs)
+      // Cihaz seçimi (F14a T6/T7): kullanıcı ayarı, proje değil (cihaz makineye özgü). Değer { version, inputId, outputId }.
+      devicesKey: 'playground.audio.devices', // platform.settings anahtarı
+      devices: {
+        version: 1, // farklı sürüm → kayıt yok sayılır (sessiz), üzerine yazılmaz
+        fallbackLabels: { input: 'Mikrofon', output: 'Çıkış' }, // etiketi boş cihaz için "<ad> N" (N 1'den)
+        defaultName: 'Varsayılan', // üst çubuk: "Ses: Varsayılan"
+        labelPrefix: 'Ses', // üst çubuk metni "<ön ek>: <ad>"
+        menu: { inputTitle: 'Giriş', outputTitle: 'Çıkış', unsupported: 'Bu ortamda desteklenmiyor' }, // üst çubuk cihaz menüsü
+      },
     },
     // Kamera (ADR-0021; core/inputs/camera.js). Kendiliğinden açılmaz, kaynak proje durumunda değildir.
     camera: {

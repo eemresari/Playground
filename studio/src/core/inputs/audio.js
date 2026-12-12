@@ -6,6 +6,8 @@
 // Sayılar config.inputs.audio'dan (fftSize, minDb, maxDb, bands, fluxScale, levelScale, onset, beat, bpmMax, tempoRange,
 // mic, monitorFile, resumeTimeoutMs, maxFileBytes, maxFileSec, fileExtensions, statsWindow). Yüz koruma platformdadır;
 // bu modül ona dokunmaz.
+// Cihaz seçimi (F14a T6/T7): giriş `useMic({ deviceId })` / `setPreferredInput(id)`; çıkış `setOutput(id)` (AudioContext.setSinkId; yalnız
+// dosya kaynağı monitörü hoparlöre gider, mikrofon asla). Kayıt (kullanıcı ayarı) ui/audio-devices-model.js'te; burada kalıcılık yok.
 
 import { bandLevels, createOnset, envelope, rmsOf, spectralFlux } from './features.js';
 
@@ -30,6 +32,12 @@ export async function loadRealtimeBpm(ac, options) {
 export function statusForMediaError(err) {
   const name = err?.name;
   return name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'error';
+}
+
+/** getUserMedia hatası: istenen cihaz yok/kısıt karşılanamıyor (→ kimliksiz varsayılan denenir). */
+export function isDeviceMissingError(err) {
+  const name = err?.name;
+  return name === 'NotFoundError' || name === 'OverconstrainedError';
 }
 
 /**
@@ -111,6 +119,9 @@ export function createAudioInput({
   let lastError = null;
   let bpm = 0;
   let gen = 0; // her start/stop'ta artar; bekleyen başlatmayı iptal eder
+  let preferredInput = ''; // useMic deviceId vermezse kullanılan kimlik ('' = sistem varsayılanı)
+  let outputId = ''; // AudioContext.setSinkId kimliği ('' = varsayılan); her yeni bağlama uygulanır
+  const warnedDevices = new Set(); // 'in:<id>' / 'out:<id>': aynı kayıtlı cihaz için uyarı bir kez (başarıda silinir)
   let rig = null; // { ac, analyser, srcNode, stream, bpmAnalyzer, offs[] }
   let latest = null;
   let lastNow = NaN;
@@ -207,6 +218,40 @@ export function createAudioInput({
     return { ok: false, status: kind, error: lastError };
   }
 
+  /** Uyarı bir kez (anahtar başına); başarıda `warnedDevices.delete(key)` ile yeniden silahlanır. */
+  function warnOnce(key, message) {
+    if (warnedDevices.has(key)) return;
+    warnedDevices.add(key);
+    notify('warn', message);
+  }
+
+  /**
+   * Çıkış cihazını bağlama uygular. Yok/hata → varsayılan çıkışa dönülür, bir kez uyarı; seçilen kimlik KORUNUR (sonraki
+   * bağlama yeniden dener). Asla fırlatmaz.
+   * @returns {Promise<{ ok: boolean, fellBack?: boolean }>}
+   */
+  async function applySink(ac) {
+    const key = `out:${outputId}`;
+    if (typeof ac?.setSinkId !== 'function') {
+      if (outputId) warnOnce(key, 'Bu ortamda ses çıkışı seçimi desteklenmiyor, varsayılan kullanılıyor');
+      return { ok: !outputId, fellBack: !!outputId };
+    }
+    if (!outputId && !ac.sinkId) return { ok: true }; // taze bağlama zaten varsayılanda
+    try {
+      await ac.setSinkId(outputId);
+      warnedDevices.delete(key);
+      return { ok: true };
+    } catch {
+      try {
+        await ac.setSinkId('');
+      } catch {
+        /* varsayılana da dönülemedi: bağlama kendi çıkışında kalır */
+      }
+      warnOnce(key, 'Kayıtlı ses çıkışı bulunamadı, varsayılan kullanılıyor');
+      return { ok: false, fellBack: true };
+    }
+  }
+
   /** AudioContext'i çalıştırır; askıda kalırsa (autoplay politikası) zaman aşımında hata verir. */
   async function resume(ac) {
     if (ac.state === 'running') return;
@@ -288,6 +333,7 @@ export function createAudioInput({
     try {
       ac = new AudioContextCtor();
       local.ac = ac;
+      await applySink(ac); // yalnız dosya monitörü çıkışa gider; mikrofon düğümü destination'a bağlanmaz
       await resume(ac);
       if (my !== gen) return cancelled();
 
@@ -421,15 +467,67 @@ export function createAudioInput({
       return () => listeners.delete(fn);
     },
 
-    /** Mikrofon (hoparlöre gitmez, geri besleme yok). Kullanıcı eylemiyle çağrılmalı. */
-    useMic() {
+    /**
+     * Mikrofon (hoparlöre gitmez, geri besleme yok). Kullanıcı eylemiyle çağrılmalı.
+     * `deviceId`: verilmezse `setPreferredInput` kimliği; ''/null = sistem varsayılanı. Kimlik varsa `{ exact }` istenir;
+     * NotFoundError/OverconstrainedError → kimliksiz varsayılanla yeniden denenir + bir kez uyarı (kayıt silinmez).
+     * @param {{ deviceId?: string | null }} [opts]
+     */
+    useMic({ deviceId } = {}) {
       return start('mic', async (ac, local) => {
         if (!mediaDevices?.getUserMedia) throw Object.assign(new Error('Bu ortamda mikrofon erişimi yok.'), { name: 'NotFoundError' });
-        const stream = await mediaDevices.getUserMedia({ audio: cfg.mic });
+        const id = deviceId === undefined ? preferredInput : deviceId || '';
+        let stream;
+        if (id) {
+          try {
+            stream = await mediaDevices.getUserMedia({ audio: { ...cfg.mic, deviceId: { exact: id } } });
+            warnedDevices.delete(`in:${id}`);
+          } catch (err) {
+            if (!isDeviceMissingError(err)) throw err;
+            warnOnce(`in:${id}`, 'Kayıtlı ses cihazı bulunamadı, varsayılan kullanılıyor');
+          }
+        }
+        stream ??= await mediaDevices.getUserMedia({ audio: cfg.mic });
         local.stream = stream;
         const track = stream.getAudioTracks?.()[0];
         return { node: ac.createMediaStreamSource(stream), startSource: noop, liveInput: track };
       });
+    },
+
+    /**
+     * Kayıtlı cihaz cihaz listesinde yok (model geri düştü): `getUserMedia`/`setSinkId` yollarıyla AYNI anahtarla bir kez uyarır
+     * (aynı kimlik için iki uyarı çıkmaz). Kayıt silinmez.
+     * @param {'in'|'out'} kind
+     * @param {string} id
+     */
+    reportMissingDevice(kind, id) {
+      if (!id) return;
+      warnOnce(`${kind === 'out' ? 'out' : 'in'}:${id}`, kind === 'out' ? 'Kayıtlı ses çıkışı bulunamadı, varsayılan kullanılıyor' : 'Kayıtlı ses cihazı bulunamadı, varsayılan kullanılıyor');
+    },
+
+    /** Sonraki `useMic()` (deviceId'siz) için giriş kimliği; çalışan mikrofonu değiştirmez ('' = varsayılan). */
+    setPreferredInput(id) {
+      preferredInput = typeof id === 'string' ? id : '';
+    },
+
+    /** Çıkış cihazı desteği (AudioContext.setSinkId). false ise menü pasif gösterilir. */
+    get outputSupported() {
+      return typeof AudioContextCtor?.prototype?.setSinkId === 'function';
+    },
+
+    /** Seçili çıkış kimliği ('' = varsayılan). */
+    get outputId() {
+      return outputId;
+    },
+
+    /**
+     * Çıkış cihazını seçer ve çalışan bağlamda uygular ('' = varsayılan). Yeni bağlamalara da uygulanır. Hata/yok →
+     * varsayılan çıkış + bir kez uyarı, seçim korunur. Yalnız dosya kaynağı (monitorFile) çıkışa gider.
+     * @returns {Promise<{ ok: boolean, fellBack?: boolean }>}
+     */
+    async setOutput(id) {
+      outputId = typeof id === 'string' ? id : '';
+      return rig ? applySink(rig.ac) : { ok: true };
     },
 
     /**

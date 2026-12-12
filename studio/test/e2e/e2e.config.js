@@ -152,7 +152,7 @@ export const e2e = {
   // Metin etiketleri (Türkçe arayüz) ve eşikler buradadır; arayüz metni değişirse yalnız burası değişir.
   // F12b çalışma alanı v2 (docs/phases/F12b-plan.md K1-K9; W1 + E103 araç çubuğu). Piksel ölçüleri 1440×900.
   workspace: {
-    railWidth: 48, railTol: 1, railButtons: ['Sahne', 'Kütüphane', 'Vision', 'Kurulum', 'Ayarlar'],
+    railWidth: 48, railTol: 1, railButtons: ['Sahne', 'Kütüphane', 'Vision'], topbarButtons: ['Kurulum', 'Sahne', 'Canlı', 'Karart', 'Ayarlar'], // F14a T5: Kurulum/Ayarlar üst çubukta (nav.rail dışı; header.app-bar)
     previewClosedMin: 1050, // üç bölüm kapalıyken önizleme en az (K3)
     sceneModeMin: 1430, sceneModeTol: 1, // sahne modunda önizleme en az; geri dönüş ± (K5)
     stripClosed: 32, stripOpen: 96, stripTol: 1, // K4
@@ -205,7 +205,7 @@ export const e2e = {
     // K4: sürükleme 30 pointermove → tek geçmiş adımı
     drag: { moves: 30 },
     // K7: LFO 2 Hz → çözülmüş x serisi 2,00 ± 0,10 Hz; bağlı satır dolgusu --sig-lfo
-    bind: { hz: 2, hzTol: 0.1, lfoColor: 'rgb(242, 224, 94)', smoothMs: 200, smoothExpect: 0.2, unbindFrames: 1, sourceLabel: 'LFO' },
+    bind: { hz: 2, hzTol: 0.1, lfoColor: 'rgb(127, 182, 200)', smoothMs: 200, smoothExpect: 0.2, unbindFrames: 1, sourceLabel: 'LFO' },
     // K9: şerit çubuğu ±%5; ses dosyasıyla Bas 5 s'de ≥ 8 kez %50'yi geçer
     strip: { barTol: 0.05, bassPeaksMin: 8, bassThreshold: 0.5, windowMs: 5_000, liveHzMax: 30 },
     // K10: düzen
@@ -219,10 +219,11 @@ export const e2e = {
     },
     // K11: tasarım uyumu (hesaplanmış stil)
     design: {
-      controlHeightPx: 40, chipHeightPx: 28, knobPx: 20, panelRadiusPx: 16,
-      panelBg: 'rgb(17, 20, 26)', appBg: 'rgb(11, 13, 16)', // #11141a, #0b0d10
-      labelFont: 'Manrope', valueFont: 'DM Mono',
-      fontChecks: ['500 13px Manrope', '500 13px "DM Mono"'],
+      controlHeightPx: 28, chipHeightPx: 24, knobPx: 20, panelRadiusPx: 16, // Grafit: --field-h 28, çip 24, --knob 20; panelRadiusPx previewShot kırpma payı (panel 10, pay bilerek 16 kaldı)
+      panelBg: 'rgb(29, 28, 26)', appBg: 'rgb(23, 22, 21)', // Grafit --panel #1d1c1a, --bg #171615
+      labelFont: 'Atkinson Hyperlegible Next Variable', valueFont: 'Atkinson Hyperlegible Mono',
+      fontChecks: ['500 13px "Atkinson Hyperlegible Next Variable"', '500 13px "Atkinson Hyperlegible Mono"'],
+      uiFontTr: '13px "Atkinson Hyperlegible Next Variable"', trGlyphs: 'ığşİçöü', topbarH: 44, topbarTol: 1,
     },
     // K15: yüz koruma tam arayüzle
     face: { ratioMax: 0.2 },

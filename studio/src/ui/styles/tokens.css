@@ -1,31 +1,62 @@
-/* Tasarım dili belirteçleri (design tokens). KAYNAK: docs/design/kaynak/dil/tokens.json (ADR-0011).
-   Bu dosyadaki renk, boşluk, köşe ve boyut değerleri tokens.json ile birebir aynıdır; elle değiştirilmez.
+/* Tasarım dili belirteçleri (design tokens). KAYNAK: docs/design/kaynak/v3/tokens.json, Grafit (ADR-0035; ADR-0011 süreci).
+   Renk, yazı, boyut ve köşe değerleri tokens.json ile birebir aynıdır (tek sapma: muted, aşağıda); elle değiştirilmez.
+   Boşluk ölçeği ve eski ad köprüleri tokens.json'da yoktur (F1-F13 stilleri; yeni stiller yeni adları kullanır).
    Hex renk YALNIZ bu dosyada yazılır (K11 token dışı renk taraması); diğer stil dosyaları var(--...) kullanır. */
 :root {
   color-scheme: dark;
 
-  /* Renk */
-  --bg: #0d0f12;
-  --panel: #13161a;
-  --raised: #1a1d22;
-  --line: #23272d;
-  --line-2: #30353d;
-  --text: #c8ced7;
-  --strong: #eef1f6;
-  --muted: #8a919d;
-  --accent: #7b95ff;
-  --accent-ink: #0b1030;
-  --accent-soft: #1a2038;
-  --ok: #4fc08d;
-  --warn: #e0b341;
-  --danger: #ff5d5d;
-  --sig-audio: #ffb347;
-  --sig-hand: #39c5cf;
-  --sig-pose: #b48cff;
-  --sig-phone: #7bd88f;
-  --sig-lfo: #f2e05e;
-  --panel-glass: rgb(19 22 26 / 0.88); /* sahne üstü yüzen yüzey (araç çubuğu): panel rengi, hafif saydam; blur ile birlikte */
-  --panel-glass-soft: rgb(19 22 26 / 0.7); /* sahne modunda köşe öğeleri (çip, ipucu) */
+  /* Renk: Grafit (ADR-0035). Anlam kuralı: kehribar = seçim/odak/birincil, camgöbeği = sinyale bağlı, kırmızı/sarı = hata/uyarı;
+     dekoratif renk yok. */
+  --bg: #171615;
+  --panel: #1d1c1a;
+  --bar: #1a1918; /* üst çubuk, araç çubuğu */
+  --field: #262422; /* giriş alanı, kart, hover */
+  --field-fill: #34312c; /* kaydırıcı dolgusu */
+  --segment: #151412; /* segment oluğu */
+  --selected: #2e2c29; /* segmentte seçili düğme */
+  --row-selected: #33302a; /* Outliner/liste seçili satırı */
+  --line: #2e2c29;
+  --kbd-line: #3a3733; /* kontrol kenarlığı, klavye tuşu */
+  --preview-surround: #121110; /* önizleme kabuğu; çıktı zemini --out-black'tir */
+  --text: #e6e1d8;
+  --strong: #f2ede4;
+  --text-2: #b3ada3;
+  /* muted: tokens.json v3 ilk değeri #8F897F field üzerinde 4,46:1 idi (WCAG AA 4,5 altı). Bir ton açıldı (2026-12-13):
+     bg 5,35 · panel 5,04 · field 4,58 · bar 5,19 · segment 5,45. */
+  --muted: #918b81;
+  --accent: #e0a456;
+  --signal: #7fb6c8; /* sinyale bağlı parametre: tek camgöbeği */
+  --signal-text: #9cc6d4;
+  --signal-bg: #1f2a2e;
+  --signal-field: #23343a;
+  --signal-fill: #2d4750;
+  --danger: #f0a090;
+  --danger-bg: #2a1d1a;
+  --danger-line: #5a2e28;
+  --warn: #ebc170;
+  --warn-bg: #2e2616;
+  --warn-line: #5c4a22;
+
+  /* Eski adlar (F1-F13 stilleri) için köprü: değerleri Grafit'ten gelir, yeni kodda sağdaki adlar kullanılır */
+  --raised: var(--field);
+  --line-2: var(--kbd-line);
+  --accent-soft: var(--row-selected);
+  --accent-ink: var(--bg); /* kehribar dolgu üzerindeki metin */
+  --ok: var(--text); /* Grafit'te yeşil yok (renk yalnız anlam): tamamlandı/çalışıyor işareti nötr açık metin */
+  --sig-ink: var(--bg); /* veri/sinyal rengi dolgusu üzerindeki metin */
+  --panel-glass: color-mix(in srgb, var(--panel) 88%, transparent); /* sahne üstü yüzen yüzey (araç çubuğu); blur ile birlikte */
+  --panel-glass-soft: color-mix(in srgb, var(--panel) 70%, transparent); /* sahne modunda köşe öğeleri (çip, ipucu) */
+
+  /* Sinyal rengi: bağlı parametre, LFO ve ses şeridi tek camgöbeği (config ui.signalColors --sig-audio/--sig-lfo adlarını okur) */
+  --sig-audio: var(--signal);
+  --sig-lfo: var(--signal);
+
+  /* Veri rengi: Vision katmanları, overlay ve telefon/el/poz ayrımı. Bunlar "sinyale bağlı" değil, kaynak ayırt etme
+     rengidir (config ui.vision.layers token alanı; giriş ekranı önizlemesi). Grafit tonuna uyumlu, doygunluğu düşük;
+     kehribar (seçim) ve camgöbeği (sinyal) ile karışmaması için yeşil, mor, gül tonları. Zeminlerde (bg/field) kontrast >= 6,8. */
+  --sig-hand: #9cc49a;
+  --sig-pose: #b9a3d9;
+  --sig-phone: #d9a0b4;
 
   /* Boşluk (6'nın katları); --gap panel arası ve dock kenar boşluğu (ADR-0032 §6) */
   --gap: 6px;
@@ -35,9 +66,12 @@
   --space-4: 24px;
   --space-5: 32px;
 
-  /* Köşe: panel 10, kontrol 6 (radius-sm ve radius-md eski adlardır, değerleri bunlarla aynı); hap yalnız çip, segment, anahtar, iz */
+  /* Köşe (Grafit): kontrol 6, segment 7, grup 8. --radius-panel 10 ADR-0032 yoğunluk değeri, panel yüzeyi görsel yenilemesine
+     kadar (F14a T4) korunur. radius-sm ve radius-md eski adlardır. Hap yalnız çip, anahtar, iz */
   --radius-panel: 10px;
   --radius-ctl: 6px;
+  --radius-segment: 7px;
+  --radius-group: 8px;
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-pill: 999px;
@@ -45,15 +79,24 @@
   /* Boyut */
   --control-h: 32px;
   --control-h-sm: 24px;
-  --topbar-h: 40px; /* üst çubuk */
+  --topbar-h: 44px; /* üst çubuk */
+  --toolbar-h: 40px; /* önizleme araç çubuğu */
+  --signal-strip-h: 34px; /* sinyal şeridi (tokens.json signalStrip) */
+  --row-h: 28px; /* Outliner/liste satırı */
+  --field-h: 28px; /* giriş alanı */
+  --panel-w: 340px; /* sağ sütun: varsayılan, en az 260, en çok 480 */
+  --panel-w-min: 260px;
+  --panel-w-max: 480px;
+  --splitter-w: 7px;
   --head-h: 36px; /* panel başlık şeridi */
   --rail-w: 48px; /* sol simge şeridi (DOM sonra: F12b T3/T8) */
   --knob: 20px;
 
-  /* Yazı ailesi. Manrope paketi (@fontsource-variable) aileyi 'Manrope Variable' adıyla kaydeder; düz 'Manrope' kurulu
-     sistem fontu için yedek. tokens.json ailesi: Manrope, "Segoe UI", system-ui, sans-serif */
-  --font-ui: 'Manrope Variable', Manrope, "Segoe UI", system-ui, sans-serif;
-  --font-mono: "DM Mono", ui-monospace, Consolas, monospace;
+  /* Yazı ailesi (ADR-0035). Paketler (@fontsource-variable/atkinson-hyperlegible-next, @fontsource/atkinson-hyperlegible-mono)
+     aileyi 'Atkinson Hyperlegible Next Variable' ve 'Atkinson Hyperlegible Mono' adlarıyla kaydeder; düz adlar kurulu sistem fontu
+     için yedek. Taban 13 px, küçük 12 px, başlık 16 px (tokens.json yazi). */
+  --font-ui: 'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', system-ui, "Segoe UI", sans-serif;
+  --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, Consolas, monospace;
 
   /* Yazı stilleri: font kısayolu (ağırlık boyut/satır-yüksekliği aile). Kullanım: font: var(--type-label); */
   --type-display: 700 28px/32px var(--font-ui);
@@ -62,12 +105,12 @@
   --type-body: 400 13px/18px var(--font-ui);
   --type-label: 500 13px/18px var(--font-ui);
   --type-value: 500 12px/16px var(--font-mono);
-  --type-meta: 400 11px/14px var(--font-mono);
+  --type-meta: 400 12px/16px var(--font-ui);
+  --type-meta-num: 400 12px/16px var(--font-mono); /* yalnız sayı/değer/kod: fps, sürüm, çözünürlük, sayaç */
   --type-display-tracking: -0.01em;
 
   /* Türetilmiş (tokens.json'da yok; tasarım kaynaklarındaki sabit değerlerin adlandırılmış hali) */
-  --out-black: #000000; /* projektör çıktısı ve önizleme sahnesi: saf siyah (ADR-0006) */
-  --sig-ink: var(--bg); /* sinyal rengi dolgusu üzerindeki metin */
+  --out-black: #000000; /* tokens.json renk.output */ /* projektör çıktısı ve önizleme sahnesi: saf siyah (ADR-0006) */
   --shadow-pop: 0 16px 40px rgb(0 0 0 / 0.5); /* açılır diyalog gölgesi */
   --focus-ring: 2px solid var(--accent);
   --dur: 0.14s; /* kısa geçişler */

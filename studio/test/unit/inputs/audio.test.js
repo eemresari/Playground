@@ -31,7 +31,7 @@ function eventful(obj) {
 }
 
 /** Sahte AudioContext sınıfı + oluşturulan örneklerin kaydı. */
-function makeAudioEnv({ resumeNever = false, state = 'running', decodeFails = false, duration } = {}) {
+function makeAudioEnv({ resumeNever = false, state = 'running', decodeFails = false, duration, sink } = {}) {
   const instances = [];
   class FakeAC {
     constructor() {
@@ -72,6 +72,8 @@ function makeAudioEnv({ resumeNever = false, state = 'running', decodeFails = fa
       return duration === undefined ? { decoded: buf.byteLength } : { decoded: buf.byteLength, duration };
     }
   }
+  // sink: undefined → setSinkId yok (desteklenmiyor); işlev → sahte setSinkId(id) (reddedebilir)
+  if (sink) FakeAC.prototype.setSinkId = function (id) { this.sinkCalls = [...(this.sinkCalls ?? []), id]; return sink(id); };
   return { FakeAC, instances, last: () => instances.at(-1) };
 }
 
@@ -235,3 +237,64 @@ describe('useFile', () => {
 
 // --- F7 düzeltme turu 1 -------------------------------------------------------------------------------------------
 
+
+
+describe('F14a cihaz seçimi (T6/T7)', () => {
+  const noteText = (notes) => notes.map((n) => `${n.level}:${n.message}`);
+
+  it('useMic({ deviceId }) → getUserMedia audio.deviceId { exact }; deviceId\'siz çağrı ve setPreferredInput davranışı', async () => {
+    const md = okDevices();
+    const { input } = setup({ mediaDevices: md });
+    await input.useMic({ deviceId: 'abc' });
+    expect(md.getUserMedia).toHaveBeenLastCalledWith({ audio: { ...config.inputs.audio.mic, deviceId: { exact: 'abc' } } });
+    input.setPreferredInput('xyz');
+    await input.useMic();
+    expect(md.getUserMedia).toHaveBeenLastCalledWith({ audio: { ...config.inputs.audio.mic, deviceId: { exact: 'xyz' } } });
+    await input.useMic({ deviceId: '' }); // açık varsayılan
+    expect(md.getUserMedia).toHaveBeenLastCalledWith({ audio: config.inputs.audio.mic });
+  });
+
+  it('kayıtlı cihaz yok (NotFound/Overconstrained) → kimliksiz varsayılanla çalışır, uyarı yalnız bir kez', async () => {
+    const stream = makeStream();
+    const calls = [];
+    const md = { getUserMedia: vi.fn(async (c) => {
+      calls.push(c);
+      if (c.audio.deviceId) throw domError(calls.length === 1 ? 'NotFoundError' : 'OverconstrainedError');
+      return stream;
+    }) };
+    const { input, notes } = setup({ mediaDevices: md });
+    expect((await input.useMic({ deviceId: 'eski' })).status).toBe('running');
+    expect((await input.useMic({ deviceId: 'eski' })).status).toBe('running');
+    expect(calls.map((c) => !!c.audio.deviceId)).toEqual([true, false, true, false]);
+    expect(noteText(notes)).toEqual(['warn:Kayıtlı ses cihazı bulunamadı, varsayılan kullanılıyor']);
+  });
+
+  it('setOutput: setSinkId uygulanır (çalışan ve sonraki bağlama); hata → varsayılan \'\' + bir kez uyarı, seçim korunur; mikrofon destination\'a bağlanmaz', async () => {
+    const sink = vi.fn(async (id) => { if (id === 'kayip') throw domError('NotFoundError'); });
+    const md = okDevices();
+    const { input, env, notes } = setup({ mediaDevices: md, audioOpts: { sink } });
+    expect(input.outputSupported).toBe(true);
+    await input.useMic();
+    const ac = env.last();
+    expect(ac.sinkCalls).toBeUndefined(); // varsayılan: gereksiz çağrı yok
+    expect(await input.setOutput('hp1')).toEqual({ ok: true });
+    expect(ac.sinkCalls).toEqual(['hp1']);
+    expect(ac.sources[0].connected).not.toContain(ac.destination);
+    expect(await input.setOutput('kayip')).toEqual({ ok: false, fellBack: true });
+    expect(ac.sinkCalls.slice(-2)).toEqual(['kayip', '']);
+    expect(input.outputId).toBe('kayip');
+    await input.setOutput('kayip');
+    expect(noteText(notes)).toEqual(['warn:Kayıtlı ses çıkışı bulunamadı, varsayılan kullanılıyor']);
+    await input.useMic(); // yeni bağlama seçili çıkışı yeniden dener
+    expect(env.last().sinkCalls[0]).toBe('kayip');
+  });
+
+  it('setSinkId desteklenmiyorsa outputSupported false; seçim varsa tek uyarı, ses yine başlar', async () => {
+    const { input, notes } = setup({ mediaDevices: okDevices() });
+    expect(input.outputSupported).toBe(false);
+    await input.setOutput('hp1');
+    expect((await input.useMic()).status).toBe('running');
+    await input.useMic();
+    expect(noteText(notes)).toEqual(['warn:Bu ortamda ses çıkışı seçimi desteklenmiyor, varsayılan kullanılıyor']);
+  });
+});

@@ -1,6 +1,7 @@
 // app.js: uygulama çerçevesi (F6 T2). Tasarım: Sahne görünümü A · Üç panel + Önizleme 1 (docs/design/README.md).
-// Üst çubuk (Playground · proje adı · kirli "•"; Projektör çipi (açılır kart, F12b T6) ve Ses ışığı; kısa durum iletisi), solda 48 px rail
-// (dockview dışı; F12b T3, ADR-0032: Sahne/Kütüphane/Vision bölümlerini açar-katlar, Kurulum/Ayarlar diyalog açar),
+// Üst çubuk (F14a T5, ADR-0035 §1/§3; yükseklik --topbar-h): proje adı + "Kaydedilmedi", mod grubu Kurulum/Sahne/Canlı, düz metin cihazlar
+// (Kamera, Ses (açılır cihaz menüsü), Projektör (çip + açılır kart)), fps, Karart, Ayarlar. Solda 48 px rail
+// (dockview dışı; F12b T3, ADR-0032: Sahne/Kütüphane/Vision bölümlerini açar-katlar),
 // dock kökü (dockview-core 8.11.0, ADR-0015), panellerin kaydı, tek UI saati (`ui.tick`, config.ui.liveHz) ve seçim.
 // Kapsam dışı (F6-plan): görünüm segmenti, Tetikle/Karart, Kamera/Maske/Kumanda ışıkları, açılır (popout) paneller.
 //
@@ -20,8 +21,10 @@ import {
   CORE_PANELS, PANEL_IDS, PANEL_TITLES, PIN_KEYS, defaultLayoutPlan, defaultPins, loadLayout, sanitizePins, saveLayout,
   wrapLayout,
 } from './layout.js';
-import { createViewportPanel } from './panels/viewport.js';
-import { createProjectorChip, createProjectorPanel } from './panels/projector.js';
+import { createViewportPanel, frameRate } from './panels/viewport.js';
+import { blackoutButtonView, createProjectorChip, createProjectorPanel } from './panels/projector.js';
+import { createAudioMenu } from './audio-menu.js';
+import { deviceTextView, fpsText as formatFps, topbarModeView } from './topbar-model.js';
 import { createSettingsDialog } from './settings-dialog.js';
 import { createWorkspaceModel } from './workspace-model.js';
 import { addOperator } from './panels/library.js';
@@ -119,8 +122,6 @@ export function audioLight(status) {
   return 'off';
 }
 
-const AUDIO_TEXT = { off: 'kapalı', starting: 'başlıyor', running: 'çalışıyor', denied: 'izin verilmedi', error: 'hata' };
-
 /**
  * Uygulama çerçevesini kurar.
  * @param {object} o
@@ -144,7 +145,9 @@ const AUDIO_TEXT = { off: 'kapalı', starting: 'başlıyor', running: 'çalış�
  * @param {{ element: HTMLElement, setView: Function, tick: Function, stats: Function }} [o.overlay] F8b1: 2B overlay (viewport `deps.overlay.element`)
  * @param {() => object} [o.visionStats] F8b1: vision.stats() (Vision paneli alt metni; salt okunur)
  * @param {{ element: HTMLDialogElement, open(opener?: HTMLElement|null): void, close(): void, isOpen(): boolean, dispose(): void }} [o.setupWizard]
- *   F8b2: kurulum sihirbazı (ui/setup/wizard.js; main.js kurar). Rail'deki "Kurulum" düğmesi açar; `deps.setupWizard` olarak paneller de görür.
+ *   F8b2: kurulum sihirbazı (ui/setup/wizard.js; main.js kurar). Üst çubuktaki "Kurulum" modu açar; `deps.setupWizard` olarak paneller de görür.
+ * @param {object | null} [o.audioDevices] F14a: ui/audio-devices-model.js örneği (üst çubuk "Ses: ..." metni ve cihaz menüsü)
+ * @param {{ status: string, subscribe(fn: Function): () => void } | null} [o.camera] F14a: kamera girişi (üst çubuk "Kamera: ..." metni)
  */
 export function mountApp({
   root,
@@ -164,6 +167,8 @@ export function mountApp({
   overlay = null,
   visionStats = null,
   setupWizard = null,
+  audioDevices = null,
+  camera = null,
 }) {
   const ui = config.ui;
   const L = ui.layout;
@@ -176,26 +181,46 @@ export function mountApp({
 
   // --- üst çubuk ----------------------------------------------------------------------------------------------------
   const projectName = el('span', { className: 'app-project' });
-  const dirtyMark = el('span', { className: 'app-dirty', textContent: '•', title: 'Kaydedilmemiş değişiklik', hidden: true });
+  const dirtyMark = el('span', { className: 'app-dirty', textContent: 'Kaydedilmedi', hidden: true });
   const statusMsg = el('span', { className: 'app-message', role: 'status', 'aria-live': 'polite' });
-  const light = (name) => {
-    const led = el('i', { className: 'st-led off', 'aria-hidden': 'true' });
-    const node = el('span', { className: 'st-status', dataset: { light: name } }, led, 'Ses');
-    return { node, led };
-  };
   const projChip = createProjectorChip({ projector: getProjector, blackout });
   disposers.push(() => projChip.dispose());
-  const audioLightEl = light('ses');
   // Ayarlar (F8b1 T22): Görünüm › Vision paneli düzeni; yalnız Vision modeli verilmişse
   const settingsDialog = visionModel ? createSettingsDialog({ visionModel, config }) : null;
+  // Cihaz metinleri (düz metin; renk yalnız sorunda, data-tone): Kamera, Ses (menü düğmesi), Projektör (çip)
+  const cameraText = el('span', { className: 'app-dev app-camera' });
+  const audioMenu = audioDevices ? createAudioMenu({ model: audioDevices, config }) : null;
+  if (audioMenu) disposers.push(() => audioMenu.dispose());
+  const audioText = audioMenu ? null : el('span', { className: 'app-dev app-audio' });
+  const fpsText = el('span', { className: 'app-fps', textContent: '— fps' });
+  // Mod grubu (segment, aria-pressed): Kurulum = sihirbazı açar · Sahne = normal çalışma alanı · Canlı = sahne modu (Tab)
+  const modeBtn = (id, label, props = {}) => el('button', { type: 'button', className: 'app-mode', textContent: label, 'aria-pressed': 'false', dataset: { mode: id }, ...props });
+  const setupBtn = setupWizard
+    ? modeBtn('setup', 'Kurulum', { className: 'app-mode btn app-setup', 'aria-haspopup': 'dialog', onclick: () => setupWizard.open(setupBtn) })
+    : null;
+  const sceneBtn = modeBtn('scene', 'Sahne', { onclick: () => workspace.exitSceneMode() });
+  const liveBtn = modeBtn('live', 'Canlı', { onclick: () => workspace.enterSceneMode() });
+  const modeGroup = el('div', { className: 'app-modes st-seg', role: 'group', 'aria-label': 'Mod' }, setupBtn, sceneBtn, liveBtn);
+  const blackoutBtn = el('button', {
+    type: 'button',
+    className: 'app-blackout',
+    onclick: () => blackout?.toggle(),
+  });
+  blackoutBtn.disabled = !blackout;
+  const settingsBtn = settingsDialog
+    ? el('button', { type: 'button', className: 'btn app-settings', title: 'Ayarlar', 'aria-label': 'Ayarlar', 'aria-haspopup': 'dialog', onclick: () => settingsDialog.open(settingsBtn) }, railIcon('set'))
+    : null;
   const bar = el(
     'header',
     { className: 'app-bar' },
-    el('div', { className: 'app-brand' }, el('span', { className: 'app-title', textContent: ui.appTitle }), versionTag(), projectName, dirtyMark),
+    el('div', { className: 'app-brand' }, projectName, dirtyMark, versionTag()),
+    modeGroup,
     el('div', { className: 'app-spacer', style: 'flex:1 1 0' }),
     statusMsg,
-    projChip.element,
-    el('div', { className: 'app-lights', role: 'group', 'aria-label': 'Durum' }, audioLightEl.node),
+    el('div', { className: 'app-devices', role: 'group', 'aria-label': 'Cihazlar' }, cameraText, audioMenu?.element ?? audioText, projChip.element),
+    fpsText,
+    blackoutBtn,
+    settingsBtn,
   );
   // Rail (F12b T3): çalışma alanı modeli (açık bölümler, şerit; kullanıcı ayarı `playground.workspace`) + düğmeler.
   const workspace = createWorkspaceModel(L, platform?.settings ?? null, visionModel ? null : ['scene', 'library']);
@@ -206,18 +231,10 @@ export function mountApp({
   for (const [id, name, icon] of sectionDefs) {
     sectionBtns.set(id, railButton(name, icon, { 'aria-pressed': 'false', dataset: { tip: name, rail: id }, onclick: () => workspace.toggle(id) }));
   }
-  // Mevcut sınıflar (`btn app-setup` / `btn app-settings`) korunur: e2e ve odak dönüşü bunlara dayanır.
-  const setupBtn = setupWizard
-    ? railButton('Kurulum', 'setup', { className: 'btn rail-btn app-setup', 'aria-haspopup': 'dialog', onclick: () => setupWizard.open(setupBtn) })
-    : null;
-  const settingsBtn = settingsDialog
-    ? railButton('Ayarlar', 'set', { className: 'btn rail-btn app-settings', 'aria-haspopup': 'dialog', onclick: () => settingsDialog.open(settingsBtn) })
-    : null;
   const rail = el(
     'nav',
     { className: 'rail', 'aria-label': 'Paneller' },
-    el('div', { className: 'rail-group' }, ...sectionBtns.values(), setupBtn),
-    el('div', { className: 'rail-group' }, settingsBtn),
+    el('div', { className: 'rail-group' }, ...sectionBtns.values()),
   );
   rail.style.width = `${L.railWidth}px`;
   const syncRail = () => {
@@ -291,18 +308,53 @@ export function mountApp({
   }
   disposers.push(() => clearTimeout(statusTimer));
 
-  function setLight(l, cls, label) {
-    setAttr(l.led, 'class', `st-led ${cls === 'ok' ? '' : cls}`.trim());
-    setAttr(l.node, 'title', label);
-    l.node.dataset.state = cls;
+  // Üst çubuk durumu: kamera/ses/projektör metni, fps, mod düğmeleri, Karart. Metinler yalnız değişince yazılır (setText/setAttr).
+  const setTone = (node, tone) => setAttr(node, 'data-tone', tone);
+  let lastFrames = render?.frames ?? 0;
+  let lastFpsT = 0;
+  function syncFps(now) {
+    if (lastFpsT && now - lastFpsT < ui.viewport.statsMs) return;
+    const frames = render?.frames ?? 0;
+    const rate = lastFpsT ? frameRate(frames - lastFrames, now - lastFpsT) : null;
+    lastFpsT = now;
+    lastFrames = frames;
+    setText(fpsText, formatFps(rate));
   }
-  function syncLights() {
+  function syncModes() {
+    const v = topbarModeView({ sceneMode: workspace.sceneMode, setupOpen: setupWizard?.isOpen() ?? false });
+    if (setupBtn) setAttr(setupBtn, 'aria-pressed', String(v.setup));
+    setAttr(sceneBtn, 'aria-pressed', String(v.scene));
+    setAttr(liveBtn, 'aria-pressed', String(v.live));
+  }
+  function syncBlackout() {
+    const v = blackoutButtonView(blackout ? blackout.get() : false);
+    setText(blackoutBtn, v.label);
+    setAttr(blackoutBtn, 'title', v.title);
+    setAttr(blackoutBtn, 'aria-pressed', String(v.pressed));
+    blackoutBtn.classList.toggle('is-active', v.pressed);
+  }
+  function syncLights(now = performance.now()) {
     projChip.sync();
+    setTone(projChip.chip, projChip.chip.dataset.state === 'warn' ? 'warn' : null);
+    if (camera) {
+      const c = deviceTextView('Kamera', camera.status ?? 'off');
+      setText(cameraText, c.text);
+      setTone(cameraText, c.tone);
+    } else if (!cameraText.hidden) cameraText.hidden = true;
     const s = audio?.status ?? 'off';
-    setLight(audioLightEl, audioLight(s), `Ses: ${AUDIO_TEXT[s] ?? s}`);
+    const a = deviceTextView('Ses', s, audioMenu ? audioDevices.state.inputLabel : null, audio?.source ?? null);
+    const audioNode = audioMenu?.button ?? audioText; // sorunda cihaz adı yerine durum yazılır; menü yine açılır
+    setTone(audioNode, a.tone);
+    setText(audioNode, a.text);
+    syncFps(now);
+    syncModes();
   }
   disposers.push(clock.tick(syncLights)); // projektör durumu yoklamayla değişir (aboneliği yok)
-  if (audio?.subscribe) disposers.push(audio.subscribe(syncLights));
+  if (audio?.subscribe) disposers.push(audio.subscribe(() => syncLights()));
+  if (camera?.subscribe) disposers.push(camera.subscribe(() => syncLights()));
+  disposers.push(workspace.subscribe(syncModes));
+  if (blackout?.subscribe) disposers.push(blackout.subscribe(syncBlackout));
+  syncBlackout();
   syncLights();
 
   // --- paneller -------------------------------------------------------------------------------------------------------
@@ -523,11 +575,14 @@ export function mountApp({
     if (on === sceneApplied) return;
     sceneApplied = on;
     rail.style.display = on ? 'none' : '';
-    // Üst çubukta çip, boşluk ve durum iletisi (uyarı/hata) kalır; marka ve ışıklar gizlenir
+    // Üst çubukta çip (Projektör), boşluk ve durum iletisi (uyarı/hata) kalır; marka, mod grubu, cihazlar, fps, Karart, Ayarlar gizlenir.
+    // Cihaz grubu gizlenirken çip kardeşleriyle birlikte kalmak zorunda: çipi taşıyan grup görünür, çip dışındaki cihaz metinleri gizlenir.
     for (const child of bar.children) {
       const keep = child.contains(projChip.element) || child === statusMsg || child.classList.contains('app-spacer');
       child.style.display = on && !keep ? 'none' : '';
     }
+    for (const dev of bar.querySelectorAll('.app-devices > :not(.chip-wrap)')) dev.style.display = on ? 'none' : '';
+    if (on) audioMenu?.close(false); // Canlı'ya girerken cihaz menüsü açık kalmasın
     clearTimeout(hintTimer);
     sceneHint.hidden = !on;
     delete sceneHint.dataset.fade;
@@ -541,6 +596,7 @@ export function mountApp({
       hintTimer = setTimeout(() => (sceneHint.dataset.fade = '1'), L.sceneHintMs);
     } else {
       delete root.dataset.sceneMode;
+      sceneBtn.focus(); // Canlı'dan çıkınca odak Sahne düğmesine döner (gövdeye düşmez)
       for (const g of groups) g.element.style.display = '';
       for (const g of groups) g.api.setVisible(g.panels?.some((p) => p.id === 'sahne') ? workspace.leftWidth() > 0 : true);
       const pre = scenePre;
@@ -722,7 +778,6 @@ const RAIL_ICONS = {
   lib: ['M5.5 4h5a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 10.5 12h-5A1.5 1.5 0 0 1 4 10.5v-5A1.5 1.5 0 0 1 5.5 4Z', 'M13.5 4h5A1.5 1.5 0 0 1 20 5.5v5a1.5 1.5 0 0 1-1.5 1.5h-5a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 13.5 4Z',
     'M5.5 13h5a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 4 19.5v-5A1.5 1.5 0 0 1 5.5 13Z', 'M13.5 13h5a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5h-5a1.5 1.5 0 0 1-1.5-1.5v-5a1.5 1.5 0 0 1 1.5-1.5Z'],
   vision: ['M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z', 'M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z'],
-  setup: ['M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z', 'M8 20h8M12 16v4'],
   set: ['M4 7h9M17 7h3M4 17h3M11 17h9', 'M17 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z', 'M11 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z'],
 };
 

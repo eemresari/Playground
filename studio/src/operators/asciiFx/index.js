@@ -60,6 +60,7 @@ export default {
     let glyphs = glyphsOf(cur.chars);
     let drawnKey = null;
     let fontReady = false;
+    let fontWarned = false;
     let disposed = false;
 
     const canvas = makeCanvas();
@@ -99,7 +100,13 @@ export default {
           fontReady = true;
           drawAtlas();
         })
-        .catch(() => {});
+        .catch((err) => {
+          // Font yüklenemezse atlas sistem monospace'ine düşer (projeksiyon görünümü değişir): bir kez uyar
+          if (!fontWarned) {
+            fontWarned = true;
+            console.warn(`[asciiFx] atlas fontu "${A.fontFamily}" yüklenemedi, ${A.fallbackFamily} kullanılıyor:`, err);
+          }
+        });
     }
 
     const U = {

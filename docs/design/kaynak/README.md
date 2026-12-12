@@ -11,3 +11,7 @@ Claude Design tuvallerinin yayınlanan `.dc.html` / token dosyaları. Bağlantı
 | `ekranlar/` | Stüdyo · Ekranlar | `Main` = Önizleme 1, `VisionKatman/Hat/Mozaik/Karisik` + `VisionAyar`, `KurulumSihirbaz`, `KutuphanePanel` + `KutuphaneTarayici`, `TelefonListe` |
 
 Kopyalanma: 2026-12-01, F6 başlangıcı. Tuval sonradan değişirse bu kopya eskir; değişiklik yine `/tasarim` ile.
+
+`v3/` (Grafit, ADR-0035, 2026-12-13): arayüz v3 tuvalleri ve `tokens.json`. **Tek sapma:** `muted` `#8F897F` yerine `#918B81`
+(field üzerinde 4,46:1 → 4,58:1); `studio/src/ui/styles/tokens.css` ile `v3/tokens.json` aynı değeri taşır. `v3/*.dc.html` içindeki
+`#8F897F` tasarım kaynağı olarak kaldı (değiştirilmedi). `dil/tokens.json` eski Stüdyo dilidir; güncel kaynak `v3/tokens.json`.

@@ -89,19 +89,18 @@ export function projectorChipView(p, blackoutOn) {
  */
 export function createProjectorChip({ projector = null, blackout = null }) {
   const get = () => (typeof projector === 'function' ? projector() : projector);
-  const led = el('i', { className: 'st-led off', 'aria-hidden': 'true' });
-  const name = el('span', { textContent: 'Projektör' });
-  const mono = el('span', { className: 'mono', hidden: true });
+  // F14a T5: düz metin "Projektör: <durum> [W×H]"; renk yalnız sorunda (data-state=warn → --warn); durum noktası yok.
+  const name = el('span', { textContent: 'Projektör:' });
   const tail = el('span');
+  const mono = el('span', { className: 'mono', hidden: true });
   const flag = el('b', { className: 'chip-blackout', textContent: 'KARARTMA', hidden: true });
   const cardId = uniqueId('pj-card');
   const chip = el(
     'button',
-    { type: 'button', className: 'chip chip-projector', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': cardId },
-    led,
+    { type: 'button', className: 'chip chip-projector app-dev', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': cardId },
     name,
-    mono,
     tail,
+    mono,
     flag,
   );
   const card = el('div', {
@@ -116,10 +115,9 @@ export function createProjectorChip({ projector = null, blackout = null }) {
 
   function sync() {
     const v = projectorChipView(get(), blackout ? blackout.get() : false);
-    setAttr(led, 'class', `st-led ${v.light === 'ok' ? '' : v.light}`.trim());
     setText(mono, v.size);
     if (mono.hidden !== !v.size) mono.hidden = !v.size;
-    setText(tail, ` · ${v.tail}`);
+    setText(tail, v.tail);
     if (flag.hidden !== !v.blackout) flag.hidden = !v.blackout;
     chip.dataset.state = v.light;
     chip.classList.toggle('is-blackout', v.blackout);
@@ -190,7 +188,6 @@ export function createProjectorPanel({ projector = null, blackout = null, config
   const virtual = { w: config.output.virtualWidth, h: config.output.virtualHeight };
   const get = () => (typeof projector === 'function' ? projector() : projector);
 
-  const led = el('i', { className: 'st-led off', 'aria-hidden': 'true' });
   const status = el('span', { className: 'pj-state', role: 'status' });
   const res = el('span', { className: 'pj-value', dataset: { field: 'resolution' } });
   const mode = el('span', { className: 'pj-value', dataset: { field: 'window' } });
@@ -239,7 +236,7 @@ export function createProjectorPanel({ projector = null, blackout = null, config
   const element = el(
     'section',
     { className: 'pj', 'aria-label': 'Projektör' },
-    el('div', { className: 'pj-head' }, led, el('strong', { className: 'pj-title', textContent: 'Projektör' }), status),
+    el('div', { className: 'pj-head' }, el('strong', { className: 'pj-title', textContent: 'Projektör' }), status),
     el(
       'dl',
       { className: 'pj-rows' },
@@ -255,8 +252,8 @@ export function createProjectorPanel({ projector = null, blackout = null, config
   function sync() {
     const p = get();
     const v = projectorView(p, virtual);
-    setAttr(led, 'class', `st-led ${v.light === 'ok' ? '' : v.light}`.trim());
     setText(status, v.status);
+    setAttr(status, 'data-tone', v.light === 'warn' ? 'warn' : null); // renk yalnız sorunda (Grafit: dekoratif durum noktası yok)
     setText(res, v.resolution);
     setText(mode, v.windowMode);
     setText(action, v.action === 'close' ? 'Kapat' : 'Aç');

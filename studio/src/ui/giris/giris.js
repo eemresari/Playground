@@ -45,7 +45,6 @@ export function createGiris({ document: doc = globalThis.document, types, items,
   const turBtns = new Map();
   for (const t of types) {
     const btn = el('button', { type: 'button', className: 'gr-tur', 'aria-pressed': 'false', dataset: { signal: sig(t.signal), testid: `giris-tur-${t.id}` }, 'aria-keyshortcuts': t.key },
-      el('span', { className: 'gr-dot', 'aria-hidden': 'true' }),
       el('span', { className: 'gr-tur-text' }, el('strong', { textContent: t.title }), el('span', { textContent: t.desc })),
       el('kbd', { textContent: t.key }));
     btn.addEventListener('click', () => select(t.id));
@@ -60,7 +59,6 @@ export function createGiris({ document: doc = globalThis.document, types, items,
   for (const it of items) {
     const btn = el('button', { type: 'button', className: 'gr-oge', 'aria-pressed': 'false', dataset: { signal: sig(it.signal), testid: `giris-oge-${it.id}`, enter: 'native' } },
       el('span', { className: 'gr-box', 'aria-hidden': 'true' }, svg('svg', { viewBox: '0 0 24 24', width: 12, height: 12, 'aria-hidden': 'true' }, svg('path', { d: 'M5 12l5 5 9-10' }))),
-      el('span', { className: 'gr-dot', 'aria-hidden': 'true' }),
       it.label);
     btn.addEventListener('click', () => {
       model.toggle(it.id);
@@ -82,7 +80,7 @@ export function createGiris({ document: doc = globalThis.document, types, items,
   const versionEl = el('span', { className: 'gr-ver' });
 
   const recentList = el('ul', { className: 'gr-son-liste' });
-  const sonLabel = el('span', { className: 'gr-son-etiket', textContent: 'SON', 'aria-hidden': 'true' });
+  const sonLabel = el('span', { className: 'gr-son-etiket', textContent: 'Son', 'aria-hidden': 'true' });
   const footer = el('footer', { className: 'gr-son', 'aria-label': 'Son projeler', hidden: true }, sonLabel, recentList);
 
   const titleId = uniqueId('giris-title');
@@ -191,7 +189,7 @@ export function createGiris({ document: doc = globalThis.document, types, items,
     footer.hidden = recent.length === 0;
     recentList.replaceChildren(...recent.map((r, i) => {
       const btn = el('button', { type: 'button', className: 'gr-son-oge', dataset: { signal: sig(types.find((t) => t.id === r.tur)?.signal), testid: `giris-son-${i}`, enter: 'native' } },
-        el('span', { className: 'gr-dot', 'aria-hidden': 'true' }), el('span', { className: 'gr-son-ad', textContent: r.name }),
+        el('span', { className: 'gr-son-ad', textContent: r.name }),
         el('span', { className: 'gr-son-zaman', textContent: relativeWhen(r.at) }));
       btn.addEventListener('click', () => guarded(() => opts.onOpenRecent?.(r.path)));
       return el('li', {}, btn);
