@@ -156,10 +156,10 @@ export const e2e = {
     topbarButtons: ['Kurulum', 'Sahne', 'Canlı', 'Karart', 'Ayarlar'], // F14a T5: Kurulum/Ayarlar üst çubukta (nav.rail dışı; header.app-bar)
     previewClosedMin: 1050, // üç bölüm kapalıyken önizleme en az (K3)
     sceneModeMin: 1430, sceneModeTol: 1, // sahne modunda önizleme en az; geri dönüş ± (K5)
-    stripClosed: 32, stripOpen: 96, stripTol: 1, // K4
+    stripClosed: 34, stripOpen: 96, stripTol: 1, // K4
     chipHeight: 24, chipTol: 1, chipClosedText: /kapalı/i, // K7
     gap: 6, gapTol: 1, // K8
-    toolbarBottom: 12, toolbarBottomTol: 2, toolbarCenterTol: 4, // K6
+    toolbarHeight: 40, toolbarHeightTol: 2, toolbarCenterTol: 4, // K6 (F14b B4a: üstte sabit çubuk)
     v1Seed: { version: 1, open: ['scene'], stripOpen: true }, // K9: eski sürüm kayıt (workspace v1)
     layoutKey: 'playground.layout', workspaceKey: 'playground.workspace',
   },

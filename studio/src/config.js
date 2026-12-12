@@ -436,7 +436,7 @@ export const config = deepFreeze({
     layout: {
       storageKey: 'playground.layout',
       version: 3, // kayıt biçimi sürümü (ADR-0032, v3: ADR-0035 tek sütun); eski sürüm sessizce varsayılan düzene döner
-      stripClosed: 32, // px; `sinyaller` şeridi kapalı yükseklik
+      stripClosed: 34, // px; `sinyaller` şeridi kapalı yükseklik (tokens.css --signal-strip-h ile aynı)
       stripOpen: 96, // px; `sinyaller` şeridi açık yükseklik
       workspaceKey: 'playground.workspace', // çalışma alanı durumu (açık bölümler, şerit); kullanıcı ayarı, dockview JSON'una girmez
       sceneHintMs: 3000, // ms; sahne modunda "Tab: çık" ipucu bu süre sonra soluklaşır (`data-fade`)
@@ -444,7 +444,7 @@ export const config = deepFreeze({
       gap: 6, // px; gruplar arası boşluk (ADR-0032 maketi)
       pinMaxTries: 3, // sabit boyut uygulama döngüsü: en çok deneme (sınırda grup hedefe ulaşamayabilir)
       pinTolerancePx: 0.5, // sabit boyut uygulama döngüsü: hedefe yakınlık toleransı (px)
-      sceneExitHideMs: 2500, // ms; sahne modundan çıkış sonrası geçici öğelerin gizlenme gecikmesi (F14b)
+      sceneExitHideMs: 2500, // ms; sahne modunda `Sahne` çıkış düğmesi (.scene-exit) son fare hareketinden bu kadar sonra söner (F14b2 B6)
       // Esnek panel düzeni (F14b; ui/panel-layout-model.js). Sayılar docs/design/kaynak/v3/tokens.json `hazirDuzen` ile aynı.
       panel: {
         minWidth: 260, // px; sütun genişliği alt sınırı
@@ -452,6 +452,7 @@ export const config = deepFreeze({
         defaultWidth: 340, // px
         defaultSide: 'right', // 'right' | 'left'
         sceneHeight: 300, // px; sütunda Sahne grubunun varsayılan yüksekliği (Sahne/Inspector sınırı; B1 spike 300/550)
+        sectionGrowRatio: 0.6, // Kütüphane/Vision açıkken Sahne grubu sütun yüksekliğinin bu oranına büyür (geçici; kullanıcının Sahne/Inspector sınırı değişmez)
         constraintPad: 3, // px; dockview kısıtı kutuya gap/2 payıyla verilir (260/480 kutu için 263/483; B1 sonucu)
         presets: {
           dengeli: { width: 340, strip: true },
@@ -473,7 +474,7 @@ export const config = deepFreeze({
       handleBigStep: 0.025, // Shift + ok tuşu adımı (uv)
       defaultMode: 'manuel', // 'manuel' | 'otomatik'
     },
-    viewport: { statsMs: 500, toolbarBottomPx: 12 }, // meta (W×H · fps · ms) güncelleme aralığı; yüzen araç çubuğunun alt kenar boşluğu (F12b)
+    viewport: { statsMs: 500, toolbarHeightPx: 40 }, // meta (W×H · fps · ms) güncelleme aralığı; önizleme panelinin üstündeki sabit araç çubuğunun yüksekliği (F14b B4a; token --toolbar-h ile aynı)
     // Önizleme görünümleri (F8b1; core/render/preview.js + ui/panels/viewport.js). Yalnız önizleme canvas'ını etkiler (projektör aynı kalır).
     preview: {
       defaultView: 'edit', // açılış görünümü (oturum durumu; F9b-3: Düzenle); Çıktı istenirse yalnız bu satır

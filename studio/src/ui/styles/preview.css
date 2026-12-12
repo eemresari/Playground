@@ -99,13 +99,13 @@
   .vp-view, .vp-source, .vp-edit, .vp-edit * { transition: none; animation: none; }
 }
 
-/* --- F12b T4/T8: alta yüzen araç çubuğu (.vp-toolbar, sahne içinde) ve sol üst panel etiketi (.vp-tag). Maket: calisma-alani-v2 `.toolbar`. --------------
-   Yarı saydam panel (--panel-glass) + 8 px blur, 40 px yükseklik, alttan 12 px (JS --vp-toolbar-bottom), yatay ortalı. Sığmayınca meta kısalır,
-   çok dar sahnede (kapsayıcı sorgusu) kısayol rakamları ve meta gizlenir; son çare yatay kayar (odaklanan düğme görünür kalır). */
-.vp-stage { container: vp / inline-size; }
-.vp-toolbar { position: absolute; z-index: 3; left: 50%; bottom: var(--vp-toolbar-bottom, 12px); translate: -50% 0; display: flex; flex-wrap: nowrap; align-items: center;
-  gap: var(--space-1); height: var(--toolbar-h); width: max-content; max-width: calc(100% - 16px); padding: 0 6px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
-  background: var(--panel-glass); backdrop-filter: blur(8px); border: 1px solid var(--kbd-line); border-radius: var(--radius-group); cursor: default; user-select: none; }
+/* --- F14b B4a: önizleme araç çubuğu (.vp-toolbar) panelin ÜSTÜNDE, sabit 40 px (JS --vp-toolbar-h = config toolbarHeightPx); sahne (.vp-stage) altındaki alanı
+   doldurur, canvas'a binmez. Yüzey sütun başlıklarıyla (.sol-head) aynı aile: panel zemini, alt ince --line, Grafit segment. Solda görünüm/ayna/kaynak/meta,
+   sağda "Düzen ▾" (.vp-layout). Dar panelde (kapsayıcı sorgusu, .vp) kısayol rakamları ve meta gizlenir. Çubuk overflow'u görünür kalır (menü
+   açılırken kırpılmaz). Maket: calisma-alani-v2 `.toolbar`. */
+.vp { container: vp / inline-size; }
+.vp-toolbar { position: relative; z-index: 5; flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-1);
+  height: var(--vp-toolbar-h, var(--toolbar-h)); padding: 0 var(--space-2); background: var(--panel); border-bottom: 1px solid var(--line); cursor: default; user-select: none; }
 .vp-toolbar > * { flex: none; }
 .vp-toolbar button { cursor: pointer; }
 .vp-toolbar button:focus-visible { outline-offset: -2px; }
@@ -120,23 +120,35 @@
 .vp-toolbar .vp-source[aria-pressed="true"] { background: var(--selected); border-color: transparent; color: var(--strong); }
 .vp-toolbar .vp-meta { flex: 0 1 auto; min-width: 0; padding: 0 var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vp-tb-sep { flex: none; width: 1px; height: 16px; background: var(--kbd-line); }
+.vp-tb-spacer { flex: 1 1 0; min-width: 0; }
+/* Düzen ▾: çerçevesiz araç düğmesi; menü açıkken (aria-expanded) segment zemini. Menü gövdesi app.css `.app-menu*` (ses menüsüyle ortak), altta sağa hizalı. */
+.vp-layout-btn { height: 28px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--radius-ctl); background: transparent; color: var(--text);
+  font: var(--type-label); display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; transition: color var(--dur), background-color var(--dur); }
+.vp-layout-btn:hover, .vp-layout-btn[aria-expanded="true"] { background: var(--field); color: var(--strong); }
+.vp-layout-btn:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.vp-layout-caret { color: var(--muted); font-size: 11px; }
+.vp-layout-menu { min-width: 200px; }
+.vp-layout-opt { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.vp-layout-hint { font: 500 11px/14px var(--font-mono); color: var(--muted); }
+.vp-layout-sep { height: 1px; margin: var(--space-1) 0; background: var(--line); }
+.vp-layout-opt[role="menuitemradio"][aria-checked="true"] { background: var(--row-selected); color: var(--strong); box-shadow: inset 2px 0 0 var(--accent); }
 @container vp (max-width: 760px) {
   .vp-toolbar .vp-view { padding: 0 8px; }
   .vp-toolbar .vp-view-key { display: none; }
 }
 @container vp (max-width: 560px) {
-  .vp-toolbar { gap: 2px; padding: 0 4px; }
+  .vp-toolbar { gap: 2px; padding: 0 var(--space-1); }
   .vp-toolbar .vp-view { padding: 0 6px; font-size: 12px; }
-  .vp-toolbar .vp-mirror, .vp-toolbar .vp-source { padding: 0 6px; font-size: 12px; }
+  .vp-toolbar .vp-mirror, .vp-toolbar .vp-source, .vp-layout-btn { padding: 0 6px; font-size: 12px; }
   .vp-toolbar .vp-meta, .vp-toolbar .vp-sources + .vp-tb-sep { display: none; }
 }
-/* Gösterge araç çubuğunun üstünde durur (alt kenarda çubukla örtüşmesin) */
-.vp-legend { bottom: calc(var(--vp-toolbar-bottom, 12px) + var(--toolbar-h) + var(--space-1)); max-width: calc(100% - var(--space-4)); }
+/* Gösterge sahne altında durur (araç çubuğu artık sahnenin dışında) */
+.vp-legend { bottom: var(--space-2); max-width: calc(100% - var(--space-4)); }
 .vp-tag { position: absolute; z-index: 2; left: var(--space-2); top: var(--space-2); font: var(--type-meta); color: var(--muted); pointer-events: none; user-select: none; }
 /* Rozet etiketin altına iner (ikisi de sol üst). */
 .vp-stage > .vp-badge { top: calc(var(--space-2) + 22px); }
 @media (prefers-reduced-motion: reduce) {
-  .vp-toolbar .vp-view, .vp-toolbar .vp-mirror, .vp-toolbar .vp-source { transition: none; }
+  .vp-toolbar .vp-view, .vp-toolbar .vp-mirror, .vp-toolbar .vp-source, .vp-layout-btn { transition: none; }
 }
 
 /* --- Canlı (sahne modu, `workspace.sceneMode`; F14a T10, ADR-0035): önizleme tüm pencere, yüzen yüzeyler araç çubuğuyla aynı dilde.
@@ -149,3 +161,11 @@
 .scene-hint { padding: 3px 8px; border: 1px solid var(--kbd-line); border-radius: var(--radius-ctl); background: var(--panel-glass);
   backdrop-filter: blur(8px); color: var(--text-2); font: var(--type-meta); }
 @media (prefers-reduced-motion: reduce) { .scene-hint { transition: none; } }
+/* Canlı'dan fareyle çıkış (F14b2 B6): sağ üst köşe, Grafit küçük düğme; pointermove sonrası görünür, `data-fade` ile söner */
+.scene-exit { position: fixed; z-index: 30; top: var(--space-2); right: var(--space-2); padding: 4px 10px; border: 1px solid var(--kbd-line);
+  border-radius: var(--radius-ctl); background: var(--panel-glass); backdrop-filter: blur(8px); color: var(--text-2); font: var(--type-meta);
+  cursor: pointer; opacity: 1; transition: opacity 200ms ease; }
+.scene-exit:hover { color: var(--text); border-color: var(--accent); }
+.scene-exit[hidden] { display: none; }
+.scene-exit[data-fade] { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .scene-exit { transition: none; } }

@@ -11,6 +11,8 @@ test.describe('E37 boş sahne saf siyah', () => {
   test('E37 projektör ve önizleme: tüm pikseller 0,0,0', async ({ studio }, testInfo) => {
     const s = await studio.open({ projector: true });
     expect((await s.api.state()).nodes, 'başlangıç sahnesi boş olmalı').toEqual({});
+    // F14b2: Canlı çıkış düğmesi yalnız ana pencerede vardır; projektör popup'ında yok
+    if (!studio.isElectron) expect(await s.projector.locator('.scene-exit').count(), 'projektörde .scene-exit yok').toBe(0);
     // F9b-3a: açılış görünümü Düzenle (üstte çerçeve/ızgara SVG'si, ekran görüntüsünde görünür: tasarım gereği). Ekran görüntüsü siyahlığı Çıktı görünümünde
     // denetlenir; Düzenle'nin canvas/projektör piksel siyahlığı edit.spec.js E138/E144'te.
     await s.page.locator('.vp-view[data-view="output"]').click();

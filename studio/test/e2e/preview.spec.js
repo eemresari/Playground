@@ -12,13 +12,14 @@ test.describe('E103 önizleme görünümleri', () => {
     const s = await openPreview(studio);
     expect(await viewOf(s), 'açılış görünümü').toBe(P.defaultView);
     expect(P.defaultView).toBe('edit');
-    // K6 (F12b): araç çubuğu sahne içinde, alttan 12 ± 2 px, yatay merkez ± 4 px
+    // K6 (F14b B4a): araç çubuğu panelin ÜSTÜNDE sabit yükseklikte, sahne hemen altında, canvas'a binmez
     const stage = await s.page.locator('.vp-stage').boundingBox();
     const bar = await s.page.locator('.vp-toolbar').boundingBox();
     expect(stage && bar, 'sahne ve araç çubuğu görünür').toBeTruthy();
-    const bottom = stage.y + stage.height - (bar.y + bar.height);
-    expect(Math.abs(bottom - e2e.workspace.toolbarBottom), `araç çubuğu alt boşluğu ${bottom}`).toBeLessThanOrEqual(e2e.workspace.toolbarBottomTol);
-    expect(Math.abs(bar.x + bar.width / 2 - (stage.x + stage.width / 2)), 'araç çubuğu yatay merkez').toBeLessThanOrEqual(e2e.workspace.toolbarCenterTol);
+    expect(Math.abs(bar.height - e2e.workspace.toolbarHeight), `araç çubuğu yüksekliği ${bar.height}`).toBeLessThanOrEqual(e2e.workspace.toolbarHeightTol);
+    expect(Math.abs(stage.y - (bar.y + bar.height)), 'sahne çubuğun hemen altında').toBeLessThanOrEqual(e2e.workspace.toolbarHeightTol);
+    expect(Math.abs(bar.width - stage.width), 'çubuk panel genişliğinde').toBeLessThanOrEqual(e2e.workspace.toolbarCenterTol);
+    await expect(s.page.getByRole('toolbar', { name: 'Önizleme araçları' })).toBeVisible();
     const grp = s.page.locator('.vp-views');
     await expect(grp).toHaveAttribute('role', 'group');
     await expect(grp).toHaveAttribute('aria-label', 'Önizleme görünümü');

@@ -11,6 +11,7 @@
 // düğme, bağlantı, kontrol odaktayken normal odak gezintisi sürer, segment düğmeleri Tab ile gezilir). ÇIKIŞ (mod açıkken) odak
 // metin alanı/select/contenteditable değilse her yerden (ör. araç çubuğu düğmesi odaktayken de). İkisi de açık diyalog yokken,
 // değiştiricisiz ve tekrarsız.
+// `Cmd/Ctrl+\` yan sütunu (Sahne + Inspector) gizle/göster (F14b2; metin alanında etkisiz, açık diyalogda çalışmaz).
 // `Cmd/Ctrl+K` komut paleti (F12c T5): metin alanında da çalışır; açık diyalog varken açılmaz. `?` kısayol kartı: yalnız odak metin
 // alanı değilken, açık diyalog yokken, tekrarsız; `e.key === '?'` (Shift ile üretilir, `shortcutFor`'ın Shift reddinden ayrı koşul;
 // Shift+rakam katman kısayolu önce çözülür, bu yüzden `?`'i Shift+rakamla üreten düzenlerde kart paletten açılır).
@@ -32,7 +33,7 @@ export const PREVIEW_SHORTCUTS = Object.freeze([...VIEW_SHORTCUTS, 'toggleMirror
 export const ACTION_SHORTCUTS = Object.freeze(['triggerSelection', 'resetSelection']);
 
 /** Odak düzenlenebilir alandayken atlanan kısayollar (graph, seçim ve önizleme eylemleri). */
-export const EDIT_SHORTCUTS = Object.freeze(['undo', 'redo', 'deleteSelection', 'renameSelection', 'clearSelection', ...ACTION_SHORTCUTS, ...PREVIEW_SHORTCUTS, 'toggleBlackout', 'toggleSceneMode']);
+export const EDIT_SHORTCUTS = Object.freeze(['undo', 'redo', 'deleteSelection', 'renameSelection', 'clearSelection', ...ACTION_SHORTCUTS, ...PREVIEW_SHORTCUTS, 'toggleBlackout', 'toggleSceneMode', 'toggleColumn']);
 
 /** Palet ve kısayol kartı kısayolları (F12c): açık diyalog varken çalışmaz; `openShortcuts` ayrıca metin alanında çalışmaz. */
 export const OVERLAY_SHORTCUTS = Object.freeze(['openPalette', 'openShortcuts']);
@@ -45,6 +46,7 @@ export const SHORTCUT_HELP = Object.freeze([
   { group: 'Genel', label: 'Komut paleti', keys: ['Mod', 'K'], actions: ['openPalette'] },
   { group: 'Genel', label: 'Kısayol kartı', keys: ['?'], actions: ['openShortcuts'] },
   { group: 'Genel', label: 'Sahne modu', keys: ['Tab'], actions: ['toggleSceneMode'] },
+  { group: 'Genel', label: 'Paneli gizle / göster', keys: ['Mod', '\\'], actions: ['toggleColumn'] },
   { group: 'Genel', label: 'Karartma', keys: [config.safety.blackout.shortcutKey.toUpperCase()], actions: ['toggleBlackout'] },
   { group: 'Dosya', label: 'Yeni proje', keys: ['Mod', 'N'], actions: ['newProject'] },
   { group: 'Dosya', label: 'Aç', keys: ['Mod', 'O'], actions: ['openProject'] },
@@ -75,7 +77,7 @@ const REPEATABLE = new Set(['undo', 'redo']);
 const DELETE_SCOPE_TAGS = ['BODY', 'HTML', 'CANVAS'];
 
 /** Seçim kısayollarının diyalog açıkken çalışmadığı ad kümesi. */
-const SELECTION_SHORTCUTS = ['deleteSelection', 'renameSelection', 'clearSelection', ...ACTION_SHORTCUTS, ...PREVIEW_SHORTCUTS,
+const SELECTION_SHORTCUTS = ['toggleColumn', 'deleteSelection', 'renameSelection', 'clearSelection', ...ACTION_SHORTCUTS, ...PREVIEW_SHORTCUTS,
   'undo', 'redo', 'saveProject', 'saveProjectAs', 'openProject', 'newProject']; // proje/geri al da arkada çalışmaz; karartma (B) bilerek yok (güvenlik)
 
 /** Yalnız gövde/canvas odağında çalışan, açık diyalogda çalışmayan, tekrarlanmayan kısayollar. */
@@ -109,7 +111,7 @@ export function isBlackoutKey(e) {
  * @param {{ key?: string, code?: string, metaKey?: boolean, ctrlKey?: boolean, shiftKey?: boolean, altKey?: boolean }} e
  * @param {{ isMac: boolean }} opts
  * @returns {'undo'|'redo'|'newProject'|'saveProject'|'saveProjectAs'|'openProject'|'deleteSelection'|
- *   'renameSelection'|'clearSelection'|'toggleSceneMode'|'openPalette'|'openShortcuts'|'triggerSelection'|'resetSelection'|'viewSimulation'|'viewMask'|'viewAlign'|'viewOutput'|'viewEdit'|'toggleMirror'|'toggleLayer1'..'toggleLayer7'|'toggleBlackout'|null}
+ *   'renameSelection'|'clearSelection'|'toggleSceneMode'|'openPalette'|'openShortcuts'|'triggerSelection'|'resetSelection'|'viewSimulation'|'viewMask'|'viewAlign'|'viewOutput'|'viewEdit'|'toggleMirror'|'toggleLayer1'..'toggleLayer7'|'toggleBlackout'|'toggleColumn'|null}
  */
 export function shortcutFor(e, { isMac }) {
   if (e.altKey) return null;
@@ -141,6 +143,7 @@ export function shortcutFor(e, { isMac }) {
   if (k === 'o' && !e.shiftKey) return 'openProject';
   if (k === 'n' && !e.shiftKey) return 'newProject';
   if (k === 'k' && !e.shiftKey) return 'openPalette';
+  if ((e.key === '\\' || e.code === 'Backslash') && !e.shiftKey) return 'toggleColumn'; // F14b2: ⌘\ / Ctrl+\ yan sütunu (Sahne + Inspector) gizle/göster
   return null;
 }
 

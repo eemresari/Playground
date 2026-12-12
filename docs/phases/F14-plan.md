@@ -188,4 +188,6 @@ Yanıtlandı (Emre, 2026-12-13, F14b başı):
 3. ADR-0035 Sonuçlar'a ek **düşüldü**.
 F14a'dan kalan not: kamera metninde cihaz adı yok (yalnız durum); W1 projektör popover'ının açıldığını doğrulamıyor.
 
+**F14b2 başı kararları (Emre, 2026-12-13):** (1) Sütun gizliyken (`⌘\`/Odak) `.app-dock` dolgusu 0 olur, önizleme ≥1430 tutar (eşik ≥1400 yerine ≥1430). (2) Sahne grubunda Kütüphane ya da Vision bölümü açıkken grup sütun yüksekliğinin ~%60'ına büyür, Sahne'ye dönünce kullanıcının pinlenmiş yüksekliğine iner (pin değişmez). İkisi B4b'ye eklendi.
+
 **F14b planında kapı raporunda Emre'ye bildirilecek sapmalar:** (1) Kütüphane/Vision geçici erişimi palet yerine sütun başlığında segment; (2) `⌘\` gizliyken eşik ≥1430 yerine ≥1400, gizli sütunda tutamak yok; (3) hazır düzen `şerit` = görünür/gizli (34 px), şeridin açık kipi ayrı; (4) iki alt kapı (0.18.0/0.19.0, F14c 0.20.0).

@@ -1,6 +1,6 @@
 // topbar-model.js: üst çubuk mod grubu, cihaz metni, fps (F14a T5). Saf.
 import { describe, it, expect } from 'vitest';
-import { deviceTextView, fpsText, topbarModeView } from '../../../src/ui/topbar-model.js';
+import { deviceTextView, fpsText, sceneExitView, topbarModeView } from '../../../src/ui/topbar-model.js';
 
 describe('topbar-model', () => {
   it('mod grubu: Canlı = sahne modu, Kurulum açıkken yalnız Kurulum, çıkınca Sahne', () => {
@@ -21,5 +21,27 @@ describe('topbar-model', () => {
   it('fps metni', () => {
     expect(fpsText(null)).toBe('— fps');
     expect(fpsText({ fps: 59.6, frameMs: 16.8 })).toBe('60 fps');
+  });
+});
+
+describe('sceneExitView', () => {
+  const base = { sceneMode: true, lastMoveAt: 1000, now: 1500, hideMs: 2500, hover: false };
+  it('sahne modu dışında gizli', () => {
+    expect(sceneExitView({ ...base, sceneMode: false }).hidden).toBe(true);
+    expect(sceneExitView({ ...base, sceneMode: false, hover: true }).hidden).toBe(true);
+  });
+  it('hiç hareket yoksa görünmez (sönük) ama gizli değil', () => {
+    expect(sceneExitView({ ...base, lastMoveAt: null })).toEqual({ hidden: false, faded: true });
+  });
+  it('hareket sonrası görünür', () => {
+    expect(sceneExitView(base)).toEqual({ hidden: false, faded: false });
+  });
+  it('hideMs dolunca söner; sınırda (tam hideMs) söner, bir ms önce sönmez', () => {
+    expect(sceneExitView({ ...base, now: 3499 }).faded).toBe(false);
+    expect(sceneExitView({ ...base, now: 3500 }).faded).toBe(true);
+    expect(sceneExitView({ ...base, now: 99999 }).faded).toBe(true);
+  });
+  it('fare düğmenin üstündeyken sönmez', () => {
+    expect(sceneExitView({ ...base, now: 99999, hover: true })).toEqual({ hidden: false, faded: false });
   });
 });

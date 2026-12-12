@@ -12,6 +12,20 @@ export function topbarModeView({ sceneMode, setupOpen }) {
   return { setup, scene: !setup && !live, live };
 }
 
+/**
+ * Canlı'dan çıkış düğmesinin (`.scene-exit`) görünürlüğü. Sahne modu dışında `hidden` (DOM'da gizli).
+ * Sahne modunda: hiç fare hareketi yoksa (`lastMoveAt` null) `faded` (görünmez, tıklanamaz); hareketten beri `hideMs`
+ * dolduysa (>=) `faded`; fare düğmenin üstündeyken (`hover`) hareket ne kadar eski olursa olsun sönmez.
+ * @param {{ sceneMode: boolean, lastMoveAt: number | null, now: number, hideMs: number, hover?: boolean }} s
+ * @returns {{ hidden: boolean, faded: boolean }}
+ */
+export function sceneExitView({ sceneMode, lastMoveAt, now, hideMs, hover = false }) {
+  if (!sceneMode) return { hidden: true, faded: true };
+  if (hover) return { hidden: false, faded: false };
+  if (lastMoveAt == null) return { hidden: false, faded: true };
+  return { hidden: false, faded: now - lastMoveAt >= hideMs };
+}
+
 const CAMERA_TEXT = Object.freeze({ off: 'kapalı', starting: 'başlıyor', running: 'açık', denied: 'izin verilmedi', error: 'hata' });
 const AUDIO_TEXT = Object.freeze({ off: 'kapalı', starting: 'başlıyor', running: 'açık', denied: 'izin verilmedi', error: 'hata' });
 
