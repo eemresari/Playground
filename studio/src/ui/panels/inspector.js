@@ -590,7 +590,7 @@ export function createInspectorPanel({ store, selection, signals = null, config,
   function syncFxHint(state) {
     const hint = view?.fxHint;
     if (!hint) return;
-    const text = fxLimitHint(state, config.fx?.maxActive) ?? '';
+    const text = fxLimitHint(state, config.fx?.maxActive, registry) ?? '';
     if (hint.textContent !== text) hint.textContent = text;
     hint.hidden = text === '';
   }

@@ -91,11 +91,19 @@ describe('validateManifest: ihlal örnekleri hata verir', () => {
     ['fx beyanı yok', (m) => ({ ...m, kind: 'fx' }), {}, /fx kind için fx/],
     ['fx.black geçersiz', (m) => ({ ...m, kind: 'fx', fx: { black: 'siyah' } }), {}, /fx\.black/],
     ['fx needs/edit taşır', (m) => ({ ...fx(), needs: ['body'] }), {}, /needs fx için yasak/],
+    ['fx.gate geçersiz anahtar', () => fx({ fx: { black: 'zero', gate: 'yok' } }), {}, /fx\.gate: params\.yok bool/],
+    ['fx.gate bool olmayan parametre', () => fx({ fx: { black: 'zero', gate: 'v' } }), {}, /fx\.gate: params\.v bool/],
+    ['fx.gate dize değil', () => fx({ fx: { black: 'zero', gate: 3 } }), {}, /fx\.gate dize/],
     ['single bool değil', (m) => ({ ...m, single: 'evet' }), {}, /single true\/false/],
     ['fx mix tanımlar', (m) => { const f = fx(); f.params.mix = f.params.v; return f; }, {}, /platform parametresi/],
   ])('%s', (_n, mutate, opts, re) => {
     const m = mutate(good());
     expect(validateManifest(m, { folder: m.id, reservedKeys: ['opacity'], fxReservedKeys: ['mix'], ...opts }).join()).toMatch(re);
+  });
+  it('fx.gate: bool parametreyi gösterirse geçerli (F15c3)', () => {
+    const m = fx({ fx: { black: 'lifts', gate: 'ac' } });
+    m.params.ac = { type: 'bool', default: false, label: 'Aç' };
+    expect(validateManifest(m, { folder: m.id, reservedKeys: ['opacity'], fxReservedKeys: ['mix'] })).toEqual([]);
   });
   it('single: true geçerli (ADR-0037)', () => {
     const m = { ...good(), single: true };

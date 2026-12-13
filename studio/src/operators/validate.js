@@ -6,7 +6,7 @@
 // `node` türü (F9b-4): `accept: 'maskSource'`, `default` YAZILMAZ (her zaman '' = Kamera bedeni), bağlanamaz.
 // `maskSource: { asset }` beyanı: bu nesne başka düğümlerin beden maskesi kaynağı olabilir; `asset` aynı manifestteki
 // `accept: 'image'` varlık parametresidir ve `edit` (`pos` + `size.h`) şarttır.
-// `fx` türü (ADR-0030): `fx: { black: 'zero'|'halo'|'lifts', feedback?: boolean }` zorunlu; `needs`, `edit`, `maskSource` yasak;
+// `fx` türü (ADR-0030): `fx: { black: 'zero'|'halo'|'lifts', feedback?: boolean, gate?: <bool param anahtarı> }` zorunlu; `needs`, `edit`, `maskSource` yasak;
 // platform parametresi `mix` (config `fxParams`) ve `opacity` operatörce tanımlanamaz; `fx` alanı başka türde yasak.
 import { config } from '../config.js';
 
@@ -146,16 +146,22 @@ function validateMaskSource(maskSource, params, edit) {
 }
 
 /**
- * `fx` beyanı (ADR-0030 §1): `{ black, feedback? }`; başka alan yok.
+ * `fx` beyanı (ADR-0030 §1): `{ black, feedback?, gate? }`; başka alan yok. `gate`: manifest.params'ta `bool` bir parametrenin anahtarı;
+ * parametre `false` iken halka zincire hiç girmez (F15c3, ör. palet `eslestir`).
  * @param {unknown} fx
+ * @param {unknown} [params] manifest.params (gate anahtarının doğrulanması için)
  * @returns {string[]}
  */
-function validateFx(fx) {
+function validateFx(fx, params) {
   if (!isObj(fx)) return ['fx kind için fx: { black } beyanı gerekli'];
   const errs = [];
   if (!FX_BLACK.includes(fx.black)) errs.push(`fx.black ${FX_BLACK.join('|')} olmalı`);
   if (fx.feedback !== undefined && typeof fx.feedback !== 'boolean') errs.push('fx.feedback boolean olmalı');
-  for (const k of Object.keys(fx)) if (k !== 'black' && k !== 'feedback') errs.push(`fx.${k}: bilinmeyen alan`);
+  if (fx.gate !== undefined) {
+    if (typeof fx.gate !== 'string') errs.push('fx.gate dize (bool parametre anahtarı) olmalı');
+    else if (!isObj(params) || !isObj(params[fx.gate]) || params[fx.gate].type !== 'bool') errs.push(`fx.gate: params.${fx.gate} bool bir parametre olmalı`);
+  }
+  for (const k of Object.keys(fx)) if (k !== 'black' && k !== 'feedback' && k !== 'gate') errs.push(`fx.${k}: bilinmeyen alan`);
   return errs;
 }
 
@@ -207,7 +213,7 @@ export function validateManifest(manifest, opts = {}) {
   }
 
   if (isFx) {
-    errs.push(...validateFx(manifest.fx));
+    errs.push(...validateFx(manifest.fx, manifest.params));
     for (const k of ['needs', 'edit', 'maskSource']) if (manifest[k] !== undefined) errs.push(`${k} fx için yasak (ADR-0030)`);
   } else if (manifest.fx !== undefined) errs.push('fx alanı yalnız kind: fx içindir');
 

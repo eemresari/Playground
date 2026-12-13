@@ -8,6 +8,7 @@ import { stats, whole, worldEllipse } from './helpers/pixels.js';
 import { readStable } from './helpers/ui-flows.js';
 import { recordMetric } from './helpers/metrics.js';
 import { config } from '../../src/config.js';
+import { buildPaletteLut } from '../../src/operators/palet/lut.js';
 import {
   addFx, addSmallBright, cellMeans, channelSeparationPx, fxFrames, fxOrder, fxStats, identical, lightSum, maxFarFrom, fxOperators,
 } from './helpers/fx.js';
@@ -22,7 +23,7 @@ test.describe('F10a1 çıktı efektleri', () => {
 
   test('E159 Bloom eklenen ışık; enabled:false ve mix=0 bayt aynı; sıra A→B ≠ B→A (K183, K197)', async ({ studio }) => {
     const s = await studio.open({ projector: true });
-    await addSmallBright(s);
+    const bright = await addSmallBright(s);
     await pollOut(s, (i) => whole(i).max > 200);
     await settle(s);
     const base = await readOut(s);
@@ -66,6 +67,38 @@ test.describe('F10a1 çıktı efektleri', () => {
     await s.api.removeNode(bloom);
     await settle(s);
     expect(identical(base, await readOut(s)), 'fx kaldırılınca çıktı eskiyle aynı').toBe(true);
+
+    // F15c3 K13: palet, eşleme kapalı: çıktı palet yokkenkiyle bayt aynı, halka sayılmaz
+    const palet = await addFx(s, 'palet', { count: 3, c1: '#102040', c2: '#ff8000', c3: '#00ffc0', eslestir: false });
+    await settle(s);
+    expect(identical(base, await readOut(s)), 'K13 eslestir kapalı palet: çıktı paletsizle aynı').toBe(true);
+    expect((await fxStats(s))?.active ?? 0, 'K13 kapalı palet etkin halka sayılmaz').toBe(0);
+    // K14: eşleme açık, mix 1: gri girdiler → LUT rengi (bağımsız hesap: buildPaletteLut), ±3/255
+    const stops = ['#102040', '#ff8000', '#00ffc0'];
+    const lut = buildPaletteLut(stops, config.palette.lutSize);
+    await s.api.dispatchOk({ type: 'node.setEnabled', id: bright, enabled: false });
+    const gray = await s.api.addNode(FW.operator, { ...FW.params, color: '#898989' });
+    await s.api.setParam(palet, 'eslestir', true);
+    await s.api.setParam(palet, 'mix', 1);
+    const center = { x0: 0.45, y0: 0.45, x1: 0.55, y1: 0.55 };
+    const lutAt = (g) => { const f = (g / 255) * (config.palette.lutSize - 1); const i = Math.floor(f), j = Math.min(config.palette.lutSize - 1, i + 1), a = f - i; return [0, 1, 2].map((c) => lut[i * 4 + c] * (1 - a) + lut[j * 4 + c] * a); };
+    for (const g of [0x89, 0xbc, 0xe1]) { // doğrusal ≈ 0,25 / 0,5 / 0,75
+      await s.api.setParam(gray, 'color', `#${g.toString(16).repeat(3)}`);
+      await settle(s);
+      expect((await fxStats(s))?.active, 'K14 pozitif kontrol: eşleme açık palet etkin').toBe(1);
+      const got = stats(await readOut(s), center).mean;
+      const want = lutAt(g);
+      console.log(`[e2e] K14 gri ${g}: çıktı ${got.map((v) => round(v, 1))} beklenen ${want.map((v) => round(v, 1))}`);
+      for (let c = 0; c < 3; c++) expect(Math.abs(got[c] - want[c]), `K14 gri ${g} kanal ${c}`).toBeLessThanOrEqual(3);
+    }
+    await s.shot('fx-palet-esle', 'projector');
+    // K17: renk değişimi çıktıyı değiştirir, zincir yeniden derlenmez
+    const before = await readOut(s);
+    const builds0 = (await fxStats(s)).builds;
+    await s.api.setParam(palet, 'c2', '#00ff00');
+    await settle(s);
+    expect(maxDiff(before, await readOut(s)), 'K17 c2 değişince çıktı değişir').toBeGreaterThan(3);
+    expect((await fxStats(s)).builds, 'K17 renk değişimi derleme sayacını artırmaz').toBe(builds0);
   });
 
   test('E160 tüm fx (manifestten): boş sahne uç parametre her piksel (0,0,0); tek parlak nesne + her fx: halo ve köşeler (K188, K189)', async ({ studio }) => {

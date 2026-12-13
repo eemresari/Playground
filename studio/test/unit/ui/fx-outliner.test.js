@@ -52,6 +52,23 @@ describe('activeFxCount / fxLimitHint (config.fx.maxActive)', () => {
   });
 });
 
+describe('fx.gate: kapalı gate sayılmaz (F15c3)', () => {
+  const gated = fx('gateFx', 'Gate', { fx: { black: 'zero', gate: 'ac' }, params: { ac: { type: 'bool', default: false, label: 'Aç' } } });
+  const reg = new Map([...registry, [gated.id, gated]]);
+  it('activeFxCount / fxLimitHint gate false iken saymaz, true olunca sayar', () => {
+    const s = createStore({ registry: reg, config, random: rng(7), now: fixedNow });
+    const a = s.dispatch({ type: 'node.add', operator: 'gateFx' }).id;
+    for (const op of ['sepyaFx', 'filmFx', 'izFx']) s.dispatch({ type: 'node.add', operator: op });
+    expect(activeFxCount(s.state, reg)).toBe(3);
+    expect(activeFxCount(s.state)).toBe(4); // registry yoksa gate yok sayılır
+    s.dispatch({ type: 'node.setParam', id: a, key: 'ac', value: true });
+    expect(activeFxCount(s.state, reg)).toBe(4);
+    expect(fxLimitHint(s.state, 3, reg)).toMatch(/4 aktif/);
+    s.dispatch({ type: 'node.setParam', id: a, key: 'ac', value: false });
+    expect(fxLimitHint(s.state, 3, reg)).toBeNull();
+  });
+});
+
 describe('K196 Inspector: mix temel grubun ilk satırı', () => {
   const specs = {
     amount: { type: 'number', group: 'temel' },

@@ -339,7 +339,7 @@ yok, mevcut Grafit diliyle genişletilir.
     (png, `.studyo`, operatör) çalışır, sürüklerken panel görünür kalır; Electron pencere genişliği 1440 + panel
     (ekrana sığdırılır). Birim ≥774, Chromium 45/45, Electron 13/13. Electron e2e koşar (`electron/` değişir).
   - Plan: `docs/phases/F15b2-plan.md` (T1-T7, tek kapı; T2 bölünebilir; Esc paneli kapatmaz önerisi).
-- [ ] **F15c Renk bağlama + Palet** · dal `faz/15c-renk-palet` · ADR-0037 (Kabul 2026-12-13)
+- [x] **F15c Renk bağlama + Palet** · dal `faz/15c-renk-palet` · ADR-0037 (Kabul 2026-12-13)
   - Renk parametresi sinyale bağlanabilir: sinyal 0→1 paletin renkleri boyunca (palet yoksa bağlantının A→B renkleri).
   - Renk parametresi palet rengine bağlanabilir ("Palet 1..N").
   - Palet nesnesi (tek, sahne düzeyi): renkler + ön ayarlar; eklenince nesnelerin renkleri palete çekilir; isteğe
@@ -347,7 +347,7 @@ yok, mevcut Grafit diliyle genişletilir.
   - **Kabul:** bağlı renk sesle değişir (piksel); palet değişince bağlı nesneler değişir; çıktı eşleme açıkken boş
     sahne saf siyah, yüz koruması sürer.
   - Plan: `docs/phases/F15c-plan.md` + **ADR-0037 (Kabul)**: palet = tek `fx` düğümü `palet`, renk bağı `map.colors` + `kind:'palette'` bağlantı, OKLab, palete çekme tek geri al adımında.
-    - [x] F15c1 (v0.25.0) · [x] F15c2 (v0.26.0) · [ ] F15c3
+    - [x] F15c1 (v0.25.0) · [x] F15c2 (v0.26.0) · [x] F15c3 (v0.27.0)
     Üç alt kapı: **F15c1** renk bağlama (A→B, T0-T8) · **F15c2** Palet düğümü + palete bağ + gezinme + Inspector (T9-T16) · **F15c3** çıktıyı palete eşle (LUT fx, T17-T20). Birim ≈ 774 → 820, e2e yeni test yok (45), Electron koşmaz.
 
 ## Sonraki fazlar
@@ -512,3 +512,4 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
 - **F11 (2026-12-08, onaylandı):** birim 2070 → 522 (85 dosya, 2,4 s); e2e Chromium ~300 → 45 (3,2 dk), Electron yalnız kendi dizini 12 (46 s); ~23 bin satır test silindi. İnceleme turu: yüz koruma katmanı kapatılamaz, bozuk kayıt yedeği, sinyal kesilince taban vakaları geri kondu. FPS 60, en kötü yüz oranı 0,152. Açık: e2e spec birleştirme ve ~30 kullanılmayan e2e helper.
 - **F12b (2026-12-08, onaylandı):** birim 531 (87 dosya); e2e Chromium 45 (W1 eklendi, iki E40 birleşti; tam paket 3,3 dk), Electron 11 (koşulmadı, F12c sonunda). Önizleme: bölümler kapalı 1052 px, Sahne açık 802 px, sahne modu 1440 px (1440×900). Karartmada FPS 60. 1 düzeltme turu (Tab çıkışı, sahne modundan dönüş sırası, bekleyen kayıt, olmayan Vision bölümü, 1 px sızıntı). Açık: ilk Tab doğrudan sahne moduna girer; sol sütun elle genişletme kalıcı değil.
 - **F12c (2026-12-08, onaylandı):** birim 537 (88 dosya); e2e Chromium 45 (P1 W1'e eklendi, net 0; tam paket 3,4 dk), Electron 12/12 (tam paket bir kez, 39 s; plandaki "11" yanlıştı). Karartmada FPS 60, Electron açılış hazır medyanı 349 ms. Kütüphane 292 px'te 2 sütun (kart min 116 px). 1 düzeltme turu (çekmece/palet dış tıklaması `dialog-dismiss.js`, sahne modunda palet, açık dialogda düzenleme kısayolları susar — `B` susmaz, ortak `addOperator`, ızgara ↑↓ geometrik, Ayarlar kart başlığı CSS'i). Açık: `thumb.webp` gerçek dosyayla paket yolu doğrulanmadı; Inspector yalnız Temel/Gelişmiş; birim 537 > ≈500 hedef.
+- _F15c3 (2026-12-13):_ Palet çıktı eşleme (256×1 OKLab LUT, `fx.gate`). Birim 858/858, e2e Chromium 45/45 (6,9 dk), FPS 60, konsol 0. K14 gri girdiler LUT ile tam eşleşti (±3 içinde 0); boş sahne `c1 #102040` ile saf siyah; E161 elips çekirdeği eşleme açıkken koyulaşır. Renk değişimi `builds` sayacını değiştirmez; eşleme aç/kapa +1 derleme. Katman istisnası `PALET_SHARED` (ADR-0037 §6).

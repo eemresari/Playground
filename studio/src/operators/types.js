@@ -80,10 +80,12 @@
  * `fx` manifest beyanı (ADR-0030 §1, §4, §5). `black`: siyah girdide çıktının nasıl korunacağı: `zero` = piksel başı siyah → siyah
  * (platform dokunmaz, test kanıtlar), `halo` = ışık yayar (eklenen ışıktan `config.fx.blackFloor` çıkarılır), `lifts` = siyahı
  * kaldırabilir (girdi parlaklığı ≈ 0 iken `config.fx.blackEps` ile 0'a doğru karıştırılır). `feedback`: true ise platform fx başına
- * bir önceki-kare hedefi verir (`env.previous`).
+ * bir önceki-kare hedefi verir (`env.previous`). `gate`: `bool` parametre anahtarı; parametre `false` iken halka zincire girmez ve
+ * `maxActive` sınırına sayılmaz (F15c3; ör. palet `eslestir`).
  * @typedef {object} FxDeclaration
  * @property {'zero'|'halo'|'lifts'} black
  * @property {boolean} [feedback]
+ * @property {string} [gate]
  */
 
 /**

@@ -48,6 +48,9 @@ describe('fx saf yardımcılar', () => {
     expect(fxEligible({ enabled: true, mix: 0 })).toBe(true); // mix derleme anahtarına girmez (inceleme düzeltmesi)
     expect(fxMixValue(undefined, 0.5)).toBe(0.5);
     expect(fxEligible({ mix: 0.2 })).toBe(true);
+    expect(fxEligible({ gate: 'eslestir', gateValue: false })).toBe(false); // gate kapalı: halka girmez (F15c3)
+    expect(fxEligible({ gate: 'eslestir', gateValue: true })).toBe(true);
+    expect(fxEligible({ enabled: false, gate: 'eslestir', gateValue: true })).toBe(false);
     expect(fxTargetType(config.fx.targetType)).toBe(THREE.HalfFloatType);
     expect(() => fxTargetType('x')).toThrow();
   });
@@ -117,6 +120,20 @@ describe('K183 sıra ve atlama', () => {
     expect(renderer.render).not.toHaveBeenCalled();
     fx.setChain([]);
     expect(fx.active).toBe(false);
+  });
+
+  it('gate kapalı halka (F15c3 palet eslestir) build edilmez, active=false; açılınca +1 derleme, aynı durumda tekrar derleme yok', () => {
+    const { fx } = setup();
+    const p = fakeFx();
+    fx.setChain([item('P', p, { black: 'lifts', gate: 'eslestir', gateValue: false })]);
+    expect(fx.active).toBe(false);
+    expect(p.build).not.toHaveBeenCalled();
+    const before = fx.stats().builds;
+    fx.setChain([item('P', p, { black: 'lifts', gate: 'eslestir', gateValue: true })]);
+    expect(fx.active).toBe(true);
+    expect(fx.stats().builds).toBe(before + 1);
+    fx.setChain([item('P', p, { black: 'lifts', gate: 'eslestir', gateValue: true })]);
+    expect(fx.stats().builds).toBe(before + 1);
   });
 
   it('mix 0↔1 (sinyal) derleme yapmaz; active buna göre açılır/kapanır', () => {
