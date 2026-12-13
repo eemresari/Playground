@@ -27,6 +27,25 @@ export function relativeWhen(at, now = Date.now()) {
   return `${Math.floor(day / 30)} ay`;
 }
 
+/** Son proje tarihi → tam tarih ("8 Aralık 2026 14:05"; `title` ipucu için, saf). Geçersizse ''. */
+export function absoluteWhen(at, locale = 'tr-TR') {
+  const t = at instanceof Date ? at.getTime() : typeof at === 'number' ? at : Date.parse(at);
+  if (!Number.isFinite(t)) return '';
+  return new Date(t).toLocaleString(locale, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+/** Son proje türü → etiket metni: bilinen türün adı, yoksa/boşsa 'Proje' (saf). */
+export function turLabel(types, tur) {
+  return (types ?? []).find((t) => t.id === tur)?.title ?? 'Proje';
+}
+
+/** "Projeler" bölümü boş durum metni; `kind` platform türü ('browser' → tarayıcı metni, aksi halde masaüstü; saf). */
+export function emptyRecentText(kind) {
+  return kind === 'browser'
+    ? 'Tarayıcı sürümünde son projeler tutulmaz. Dosyadan aç… ile bir proje seç.'
+    : 'Henüz kaydedilmiş proje yok. Kaydettiğin projeler burada görünür.';
+}
+
 /**
  * @param {object} o
  * @param {{id:string,title:string,desc:string,key:string,signal:string|null,defaults:string[]}[]} o.types

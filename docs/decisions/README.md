@@ -33,7 +33,7 @@ Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
 | [0014](0014-masaustu-paketleme.md) | Masaüstü paketleme: çift tıkla açılan uygulama | Kabul | 2026-12-01 |
 | [0015](0015-arayuz-yigini.md) | Arayüz yığını: çatısız vanilla ESM + dockview-core + tasarıma göre kontroller | Kabul | 2026-12-01 |
 | [0016](0016-klasor-yapisi-ve-platform-siniri.md) | Klasör yapısı, katman sınırları ve platform adaptörü | Kabul | 2026-12-01 |
-| [0017](0017-graph-modeli-ve-proje-dosyasi.md) | Graph modeli, undo/redo ve proje dosyası | Kabul | 2026-12-01 |
+| [0017](0017-graph-modeli-ve-proje-dosyasi.md) | Graph modeli, undo/redo ve proje dosyası | Kabul; §5 son cümle yerini aldı: 0036 | 2026-12-01 |
 | [0018](0018-operator-sozlesmesi.md) | Operatör sözleşmesi ve graph → render köprüsü | Kabul | 2026-12-01 |
 | [0019](0019-girdi-saglayicilari-ve-sinyal-degerlendirme.md) | Girdi sağlayıcıları ve sinyal değerlendirme | Kabul | 2026-12-01 |
 | [0020](0020-varliklar.md) | Varlıklar: içe aktarma, saklama ve proje dosyasında başvuru | Kabul | 2026-12-01 |
@@ -52,3 +52,4 @@ Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
 | [0033](0033-efekt-kaynaklari-ve-lisans.md) | Efekt kaynakları ve lisans | Kabul | 2026-12-09 |
 | [0034](0034-proje-turleri-ve-giris-ekrani.md) | Proje türleri ve giriş ekranı | Kabul | 2026-12-08 |
 | [0035](0035-calisma-alani-v3-grafit.md) | Çalışma alanı v3: Grafit tasarım dili ve esnek düzen | Kabul | 2026-12-12 |
+| [0036](0036-otomatik-kayit-proje-dosyasina.md) | Otomatik kayıt proje dosyasına + dosya bağı (ADR-0017 §5 son cümlenin yerini alır) | Kabul | 2026-12-13 |

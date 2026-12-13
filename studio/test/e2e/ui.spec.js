@@ -344,6 +344,27 @@ test.describe('E68 yüz koruma tam arayüzle', () => {
     await s.api.frames(3);
     expect(await snap(), 'rozete tıklamak hiçbir durumu değiştirmez').toBe(before);
     expect(await s.api.faceDim(), 'kısma sürüyor').toBeGreaterThan(0);
+
+    // F15a K9: Inspector'daki kontrol odaktayken Delete seçili düğümü siler (BUTTON/INPUT[range] odağı artık engel değil);
+    // durum metni "Silindi" + "Geri al"; ⌘Z düğümü kimlik + parametrelerle geri getirir. K6: tarayıcıda dosya kutusu yok.
+    await ui.select(line);
+    const node0 = (await s.api.state()).nodes[line];
+    expect(node0, 'K9 ön koşul: düğüm var').toBeTruthy();
+    for (const [what, target] of [['slider', ui.slider('Konum X').locator], ['düğme', s.page.locator('[data-panel="inspector"] button:not([disabled])').first()]]) {
+      await ui.select(line);
+      await target.focus();
+      const tag = await s.page.evaluate(() => `${document.activeElement?.tagName}${document.activeElement?.type ? `[${document.activeElement.type}]` : ''}`);
+      console.log(`[e2e] E68 K9 odak (${what}): ${tag}`);
+      await s.page.keyboard.press('Delete');
+      await expect.poll(async () => line in (await s.api.state()).nodes, { message: `K9 ${what}: Delete düğümü sildi` }).toBe(false);
+      await expect(s.page.locator('.app-message'), 'K9: durum metni').toContainText(/Silindi.*Geri al/);
+      await s.page.keyboard.press('ControlOrMeta+z');
+      await expect.poll(async () => (await s.api.state()).nodes[line], { message: `K9 ${what}: ⌘Z geri getirdi` }).toEqual(node0);
+    }
+    await s.page.locator('.app-settings').click();
+    await expect(s.page.locator('dialog.vz-dialog[open]'), 'K6: Ayarlar açık').toBeVisible();
+    await expect(s.page.getByTestId('ayar-otomatik-dosya'), 'K6: tarayıcıda dosyaya otomatik kayıt kutusu yok').toHaveCount(0);
+    await s.page.keyboard.press('Escape');
   });
 });
 

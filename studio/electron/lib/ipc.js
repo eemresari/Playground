@@ -7,10 +7,11 @@
 // Açılan dosyanın yolu "mevcut proje" ancak renderer yüklemeyi onaylayınca (projectOpened + tek kullanımlık belirteç)
 // olur: ayrıştırılamayan dosya (yeni sürüm, bozuk) sonraki Kaydet'te diyalogsuz üstüne yazılmaz.
 import { join } from 'node:path';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { readRecent, recordRecent, parseMeta, pathKey } from './recent.js';
 import { keepCorruptSync, readText, readTextSync, writeAtomic, writeAtomicSync } from './files.js';
+import { readLink, writeLink, deleteLink } from './link.js';
 import { assetDecl, assetErrorResponse, assetIds, checkText, confirmChoice, confirmOptions, displayChoice, displayList, displayName, notifyArgs, openedToken, sanitizeFileName, saveOptions, savePath, senderAllowed } from './ipcRules.js';
 
 /**
@@ -35,6 +36,7 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
   const { maxBytes } = shell.ipc;
   const { extension: ext, renameRetry: retry } = shell.files;
   const autosaveFile = join(paths.projectsDir, shell.files.autosaveName);
+  const linkFile = join(paths.projectsDir, shell.files.linkName);
   const recentFile = paths.recentFile ?? join(paths.projectsDir, '..', shell.files.recentName);
   const recentOpts = { turler: shell.files.recentTurler, max: shell.files.recentMax, retry, log };
   const filters = [{ name: shell.files.filterName, extensions: [ext] }];
@@ -44,12 +46,39 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
   const ok = (value = null) => ({ ok: true, value });
   const err = (error) => ({ ok: false, error });
 
+  const readLinkFile = () => readLink(linkFile, { maxBytes: shell.files.linkMaxBytes });
+
+  // Aynı dosyaya eşzamanlı yazım olmasın: yol başına promise zinciri (önceki hata sonrakini engellemez).
+  const writeQueues = new Map();
+  function queuedWrite(file, text) {
+    const key = pathKey(file);
+    const run = (writeQueues.get(key) ?? Promise.resolve()).catch(() => {}).then(() => writeAtomic(file, text, { retry }));
+    const tail = run.catch(() => {});
+    writeQueues.set(key, tail);
+    tail.then(() => { if (writeQueues.get(key) === tail) writeQueues.delete(key); });
+    return run;
+  }
+
   const ensureDir = () => mkdirSync(paths.projectsDir, { recursive: true });
 
   /** Son projeler listesine yazar (en üste). Hata projeyi bozmaz. */
   function remember(file, text) {
     const meta = parseMeta(text, recentOpts.turler);
     recordRecent(recentFile, { path: file, name: meta.name || displayName(file, ext), tur: meta.tur, at: Date.now() }, recentOpts);
+  }
+
+  /**
+   * Bağ ve yuva tutarlı kalsın (ADR-0036): proje dosyası kaydedildi/açıldı → bağ bu yolu gösterir ve kurtarma yuvası
+   * aynı metni taşır. Hata projeyi bozmaz (kayıt zaten başarılı); günlüğe yazılır.
+   */
+  function syncLink(file, text) {
+    try {
+      ensureDir();
+      writeAtomicSync(autosaveFile, text, { retry });
+      writeLink(linkFile, file, { retry });
+    } catch (e) {
+      log(`otomatik kayıt bağı yazılamadı: ${e.message}`);
+    }
   }
 
   /** Dosyayı okuyup açılışı onay bekleyene koyar (projectOpen ve projectOpenRecent ortak yolu). */
@@ -172,6 +201,7 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
     if (file) {
       lastPath.set(event.sender.id, file);
       remember(file, p.text);
+      syncLink(file, p.text);
     }
     return ok(Boolean(file));
   });
@@ -195,15 +225,59 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
       if (p.error) return err(p.error);
       file = p.file;
     }
-    await writeAtomic(file, text, { retry });
+    await queuedWrite(file, text);
     lastPath.set(event.sender.id, file);
     remember(file, text);
+    syncLink(file, text);
     return ok({ name: displayName(file, ext) });
+  });
+
+  // Açılışta otomatik kayıt bağı (ADR-0036): bağdaki dosya duruyorsa mevcut proje olur ve yalnız { name, text } döner
+  // (yol renderer'a gitmez). Yol yok/okunamaz/dosya silinmiş → bağ silinir, null.
+  handle(C.projectLink, async (event) => {
+    const file = readLinkFile();
+    if (!file) return ok(null);
+    const r = await readText(file, maxBytes);
+    if (!r.ok) {
+      deleteLink(linkFile);
+      lastPath.delete(event.sender.id);
+      return ok(null);
+    }
+    lastPath.set(event.sender.id, file);
+    // newer: diskteki dosya kurtarma yuvasından yeni mi (dışarıdan değişti; yuva yoksa false). Yol gitmez.
+    let newer = false;
+    try {
+      newer = existsSync(autosaveFile) && statSync(file).mtimeMs > statSync(autosaveFile).mtimeMs;
+    } catch { /* stat başarısız → false */ }
+    return ok({ name: displayName(file, ext), text: r.text, newer });
+  });
+
+  // Dosyaya otomatik yazım: diyalog ASLA açılmaz. Mevcut proje yoksa 'nofile'; dosya diskte yoksa bağ düşer ('lost',
+  // dosya yeniden yaratılmaz); aksi halde atomik yazar ('written').
+  handle(C.projectAutoWrite, async (event, text) => {
+    const bad = checkText(text, maxBytes);
+    if (bad) return err(bad);
+    const file = lastPath.get(event.sender.id);
+    if (!file) return ok({ status: 'nofile', skipped: true });
+    if (!existsSync(file)) {
+      lastPath.delete(event.sender.id);
+      deleteLink(linkFile);
+      return ok({ status: 'lost', lost: true });
+    }
+    try {
+      await queuedWrite(file, text);
+    } catch (e) {
+      log(`dosyaya otomatik yazım başarısız: ${e.message}`); // ayrıntı (yol içerebilir) yalnız ana süreç günlüğünde
+      return err('Proje dosyasına yazılamadı.');
+    }
+    remember(file, text);
+    return ok({ status: 'written' });
   });
 
   handle(C.projectReset, (event) => {
     lastPath.delete(event.sender.id);
     pendingOpen.delete(event.sender.id);
+    deleteLink(linkFile);
     return ok();
   });
 

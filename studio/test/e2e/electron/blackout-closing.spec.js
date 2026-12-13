@@ -4,7 +4,7 @@ import { mkdtempSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect } from '../helpers/studio.js';
-import { queueSave, queueMessage, dialogCalls } from '../helpers/electron.js';
+import { queueSave, queueMessage, dialogCalls, setFileAutosave } from '../helpers/electron.js';
 import { readOut, expectPureBlack, pollOut } from '../helpers/scene.js';
 import { whole } from '../helpers/pixels.js';
 import { e2e } from '../e2e.config.js';
@@ -42,11 +42,13 @@ test.describe('F9 Electron karartma + kapanış', () => {
     expect((await pollOut(s, (i) => whole(i).max > 0, { maxFrames: 4 })).ok, 'içerik geri').toBe(true);
   });
 
-  test('E119 kapanış: kirli → Vazgeç/eşzamanlı çift close/Kaydet iptal açık kalır, Kaydet yazar ve kapanır', async ({ studio }) => {
+  test('E119 kapanış: kirli → Vazgeç/eşzamanlı çift close/Kaydet iptal açık kalır, Kaydet yazar ve kapanır; dosyalı proje sormaz (K12)', async ({ studio }) => {
+    test.setTimeout(e2e.timeouts.electronTest);
     const dir = tmp();
     try {
       const s = await studio.open();
       const app = s.electron.app;
+      await setFileAutosave(s.page, false); // F15a: eski beklenti (Kaydet diyaloğu çıkar); K12 yeni testte
       await makeDirty(s);
       // Vazgeç
       await queueMessage(app, 2);
@@ -77,6 +79,42 @@ test.describe('F9 Electron karartma + kapanış', () => {
       expect(code, 'çıkış kodu').toBe(0);
       expect(existsSync(file), 'proje dosyası diske yazıldı').toBe(true);
       expect(readFileSync(file, 'utf8').length, 'dosya dolu').toBeGreaterThan(10);
+
+      // F15a K12: dosyalı proje + kirli (otomatik yazım gecikmesi dolmadan) → kapanışta "Kaydet?" yok, dosya güncel çıkar
+      const nodeCount = (f) => JSON.parse(readFileSync(f, 'utf8')).nodes.length;
+      const s2 = await studio.open();
+      const app2 = s2.electron.app;
+      const file2 = join(dir, 'kapanis-dosyali.studyo');
+      await queueSave(app2, file2);
+      expect(await s2.api.saveProject(), 'K12 ön koşul: Kaydet').toMatchObject({ ok: true });
+      const n0 = nodeCount(file2);
+      await s2.api.addNode('shape');
+      const exited2 = s2.electron.exited;
+      await queueMessage(app2, 2); // diyalog çıkarsa Vazgeç: pencere kalır, süreç çıkmaz → test düşer (çıkıştan sonra çağrı kaydı okunamaz)
+      await requestClose(app2);
+      const code2 = await Promise.race([exited2, new Promise((_, r) => setTimeout(() => r(new Error('K12 süreç çıkmadı')), e2e.electron.close.exitTimeoutMs))]);
+      expect(code2, 'K12 çıkış kodu').toBe(0);
+      expect(nodeCount(file2), 'K12: dosya kapanışta güncellendi').toBe(n0 + 1);
+
+      // F15a K12: Canlı'da dirty → diyalog çıkar, dosya değişmez
+      const s3 = await studio.open();
+      const app3 = s3.electron.app;
+      const file3 = join(dir, 'kapanis-canli.studyo');
+      await queueSave(app3, file3);
+      expect((await s3.api.saveProject()).ok).toBe(true);
+      const m0 = nodeCount(file3);
+      await s3.page.evaluate(() => document.activeElement?.blur?.());
+      await s3.page.keyboard.press('Tab');
+      await expect(s3.page.locator('[data-scene-mode="1"]'), 'Canlı açık').toHaveCount(1);
+      await s3.api.addNode('shape');
+      await queueMessage(app3, 2); // Vazgeç
+      await requestClose(app3);
+      await expect.poll(async () => (await msgCalls(app3)).length, { message: 'K12: Canlı + kirli → Kaydet? diyaloğu' }).toBe(1);
+      await s3.page.waitForTimeout(500);
+      expect(await winAlive(app3), 'Vazgeç → açık').toBe(true);
+      expect(nodeCount(file3), 'K12: Canlı\'da dosya değişmedi').toBe(m0);
+      await queueMessage(app3, 1); // Kaydetme → çık
+      await requestClose(app3);
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
     }

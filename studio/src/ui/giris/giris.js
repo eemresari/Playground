@@ -4,7 +4,7 @@
 // Kapanış kuralı: onStart ve onContinue önce diyaloğu kapatır; onOpen ve onOpenRecent kapatmaz (dosya seçimi iptal/hata olabilir,
 // başarıda main.js openFlow/newProject kapatır; menüden açılan proje de ekranı kapatır).
 import { el, setAttr, setText, uniqueId } from '../dom.js';
-import { createGirisModel, relativeWhen } from './giris-model.js';
+import { absoluteWhen, createGirisModel, emptyRecentText, relativeWhen, turLabel } from './giris-model.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const BARS = [22, 40, 64, 90, 70, 110, 84, 52, 96, 120, 76, 48, 30, 58, 36];
@@ -52,7 +52,7 @@ export function createGiris({ document: doc = globalThis.document, types, items,
   }
   const acKbd = el('kbd', { textContent: '' });
   const acBtn = el('button', { type: 'button', className: 'gr-ac', dataset: { testid: 'giris-ac', enter: 'native' }, 'aria-keyshortcuts': 'Control+O Meta+O' },
-    'Aç…', acKbd);
+    'Dosyadan aç…', acKbd);
 
   // --- Kutular (başlangıçta açılanlar) ---------------------------------------------------------------------------------
   const itemBtns = new Map();
@@ -80,8 +80,11 @@ export function createGiris({ document: doc = globalThis.document, types, items,
   const versionEl = el('span', { className: 'gr-ver' });
 
   const recentList = el('ul', { className: 'gr-son-liste' });
-  const sonLabel = el('span', { className: 'gr-son-etiket', textContent: 'Son', 'aria-hidden': 'true' });
-  const footer = el('footer', { className: 'gr-son', 'aria-label': 'Son projeler', hidden: true }, sonLabel, recentList);
+  const bosEl = el('p', { className: 'gr-bos', dataset: { testid: 'giris-bos' }, hidden: true });
+  const projId = uniqueId('giris-projeler');
+  // Projeler bölümü her zaman görünür: son projeler + "Dosyadan aç…"; liste boşsa boş durum metni
+  const footer = el('section', { className: 'gr-projeler', 'aria-labelledby': projId, dataset: { testid: 'giris-projeler' } },
+    el('div', { className: 'gr-pr-ust' }, el('h2', { id: projId, textContent: 'Projeler' }), acBtn), recentList, bosEl);
 
   const titleId = uniqueId('giris-title');
   const element = el('dialog', { className: 'gr-dialog', 'aria-labelledby': titleId, dataset: { testid: 'giris' } },
@@ -90,7 +93,7 @@ export function createGiris({ document: doc = globalThis.document, types, items,
       el('strong', { textContent: 'Stüdyo' }), versionEl, devamBtn),
     el('div', { className: 'gr-orta' },
       el('section', { className: 'gr-turler', 'aria-label': 'Proje türü' },
-        el('h1', { id: titleId, textContent: 'Ne yapacaksın?' }), ...turBtns.values(), acBtn),
+        el('h1', { id: titleId, textContent: 'Ne yapacaksın?' }), ...turBtns.values()),
       el('section', { className: 'gr-onizleme-kart', 'aria-label': 'Başlangıç önizlemesi' },
         el('div', { className: 'gr-sahne' }, preview, el('span', { className: 'gr-not', textContent: 'örnek görünüm · çıktı zemini saf siyah' })),
         el('div', { className: 'gr-baslik' }, el('h2', { textContent: 'Başlangıçta açılanlar' }), mixEl),
@@ -186,11 +189,14 @@ export function createGiris({ document: doc = globalThis.document, types, items,
     setText(devamName, auto?.name ?? '');
     setAttr(devamBtn, 'aria-label', auto ? `Kaldığın yerden devam: ${auto.name}` : null);
     const recent = (opts.recent ?? []).filter((r) => r?.path);
-    footer.hidden = recent.length === 0;
+    bosEl.hidden = recent.length > 0;
+    setText(bosEl, emptyRecentText(opts.kind));
     recentList.replaceChildren(...recent.map((r, i) => {
       const btn = el('button', { type: 'button', className: 'gr-son-oge', dataset: { signal: sig(types.find((t) => t.id === r.tur)?.signal), testid: `giris-son-${i}`, enter: 'native' } },
+        el('span', { className: 'gr-son-nokta', 'aria-hidden': 'true' }),
         el('span', { className: 'gr-son-ad', textContent: r.name }),
-        el('span', { className: 'gr-son-zaman', textContent: relativeWhen(r.at) }));
+        el('span', { className: 'gr-son-tur', textContent: turLabel(types, r.tur) }),
+        el('span', { className: 'gr-son-zaman', title: absoluteWhen(r.at), textContent: relativeWhen(r.at) }));
       btn.addEventListener('click', () => guarded(() => opts.onOpenRecent?.(r.path)));
       return el('li', {}, btn);
     }));

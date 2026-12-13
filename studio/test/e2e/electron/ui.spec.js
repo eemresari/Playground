@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect } from '../helpers/studio.js';
 import { e2e } from '../e2e.config.js';
-import { clickMenu, dialogCalls, queueMessage, queueOpen, queueSave } from '../helpers/electron.js';
+import { clickMenu, dialogCalls, queueMessage, queueOpen, queueSave, setFileAutosave } from '../helpers/electron.js';
 import { openUi, uiOf } from '../helpers/ui-flows.js';
 import { shell } from '../../../electron/config.js';
 
@@ -23,6 +23,7 @@ test.describe('E67 Electron kaydedilmemiş değişiklik', () => {
     try {
       const s = await openUi(studio, { projector: false });
       const app = s.electron.app;
+      await setFileAutosave(s.page, false); // F15a: dosyaya otomatik yazım kapalı (eski beklenti: kirli kalır)
       const ui = uiOf(s);
       const calls = () => dialogCalls(app);
       const dirty = async () => ((await s.page.locator('.app-dirty').isVisible()) ? '1' : '0');

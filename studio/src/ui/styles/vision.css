@@ -81,6 +81,13 @@ div.vz-dialog { position: fixed; z-index: 50; inset: 50% auto auto 50%; transfor
 .vz-dialog p, .vz-dialog small { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-2); }
 .vz-dialog footer { display: flex; justify-content: flex-end; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
 
+/* Kayıt bölümü (F15a): onay kutusu + açıklama; kutu 18 px, odak halkası etiket satırında */
+.vz-dialog[data-drawer] > fieldset.vz-kayit { padding-block: var(--space-3) var(--space-4); border-top: 1px solid var(--line); gap: 6px; }
+.vz-check { display: flex; align-items: center; gap: 10px; min-height: var(--control-h); font: var(--type-body); color: var(--text); cursor: pointer; }
+.vz-check input[type="checkbox"] { accent-color: var(--accent); width: 18px; height: 18px; margin: 0; flex: none; }
+.vz-check:has(input:focus-visible) { outline: var(--focus-ring); outline-offset: 2px; border-radius: var(--radius-ctl); }
+.vz-kayit small { padding-left: 28px; }
+
 /* Düzen kartları: 4 kart yan yana, dar genişlikte 2 sütun */
 .vz-layouts, .vz-dialog fieldset:has(.vz-layout-card) { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-2); }
 .vz-dialog fieldset:has(.vz-layout-card) > legend { grid-column: 1 / -1; }

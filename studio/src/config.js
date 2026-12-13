@@ -68,6 +68,9 @@ export const config = deepFreeze({
     delayMs: 500,
     storageKey: 'studyo.otomatikKayit',
     fileName: 'otomatik-kayit.studyo',
+    // F15a (ADR-0036): dosyası olan projeyi dosyaya otomatik yazma (kurtarma yuvası delayMs'ten bağımsız, daha seyrek)
+    fileDelayMs: 2000,
+    toFileKey: 'playground.autosave.toFile', // ayar anahtarı; yok ya da true = açık, false = kapalı
   },
 
   project: {

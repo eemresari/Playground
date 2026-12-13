@@ -176,6 +176,22 @@ export function createElectronPlatform(
        * @returns {Promise<{ name, text, token }>}
        */
       openRecent: async (path) => unwrap(await host.projectOpenRecent(path)),
+      /**
+       * Açılışta otomatik kayıt bağı (ADR-0036): bağlı proje dosyası duruyorsa o dosya mevcut proje olur ve
+       * `{ name, text, newer }` döner (yol dönmez; newer: dosya yuvadan yeni); bağ yok/dosya silinmiş → null. Eski preload'da işlev yoksa null.
+       * @returns {Promise<{ name: string, text: string, newer: boolean } | null>}
+       */
+      link: async () => {
+        if (typeof host.projectLink !== 'function') return null;
+        return unwrap(await host.projectLink()) ?? null;
+      },
+      /**
+       * Mevcut proje dosyasına sessiz (diyalogsuz) yazım. Dönüş `{ status }`: 'written' · 'nofile' (mevcut dosya yok,
+       * `skipped: true`) · 'lost' (dosya diskte yok, bağ düştü, yeniden yaratılmadı; `lost: true`). Hata → reddedilir.
+       * @param {string} text
+       * @returns {Promise<{ status: 'written'|'nofile'|'lost', skipped?: boolean, lost?: boolean }>}
+       */
+      autoWrite: async (text) => unwrap(await host.projectAutoWrite(text)),
       /** Yeni proje: ana süreç son kaydedilen yolu unutur (sonraki Kaydet diyalog açar). */
       reset: async () => {
         unwrap(await host.projectReset());

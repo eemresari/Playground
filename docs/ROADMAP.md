@@ -7,7 +7,7 @@ kullanıcı onayıyla checkbox işaretlenir, ölçümler "Notlar" altına yazıl
 var mı bakılır. Uygun olan uygulama içinde denenir, geçerse kütüphane kataloğuna ve (efekt/operatör içeriyorsa)
 uygulamanın efekt kütüphanesine eklenir. `architect` her faz planında "kütüphane adayları" bölümü yazar.
 
-> **Devam noktası (2026-12-13):** F11–F13 bitti. **F14a** (v0.17.0), **F14b1** (v0.18.0) , **F14b2** (v0.19.0), **F14c1** (v0.20.0) ve **F14c2** (v0.21.0) onaylandı, main'e birleşti; **F14 bitti**. Sıradaki faz "Sonraki fazlar" bölümünden ADR-0026 ölçütüyle seçilecek. Dağıtım/son hal işleri ertelendi (2026-12-12); yerel `release/` her kapı raporundan önce yeniden paketlenir.
+> **Devam noktası (2026-12-13):** F14 bitti (v0.21.0). **F15a** onaylandı (v0.22.0, main'de). Sıradaki **F15b** (sürükle-bırak), F15c (renk bağlama + palet; ADR gerekir). Emre'nin 2026-12-13 istekleri, kararlar F15 bölümünde. Yerel `release/` her kapı raporundan önce yeniden paketlenir.
 
 ---
 
@@ -307,6 +307,36 @@ paketleri) ve F10b `uretkenDoku` "Sonra"ya indi.
     - [x] **F14c2** "Ekle ⌘K" katmanı (palet birleşimi), Maske'de katman listesi sağ sütunda, segment kalkar (v0.21.0).
   Otomasyon başlatmaz (2026-12-12 kararı).
 
+## F15: Kullanım düzeltmeleri (Emre istekleri, 2026-12-13)
+
+Emre'nin günlük kullanımda takıldığı yerler. ADR-0026 sınıfı: F15a ve F15b **Çekirdek** (veri kaybı, temel ekleme akışı),
+F15c Emre'nin açık isteğiyle öne alındı. Kararlar (2026-12-13, Emre seçti): otomatik kayıt dosyaya yazar (ADR-0036),
+renk sinyale bağlanınca paletin renkleri boyunca gezinir (palet yoksa A→B), Palet hem nesne renklerini çeker hem
+isteğe bağlı çıktıyı palete eşler, sürükle-bırak hiç denenmedi (doğrula + görünür yap). Giriş ekranı için `/tasarim`
+yok, mevcut Grafit diliyle genişletilir.
+
+- [x] **F15a Kayıt + düzen** · dal `faz/15a-kayit-duzen` · ADR-0036
+  - Dosya bağı kalıcı (açılışta geri kurulur, ⌘S diyalogsuz), kirli temeli diskteki dosya, dosyaya otomatik yazma
+    (`fileDelayMs`, Ayarlar anahtarı, Canlı'da ertelenir), kurtarma yuvası sürer.
+  - Giriş ekranında görünür "Projeler" bölümü: son projeler (ad, tür, tarih), boşken de görünür, "Dosyadan aç…".
+  - Silme: Delete/Backspace odak metin alanında değilse her yerde seçili nesneyi siler (önizlemede tıklayıp seç + sil),
+    "Silindi · Geri al ⌘Z" bildirimi; ⌘Z/⇧⌘Z mevcut.
+  - **Kabul:** kaydet → kapat → aç → ⌘S diyalog açmaz ve proje temiz; değişiklik → `fileDelayMs` sonra dosya güncel;
+    Canlı'da dosya yazılmaz; giriş ekranı son projeyi listeler ve açar; Inspector'a tıkladıktan sonra Delete siler,
+    ⌘Z geri getirir. Electron e2e bu fazda koşar (`electron/` değişir).
+  - Plan: `docs/phases/F15a-plan.md` (11 görev, tek kapı; bağ dosyası `otomatik-kayit.bag.json`, yeni kanallar `projectLink`/`projectAutoWrite`, saf `core/project/file-autosave.js`, `fileDelayMs` 2000; Canlı'da silme de kapalı; yeni ADR yok).
+- [ ] **F15b Sürükle-bırak** · dal `faz/15b-surukle-birak`
+  - Gerçek Electron'da doğrula: ⌘K katmanından önizlemeye/katmanlara operatör, Finder'dan görsel/video/model/.studyo.
+    Kırık yeri düzelt. Keşfedilebilirlik: boş sahne ve ⌘K katmanında "sürükleyip bırakabilirsin" ipucu.
+  - **Kabul:** Electron e2e'de sentetik bırakma geçer; Emre gerçek Finder sürüklemesini dener.
+- [ ] **F15c Renk bağlama + Palet** · dal `faz/15c-renk-palet` · ADR (Önerildi → Emre kabul eder, kod ondan sonra)
+  - Renk parametresi sinyale bağlanabilir: sinyal 0→1 paletin renkleri boyunca (palet yoksa bağlantının A→B renkleri).
+  - Renk parametresi palet rengine bağlanabilir ("Palet 1..N").
+  - Palet nesnesi (tek, sahne düzeyi): renkler + ön ayarlar; eklenince nesnelerin renkleri palete çekilir; isteğe
+    bağlı "çıktıyı palete eşle" (gradyan harita gibi son işlem, yüz koruması sonrası değil öncesi, siyah siyah kalır).
+  - **Kabul:** bağlı renk sesle değişir (piksel); palet değişince bağlı nesneler değişir; çıktı eşleme açıkken boş
+    sahne saf siyah, yüz koruması sürer.
+
 ## Sonraki fazlar
 
 P2 ve P3 satırları; sıra P0–P1 bitince yeniden gözden geçirilir.
@@ -329,6 +359,7 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
 - _F14b2 (2026-12-13, v0.19.0):_ önizleme araç çubuğu üstte 40 px + "Düzen ▾" menüsü (`layout-menu.js`), Dengeli/Geniş/Ayar/Odak, panel sol/sağ (`dock.clear()` + yeniden kurma), `⌘\` (`toggleColumn`; TR Mac'te fiziksel `Backslash` tuşu), şerit kapalı 34, Canlı'dan fareyle çıkış `.scene-exit` (2500 ms söner, `aria-hidden`). Emre kararları: sütun gizliyken `.app-dock` yatay dolgu 0 (önizleme 1438, ≥1430), Kütüphane/Vision açıkken sahne grubu %60 (`sectionGrowRatio`, kayda yazılmaz). 1440×900: Dengeli 1080×740 / sütun 340, Odak 1438×842, Kütüphane oranı 0,600; FPS 60. Birim 709/709; e2e Chromium tam 44/45 (W1: fareyle preset seçimi sash işaretiyle eziliyordu), düzeltme sonrası workspace+preview 2/2; sayı 46→45 (face E39 birleşti). 2 düzeltme turu (preset/`widthDirty`, menü ve taraf odağı, `.scene-exit` aria).
 - _F14c1 (2026-12-13, v0.20.0):_ Emre kararları: proje drop içerikten (`File.text()`, `getPathForFile` yok, ADR-0016 §3/ADR-0020 §2 korunur; ilk Kaydet "Farklı kaydet"), `⌘K` tek katman (F14c2), `/tasarim` yok, göreli sürükleme. Alan-kaydırıcı 28 px, eşik 3 px (`ui.slider.dragThresholdPx`), +60 px → Δ 1,19 (beklenen 1,192, 302 px genişlik, aralık 6); bağlı kutu `--signal-*` tek renk, etiket "LFO, değer", `Bağla` hover/odakta; drop: kirliyse onay, bozuk → onaysız ret, dialog açıkken ve Canlı modda yok sayılır, art arda bırakma koruması, pencere kalkanı `dropEffect='copy'` (dragover'da dosya adı okunamaz). Kontrast `signal-text` 7,05-8,01. Birim 728/728; e2e Chromium tam 45/45 (6,4 dk, sayı 45), Electron 13 koşu/12 test geçti (45 sn; `electron/` değişmedi). FPS 60. 1 düzeltme turu (inceleme: eşzamanlı drop, Canlı modda drop, uzantısız ad; e2e `openBind` hover). Gerçek Finder sürüklemesi kullanıcı kontrolü.
 - _F14c2 (2026-12-13, v0.21.0):_ C3.0 spike: non-modal `<dialog>` `show()`, `dragstart` sonrası `opacity:0; pointer-events:none` ile Chromium'da sürükleme sürer, alttaki hedef `drop` alır, `dragend` gelir (geri düşüş gerekmedi; Electron 45 kullanıcı kontrolü). `ui/ekle-layer.js` tek katman (`⌘K`, Kütüphane v2 + yazınca Komutlar; eski palet kalktı), açılış medyanı 28 ms (≤150), 640 px, önizleme sahnesine göre konum. Segment, `workspace.section`, spring-load ve `#sol-tab-sahne` kalktı; Maske'de sağ sütun "Katmanlar" (260 px'te taşma yok); eski v2 `section` sessiz yok sayılır. `dom.js el()` dataset içindeki null'ı atlar (kilitsiz Vision satırına `data-locked="null"` düşüyordu). Canlı'da katman açılmaz. Birim 728/728 (net 0, yeni dosya yok), e2e Chromium 45/45 (6,5 dk), Electron yok (`electron/` değişmedi). FPS 60. 1 düzeltme turu (inceleme: dış Esc seçimi de temizliyordu, Canlı'da ekleme, resize konumu, takılı `data-dragging` yedeği, ölü kod).
+- _F15a (2026-12-13, v0.22.0):_ ADR-0036: dosya bağı `userData/projeler/otomatik-kayit.bag.json` (yol renderer'a gitmez), `projectLink` `{name,text,newer}`, `projectAutoWrite` (diyalogsuz, dosya yoksa `lost`, yeniden yaratılmaz), dosya başına yazım kuyruğu; `core/project/file-autosave.js` (`fileDelayMs` 2000, Canlı'da ertelenir, `touch`/`kick`/`cancel`/`flush`), `checkDirty` async + flush (`dirtyCheckTimeoutMs` 800). Giriş "Projeler" bölümü, Ayarlar › Kayıt kutusu. Delete metin alanı dışında her yerde (Canlı/diyalog/menü/Maske hariç; kaydırıcıda yalnız Delete), "Silindi · Geri al ⌘Z". Ölçüm: değişiklik → dosya 3,2 s, Canlı çıkışı → dosya 26 ms, FPS 60. Birim 764/764; e2e Chromium tam 45/45 (6,6 dk), Electron 13/13 (E42 kanal listesi güncellendi); düzeltme sonrası hedefli Chromium 8/8, Electron files 2/2 + blackout/ui/projector yeşil. 1 düzeltme turu (inceleme: kaydırıcıda Backspace, Maske/menüde Delete, dışarıda değişen dosya, bırakmada bağ sırası, uçuştaki yazım, eşzamanlı yazım, yolsuz hata, sabit config'e). E41 "Kaydetme" adımı otomatik kayıt kapalı sınanır (ADR-0036 Zorlaşan).
 - _F2 (2026-12-01):_ M-serisi Mac, headless Chromium 159 (`channel: 'chromium'`), Metal WebGPU. Birim 88/88
   (~0,3 s), e2e 13/13 (~1,1 dk, 3 ardışık koşu yeşil). FPS 60 (16,67 ms), `ready` ~0,8 s. Yüz/gövde oranı (lineer)
   0,148 (bloom açık 0,090). Boş sahne tüm pikseller 0, efektli sahne 4 köşe 0. Gommage gövde RGB 204,196,200.

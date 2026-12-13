@@ -7,6 +7,8 @@
 // project.opened — açılan dosya yüklenince onu mevcut proje yapar (yüklenemezse çağrılmaz); onBeforeClose —
 // kapanışta otomatik kayıt boşaltması için tek kanca. F12d: project.recent() → [{ path, name, tur, at }] (tarayıcıda
 // []), project.openRecent(path) → open() ile aynı { name, text, token } (tarayıcıda hata).)
+// F15a (ADR-0036; yalnız Electron, tarayıcıda YOK): project.link() → { name, text } | null (açılışta otomatik kayıt bağı;
+// yol dönmez), project.autoWrite(text) → { status: 'written'|'nofile'|'lost', skipped?, lost? } (diyalogsuz dosya yazımı).
 // F8b2 T25b: displays: { list() → [{ id, label, width, height, primary, active }], select(id) → { ok }, onChange(fn) →
 // unsubscribe } | null (tarayıcıda null; projektör ekranı seçimi yalnız Electron).
 // F6b (ADR-0020 §2): assets: { import(file, { accept, onProgress? }) → { id, kind, name, mime, bytes } (ret:

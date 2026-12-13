@@ -71,7 +71,9 @@ describe('platform seçimi (ADR-0016 §3)', () => {
       expect(Object.keys(p.settings).sort()).toEqual(['get', 'set']);
       for (const f of [p.confirmUnsaved, p.setDirty, p.settings.get, p.settings.set]) expect(typeof f).toBe('function');
       expect(Object.keys(p.autosave).sort()).toEqual(['flush', 'keepCorrupt', 'read', 'write']);
-      expect(Object.keys(p.project).sort()).toEqual(['open', 'openRecent', 'opened', 'recent', 'reset', 'save']);
+      // F15a (ADR-0036): link/autoWrite yalnız Electron'da (tarayıcıda yok → dosyaya otomatik yazma kurulmaz)
+      const common = ['open', 'openRecent', 'opened', 'recent', 'reset', 'save'];
+      expect(Object.keys(p.project).sort()).toEqual(p.kind === 'electron' ? [...common, 'autoWrite', 'link'].sort() : common);
       for (const f of [p.notify, p.onBeforeClose, ...Object.values(p.autosave), ...Object.values(p.project)]) expect(typeof f).toBe('function');
     }
   });

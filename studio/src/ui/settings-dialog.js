@@ -3,6 +3,8 @@
 // açan öğeye döner; açıkken genel kısayollar çalışmaz (shortcuts.js hasOpenDialog `dialog[open]`).
 // Düzen 4 kart (radyo): A "Katman listesi" seçili/etkin; B, C, D `disabled` + "sonra" rozeti (yalnız `available` olan seçilir).
 // Değer kullanıcı ayarlarına yazılır (`playground.vision.layout`), proje dosyasına değil: vision-model.setLayout.
+// F15a: "Kayıt" bölümünde otomatik dosya kaydı onay kutusu (`config.autosave.toFileKey`, varsayılan açık = anahtar yok ya da true);
+// yalnız dosya yazabilen platformda (tarayıcıda gizli). Okuma/yazma `platform.settings` ile.
 import { el, uniqueId } from './dom.js';
 import { closeOnBackdrop } from './dialog-dismiss.js';
 import { LAYOUT_CARDS } from './vision-panel-model.js';
@@ -24,9 +26,10 @@ function thumb(layoutId) {
  * @param {object} o
  * @param {object} o.visionModel
  * @param {object} o.config
+ * @param {{kind?:string, settings?:{get(k:string):any, set(k:string,v:any):any}}} [o.platform]
  * @returns {{ element: HTMLDialogElement, open(opener?: HTMLElement|null): void, close(): void, isOpen(): boolean, dispose(): void }}
  */
-export function createSettingsDialog({ visionModel: model, config }) {
+export function createSettingsDialog({ visionModel: model, config, platform = null }) {
   const titleId = uniqueId('settings-title');
   const radios = new Map();
   const cards = config.ui.vision.layouts.map((l) => {
@@ -43,12 +46,31 @@ export function createSettingsDialog({ visionModel: model, config }) {
   });
 
   const fieldset = el('fieldset', {}, el('legend', { textContent: 'Vision paneli düzeni' }), el('div', { className: 'vz-layouts' }, ...cards));
+  // Kayıt (F15a T7): dosyası olan projeyi otomatik yaz; yalnız Electron'da (tarayıcıda proje dosyası yok)
+  const settings = platform?.settings ?? null;
+  const toFileKey = config.autosave?.toFileKey;
+  const canAutoFile = !!settings && !!toFileKey && platform.kind !== 'browser';
+  const autoInput = el('input', { type: 'checkbox', checked: true, dataset: { testid: 'ayar-otomatik-dosya' } });
+  const autoHintId = uniqueId('settings-auto-hint');
+  autoInput.setAttribute('aria-describedby', autoHintId);
+  const readAuto = () => settings?.get(toFileKey) !== false;
+  autoInput.addEventListener('change', () => {
+    if (settings.set(toFileKey, autoInput.checked) === false) autoInput.checked = readAuto(); // yazılamadıysa gerçek değere dön
+    autoInput.dispatchEvent(new CustomEvent('studio:autosave-file-change', { bubbles: true })); // bekleyen yazımı tetikler (main.js)
+  });
+  const autoFieldset = canAutoFile
+    ? el('fieldset', { className: 'vz-kayit', dataset: { testid: 'ayar-kayit' } }, el('legend', { textContent: 'Kayıt' }),
+      el('label', { className: 'vz-check' }, autoInput, el('span', { textContent: 'Dosyası olan projeyi otomatik kaydet' })),
+      el('small', { id: autoHintId, textContent: 'Kapalıyken yalnız kurtarma kaydı tutulur; ⌘S ile elle kaydedersin.' }))
+    : null;
+
   // Çekmece (F12c T6): başlıkta × düğmesi (aria-label "Kapat"); `data-drawer` CSS'e sağdan kayan çekmece işareti verir
   const closeBtn = el('button', { type: 'button', className: 'btn', textContent: '×', 'aria-label': 'Kapat', dataset: { action: 'close' } });
   const element = el('dialog', { className: 'vz-dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, dataset: { drawer: '' } },
     el('header', {}, el('h2', { id: titleId, textContent: 'Ayarlar' }), el('span', { className: 'vz-crumb', textContent: 'Ayarlar › Görünüm' }), closeBtn),
     fieldset,
-    el('p', { textContent: 'Seçim proje dosyasına değil kullanıcı ayarlarına yazılır. Yüz koruma her düzende görünür ve kapatılamaz.' }));
+    el('p', { textContent: 'Seçim proje dosyasına değil kullanıcı ayarlarına yazılır. Yüz koruma her düzende görünür ve kapatılamaz.' }),
+    autoFieldset);
 
   let opener = null;
   const isOpen = () => element.hasAttribute('open');
@@ -85,6 +107,7 @@ export function createSettingsDialog({ visionModel: model, config }) {
       if (isOpen()) return;
       opener = from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
       for (const [id, input] of radios) input.checked = model.layout() === id;
+      if (canAutoFile) autoInput.checked = readAuto();
       if (typeof element.showModal === 'function') element.showModal();
       else element.setAttribute('open', '');
       (radios.get(model.layout()) ?? closeBtn).focus();
