@@ -179,10 +179,15 @@ export function paletteBinding(state, conn, config) {
  * @param {string} nodeId hedef düğüm
  * @param {string} param hedef parametre
  * @param {object} [settings] uiSettings(config) (renk tokenı için)
+ * @param {string} [exceptConnId] bu bağ yok sayılır: düzenleme kipinde mevcut kaynak da aday olur (kaynak değiştirme)
  * @returns {{ node: string, type: string, label: string, color: string|null,
  *   outputs: { key: string, label: string, min: number, max: number }[] }[]}
  */
-export function candidateSources(state, registry, nodeId, param, settings) {
+export function candidateSources(state, registry, nodeId, param, settings, exceptConnId) {
+  if (exceptConnId && Object.hasOwn(state.connections, exceptConnId)) {
+    const { [exceptConnId]: _omit, ...connections } = state.connections;
+    state = { ...state, connections };
+  }
   const target = own(state.nodes, nodeId);
   if (!target) return [];
   const targetEntry = registry.entry(target.type);
@@ -228,7 +233,7 @@ export function signalOperators(registry) {
  */
 export function defaultMap(spec, config) {
   spec = mapSpec(spec);
-  return { range: [spec.min, spec.max], smooth: config.connection.smooth.default, curve: config.connection.curves[0], invert: false };
+  return { range: [spec.min, spec.max], smooth: config.connection.smooth.default, curve: config.connection.curves[0], invert: false, gain: config.connection.gain.default };
 }
 
 /** smooth (0..1) → ms: `smooth × smoothMaxSec × 1000` (tamsayı ms). */
@@ -248,40 +253,81 @@ export const curveOptions = (config) =>
   config.connection.curves.map((c) => ({ value: c, label: Object.hasOwn(CURVE_LABELS, c) ? CURVE_LABELS[c] : c }));
 
 /**
- * Menü formu → eşleme. Aralık iki sayı ve hedef [min, max] içinde; yumuşatma ms ≥ 0 sayı; eğri config'te.
- * @param {{ lo: string, hi: string, ms: string, curve: string, invert: boolean }} form
+ * Tek form alanını okur ve doğrular (yalnız o alan; diğer alanlardaki hata bunu engellemez). Alan → eşleme yaması.
+ * `lo`/`hi` aralığın bir ucudur: diğer ucu `current.range`'ten (store'daki bağ) alınır; `current` yoksa formdaki diğer
+ * uç ayrıştırılır (aralık denetimi yalnız değişen uca uygulanır). Sayı belirtimi `mapSpec` ile (renkte [0, 1]).
+ * @param {'lo'|'hi'|'ms'|'curve'|'invert'|'gain'} field
+ * @param {{ lo: string, hi: string, ms: string, curve: string, invert: boolean, gain: string }} values
  * @param {{ min: number, max: number }} spec hedef parametre belirtimi
  * @param {object} config platform config (connection, signals.smoothMaxSec)
- * @returns {{ ok: true, map: { range: [number, number], smooth: number, curve: string, invert: boolean } }
- *   | { ok: false, field: 'lo'|'hi'|'ms'|'curve', message: string }}
+ * @param {{ range?: [number, number] }} [current] store'daki bağın eşlemesi (lo/hi için diğer uç)
+ * @returns {{ ok: true, patch: object } | { ok: false, field: string, message: string }}
+ */
+export function readMapField(field, values, spec, config, current) {
+  spec = mapSpec(spec);
+  switch (field) {
+    case 'lo':
+    case 'hi': {
+      const v = parseRangeInput(values[field]);
+      const name = field === 'lo' ? 'alt' : 'üst';
+      if (v === null) return { ok: false, field, message: `Aralığın ${name} ucu sayı olmalı.` };
+      if (v < spec.min || v > spec.max) return { ok: false, field, message: `Aralık ${spec.min} ile ${spec.max} arasında olmalı.` };
+      const other = field === 'lo' ? 'hi' : 'lo';
+      let o = current?.range?.[field === 'lo' ? 1 : 0];
+      if (!Number.isFinite(o)) {
+        o = parseRangeInput(values[other]);
+        if (o === null) return { ok: false, field: other, message: `Aralığın ${other === 'lo' ? 'alt' : 'üst'} ucu sayı olmalı.` };
+      }
+      return { ok: true, patch: { range: field === 'lo' ? [v, o] : [o, v] } };
+    }
+    case 'ms': {
+      const ms = parseRangeInput(values.ms);
+      const maxMs = smoothToMs(config.connection.smooth.max, config.signals.smoothMaxSec);
+      if (ms === null || ms < 0 || ms > maxMs) return { ok: false, field: 'ms', message: `Yumuşatma 0 ile ${maxMs} ms arasında olmalı.` };
+      return { ok: true, patch: { smooth: msToSmooth(ms, config.signals.smoothMaxSec, config.connection.smooth) } };
+    }
+    case 'curve':
+      if (!config.connection.curves.includes(values.curve)) return { ok: false, field: 'curve', message: 'Bilinmeyen eğri.' };
+      return { ok: true, patch: { curve: values.curve } };
+    case 'invert':
+      return { ok: true, patch: { invert: Boolean(values.invert) } };
+    case 'gain': {
+      const G = config.connection.gain;
+      const gain = parseRangeInput(values.gain);
+      if (gain === null || gain < G.min || gain > G.max) {
+        const fmt = (n) => n.toLocaleString('tr', { maximumFractionDigits: 2 });
+        return { ok: false, field: 'gain', message: `Kazanç ${fmt(G.min)} ile ${fmt(G.max)} arasında olmalı.` };
+      }
+      return { ok: true, patch: { gain } };
+    }
+    default:
+      return { ok: false, field, message: 'Bilinmeyen alan.' };
+  }
+}
+
+/**
+ * Menü formu → eşleme (tüm alanlar; `readMapField` ile). Aralık iki sayı ve hedef [min, max] içinde; yumuşatma ms ≥ 0 sayı;
+ * eğri config'te.
+ * @param {{ lo: string, hi: string, ms: string, curve: string, invert: boolean, gain: string }} form
+ * @param {{ min: number, max: number }} spec hedef parametre belirtimi
+ * @param {object} config platform config (connection, signals.smoothMaxSec)
+ * @returns {{ ok: true, map: { range: [number, number], smooth: number, curve: string, invert: boolean, gain: number } }
+ *   | { ok: false, field: 'lo'|'hi'|'ms'|'curve'|'gain', message: string }}
  */
 export function readMapForm(form, spec, config) {
-  spec = mapSpec(spec);
-  const lo = parseRangeInput(form.lo);
-  if (lo === null) return { ok: false, field: 'lo', message: 'Aralığın alt ucu sayı olmalı.' };
-  const hi = parseRangeInput(form.hi);
-  if (hi === null) return { ok: false, field: 'hi', message: 'Aralığın üst ucu sayı olmalı.' };
-  for (const [field, v] of [['lo', lo], ['hi', hi]]) {
-    if (v < spec.min || v > spec.max) return { ok: false, field, message: `Aralık ${spec.min} ile ${spec.max} arasında olmalı.` };
+  const map = {};
+  for (const field of ['lo', 'hi', 'ms', 'curve', 'invert', 'gain']) {
+    const r = readMapField(field, form, spec, config);
+    if (!r.ok) return r;
+    Object.assign(map, r.patch);
   }
-  const ms = parseRangeInput(form.ms);
-  const maxMs = smoothToMs(config.connection.smooth.max, config.signals.smoothMaxSec);
-  if (ms === null || ms < 0 || ms > maxMs) return { ok: false, field: 'ms', message: `Yumuşatma 0 ile ${maxMs} ms arasında olmalı.` };
-  if (!config.connection.curves.includes(form.curve)) return { ok: false, field: 'curve', message: 'Bilinmeyen eğri.' };
-  return {
-    ok: true,
-    map: {
-      range: [lo, hi],
-      smooth: msToSmooth(ms, config.signals.smoothMaxSec, config.connection.smooth),
-      curve: form.curve,
-      invert: Boolean(form.invert),
-    },
-  };
+  // `lo` yaması [lo, hi], `hi` yaması [lo, hi] verir; ikisi de aynı formdan okunduğundan eşit.
+  return { ok: true, map: { range: map.range, smooth: map.smooth, curve: map.curve, invert: map.invert, gain: map.gain } };
 }
 
 /**
  * Bağ satırı özeti (tasarım: "0.10–0.90 · yumuşat 80 ms · ters"). Tam aralık, 0 ms, doğrusal ve ters olmayan
- * kısımlar yazılmaz; hepsi varsayılansa "tam aralık".
+ * kısımlar yazılmaz; kazanç ≠ 1 ise başa "×2"; hepsi varsayılansa "tam aralık".
  * @param {{ range: [number, number], smooth: number, curve: string, invert: boolean }} map
  * @param {object} spec hedef parametre belirtimi
  * @param {object} config platform config
@@ -290,6 +336,8 @@ export function readMapForm(form, spec, config) {
 export function describeMap(map, spec, config, settings) {
   spec = mapSpec(spec);
   const parts = [];
+  const gain = map.gain ?? config.connection.gain.default;
+  if (gain !== config.connection.gain.default) parts.push(`×${gain.toLocaleString('tr', { maximumFractionDigits: 2 })}`);
   const [a, b] = map.range;
   if (a !== spec.min || b !== spec.max) {
     parts.push(`${formatValue(spec, a, settings, { unit: false })}–${formatValue(spec, b, settings)}`);

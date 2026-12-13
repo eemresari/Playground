@@ -42,6 +42,28 @@ test.describe('F7 sinyal çekirdeği', () => {
     expect(Math.abs(peaks.length - S.opacity.peaks), `tepe sayısı ${peaks.length}`).toBeLessThanOrEqual(S.opacity.peaksTol);
     expect(sw, 'tepe-dip').toBeGreaterThanOrEqual(S.opacity.swingMin);
     expect(await s.api.get('inputs.audio.error'), 'ses hatası yok').toBeNull();
+    // F17 K10: kazanç sahnede (ADR-0040): aynı bas sinyali, gain 1 vs 0,5 (fikstür basında kırpma payı için) → çözülmüş oran ≈ 2
+    await test.step('K10 kazanç: gain 1 / gain 0,5 çözülmüş oranı ≈ 2 (bas > 0,1 karelerinde)', async () => {
+      const audioId = Object.values((await s.api.state()).nodes).find((n) => n.type === 'audio').id;
+      const a = await s.api.addNode('shape', e2e.scenes.shape.params);
+      const b = await s.api.addNode('shape', e2e.scenes.shape.params);
+      const map = (gain) => ({ range: [0, 1], smooth: 0, curve: 'linear', gain });
+      await s.api.dispatchOk({ type: 'connection.add', from: { node: audioId, output: 'bass' }, to: { node: a, param: 'opacity' }, map: map(1) });
+      await s.api.dispatchOk({ type: 'connection.add', from: { node: audioId, output: 'bass' }, to: { node: b, param: 'opacity' }, map: map(0.5) });
+      const ratio = await recordFrames(
+        s,
+        `(st) => { const x = st.test.resolved(${JSON.stringify(a)})?.opacity, y = st.test.resolved(${JSON.stringify(b)})?.opacity; return x > 0.1 && y > 0 ? x / y : null; }`,
+        { ms: 3000 },
+      );
+      const vals = ratio.values.filter((v) => v !== null && Number.isFinite(v));
+      const med = vals.slice().sort((p, q) => p - q)[Math.floor(vals.length / 2)];
+      console.log(`[e2e] K10 oran medyan ${med?.toFixed(3)} (n ${vals.length}/${ratio.values.length})`);
+      recordMetric(`${who(studio)}.f17.K10`, { ratioMedian: round(med ?? 0, 3), samples: vals.length });
+      expect(vals.length, 'bas > 0,1 örneği var').toBeGreaterThan(5);
+      expect(Math.abs(med - 2), `gain oranı ${med}`).toBeLessThanOrEqual(0.05);
+      await s.api.removeNode(a);
+      await s.api.removeNode(b);
+    });
     // F15c K4: renk ← ses (ADR-0037): bas sinyali t, OKLab lerp(#ff0000, #0000ff); sessizde kırmızı, tepede mavi (piksel + çözülmüş)
     await test.step('K4 renk ← ses bas: sessiz ≈ #ff0000, tepe ≈ #0000ff, kanal farkı ≥ 200', async () => {
       await s.api.removeNode(shape);

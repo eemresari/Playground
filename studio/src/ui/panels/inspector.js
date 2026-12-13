@@ -731,7 +731,7 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     menu = null;
     quietClose = true;
     try {
-      m.close('cancel');
+      m.close('closed');
     } finally {
       quietClose = false;
     }

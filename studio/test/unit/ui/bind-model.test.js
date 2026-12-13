@@ -2,13 +2,14 @@
 // Aday listesi graph kural modülüyle aynı sonucu vermeli: menüde görünen her seçenek connection.add ile kabul
 // edilir, görünmeyen her sinyal çıkışı reddedilir.
 import { describe, it, expect } from 'vitest';
-import { candidateSources, colorStripCss, connectionFor, defaultMap, describeMap, isBindable, isPaletteConn, msToSmooth, needsAudio, paletteBinding, paletteCandidates, paletteSlotLabel, rangeSpan, readMapForm, signalLabel, signalOperators, smoothToMs } from '../../../src/ui/bind/model.js';
+import { candidateSources, colorStripCss, connectionFor, defaultMap, describeMap, isBindable, isPaletteConn, msToSmooth, needsAudio, paletteBinding, paletteCandidates, paletteSlotLabel, rangeSpan, readMapField, readMapForm, signalLabel, signalOperators, smoothToMs } from '../../../src/ui/bind/model.js';
 import { activeColors, CUSTOM_PRESET, matchPreset, presetCommand, presetOptions, presetValues, slotVisible } from '../../../src/ui/palet-model.js';
 import { paletConfig } from '../../../src/operators/palet/config.js';
 import palet from '../../../src/operators/palet/index.js';
 import { uiSettings } from '../../../src/ui/params.js';
 import { createStore } from '../../../src/core/graph/index.js';
 import { config, registry } from '../core/fixtures.js';
+import { bindFromChip, bindKey, commitMap, sourceKey, switchSource } from '../../../src/ui/bind/actions.js';
 import { operators } from '../../../src/operators/registry.js';
 
 const S = uiSettings(config);
@@ -70,7 +71,7 @@ describe('U-BIND-UI-3 smooth ↔ ms', () => {
 
 describe('form ve özet', () => {
   const spec = { type: 'number', min: -3, max: 3, step: 0.01 };
-  const form = { lo: '-1', hi: '1,5', ms: '200', curve: 'ease-in', invert: true };
+  const form = { lo: '-1', hi: '1,5', ms: '200', curve: 'ease-in', invert: true, gain: '1' };
 
   it('readMapForm: boş/aralık dışı/eksi ms/bilinmeyen eğri → alan adıyla hata', () => {
     expect(readMapForm({ ...form, lo: '' }, spec, config)).toMatchObject({ ok: false, field: 'lo' });
@@ -126,10 +127,10 @@ describe('renk bağlama (ADR-0037, F15c1 T5)', () => {
     const spec = { type: 'color' };
     expect(defaultMap(spec, config).range).toEqual([0, 1]);
     expect(rangeSpan({ range: [0.25, 0.75] }, spec)).toEqual({ from: 25, to: 75 });
-    const ok = readMapForm({ lo: '0.2', hi: '0.8', ms: '0', curve: 'linear', invert: false }, spec, config);
+    const ok = readMapForm({ lo: '0.2', hi: '0.8', ms: '0', curve: 'linear', invert: false, gain: '1' }, spec, config);
     expect(ok.ok).toBe(true);
     expect(ok.map.range).toEqual([0.2, 0.8]);
-    expect(readMapForm({ lo: '0', hi: '2', ms: '0', curve: 'linear', invert: false }, spec, config)).toMatchObject({ ok: false, field: 'hi' });
+    expect(readMapForm({ lo: '0', hi: '2', ms: '0', curve: 'linear', invert: false, gain: '1' }, spec, config)).toMatchObject({ ok: false, field: 'hi' });
     expect(describeMap({ range: [0, 1], smooth: 0, curve: 'linear', invert: false }, spec, config, uiSettings(config))).toBe('tam aralık');
   });
   it('colorStripCss: durak sayısı, uçlar A ve B; ters sırada B başta', () => {
@@ -233,5 +234,149 @@ describe('palet arayüzü (ADR-0037, F15c2 T13)', () => {
     const o = presetOptions();
     expect(o[0].value).toBe(CUSTOM_PRESET);
     expect(o.slice(1).map((x) => x.value)).toEqual(paletConfig.presets.map((p) => p.id));
+  });
+});
+
+describe('F17 eylemler (ADR-0040)', () => {
+  const setup = (cfg = config) => {
+    const store = createStore({ registry, config: cfg });
+    const box = add(store, 'box');
+    const l1 = add(store, 'lfo');
+    const l2 = add(store, 'lfo');
+    return { store, box, l1, l2 };
+  };
+  const bound = (store, box, l1, map) => {
+    const r = bindFromChip(store, box, 'x', { node: l1, output: 'value' }, map);
+    expect(r.ok).toBe(true);
+    return r.id;
+  };
+
+  it('F17-bindFromChip: connection.add, varsayılan eşleme gain 1', () => {
+    const { store, box, l1 } = setup();
+    const id = bound(store, box, l1, defaultMap(store.registry.entry('box').specs.x, config));
+    expect(store.state.connections[id]).toMatchObject({ from: { node: l1, output: 'value' }, to: { node: box, param: 'x' }, map: { gain: 1 } });
+  });
+
+  it('F17-commitMap: aynı bindKey art arda 5 smooth = +1 adım; farklı alan +1; tek undo yalnız son alan; yeni oturum +1; aynı değer artmaz', () => {
+    const { store, box, l1 } = setup();
+    const id = bound(store, box, l1);
+    const base = store.history.undo;
+    for (const v of [0.1, 0.2, 0.3, 0.4, 0.5]) commitMap(store, id, { smooth: v }, bindKey(1, 'ms'));
+    expect(store.history.undo).toBe(base + 1);
+    commitMap(store, id, { invert: true }, bindKey(1, 'invert'));
+    expect(store.history.undo).toBe(base + 2);
+    store.undo();
+    expect(store.state.connections[id].map.invert).toBeFalsy();
+    expect(store.state.connections[id].map.smooth).toBeCloseTo(0.5, 6);
+    commitMap(store, id, { smooth: 0.9 }, bindKey(2, 'ms'));
+    expect(store.history.undo).toBe(base + 2);
+    const n = store.history.undo;
+    commitMap(store, id, { smooth: 0.9 }, bindKey(3, 'ms'));
+    expect(store.history.undo).toBe(n);
+  });
+
+  it('F17-switchSource: LFO → başka kaynak, eşleme/hedef aynen, tek undo eski bağı geri getirir, redo yeniden değiştirir', () => {
+    const { store, box, l1, l2 } = setup();
+    const map = { range: [0.2, 0.8], smooth: 0.3, curve: 'ease-in', invert: true, gain: 2 };
+    const id = bound(store, box, l1, map);
+    const old = structuredClone(store.state.connections[id]);
+    const base = store.history.undo;
+    const r = switchSource(store, id, { node: l2, output: 'phase' }, sourceKey(1, 1));
+    expect(r.ok).toBe(true);
+    expect(store.state.connections[id]).toBeUndefined();
+    const c = store.state.connections[r.id];
+    expect(c.from).toEqual({ node: l2, output: 'phase' });
+    expect(c.to).toEqual(old.to);
+    expect(c.map).toEqual(old.map);
+    expect(store.history.undo).toBe(base + 1);
+    store.undo();
+    expect(store.state.connections[id]).toEqual(old);
+    expect(store.state.connections[r.id]).toBeUndefined();
+    store.redo();
+    expect(store.state.connections[r.id].from).toEqual({ node: l2, output: 'phase' });
+  });
+
+  it('F17-switchSource: farklı sourceKey ile art arda iki değişim = 2 adım; aynı from noop', () => {
+    const { store, box, l1, l2 } = setup();
+    const id = bound(store, box, l1);
+    const base = store.history.undo;
+    const a = switchSource(store, id, { node: l2, output: 'value' }, sourceKey(1, 1));
+    const b = switchSource(store, a.id, { node: l1, output: 'phase' }, sourceKey(1, 2));
+    expect(b.ok).toBe(true);
+    expect(store.history.undo).toBe(base + 2);
+    const snap = structuredClone(store.state);
+    const same = switchSource(store, b.id, { node: l1, output: 'phase' }, sourceKey(1, 3));
+    expect(same).toMatchObject({ ok: true, noop: true });
+    expect(store.state).toEqual(snap);
+    expect(store.history.undo).toBe(base + 2);
+  });
+
+  it('F17-K8: add reddedilirse ok:false ve durum değişmez (bindFromChip, switchSource)', () => {
+    const small = { ...config, project: { ...config.project, maxConnections: 1 } };
+    const { store, box, l1, l2 } = setup(small);
+    const id = bound(store, box, l1);
+    const before = structuredClone(store.state);
+    expect(bindFromChip(store, box, 'y', { node: l2, output: 'value' }).ok).toBe(false);
+    expect(store.state).toEqual(before);
+    expect(switchSource(store, id, { node: 'yok', output: 'value' }).ok).toBe(false);
+    expect(store.state).toEqual(before);
+  });
+
+  it('F17-switchSource: ön doğrulama reddi komut göndermez, redo yığınında hayalet remove kalmaz', () => {
+    const { store, box, l1 } = setup();
+    const id = bound(store, box, l1);
+    const before = structuredClone(store.state);
+    const hist = { ...store.history };
+    const r = switchSource(store, id, { node: 'yok', output: 'value' }, sourceKey(1, 1));
+    expect(r).toMatchObject({ ok: false });
+    expect(store.state).toEqual(before);
+    expect(store.history).toEqual(hist);
+  });
+});
+
+describe('F17 model (ADR-0040)', () => {
+  const spec = { type: 'number', min: 0, max: 1 };
+  const form = (gain) => ({ lo: '0', hi: '1', ms: '0', curve: config.connection.curves[0], invert: false, gain });
+
+  it.each([['2', 2], ['0,5', 0.5]])('F17-readMapForm: gain %j → %d', (g, want) => {
+    const r = readMapForm(form(g), spec, config);
+    expect(r.ok).toBe(true);
+    expect(r.map.gain).toBeCloseTo(want, 6);
+  });
+
+  it.each(['0.1', '9', '', 'abc'])('F17-readMapForm: gain %j geçersiz', (g) => {
+    expect(readMapForm(form(g), spec, config)).toMatchObject({ ok: false, field: 'gain' });
+  });
+
+  it('F17-readMapField: yalnız değişen alan doğrulanır; lo/hi diğer ucu bağdan alır', () => {
+    const bad = { ...form('1'), lo: 'x' }; // lo geçersiz, ama kazanç alanı yazılabilir
+    expect(readMapField('gain', { ...bad, gain: '2' }, spec, config)).toEqual({ ok: true, patch: { gain: 2 } });
+    expect(readMapField('invert', { ...bad, invert: true }, spec, config)).toEqual({ ok: true, patch: { invert: true } });
+    expect(readMapField('lo', bad, spec, config, { range: [0.2, 0.8] })).toMatchObject({ ok: false, field: 'lo' });
+    expect(readMapField('hi', { ...bad, hi: '0.9' }, spec, config, { range: [0.2, 0.8] })).toEqual({ ok: true, patch: { range: [0.2, 0.9] } });
+    expect(readMapField('lo', { ...bad, lo: '0.1' }, spec, config, { range: [0.2, 0.8] })).toEqual({ ok: true, patch: { range: [0.1, 0.8] } });
+    expect(readMapField('hi', { ...form('1'), hi: '2' }, spec, config, { range: [0, 1] })).toMatchObject({ ok: false, field: 'hi' });
+  });
+
+  it.each([[2, '×2'], [0.5, '×0,5']])('F17-describeMap: gain %d → %s', (g, want) => {
+    const m = { ...defaultMap(spec, config), gain: g };
+    expect(describeMap(m, spec, config, S).startsWith(want)).toBe(true);
+  });
+
+  it('F17-describeMap: gain 1 ise × yok', () => {
+    expect(describeMap(defaultMap(spec, config), spec, config, S)).not.toContain('×');
+  });
+
+  it('F17-candidateSources: exceptConnId ile mevcut bağın kaynağı aday', () => {
+    const store = createStore({ registry, config });
+    const box = add(store, 'box');
+    const l1 = add(store, 'lfo');
+    const l2 = add(store, 'lfo');
+    const r = store.dispatch({ type: 'connection.add', from: { node: l1, output: 'value' }, to: { node: box, param: 'x' } });
+    const without = flat(candidateSources(store.state, store.registry, box, 'x', S));
+    const withExc = flat(candidateSources(store.state, store.registry, box, 'x', S, r.id));
+    expect(without).not.toContain(`${l1}.value`);
+    expect(withExc).toContain(`${l1}.value`);
+    expect(withExc).toContain(`${l2}.value`);
   });
 });

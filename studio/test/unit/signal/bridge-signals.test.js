@@ -185,7 +185,7 @@ describe('U-SIG köprü: store dokunulmaz, taban, undo/redo, kaydet→aç', () =
   });
 
 
-  it('K10 connection.add geri al → taban; yinele → bağlı; setMap yumuşatmayı sıfırlar ve geri alınır', () => {
+  it('K10 connection.add geri al → taban; yinele → bağlı; setMap yumuşatmayı korur (ADR-0040), add geri/yinele sıfırlar', () => {
     const { sig, store, bridge, add, link, step } = setup();
     const s = add('sig');
     const o = add('obj');
@@ -198,10 +198,12 @@ describe('U-SIG köprü: store dokunulmaz, taban, undo/redo, kaydet→aç', () =
     expect(smoothed).toBeGreaterThan(0);
     expect(smoothed).toBeLessThan(1);
     store.dispatch({ type: 'connection.setMap', id: c, map: { curve: 'ease-in' } });
-    // sıfırlandı: ilk örnek doğrudan (1 → ease-in 1 → 2)
-    expect(bridge.resolved(o).x).toBeCloseTo(2, 12);
-    store.undo(); // setMap geri: bağlantı nesnesi değişti → yine sıfırdan
-    expect(bridge.resolved(o).x).toBeCloseTo(2, 12);
+    // korundu (aynı kimlik + kaynak): yumuşatılmış değer sıçramaz; ease-in aynı normalize değerden küçük çıktı verir
+    const eased = bridge.resolved(o).x;
+    expect(eased).toBeGreaterThan(0);
+    expect(eased).toBeLessThan(smoothed);
+    store.undo(); // setMap geri: durum yine korunur, doğrusal eğriye dönüş aynı yumuşatılmış değer
+    expect(bridge.resolved(o).x).toBeCloseTo(smoothed, 12);
     store.undo(); // add geri
     expect(bridge.resolved(o).x).toBe(0);
     step();
@@ -455,5 +457,32 @@ describe('U-SIG palet (ADR-0037)', () => {
     const node = p.store.state.nodes[p.ids.col];
     const { params } = ev.resolve(node, () => null, 0);
     expect(params.tint).toBe('#112233');
+  });
+});
+
+describe('U-SIG kazanç (ADR-0040 K3)', () => {
+  it('gain 2: sayı bağı çıkışı min(1, 2t) karşılığı; renk bağında t ölçeklenir', () => {
+    const s = setup();
+    const made = [];
+    s.registry.set('col', {
+      id: 'col', kind: 'object', name: 'col', description: 'test',
+      params: { tint: { type: 'color', default: '#112233', label: 'Renk' } },
+      create: () => {
+        const inst = { objects: [], setParams: vi.fn(), update: vi.fn(), dispose: vi.fn() };
+        made.push(inst);
+        return inst;
+      },
+    });
+    const sg = s.add('sig');
+    const ob = s.add('obj');
+    const col = s.add('col');
+    s.link(sg, ob, 'x', { range: [0, 1], gain: 2 });
+    s.link(sg, col, 'tint', { colors: ['#ff0000', '#0000ff'], gain: 2 });
+    for (const [v, t] of [[2, 0.4], [3, 0.6], [7, 1]]) {
+      s.sig.control.value = v;
+      s.step();
+      expect(s.bridge.resolved(ob).x).toBeCloseTo(Math.min(1, 2 * (v / 10)), 9);
+      expect(s.bridge.resolved(col).tint).toBe(lerpHex('#ff0000', '#0000ff', Math.min(1, 2 * (v / 10))));
+    }
   });
 });

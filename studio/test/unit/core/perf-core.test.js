@@ -98,7 +98,7 @@ describe('K5 renk bağı bütçesi (ADR-0037)', () => {
     const nodes = [];
     for (let i = 0; i < 100; i++) {
       const id = store.dispatch({ type: 'node.add', operator: 'col' }).id;
-      const r = store.dispatch({ type: 'connection.add', from: { node: sig, output: 'value' }, to: { node: id, param: 'tint' }, map: { colors: ['#ff0000', '#0000ff'], smooth: 0.3 } });
+      const r = store.dispatch({ type: 'connection.add', from: { node: sig, output: 'value' }, to: { node: id, param: 'tint' }, map: { colors: ['#ff0000', '#0000ff'], smooth: 0.3, gain: 2 } });
       expect(r.ok, JSON.stringify(r)).toBe(true);
       nodes.push(store.state.nodes[id]);
     }

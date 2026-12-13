@@ -182,10 +182,10 @@ export const e2e = {
       strip: { role: 'list', name: 'Sinyaller' },
       bindLabel: (label) => `${label} için bağla`, // "+ Bağla" düğmesi aria-label
     },
-    // Bağla diyaloğu içi etiketler (tasarım: Aralık, Yumuşatma, Eğri, Ters çevir, Vazgeç/Bağla, Bağı kaldır). T3b ile teyit.
+    // Bağla diyaloğu içi etiketler (ADR-0040: Kazanç, Aralık, Yumuşatma, Eğri, Ters çevir, Kapat, Bağı kaldır; Inspector düğmesi 'Bağla'). T3b ile teyit.
     bindText: {
       rangeMin: 'Aralık en az', rangeMax: 'Aralık en çok', smooth: 'Yumuşatma', curve: 'Eğri', invert: 'Ters çevir',
-      cancel: 'Vazgeç', confirm: 'Bağla', remove: 'Bağı kaldır',
+      open: 'Bağla', close: 'Kapat', gain: 'Kazanç', remove: 'Bağı kaldır',
       noSignal: 'Sahnede sinyal yok', addAudio: 'Ses ekle', addLfo: 'LFO ekle',
     },
     curves: { linear: 'Doğrusal', 'ease-in': 'Yavaş başla', 'ease-out': 'Yavaş bit', 'ease-in-out': 'Yumuşak' }, // anahtar = config.connection.curves

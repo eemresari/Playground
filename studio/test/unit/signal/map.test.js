@@ -1,6 +1,6 @@
 // map.test.js: bağlantı eşlemesi ve sinyal sırası (ADR-0019 §1; F7 K5, K6, K7). Saf: core/signals.
 import { describe, it, expect } from 'vitest';
-import { normalize, smoothStep, createSmoothState, shapeValue, signalOrder } from '../../../src/core/signals/index.js';
+import { normalize, smoothStep, createSmoothState, shapeValue, signalOrder, mapValue } from '../../../src/core/signals/index.js';
 import { config } from '../../../src/config.js';
 
 const SPEC = { min: -10, max: 10 };
@@ -74,3 +74,37 @@ describe('K7 sinyal sırası', () => {
 
 });
 
+
+describe('K-F17 kazanç (ADR-0040 §3)', () => {
+  const OUT = { min: 0, max: 1 };
+  const WIDE = { min: -100, max: 100 };
+  const run = (v, map, spec = WIDE) => mapValue(v, OUT, { ...lin, ...map }, spec, createSmoothState(), 1 / 60, config.signals.smoothMaxSec);
+
+  it.each([
+    ['gain 2 → 0,6', { gain: 2 }, 0.6],
+    ['gain 4 → kırpma 1', { gain: 4 }, 1],
+    ['gain yok == gain 1', {}, 0.3],
+    ['gain 1', { gain: 1 }, 0.3],
+  ])('K-F17 doğrusal, v=0,3: %s', (_n, map, want) => {
+    expect(run(0.3, map)).toBeCloseTo(want, 9);
+  });
+
+  it('K-F17 sıra: kazanç → ease-in → ters → aralık [0,4]: 0,3 → 2,56', () => {
+    expect(run(0.3, { gain: 2, curve: 'ease-in', invert: true, range: [0, 4] })).toBeCloseTo(2.56, 9);
+  });
+
+  it('K-F17 kazanç yumuşatmadan önce: basamak girişi hedefi 0,6, τ anında ≈ %63,2 ± 1', () => {
+    const smooth = 0.4;
+    const tau = smooth * config.signals.smoothMaxSec;
+    const st = createSmoothState();
+    const map = { ...lin, gain: 2, smooth };
+    mapValue(0, OUT, map, WIDE, st, 0, config.signals.smoothMaxSec);
+    const dt = 1 / 120;
+    const n = Math.round(tau / dt);
+    let y = 0;
+    for (let i = 0; i < n; i++) y = mapValue(0.3, OUT, map, WIDE, st, dt, config.signals.smoothMaxSec);
+    expect(Math.abs(y / 0.6 - 0.632)).toBeLessThanOrEqual(0.01);
+    for (let i = 0; i < 100 * n; i++) y = mapValue(0.3, OUT, map, WIDE, st, dt, config.signals.smoothMaxSec);
+    expect(y).toBeCloseTo(0.6, 6);
+  });
+});

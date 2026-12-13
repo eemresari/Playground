@@ -151,6 +151,8 @@ export const config = deepFreeze({
   connection: {
     curves: ['linear', 'ease-in', 'ease-out', 'ease-in-out'],
     smooth: { min: 0, max: 1, default: 0 },
+    // Kazanç (ADR-0040 §3): normalize [0,1] değeri çarpanı, sonra [0,1]'e kırpılır; 1 = etkisiz (defaultMap 1 yazar; alan yoksa 1 sayılır).
+    gain: { min: 0.25, max: 8, default: 1, step: 0.25 },
   },
 
   // Renk bağlama ve palet (ADR-0037 §9). gamutClip: OKLab → sRGB kutu dışı kanalın kırpılması.

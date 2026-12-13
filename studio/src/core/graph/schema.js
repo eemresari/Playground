@@ -154,9 +154,12 @@ export function createBaseSchemas(config, connection) {
   const num = v.pipe(v.number('sayı olmalı'), v.finite('sonlu bir sayı olmalı'));
   const hexColor = v.pipe(v.string('renk metni olmalı'), v.regex(COLOR_PATTERN, 'renk #rrggbb biçiminde olmalı'));
   const s = connection.smooth;
+  const g = connection.gain;
   const map = v.strictObject({
     range: v.tuple([num, num], 'aralık [a, b] olmalı'),
     smooth: v.pipe(v.number('sayı olmalı'), v.finite('sonlu bir sayı olmalı'), v.minValue(s.min, `en az ${s.min} olmalı`), v.maxValue(s.max, `en çok ${s.max} olmalı`)),
+    // Kazanç (ADR-0040 §3): isteğe bağlı; yoksa 1 (eski dosyalar değişmez)
+    gain: v.optional(v.pipe(v.number('sayı olmalı'), v.finite('sonlu bir sayı olmalı'), v.minValue(g.min, `en az ${g.min} olmalı`), v.maxValue(g.max, `en çok ${g.max} olmalı`))),
     curve: v.picklist(connection.curves, `eğri şunlardan biri olmalı: ${connection.curves.join(', ')}`),
     invert: v.boolean('invert true/false olmalı'),
     // Renk hedefte uçlar (ADR-0037 §2); isteğe bağlı alan, sayı hedefte yok.

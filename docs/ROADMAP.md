@@ -7,7 +7,7 @@ kullanıcı onayıyla checkbox işaretlenir, ölçümler "Notlar" altına yazıl
 var mı bakılır. Uygun olan uygulama içinde denenir, geçerse kütüphane kataloğuna ve (efekt/operatör içeriyorsa)
 uygulamanın efekt kütüphanesine eklenir. `architect` her faz planında "kütüphane adayları" bölümü yazar.
 
-> **Devam noktası (2026-12-13):** F14 bitti (v0.21.0). **F15a** (v0.22.0), **F15b** (v0.23.0), **F15b2** (v0.24.0, Kütüphane yan paneli) onaylandı, main'de. **F15c1** (v0.25.0, renk bağlama) onaylandı. Sıradaki **F15c2** (Palet düğümü + palete bağ; dal `faz/15c-renk-palet`). Emre'nin 2026-12-13 istekleri, kararlar F15 bölümünde. Yerel `release/` her kapı raporundan önce yeniden paketlenir.
+> **Devam noktası (2026-12-13):** F16 bitti (v0.29.0, main). Sıradaki **F17** Bağ düzenleme (ADR-0040; dal `faz/17-bag-duzenleme`). Yerel `release/` her kapı raporundan önce yeniden paketlenir.
 
 ---
 
@@ -362,6 +362,37 @@ yerden devam' yerine önceki projeler ve yeni proje açma yeri olmalı." Kök ne
 - Plan: `docs/phases/F16-plan.md` (T1-T12). İki alt kapı: **F16a** çekirdek + Electron (T1-T7, v0.28.0: proje klasörü `Belgeler/Stüdyo Projeleri/`, `projectNextName/Create/Rename` kanalları, tembel boş proje, geçiş, ad değişince dosya adı) · **F16b** giriş ekranı (T8-T12, v0.29.0).
   Kararlar: boş proje dosyası ilk değişiklikte; yalnız klasördeki dosya yeniden adlandırılır; açık proje `current` bayrağıyla. T11 (üst çubukta ad düzenleme) Emre onayladı; recentMax 24. Birim ≈ 858 → 885, Chromium 45, Electron ≤ 13.
 
+## F17: Bağ düzenleme: anında kalıcı, kaynak değiştirme, kazanç (Emre isteği, 2026-12-13) · ADR-0040 Kabul · dal `faz/17-bag-duzenleme`
+
+Emre: "Bası seçince etkisini hemen sahnede göreyim, sonra tize geçeyim; bağı silmeden üzerine tıklayıp kazancını ya da
+kaynağını değiştireyim." Emre'nin açık isteğiyle öne alındı (F15c gibi).
+
+- [ ] Bağ menüsünde çipe tıklamak hemen bağlar; alan değişiklikleri anında `connection.setMap` (alan başına tek geri al adımı). Düğmeler Kapat + Bağı kaldır.
+- [ ] Düzenleme kipinde kaynak çipleri seçilebilir: `remove` + `add` tek `coalesceKey`, tek geri al adımı.
+- [ ] `map.gain` (×0,25–×8, varsayılan 1): eşleme sırası normalize → kazanç → yumuşatma → eğri → ters → aralık. Dosya sürümü artmaz.
+- [ ] Bağlı kutu özetinde kazanç (≠ 1 ise "×N").
+- **Durum (2026-12-13):** kapı testleri yeşil, v0.30.0 paketlendi, dal `faz/17-bag-duzenleme`'de commit. Emre özerk devam yetkisi verdi; teyit ve main'e birleştirme bekliyor. Kutular teyitten sonra işaretlenir.
+
+Plan: `docs/phases/F17-plan.md` (tek kapı, v0.30.0, ≈ 2,5 saat; Electron'a dokunmaz, Electron e2e yok; yeni kütüphane yok).
+- [ ] T1 çekirdek (studio-dev): `config.connection.gain`, `schema.js` + `commands.js` `mapPatch` + `model.js` `canonicalConnection` (üçü de `gain` taşımalı, yoksa kayıtta düşer), `map.js` kazanç sırası.
+- [ ] T2 çekirdek birim (test-engineer) ‖ T3 `bind/model.js` + saf `bind/actions.js` (studio-dev) → T4 `bind/menu.js` yeniden yazım (studio-dev) → T5 CSS (designer) ‖ T6 UI birim (test-engineer) → T7 e2e (`ui.spec` E62, `signals.spec` E45, `helpers/ui.js`, `e2e.config.js` `bindText`) → T8 belgeler.
+- [ ] Kabul: K1-K14 (kazanç sırası ve şema, tek geri al adımı, kaynak değişimi tek ⌘Z + eşleme aynen, perf ≤ 0,5 ms, eski dosya bayt aynı, Canlı değişmedi). Birim ≈ 905-910, e2e sayı 45 sabit.
+
+## F18: Spotify lirik girdisi (Emre isteği, 2026-12-13) · ADR-0041 Kabul (özerk yetkiyle, Emre teyit edecek) · dal `faz/18-lirik`
+
+Emre: Spotify'da çalan şarkının sözleri sahneye girsin (TouchDesigner spotify-td'den esinlenme; kod kopyalanmaz). Emre'nin açık isteğiyle öne alındı (F15c/F17 gibi, ADR-0026).
+
+- [ ] Ana süreç Spotify'ı AppleScript ile yoklar (süreç yoksa açmaz), sözleri LRCLIB'den çeker ve `userData/lirik/` önbelleğine yazar; renderer yalnız IPC (ADR-0006: ağ yalnız yeni şarkıda, çevrimdışıysa önbellek / sessiz düşüş).
+- [ ] `lirik` sinyal operatörü: `satir` / `kelime` tetik zarfı, `satirIlerleme`, `sarkiIlerleme`, `caliyor` (her parametreye bağlanabilir).
+- [ ] `text` operatörü: metin kaynağı (`sabit | satir | sarki | sanatci | sarkiSanatci`), `reveal: kelime` (kelimeler tek tek belirir), düzenleme: `maxChars`, `maxWords`, `wrapWidth`, `lineHeight`, `letterSpacing`, `case`.
+- [ ] Ayarlar > Lirik: aç/kapat, zaman kaydırma (ms), durum, önbellek temizle.
+
+Plan: `docs/phases/F18-plan.md` (≈ 4 saat, iki alt kapı). **F18a** veri hattı + `lirik` sinyali + Ayarlar kutusu (T1-T10, Electron'a dokunur, v0.31.0) · **F18b** `text` operatörü (L1, T11-T15, v0.32.0).
+- [ ] F18a: T1/T2 saf `core/lyrics` (LRC, satır bulma, kelime zamanı) · T3/T4 `electron/lib/lyrics.js` + IPC + Info.plist · T5/T7 sağlayıcı + `needs:'lyrics'` + test kancası · T6 `lirik` operatörü · T8 Ayarlar kutusu · T9 e2e (Chromium `signals.spec`, Electron `ui.spec`, `STUDIO_FAKE_SPOTIFY`) · T10 belgeler.
+- [ ] F18b: L1 `drawRange`/`width` lab doğrulaması · T11 saf yerleşim (`wrapWords`, `applyCase`, `wordGlyphCounts`) · T12 `text/index.js` · T13 birim · T14 e2e (`objects.spec`) · T15 belgeler.
+- [ ] Kabul: K1-K23 (LRC ayrıştırma, `osascript` süreç yoksa 0 çağrı, önbellekte ağ 0, `satir` zarfı e⁻¹ ± 0,01, kelime belirmesinde kutu sabit, eski proje bayt aynı, kare başı `setParams` ≤ 0,2 ms). Birim ≈ 910 → ≈ 975, yeni e2e dosyası yok.
+- Kütüphane: yeni bağımlılık yok (LRC ayrıştırma, hece sayımı, osascript sıfırdan; gerekçe plan "Kütüphane adayları"). Sonra: Windows SMTC, kelime zamanlı LRC, çeviri, sıradaki şarkıyı önden yükleme.
+
 ## Sonraki fazlar
 
 P2 ve P3 satırları; sıra P0–P1 bitince yeniden gözden geçirilir.
@@ -527,3 +558,4 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
 - _F15c3 (2026-12-13):_ Palet çıktı eşleme (256×1 OKLab LUT, `fx.gate`). Birim 858/858, e2e Chromium 45/45 (6,9 dk), FPS 60, konsol 0. K14 gri girdiler LUT ile tam eşleşti (±3 içinde 0); boş sahne `c1 #102040` ile saf siyah; E161 elips çekirdeği eşleme açıkken koyulaşır. Renk değişimi `builds` sayacını değiştirmez; eşleme aç/kapa +1 derleme. Katman istisnası `PALET_SHARED` (ADR-0037 §6).
 - _F16a (2026-12-13, v0.28.0):_ ADR-0039: her proje dosyalı (`Belgeler/Stüdyo Projeleri/`, e2e `STUDIO_DOCUMENTS_DIR` geçici), `projectNextName/Create/Rename` kanalları, pencere başına işlem zinciri (create/rename/autoWrite/save/reset/opened sıralı), `projectRecent` `current`, `projectLink` `{ lost }` (silinen dosya yeniden yaratılmaz), tembel boş proje, v0.27 yuva geçişi, ad değişince klasör içi dosya adı (`renameDelayMs` 700). Ölçüm: boş projede ilk düzenleme → dosya 2,9 s, ad → dosya adı 0,9 s. Birim 885/886 (perf-core K5 renk bütçesi paralel yükte düşüyor, tek başına 3/3), Electron 12/13 (E43 smoke: açık Playground.app tek örnek kilidi) + düzeltme sonrası files/ui/projector 5/5, Chromium 43/45 (E91 tam pakette kararsız, tek başına 2/2). 1 düzeltme turu (reset/opened zincire, link lost, lazy ad, rename retry, e2e documentsDir).
 - _F16b (2026-12-13, v0.29.0):_ Giriş ekranı iki bölüm: sol Projeler (`orderRecent`, açık proje `current`/`aria-current` üstte, tıklayınca yalnız kapanır; tarayıcıda yolsuz sanal açık satır), sağ Yeni proje; `giris-devam` ve ⌘↵ kalktı, Esc kapatır. Üst çubukta çift tık/Enter/F2 ile ad düzenleme (`project-name-input`, IME korumalı, Canlı'da kapalı). K7: 1280×720 taşma yok, 900 px tek sütun, 480 px yatay taşma yok. Birim 888/889 (perf-core paralel yükte, tek başına 2/2), Chromium 43/45 (E36 spec sırası düzeltildi, boot.spec tek başına yeşil; E144 tek başına 1/1), Electron files/ui/projector 5/5 + düzeltme sonrası 3/3. İnceleme: IME, aria etiketi, aria-current düzeltildi.
+- _F17 (2026-12-13, v0.30.0, teyit bekliyor):_ ADR-0040: bağ menüsünde çip tıklaması anında `connection.add`, alanlar anında `setMap` (`bind:<oturum>:<alan>` birleştirme, yalnız değişen alan doğrulanır `readMapField`), kaynak değişimi ön doğrulama + `remove`/`add` tek `bind:<oturum>:src:<n>` adımı (saf `ui/bind/actions.js`), `map.gain` [0,25; 8] normalize→kazanç→yumuşatma, `canonicalConnection` koşullu (eski dosya bayt aynı), düğmeler Kapat + Bağı kaldır, seçili çip kehribar. Yumuşatma durumu kimlik+kaynak aynıysa korunur. Ölçüm: kazanç 0,5/1 çözülmüş oran medyanı 2,000 (n=67), kaynak değişiminde ≥30 karede bağsız kare 0, dar menü scrollWidth=clientWidth=274, E45 60,1 fps. Birim 924/925 (perf-core K5 paralel yükte, tek başına 2/2), Chromium tam 45/45 (6,7 dk), Electron koşmadı (dokunulmadı). 1 düzeltme turu (alan başına doğrulama, redo artığı, palet bağına geçiş, yumuşatma sıfırlanması, ölü dal).

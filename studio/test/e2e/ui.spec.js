@@ -109,7 +109,7 @@ test.describe('E62 "+ Bağla"', () => {
       await setMid();
       // "Bağla": normalde görünmez (opacity 0), hover ve odakta görünür; metin "Bağla"
       const bind = row.locator('button.st-bind');
-      await expect(bind, 'görünen metin Bağla').toHaveText(U.bindText.confirm);
+      await expect(bind, 'görünen metin Bağla').toHaveText(U.bindText.open);
       await page.mouse.move(5, 5);
       await sl.locator.blur();
       await expect.poll(async () => Number(await bind.evaluate((e) => getComputedStyle(e).opacity)), { message: 'bağsız Bağla normalde görünmez' }).toBe(0);
@@ -136,14 +136,26 @@ test.describe('E62 "+ Bağla"', () => {
     // varsayılan eşleme: Yumuşatma 0, Doğrusal
     await expect(dlg.getByLabel(T.smooth, { exact: true })).toHaveValue('0');
     await expect(dlg.getByLabel(T.curve, { exact: true })).toHaveValue('linear');
+    const h0 = (await ui.history()).undo;
+    const before0 = Object.keys((await s.api.state()).connections);
     await ui.bindChip('Değer').click();
     await expect(ui.bindChip('Değer')).toHaveAttribute('aria-pressed', 'true');
+    await expect(dlg, 'çip tıklaması menüyü kapatmaz').toBeVisible();
     const connId = await (async () => {
-      const before = Object.keys((await s.api.state()).connections);
-      await dlg.getByRole('button', { name: T.confirm, exact: true }).click();
-      await dlg.waitFor({ state: 'hidden' });
-      return Object.keys((await s.api.state()).connections).find((c) => !before.includes(c));
+      for (let k = 0; k < 40; k++) {
+        const now = Object.keys((await s.api.state()).connections).find((c) => !before0.includes(c));
+        if (now) return now;
+        await s.page.waitForTimeout(50);
+      }
+      return undefined;
     })();
+    expect((await ui.history()).undo - h0, 'çip tıklaması ≤ 1 komut (K5)').toBe(1);
+    await test.step('K5 diyalog düğmeleri: yalnız Kapat + Bağı kaldır; Bağla/Uygula/Vazgeç yok', async () => {
+      await expect(dlg.getByRole('button', { name: 'Kapat', exact: true })).toHaveCount(1);
+      await expect(dlg.getByRole('button', { name: T.remove, exact: true })).toHaveCount(1);
+      for (const n of ['Bağla', 'Uygula', 'Vazgeç']) await expect(dlg.getByRole('button', { name: n, exact: true }), `diyalogda "${n}" yok`).toHaveCount(0);
+    });
+    await ui.closeBind();
     expect(connId, 'Bağla → bağlantı').toBeTruthy();
     const conn = (await s.api.state()).connections[connId];
     expect(conn.map.smooth).toBe(0);
@@ -179,10 +191,42 @@ test.describe('E62 "+ Bağla"', () => {
     // --- düzenle → setMap (yumuşatma 200 ms → smooth 0,2) -------------------------------------------------------------------
     const ed = await ui.openBindEdit('x');
     await expect(ed.getByRole('button', { name: T.remove, exact: true })).toBeVisible();
-    await ed.getByLabel(T.smooth, { exact: true }).fill(String(U.bind.smoothMs));
-    await ed.getByRole('button', { name: 'Uygula', exact: true }).click();
-    await ed.waitFor({ state: 'hidden' });
-    expect((await s.api.state()).connections[connId].map.smooth, 'yumuşatma 200 ms → smooth 0,2').toBeCloseTo(U.bind.smoothExpect, 6);
+    const smoothBox = ed.getByLabel(T.smooth, { exact: true });
+    const smoothNow = async () => (await s.api.state()).connections[connId].map.smooth;
+    const hS = (await ui.history()).undo;
+    for (const v of ['100', '150', '300', '250', String(U.bind.smoothMs)]) await smoothBox.fill(v);
+    await expect.poll(smoothNow, { message: 'yumuşatma 200 ms → smooth 0,2 (menü açıkken hemen)' }).toBeCloseTo(U.bind.smoothExpect, 6);
+    await expect(ed, 'alan düzenlemesi menüyü kapatmaz').toBeVisible();
+    expect((await ui.history()).undo - hS, 'K6: aynı alanda 5 yazım = 1 geri al adımı').toBe(1);
+    await test.step('K6/K10/K11 kazanç: ikinci alan +1 adım, ×2 özeti, aralık dışı → hata, store aynı', async () => {
+      const gainBox = ed.getByLabel(T.gain, { exact: true });
+      const h1 = (await ui.history()).undo;
+      await gainBox.fill('2');
+      await expect.poll(async () => (await s.api.state()).connections[connId].map.gain, { message: 'Kazanç 2 hemen setMap' }).toBe(2);
+      expect((await ui.history()).undo - h1, 'K6: farklı alan = +1 adım (toplam 2)').toBe(1);
+      await expect(ui.param('x').locator('.st-bind-desc'), 'K11: kazanç 2 → "×2" ile başlar').toHaveText(/^×2/);
+      for (const bad of ['0.1', '9']) {
+        await gainBox.fill(bad);
+        await expect(ed.getByRole('alert'), `Kazanç ${bad} → hata satırı`).toBeVisible();
+        expect((await s.api.state()).connections[connId].map.gain, `Kazanç ${bad}: store aynı`).toBe(2);
+      }
+      await gainBox.fill('1');
+      await expect.poll(async () => (await s.api.state()).connections[connId].map.gain ?? 1).toBe(1);
+    });
+    await test.step('K13 menü yatay taşma yok (geçerli genişlik ve 300 px), alan etiketleri, aria-pressed', async () => {
+      const over = () => ed.evaluate((e) => ({ sw: e.scrollWidth, cw: e.clientWidth }));
+      const o1 = await over();
+      expect(o1.sw, `menü taşma yok (${o1.sw} ≤ ${o1.cw})`).toBeLessThanOrEqual(o1.cw);
+      await s.page.evaluate(() => { const i = document.querySelector('.st-inspector'); if (i) { i.dataset.w = i.style.width; i.style.width = '300px'; i.style.minWidth = '0'; i.style.maxWidth = '300px'; } });
+      const o2 = await over();
+      console.log(`[e2e] K13 dar menü scrollWidth ${o2.sw} clientWidth ${o2.cw}`);
+      expect(o2.sw, `300 px: menü taşma yok (${o2.sw} ≤ ${o2.cw})`).toBeLessThanOrEqual(o2.cw);
+      await s.page.evaluate(() => { const i = document.querySelector('.st-inspector'); if (i) { i.style.width = i.dataset.w ?? ''; i.style.minWidth = ''; i.style.maxWidth = ''; } });
+      const pressed = await ed.locator('[aria-pressed="true"]').count();
+      expect(pressed, 'tek seçili kaynak çipi aria-pressed=true').toBe(1);
+      if (!studio.isElectron) await s.page.screenshot({ path: 'test-results/f17-bag-menusu.png' });
+    });
+    await ui.closeBind();
 
     // --- "Bağı kaldır" → ≤ 1 karede taban ---------------------------------------------------------------------------------------
     await ui.openBindEdit('x');
@@ -199,6 +243,44 @@ test.describe('E62 "+ Bağla"', () => {
     expect(Object.keys((await s.api.state()).connections), 'geri al bağlantıyı getirir').toContain(connId);
     await expect(ui.bindChipOf('x')).toContainText(U.bind.sourceLabel);
 
+    // --- F17 K7: kaynak değiştirme (LFO → ses Bas), tek ⌘Z geri alır; değişimde "+ Bağla" yanıp sönmez ------------------------------
+    await test.step('K7 kaynak değiştir: LFO → Bas, map aynen, tek ⌘Z eskiyi getirir, + Bağla görünmez (≥30 kare)', async () => {
+      const audio = await s.api.addNode('audio');
+      await ui.select(shape);
+      const old = (await s.api.state()).connections[connId];
+      const h = (await ui.history()).undo;
+      await ui.openBindEdit('x');
+      await s.page.evaluate(() => {
+        window.__bindSeen = { frames: 0, shown: 0, stop: false };
+        const tick = () => {
+          const q = window.__bindSeen;
+          q.frames++;
+          if (document.querySelector('[data-param="x"] button.st-bind')) q.shown++;
+          if (!q.stop) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      await ui.bindChip('Bas').click();
+      await expect.poll(async () => s.page.evaluate(() => window.__bindSeen.frames), { message: '≥30 kare örneklendi' }).toBeGreaterThanOrEqual(30);
+      const seen = await s.page.evaluate(() => { window.__bindSeen.stop = true; return window.__bindSeen; });
+      expect(seen.shown, `değişim sırasında satırda "+ Bağla" görünmedi (${seen.shown}/${seen.frames} kare)`).toBe(0);
+      const st1 = (await s.api.state()).connections;
+      expect(st1[connId], 'eski kimlik yok').toBeUndefined();
+      const nw = Object.values(st1).find((c) => c.to.node === shape && c.to.param === 'x');
+      expect(nw.from.node, 'yeni kaynak ses').toBe(audio);
+      expect(nw.map, 'map aynen').toEqual(old.map);
+      expect((await ui.history()).undo - h, 'tek geri al adımı').toBe(1);
+      await ui.closeBind();
+      await ui.undo();
+      const st2 = (await s.api.state()).connections;
+      expect(st2[connId]?.from, 'tek ⌘Z eski bağı (eski kimlik, eski from) getirir').toEqual(old.from);
+      expect(Object.values(st2).filter((c) => c.to.node === shape && c.to.param === 'x').length).toBe(1);
+      await ui.redo();
+      await ui.undo();
+      await s.api.removeNode(audio);
+      await ui.select(shape);
+    });
+
     // --- kendisi ve döngü yaratacak kaynak menüde yok ----------------------------------------------------------------------------
     const lfo2 = await s.api.addNode('lfo');
     await s.api.dispatchOk({ type: 'connection.add', from: { node: lfo, output: 'value' }, to: { node: lfo2, param: 'rate' } }); // lfo → lfo2.rate
@@ -208,7 +290,7 @@ test.describe('E62 "+ Bağla"', () => {
     const names = await ui.bindCandidates();
     expect(names.filter((n) => n === 'Değer'), `LFO kendi hızına bağlanamaz, lfo2 (lfo'dan sürülüyor) döngü yaratır; menüdeki düğmeler: ${JSON.stringify(names)}`).toEqual([]);
     await expect(d2.getByText(T.noSignal, { exact: true })).toBeVisible();
-    await ui.cancelBind();
+    await ui.closeBind();
 
     // --- F15c K7: renk satırı bağı (ADR-0037): menü → bağlı kutu (çip + A/B seçici + şerit), taban devre dışı, kaldır/geri al ---
     await test.step('K7 renk bağı: Bağla menüsü, bağlı kutu, taban devre dışı, taşma yok, kaldır, ⌘Z', async () => {
@@ -242,6 +324,15 @@ test.describe('E62 "+ Bağla"', () => {
       await ui.undo();
       expect(Object.keys((await s.api.state()).connections), 'ikinci ⌘Z bağı kurmayı geri alır').toEqual(connsBefore);
       await expect(base).toBeEnabled();
+    });
+    await test.step('K12 Canlı: menü görünmez, + Bağla tıklanamaz', async () => {
+      await s.page.evaluate(() => document.activeElement?.blur?.());
+      await s.page.keyboard.press('Tab');
+      await expect(s.page.locator('[data-scene-mode="1"]'), 'Canlı açık').toHaveCount(1);
+      await expect(s.page.locator('.st-bindmenu'), 'Canlı: menü görünmez').toBeHidden();
+      await expect(ui.bindButton('Konum Y'), 'Canlı: + Bağla görünmez').toBeHidden();
+      await s.page.keyboard.press('Tab');
+      await expect(s.page.locator('[data-scene-mode="1"]')).toHaveCount(0);
     });
     recordMetric(`${proj(studio)}.e62`, { hz: round(dom.hz, 3) });
   });

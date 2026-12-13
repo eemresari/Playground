@@ -6,14 +6,18 @@
 //   ev.signals                     sinyal düğümleri, topolojik sıra (Kahn; eşitlikte state.order)
 //   ev.resolve(node, outputsOf, dt, prev) → { params, changed }
 //
-// Taban değer `node.params`'tır (store); çözüm hiçbir yere yazılmaz. Yumuşatma durumu bağlantı başınadır ve bağlantı
-// nesnesinin referansı değişince (connection.add, setMap, undo/redo, load) sıfırlanır.
+// Taban değer `node.params`'tır (store); çözüm hiçbir yere yazılmaz. Yumuşatma durumu bağlantı başınadır: aynı bağlantı
+// kimliği ve aynı kaynak (düğüm + çıkış) kaldıkça korunur (setMap sıfırlamaz: düzenlerken çıktı sıçramaz, ADR-0040);
+// bağlantı silinince, kaynağı değişince, yeni kimlikle eklenince ya da load'da sıfırlanır.
 // Renk (ADR-0037): `kind: 'signal'` + renk hedef → sahnede etkin palet varsa palet boyunca, yoksa `map.colors` A→B (OKLab);
 // `kind: 'palette'` → palet düğümünün cN rengi (yuva > count → c<count>). Palet yok/`enabled: false`/operatör eksik → taban.
 import { createSmoothState, mapValue, resetSmooth } from './map.js';
 import { hexToOklab, lerpOklab, oklabToHex } from './color.js';
 
 const own = (obj, key) => (obj != null && Object.hasOwn(obj, key) ? obj[key] : undefined);
+
+/** İki bağlantı aynı kaynaktan mı (düğüm + çıkış); yumuşatma durumu bu eşitlik sürdükçe korunur. */
+const sameSource = (a, b) => a.from.node === b.from.node && a.from.output === b.from.output;
 
 /**
  * Sinyal düğümlerinin topolojik sırası (Kahn). Kenar: bağlantı kaynağı → hedef, yalnız hedef sinyalse.
@@ -165,7 +169,8 @@ export function createEvaluator({ entryOf, config }) {
   function syncSmoothing(conns) {
     for (const [id, st] of smoothing) {
       const c = own(conns, id);
-      if (c !== st.conn) smoothing.delete(id); // silindi ya da değişti (setMap, undo/redo, load) → sıfırdan
+      if (!c || !sameSource(c, st.conn)) smoothing.delete(id); // silindi ya da kaynağı değişti → sıfırdan
+      else st.conn = c; // yalnız eşleme değişti (setMap): durum korunur
     }
   }
 
@@ -174,10 +179,10 @@ export function createEvaluator({ entryOf, config }) {
    */
   function valueOf(c, spec, outputsOf, dt) {
     let st = smoothing.get(c.id);
-    if (!st || st.conn !== c) {
+    if (!st || !sameSource(c, st.conn)) {
       st = { conn: c, smooth: createSmoothState() };
       smoothing.set(c.id, st);
-    }
+    } else st.conn = c;
     const src = own(nodes, c.from.node);
     const out = src && own(entryOf(src.type)?.outputs, c.from.output);
     const values = out ? outputsOf(c.from.node) : null;
