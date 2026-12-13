@@ -83,6 +83,7 @@
 .gr-pr-ust { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; }
 .gr-pr-ust h2 { font: var(--type-heading); color: var(--strong); }
 .gr-pr-ust .gr-ac { margin: 0; flex: none; padding-inline: var(--space-2); border-style: solid; border-color: var(--line); border-radius: var(--radius-ctl); }
+.gr-pr-ust .gr-drop-ipucu { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-meta); color: var(--muted); } /* başlıkla aynı satır: giriş yüksekliği artmaz */
 .gr-son-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 4px var(--space-2); min-width: 0; max-height: 136px; overflow-y: auto; }
 .gr-son-oge { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto auto; align-items: center; column-gap: 10px; width: 100%; height: 32px; padding-inline: var(--space-2);
   text-align: left; border-radius: var(--radius-ctl); border: 1px solid transparent; background: transparent; color: var(--strong); font: var(--type-label); white-space: nowrap; }
@@ -110,6 +111,8 @@
   .gr-son-oge { grid-template-columns: 8px minmax(0, 1fr) auto; }
   .gr-son-tur { display: none; }
   .gr-pr-ust .gr-ac kbd { display: none; }
+  .gr-pr-ust { flex-wrap: wrap; }
+  .gr-pr-ust .gr-drop-ipucu { order: 3; flex-basis: 100%; white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) {
   .gr-tur { transition: none; }

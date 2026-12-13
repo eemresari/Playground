@@ -1,7 +1,8 @@
 // dnd-router.test.js: F9b-1 T48 router + attachDropTarget (K88, K90, K92). Ortam node: sahte element/olay kullanılır.
 import { describe, it, expect, vi } from 'vitest';
 import { config } from '../../../src/config.js';
-import { createDropRouter, attachDropTarget } from '../../../src/ui/dnd.js';
+import { ekleLayerAccepts } from '../../../src/ui/dnd-model.js';
+import { createDropRouter, attachDropTarget, withDropHooks, LIVE_DROP_MESSAGE } from '../../../src/ui/dnd.js';
 
 const MIME = config.ui.dnd.operatorMime;
 const OVER = config.ui.dnd.overClass;
@@ -154,5 +155,95 @@ describe('createDropRouter: proje dosyası (F14c C5a)', () => {
     await router.handle(dtFiles([{ name: 'a.studyo' }]));
     expect(importer.importDrop).not.toHaveBeenCalled();
     expect(notify).toHaveBeenCalledWith('warn', expect.any(String));
+  });
+});
+
+describe('createDropRouter: Canlı modda bırakma (F15b T2)', () => {
+  const make = (live = true) => {
+    const base = setup();
+    const onProject = vi.fn(async () => ({ ok: false, ignored: true }));
+    return { ...base, onProject, router: createDropRouter({ ...base, onProject, isLive: () => live }) };
+  };
+  it('operatör: yok sayılır, node.add yok, tek uyarı', async () => {
+    const { router, store, notify } = make();
+    const res = await router.handle(dtOperator('shape'));
+    expect(res).toMatchObject({ kind: 'operator', added: [], ignored: true });
+    expect(store.dispatch).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith('warn', LIVE_DROP_MESSAGE);
+  });
+  it('dosya (proje değil): importer çağrılmaz, uyarı', async () => {
+    const { router, importer, notify } = make();
+    const res = await router.handle(dtFiles([{ name: 'a.png' }]));
+    expect(res.ignored).toBe(true);
+    expect(importer.importDrop).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith('warn', LIVE_DROP_MESSAGE);
+  });
+  it('.studyo kuralı değişmez: onProject yine çağrılır (Canlı reddini main verir)', async () => {
+    const { router, onProject, notify } = make();
+    const res = await router.handle(dtFiles([{ name: 'a.studyo' }]));
+    expect(res.kind).toBe('project');
+    expect(onProject).toHaveBeenCalledTimes(1);
+    expect(notify).not.toHaveBeenCalledWith('warn', LIVE_DROP_MESSAGE);
+  });
+  it('Canlı değilken (isLive false) operatör ve dosya normal çalışır', async () => {
+    const { router, store, importer } = make(false);
+    await router.handle(dtOperator('shape'));
+    await router.handle(dtFiles([{ name: 'a.png' }]));
+    expect(store.dispatch).toHaveBeenCalledTimes(1);
+    expect(importer.importDrop).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Ekle katmanı bırakma hedefi (F15b T1)', () => {
+  it('dosya bırakma router.handle çağırır; after sonucu alır', async () => {
+    const { router, importer } = setup();
+    const after = vi.fn();
+    const el = fakeEl();
+    attachDropTarget(el, { router: withDropHooks(router, { after }), accept: (k) => ekleLayerAccepts(k, false) });
+    const d = { ...dtFiles([{ name: 'a.png' }]), dropEffect: 'none' };
+    el.fire('dragenter', { dataTransfer: d });
+    el.fire('drop', { dataTransfer: d });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(importer.importDrop).toHaveBeenCalledTimes(1);
+    expect(after).toHaveBeenCalledWith({ kind: 'files', added: ['i-a.png'] });
+  });
+  it('kendi sürüklemesi sürerken (dragging) hedef değil: vurgu yok, router çağrılmaz', () => {
+    const { router, store } = setup();
+    const spy = vi.spyOn(router, 'handle');
+    const el = fakeEl();
+    let dragging = true;
+    attachDropTarget(el, { router, accept: (k) => ekleLayerAccepts(k, dragging) });
+    const d = dt([MIME]);
+    el.fire('dragenter', { dataTransfer: d });
+    expect(lit(el)).toBe(false);
+    el.fire('drop', { dataTransfer: d });
+    expect(spy).not.toHaveBeenCalled();
+    expect(store.dispatch).not.toHaveBeenCalled();
+    dragging = false;
+    el.fire('dragenter', { dataTransfer: d });
+    expect(lit(el)).toBe(true);
+  });
+  it('withDropHooks: before eşzamanlı, bırakma kendi çağrısında', async () => {
+    const order = [];
+    const router = { handle: vi.fn(async () => { order.push('handle'); return { kind: 'files', added: [] }; }) };
+    const w = withDropHooks(router, { before: () => order.push('before'), after: () => order.push('after') });
+    const p = w.handle({ types: ['Files'] });
+    expect(order).toEqual(['before', 'handle']);
+    await p;
+    expect(order).toEqual(['before', 'handle', 'after']);
+  });
+  it('çocuk alan bırakmayı üstlendiyse (defaultPrevented): router çağrılmaz, vurgu ve dinleyiciler temizlenir', () => {
+    const { router } = setup();
+    const spy = vi.spyOn(router, 'handle');
+    const el = fakeEl();
+    attachDropTarget(el, { router });
+    const d = dtFiles([{ name: 'a.png' }]);
+    el.fire('dragenter', { dataTransfer: d });
+    expect(lit(el)).toBe(true);
+    el.fire('drop', { dataTransfer: d, defaultPrevented: true });
+    expect(spy).not.toHaveBeenCalled();
+    expect(lit(el)).toBe(false);
+    expect(el.win.count()).toBe(0);
   });
 });

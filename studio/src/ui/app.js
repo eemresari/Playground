@@ -169,6 +169,7 @@ export function mountApp({
   overlay = null,
   visionStats = null,
   importer = null,
+  dropRouter = null,
   setupWizard = null,
   audioDevices = null,
   camera = null,
@@ -287,7 +288,7 @@ export function mountApp({
     else if (item.target === 'sceneMode') workspace.toggleSceneMode();
   };
   const layer = createEkleLayer({
-    libraryDeps: { store, registry: store.registry, selection, platform, importer },
+    libraryDeps: { store, registry: store.registry, selection, platform, importer, dropRouter },
     config,
     getCommands: () => paletteItems().filter((it) => !(it.target === 'settings' && !settingsDialog) && !(it.target === 'setup' && !setupWizard)),
     onRun: runPaletteItem,

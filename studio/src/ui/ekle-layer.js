@@ -9,6 +9,8 @@
 import { el, uniqueId } from './dom.js';
 import { createLibraryPanel } from './panels/library.js';
 import { filterCommands } from './palette.js';
+import { attachDropTarget, withDropHooks } from './dnd.js';
+import { classifyDragTypes, ekleLayerAccepts, splitDropFiles } from './dnd-model.js';
 
 /**
  * Katman kutusu (saf): önizleme paneli dikdörtgenine göre sol-üste yaslı, genişliği `widthFrac` ile sınırlı (kalan alan bırakma alanı).
@@ -32,7 +34,8 @@ export function layerBox(rect, o, viewport) {
  * `ekle-body` (kaydırılan gövde) > Kütüphane paneli + `section.ekle-commands` (`aria-label` "Komutlar"; `role=listbox` "Komutlar" >
  * `pal-item` `role=option` `data-id`). Arama kutusu: Kütüphane'nin `role=searchbox` "Kütüphanede ara".
  * @param {object} o
- * @param {object} o.libraryDeps createLibraryPanel bağımlılıkları (store, registry, selection, platform, config, importer; `onAdded` verilmez)
+ * @param {object} o.libraryDeps createLibraryPanel bağımlılıkları (store, registry, selection, platform, config, importer, dropRouter?; `onAdded` verilmez)
+ *   `dropRouter` varsa katmanın kendisi de bırakma hedefidir (dosya + operatör; kendi sürüklemesi sürerken değil); başarılı bırakmada katman kapanır
  * @param {object} o.config platform config (`ui.ekleLayer`, `ui.library.returnToScene`)
  * @param {() => object[]} o.getCommands açılışta okunan komut öğeleri (`paletteItems` biçimi)
  * @param {(item: object) => void} o.onRun komut seçilince, katman kapandıktan sonra
@@ -41,7 +44,7 @@ export function layerBox(rect, o, viewport) {
 export function createEkleLayer({ libraryDeps, config, getCommands, onRun }) {
   const L = config.ui.ekleLayer;
   const returnToScene = Boolean(config.ui.library?.returnToScene);
-  const library = createLibraryPanel({ ...libraryDeps, config, onAdded: () => { if (returnToScene) close(); } });
+  const library = createLibraryPanel({ ...libraryDeps, config, onAdded: () => { if (returnToScene) close(); }, onProjectDrop: () => close() });
   const search = library.element.querySelector('[role="searchbox"]');
   const libEmpty = library.element.querySelector('.library-empty');
 
@@ -52,7 +55,7 @@ export function createEkleLayer({ libraryDeps, config, getCommands, onRun }) {
   const closeBtn = el('button', { type: 'button', className: 'icon-btn', 'aria-label': 'Kapat' }, el('span', { 'aria-hidden': 'true', textContent: '×' }));
   const element = el('dialog', { className: 'dlg ekle-layer', 'aria-label': 'Ekle ve komutlar' },
     el('div', { className: 'dlg-h' }, el('h1', { textContent: 'Ekle' }), closeBtn),
-    el('div', { className: 'ekle-body' }, library.element, cmdSection));
+    el('div', { className: 'ekle-body' }, library.element, el('p', { className: 'ekle-hint' }, 'Bir nesneyi sürükleyip önizlemeye bırakabilirsin. Dosyalar da olur.'), cmdSection));
 
   let all = [];
   let results = [];
@@ -216,6 +219,21 @@ export function createEkleLayer({ libraryDeps, config, getCommands, onRun }) {
     if (dropped && returnToScene) close();
   });
 
+  // --- bırakma hedefi (F15b): katman gövdesine bırakılan dosya/operatör ortak yönlendiriciye gider --------------------------
+  // Kütüphane'nin kendi bırakma alanı olayı durdurur (stopPropagation), çift işlenmez. `.studyo`: açık dialog proje açmayı engellediği
+  // için katman yönlendiriciden ÖNCE kapanır; diğer bırakmalar başarılıysa (yeni nesne) sonra kapanır.
+  const detachDrop = libraryDeps?.dropRouter
+    ? attachDropTarget(element, {
+        router: withDropHooks(libraryDeps.dropRouter, {
+          before: (dt) => {
+            if (classifyDragTypes(dt?.types, config.ui.dnd.operatorMime) === 'files' && splitDropFiles(dt.files, config.project.extension).project) close();
+          },
+          after: (res) => { if (returnToScene && res?.added?.length) close(); },
+        }),
+        accept: (kind) => ekleLayerAccepts(kind, dragging),
+      })
+    : () => {};
+
   return {
     element,
     open,
@@ -226,6 +244,7 @@ export function createEkleLayer({ libraryDeps, config, getCommands, onRun }) {
       if (disposed) return;
       close();
       disposed = true;
+      detachDrop();
       library.dispose();
       element.remove();
     },

@@ -169,3 +169,11 @@
 .scene-exit[hidden] { display: none; }
 .scene-exit[data-fade] { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .scene-exit { transition: none; } }
+
+/* --- Boş sahne ipucu (F15b T4): sahne ortasında soluk iki satır; tıklamayı geçirir (altındaki bırakma hedefi/Düzenle etkileşimi engellenmez).
+   Canlı modda gizli (root[data-scene-mode]); Çıktı görünümünde JS gizler. Yalnız kontrol penceresinin DOM'u: çıktıya girmez. */
+.vp-empty-hint { position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 2px; padding: var(--space-4);
+  text-align: center; color: var(--muted); font: var(--type-meta); pointer-events: none; user-select: none; }
+.vp-empty-hint p { margin: 0; max-width: 46ch; text-wrap: balance; }
+.vp-empty-hint .vp-empty-title { font: var(--type-body); color: var(--text-2); }
+.vp-empty-hint[hidden], [data-scene-mode] .vp-empty-hint { display: none; }

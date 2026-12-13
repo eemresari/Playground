@@ -6,14 +6,19 @@
 //     files   : `importer.importDrop(File[])` (mevcut içe aktarma; reddedilen dosya iletisini içe aktarıcı verir).
 //     proje : bırakılan dosyalar arasında `.<config.project.extension>` varsa yalnız `onProject(file)` çağrılır (F14c C5a; ilk proje,
 //       kalan dosyalar yok sayılır + uyarı); `onProject` yoksa uyarı. Proje yoksa yukarıdaki importer yolu değişmez.
+//     isLive (F15b T2): `() => boolean`; Canlı'da operatör ve proje olmayan dosya bırakması yok sayılır (`notify('warn', LIVE_DROP_MESSAGE)`,
+//       `{ ignored: true }`). `.studyo` kuralı değişmez (onProject kendi Canlı reddini verir).
 //     none / bilinmeyen id / boş taşıma: `notify('warn', …)`, düğüm yok.
 //   attachDropTarget(el, { router, locate?, accept?, onOver? }) → detach()
 //     locate(clientX, clientY) → { x, y } | null: bırakma noktasının dünya karşılığı (yalnız drop anında çağrılır); sonuç `{ at }` olarak iletilir.
 //     accept(kind) → boolean (varsayılan: kind !== 'none'); onOver(over: boolean, kind) vurgu değişiminde.
+//     Bırakma `defaultPrevented` ise (çocuk alan üstlendi) işlenmez, yalnız vurgu temizlenir.
 //     Vurgu: config.ui.dnd.overClass + data-drop-over="true". dragover yalnız sınıf/öznitelik yazar (düzen okuması yok).
 // `three`/`core/render` içe aktarılmaz; renk yok (stil CSS'te).
 import { config } from '../config.js';
 import { classifyDragTypes, resolveOperator, splitDropFiles } from './dnd-model.js';
+
+export const LIVE_DROP_MESSAGE = 'Canlı modda nesne eklenmez: önce Sahne moduna dön.';
 
 /**
  * @param {object} o
@@ -23,14 +28,19 @@ import { classifyDragTypes, resolveOperator, splitDropFiles } from './dnd-model.
  * @param {(level: string, message: string) => void} [o.notify]
  * @param {((operatorId: string, at: { x: number, y: number }) => Record<string, number>) | null} [o.placeParams]
  * @param {((file: File) => unknown) | null} [o.onProject] `.studyo` bırakıldığında (File içeriği çağıranda okunur)
+ * @param {(() => boolean) | null} [o.isLive] Canlı mod mu (operatör/dosya bırakması yok sayılır)
  */
-export function createDropRouter({ store, importer = null, selection = null, notify = () => {}, placeParams = null, onProject = null }) {
+export function createDropRouter({ store, importer = null, selection = null, notify = () => {}, placeParams = null, onProject = null, isLive = null }) {
   const mime = config.ui.dnd.operatorMime;
 
   async function handle(dt, { at = null } = {}) {
     const kind = classifyDragTypes(dt?.types, mime);
     try {
       if (kind === 'operator') {
+        if (isLive?.()) {
+          notify('warn', LIVE_DROP_MESSAGE);
+          return { kind, added: [], ignored: true };
+        }
         const raw = dt.getData?.(mime);
         const id = resolveOperator(store.registry, raw);
         if (!id) {
@@ -64,6 +74,10 @@ export function createDropRouter({ store, importer = null, selection = null, not
           await onProject(project);
           return { kind: 'project', added: [] };
         }
+        if (isLive?.()) {
+          notify('warn', LIVE_DROP_MESSAGE);
+          return { kind, added: [], ignored: true };
+        }
         if (!importer?.importDrop) {
           notify('warn', 'Bu pencerede içe aktarma kullanılamıyor');
           return { kind, added: [] };
@@ -79,6 +93,22 @@ export function createDropRouter({ store, importer = null, selection = null, not
   }
 
   return { handle };
+}
+
+/**
+ * Yönlendiriciyi sarar: `before(dt)` her bırakmada eşzamanlı (DataTransfer boşalmadan) çağrılır; `after(result)` bitince.
+ * @param {{ handle: Function }} router
+ * @param {{ before?: (dt: object) => void, after?: (result: { kind: string, added: string[] }) => void }} hooks
+ */
+export function withDropHooks(router, { before = null, after = null } = {}) {
+  return {
+    async handle(dt, opts) {
+      before?.(dt);
+      const res = await router.handle(dt, opts);
+      after?.(res);
+      return res;
+    },
+  };
 }
 
 /**
@@ -148,6 +178,10 @@ export function attachDropTarget(el, { router, locate = null, accept = (k) => k 
   function onDrop(e) {
     const kind = accepts(e);
     if (!kind) return;
+    if (e.defaultPrevented) { // içerideki çocuk hedef/alan bırakmayı zaten üstlendi: yalnız (kabarcıkla kurulan) vurguyu temizle
+      clear();
+      return;
+    }
     e.preventDefault();
     clear();
     // router hata yollarını kendisi bildirir (notify); burada yalnız işlenmemiş ret kalmasın

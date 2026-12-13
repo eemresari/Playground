@@ -112,6 +112,26 @@ test.describe('E41 Electron dosya', () => {
         expect(readFileSync(file1).equals(bytes1), 'birinci dosya dokunulmamış').toBe(true);
         expect(readFileSync(file2).equals(bytes2), 'ikinci dosya dokunulmamış').toBe(true);
       });
+
+      // F15b T6: giriş ekranına .studyo bırakma → proje açılır, giriş kapanır; giris-drop-hint görünür
+      await test.step('F15b: giriş diyaloğuna sentetik .studyo bırak', async () => {
+        await closeControlWindow(s.electron);
+        const g = await studio.open({ query: 'test=1&giris=1', projector: false });
+        const dlg = g.page.getByTestId('giris');
+        await expect(dlg, 'giriş açık').toBeVisible();
+        await expect(g.page.getByTestId('giris-drop-hint'), 'giris-drop-hint görünür').toBeVisible();
+        const n0 = Object.keys((await g.api.state()).nodes).length;
+        const b64 = bytes1.toString('base64');
+        await g.page.evaluate((b64) => {
+          const dt = new DataTransfer();
+          dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'birinci.studyo', { type: '' }));
+          const t = document.querySelector('[data-testid=giris]');
+          for (const ty of ['dragenter', 'dragover', 'drop']) t.dispatchEvent(new DragEvent(ty, { bubbles: true, cancelable: true, dataTransfer: dt }));
+        }, b64);
+        await expect.poll(async () => Object.keys((await g.api.state()).nodes).length, { message: 'giriş bırakma: proje açıldı' }).toBe(Object.keys(saved.nodes).length);
+        expect(n0, 'bırakmadan önce sahne boş').toBe(0);
+        await expect(dlg, 'giriş kapandı').toBeHidden();
+      });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

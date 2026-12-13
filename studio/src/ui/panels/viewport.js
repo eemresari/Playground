@@ -34,6 +34,8 @@ import { createEditLayer } from '../edit/edit-layer.js';
 import { screenToWorld } from '../edit/edit-geometry.js';
 import { createEditController, selectionCorners } from '../edit/edit-controller.js';
 import { createLayoutMenu } from '../layout-menu.js';
+import { addShortcutLabel } from '../palette.js';
+import { detectMac } from '../shortcuts.js';
 
 /** Görünüm kimliği → { etiket, HUD açıklaması }. */
 export const VIEW_TEXT = Object.freeze({
@@ -49,6 +51,15 @@ export const SOURCE_BUTTONS = Object.freeze([
   { layer: 'kamera', label: 'Kamera' },
   { layer: 'sahne', label: 'Sahne' },
 ]);
+
+/**
+ * Boş sahne ipucu (F15b T4) görünür mü? Yalnız arayüz DOM'u; kanvas/çıktıya girmez. Saf.
+ * Düğüm sayısı bilinmiyorsa (store yok) gizli; Çıktı görünümünde gizli. Canlı modda gizleme CSS'te (`[data-scene-mode]`).
+ * @param {{ nodeCount: number | null, view: string | null }} o
+ */
+export function emptyHintVisible({ nodeCount, view }) {
+  return nodeCount === 0 && view !== 'output';
+}
 
 /** Meta metnine vision segmentasyon süresi eklenir: `… · seg 5.8 ms` (yoksa eklenmez). Saf. */
 export function metaWithSeg(meta, segMs) {
@@ -160,7 +171,11 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
   const legend = el('span', { className: 'vp-legend' });
   const chip = el('span', { className: 'vp-chip', textContent: CHIP_TEXT, hidden: true });
   const hud = el('div', { className: 'vp-hud', hidden: true }, legend, chip);
-  const stage = el('div', { className: 'vp-stage', style: 'position:relative;flex:1 1 auto;min-height:0;overflow:hidden' }, canvas, ...(overlay ? [overlay.element] : []), hud, title, badge);
+  // F15b T4: boş sahne ipucu (soluk, tıklamayı geçirir: altındaki bırakma hedefini engellemez). Çıktı penceresine girmez.
+  const emptyHint = el('div', { className: 'vp-empty-hint', hidden: true, dataset: { testid: 'vp-empty-hint' } },
+    el('p', { className: 'vp-empty-title', textContent: 'Sahne boş.' }),
+    el('p', { textContent: `${addShortcutLabel(detectMac())} ile nesne ekle ya da görsel, video, model, .studyo dosyasını buraya sürükle.` }));
+  const stage = el('div', { className: 'vp-stage', style: 'position:relative;flex:1 1 auto;min-height:0;overflow:hidden' }, canvas, ...(overlay ? [overlay.element] : []), hud, emptyHint, title, badge);
   canvas.style.position = 'absolute';
   canvas.style.inset = '0';
   canvas.style.width = '100%';
@@ -253,6 +268,13 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
     edit = null;
   }
 
+  /** Boş sahne ipucu: düğüm sayısı 0 iken görünür (store aboneliği) ve Çıktı görünümünde gizli. */
+  function syncEmptyHint() {
+    const nodeCount = store?.state?.nodes ? Object.keys(store.state.nodes).length : null;
+    emptyHint.hidden = !emptyHintVisible({ nodeCount, view: visionModel?.view() ?? null });
+  }
+  const unsubHint = store?.subscribe ? store.subscribe(syncEmptyHint) : () => {};
+
   /** Görünüm durumunu DOM'a yansıtır (model aboneliği). */
   function syncView() {
     if (!visionModel) return;
@@ -266,6 +288,7 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
       else b.removeAttribute('aria-disabled');
     }
     setText(title, `Önizleme · ${VIEW_TEXT[view]?.label ?? view}`);
+    syncEmptyHint();
     setText(legend, VIEW_TEXT[view]?.hud ?? '');
     hud.hidden = view === 'output';
     overlay?.setView?.(view);
@@ -277,6 +300,7 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
   }
   const unsubscribe = visionModel ? visionModel.subscribe(syncView) : () => {};
   syncView();
+  syncEmptyHint(); // visionModel yoksa syncView erken döner
 
   // Bırakma hedefi: Finder dosyası → importer.importDrop, Kütüphane öğesi → node.add (ui/dnd.js). Yönlendirici yoksa takılmaz.
   // Düzenle görünümünde bırakılan nokta dünya koordinatına çevrilir (F9b-3b K142; pay bölgesi çerçeve dışı, dropParams kıskaçlar).
@@ -335,6 +359,7 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
       stop();
       unbindKeys();
       unsubscribe();
+      unsubHint();
       exitEdit();
       detachDrop();
       // Canvas main.js'e aittir: panel kapanınca DOM'dan çıkarılır ama yok edilmez (sıfırlamada yeni panele eklenir).

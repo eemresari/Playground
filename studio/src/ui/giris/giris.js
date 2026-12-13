@@ -84,7 +84,8 @@ export function createGiris({ document: doc = globalThis.document, types, items,
   const projId = uniqueId('giris-projeler');
   // Projeler bölümü her zaman görünür: son projeler + "Dosyadan aç…"; liste boşsa boş durum metni
   const footer = el('section', { className: 'gr-projeler', 'aria-labelledby': projId, dataset: { testid: 'giris-projeler' } },
-    el('div', { className: 'gr-pr-ust' }, el('h2', { id: projId, textContent: 'Projeler' }), acBtn), recentList, bosEl);
+    el('div', { className: 'gr-pr-ust' }, el('h2', { id: projId, textContent: 'Projeler' }),
+      el('p', { className: 'gr-drop-ipucu', dataset: { testid: 'giris-drop-hint' }, textContent: 'Bir .studyo dosyasını buraya sürükleyip açabilirsin.' }), acBtn), recentList, bosEl);
 
   const titleId = uniqueId('giris-title');
   const element = el('dialog', { className: 'gr-dialog', 'aria-labelledby': titleId, dataset: { testid: 'giris' } },

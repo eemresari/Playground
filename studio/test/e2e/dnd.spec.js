@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test, expect } from './helpers/studio.js';
 import { config } from '../../src/config.js';
 import { openUi, uiOf } from './helpers/ui-flows.js';
+import { fixturePath, fixtureMime } from './helpers/assets.js';
 
 const D = config.ui.dnd;
 const stage = (s) => s.page.locator('.vp-stage');
@@ -188,6 +189,72 @@ test.describe('E124 Kütüphane → önizleme (K87, K88)', () => {
       expect(seen, 'Ayarlar açıkken bırakma onay bile sorduracak işlem başlatmaz').toHaveLength(0);
       expect(JSON.stringify(await s.api.state()), 'Ayarlar açıkken bırakma yok sayılır').toBe(keep);
       await s.page.keyboard.press('Escape');
+    });
+
+    // --- F15b T6: boş durum ipucu, Outliner/Canlı/Ekle katmanı/hedef dışı bırakma -------------------------------------
+    await test.step('F15b: vp-empty-hint, .outliner-empty hedefi, Canlı reddi, Ekle katmanı bırakma (E126), hedef dışı png', async () => {
+      const png = { name: 'dort-renk.png', type: fixtureMime('dort-renk.png'), b64: readFileSync(fixturePath('dort-renk.png')).toString('base64') };
+      await s.api.newProject();
+      await settle(s);
+      expect(await nodeCount(s), 'yeni proje boş').toBe(0);
+      const hint = s.page.getByTestId('vp-empty-hint');
+      await expect(hint, 'boş sahnede ipucu görünür').toBeVisible();
+      await expect(hint).toContainText('sürükle');
+      const n0 = await nodeCount(s);
+      await dropOn(s, s.page.locator('.outliner-empty'), op(opId));
+      await settle(s);
+      expect(await nodeCount(s), '.outliner-empty hedefi: +1').toBe(n0 + 1);
+      await expect(hint, '≥1 düğümde ipucu gizli').toBeHidden();
+
+      // Canlı: bırakma reddedilir + uyarı; Sahne'ye dönünce çalışır
+      await s.page.evaluate(() => document.activeElement?.blur?.());
+      await s.page.keyboard.press('Tab');
+      await expect(s.page.locator('[data-scene-mode="1"]'), 'Canlı açık').toHaveCount(1);
+      const wl = warns(s.page);
+      await dropOn(s, stage(s), op(opId));
+      await settle(s);
+      await sleep(s, 100);
+      expect(await nodeCount(s), 'Canlı: düğüm eklenmez').toBe(n0 + 1);
+      expect(wl.some((x) => x.includes('Canlı modda nesne eklenmez')), `Canlı uyarısı: ${JSON.stringify(wl)}`).toBe(true);
+      await dropOn(s, stage(s), { files: [png] });
+      await settle(s);
+      await sleep(s, 100);
+      expect(await nodeCount(s), 'Canlı: png de eklenmez').toBe(n0 + 1);
+      await s.page.keyboard.press('Tab');
+      await expect(s.page.locator('[data-scene-mode="1"]'), 'Sahne\'ye dönüldü').toHaveCount(0);
+      await dropOn(s, stage(s), op(opId));
+      await settle(s);
+      expect(await nodeCount(s), 'Sahne\'de bırakma çalışır').toBe(n0 + 2);
+
+      // E126: Ekle katmanı gövdesine png → içe aktarılır, katman kapanır
+      await ui.openLibrary();
+      expect(await s.page.locator('dialog.ekle-layer p.ekle-hint').count(), 'ekle-hint DOM\'da').toBe(1);
+      await dropOn(s, s.page.locator('dialog.ekle-layer .ekle-body'), { files: [png] });
+      await expect.poll(() => nodeCount(s), { message: 'katman gövdesine png: +1' }).toBe(n0 + 3);
+      await expect(s.page.locator('dialog.ekle-layer'), 'png sonrası katman kapanır').toBeHidden();
+
+      // katmandaki bırakma alanına .studyo → proje açılır
+      const [dl] = await Promise.all([s.page.waitForEvent('download'), s.api.saveProjectAs()]);
+      const studyo = readFileSync(await dl.path(), 'utf8');
+      const total = await nodeCount(s);
+      await s.api.newProject();
+      await settle(s);
+      await ui.openLibrary();
+      await dropOn(s, s.page.locator('dialog.ekle-layer .drop-zone'), { files: [{ name: 'p.studyo', type: '', b64: Buffer.from(studyo, 'utf8').toString('base64') }] });
+      await expect.poll(() => nodeCount(s), { message: 'katman bırakma alanı .studyo açar' }).toBe(total);
+      await s.page.keyboard.press('Escape');
+
+      // hedef dışı (body) png: düğüm yok, ≤1 uyarı, konsol hatası 0
+      const w2 = warns(s.page);
+      const e0 = s.errors.length;
+      await dropOn(s, s.page.locator('body'), { files: [png] });
+      await settle(s);
+      await sleep(s, 200);
+      expect(await nodeCount(s), 'body\'ye png: düğüm eklenmez').toBe(total);
+      const bw = w2.filter((x) => x.includes('Buraya bırakılamaz'));
+      expect(bw.length, `tek 'Buraya bırakılamaz' uyarısı: ${JSON.stringify(w2)}`).toBe(1);
+      expect(w2.filter((x) => x.includes('[studio]')).length, '≤1 uyarı').toBeLessThanOrEqual(1);
+      expect(s.errors.slice(e0), 'konsol hatası 0').toEqual([]);
     });
   });
 });
