@@ -337,6 +337,8 @@ yok, mevcut Grafit diliyle genişletilir.
     bağlı "çıktıyı palete eşle" (gradyan harita gibi son işlem, yüz koruması sonrası değil öncesi, siyah siyah kalır).
   - **Kabul:** bağlı renk sesle değişir (piksel); palet değişince bağlı nesneler değişir; çıktı eşleme açıkken boş
     sahne saf siyah, yüz koruması sürer.
+  - Plan: `docs/phases/F15c-plan.md` + **ADR-0037 (Önerildi, Emre kabul eder)**: palet = tek `fx` düğümü `palet`, renk bağı `map.colors` + `kind:'palette'` bağlantı, OKLab, palete çekme tek geri al adımında.
+    Üç alt kapı: **F15c1** renk bağlama (A→B, T0-T8) · **F15c2** Palet düğümü + palete bağ + gezinme + Inspector (T9-T16) · **F15c3** çıktıyı palete eşle (LUT fx, T17-T20). Birim ≈ 774 → 820, e2e yeni test yok (45), Electron koşmaz.
 
 ## Sonraki fazlar
 

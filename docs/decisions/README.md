@@ -53,3 +53,4 @@ Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
 | [0034](0034-proje-turleri-ve-giris-ekrani.md) | Proje türleri ve giriş ekranı | Kabul | 2026-12-08 |
 | [0035](0035-calisma-alani-v3-grafit.md) | Çalışma alanı v3: Grafit tasarım dili ve esnek düzen | Kabul | 2026-12-12 |
 | [0036](0036-otomatik-kayit-proje-dosyasina.md) | Otomatik kayıt proje dosyasına + dosya bağı (ADR-0017 §5 son cümlenin yerini alır) | Kabul | 2026-12-13 |
+| [0037](0037-renk-baglama-ve-palet.md) | Renk bağlama ve Palet (sinyal → palet boyunca renk, tek palet fx düğümü, çıktıyı palete eşle) | Önerildi | 2026-12-13 |
