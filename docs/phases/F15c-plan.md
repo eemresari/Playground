@@ -100,7 +100,7 @@ Palet kodu `electron/`'a dokunmaz; Electron e2e koşmaz (kapı sonunda paketli u
 `config.palette`: `maxColors 8`, `minColors 2`, `lutSize 256`, `defaultBlend '#ffffff'`, `gamutClip 'clamp'`. Ön ayar listesi `operators/palet/config.js` (ad + renk dizisi; yeni sayı/renk sabiti başka yerde yok).
 `config.fx`'e yeni sayı yok (`gate` manifest alanı). Mevcut: `signals.budgetMs`, `connection.curves/smooth`, `fx.maxActive/blackEps`.
 
-## Emre'ye sorular (ADR-0037 kabulüyle birlikte)
+## Emre'ye sorular (ADR-0037 kabulüyle birlikte) — 2026-12-13 yanıt: üçü de önerildiği gibi
 1. **Palete çekme kapsamı:** palet eklenince sahnedeki her nesnenin tüm "temel" renk parametreleri palet yuvalarına sırayla (döngüsel) bağlansın (önerim). Sonradan eklediğin nesneler otomatik bağlanmasın, renk satırından "Palete bağla" ile bağlansın (önerim). Başka tercih var mı (ör. yeni nesneler de otomatik)?
 2. **Çıktı eşleme varsayılanı kapalı** mı (önerim: palet yalnız nesne renklerini yönetir, "Çıktıyı palete eşle" açık seçim) yoksa palet eklenince açık mı?
 3. **Tasarım (ADR-0011):** Palet Inspector'ı ve renk bağ kutusu mevcut Grafit bileşenleriyle kurulsun (önerim, `/tasarim` yok) mu, yoksa renk şeridi/ön ayar seçici için `/tasarim` mı çalıştırılsın (F15c2'yi bloklar)?

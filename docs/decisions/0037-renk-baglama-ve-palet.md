@@ -1,6 +1,6 @@
 # 0037: Renk bağlama ve Palet
 
-- **Durum:** Önerildi
+- **Durum:** Kabul (Emre, 2026-12-13, önerilerle)
 - **Tarih:** 2026-12-13
 - **İlgili:** ADR-0017 (kurallar 4, 5, 7; bağlantı şeması), ADR-0018 (parametre belirtimi, `color`), ADR-0019 (eşleme, sinyal yok → taban),
   ADR-0030 (`fx` türü, siyah sınıfları, konum), ADR-0006 (yüz koruma, saf siyah), ADR-0035 (Grafit), ROADMAP F15c
@@ -110,4 +110,4 @@ Kararları (tekrar sorulmaz): renk sinyale bağlanınca **paletin renkleri boyun
   `gradyanHaritaFx` desenindeki uniform duraklar (sRGB karışım, ≤ 8 durak; OKLab tutarsızlığı kabul); (c) OKLab dönüşümünün 100 bağlı renk için
   `config.signals.budgetMs` (0,5 ms) içinde kalması; (d) `single` bayrağının `registry`/`validateManifest`/Kütüphane (aynı karttan ikinci ekleme) akışları;
   (e) `fx.gate` eklentisinin `fxEligible` ve Outliner `fxLimitHint` ile tutarlılığı.
-- Açık sorular (Emre): bkz. faz planı `docs/phases/F15c-plan.md` "Emre'ye sorular".
+- Emre kararları (2026-12-13, kabulle): palete çekme yalnız eklendiği andaki nesneler (sonradan eklenenler "Palete bağla" ile); "Çıktıyı palete eşle" varsayılan kapalı; Palet Inspector'ı ve renk bağ kutusu mevcut Grafit bileşenleriyle, `/tasarim` yok.
