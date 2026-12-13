@@ -1,11 +1,18 @@
 // palet/config.js: Palet operatörünün sayıları ve ön ayarları (ADR-0037 §1). Koda sayı gömülmez. Node'da da yüklenebilir (DOM/three yok).
 // Renkler sayı olarak tutulur (fx dosyalarında renk dizgesi yasak, structure.test); manifestte '#rrggbb'ye `hex` ile çevrilir.
-// Yuva sayısı platformun `config.palette` değerleriyle (minColors/maxColors) aynıdır; burada yinelenmez, yalnız ön ayar renkleri tutulur.
+// Yuva sayısı ve LUT boyu platformun `config.palette` değerlerinden okunur (tek kaynak); burada yinelenmez. src/config.js içe aktarması DOM'suzdur.
+// (Katman kuralı istisnası: test/unit/structure.test.js `PALET_SHARED`.)
+
+import { config } from '../../config.js';
+
+const P = config.palette;
 
 export const paletConfig = {
   order: 270, // kütüphanede sıra (renkAyarFx 280'den önce)
-  colorCount: 8, // c1..c8 yuva sayısı (config.palette.maxColors ile aynı olmalı)
-  ranges: { count: { min: 2, max: 8, step: 1 } },
+  colorCount: P.maxColors, // c1..cN yuva sayısı
+  lutSize: P.lutSize, // çıktı eşleme gradyan dokusunun genişliği (texel)
+  luma: [0.2126, 0.7152, 0.0722], // Rec.709 parlaklık ağırlıkları (gradyanHaritaFx ile aynı)
+  ranges: { count: { min: P.minColors, max: P.maxColors, step: 1 } },
   defaults: { count: 5, eslestir: false },
   /** 6..8. yuvalar ön ayarda yoksa buradan doldurulur (varsayılan sayı 5 olduğundan görünmez). */
   fillColors: [0xffffff, 0x808080, 0x404040],

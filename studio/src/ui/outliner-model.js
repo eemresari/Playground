@@ -30,20 +30,27 @@ export function fxIds(state) {
 }
 
 /**
- * Aktif fx sayısı (graph'tan; render'dan bilgi beklenmez). Render ile aynı kural (fx.js `fxEligible`): yalnız `enabled` sayılır;
- * `mix` derlemeyi ve `maxActive` sınırını etkilemez.
+ * Aktif fx sayısı (graph'tan; render'dan bilgi beklenmez). Render ile aynı kural (fx.js `fxEligible`): `enabled` ve manifestte
+ * `fx.gate` varsa o bool parametre `true` (kapalı gate sayılmaz; F15c3). `mix` derlemeyi ve `maxActive` sınırını etkilemez.
+ * @param {object} state
+ * @param {{ get(type: string): object | undefined }} [registry] manifest erişimi (gate için; yoksa gate yok sayılır)
  */
-export function activeFxCount(state) {
-  return fxIds(state).filter((id) => state.nodes[id].enabled).length;
+export function activeFxCount(state, registry) {
+  return fxIds(state).filter((id) => {
+    const n = state.nodes[id];
+    if (!n.enabled) return false;
+    const gate = registry?.get?.(n.type)?.fx?.gate;
+    return gate == null || n.params?.[gate] === true;
+  }).length;
 }
 
 /**
  * `config.fx.maxActive` aşıldıysa tek satır ipucu, değilse null. Zincirde ilk `maxActive` etkin halka uygulanır, sonrakiler atlanır
  * (ADR-0030 §3).
  */
-export function fxLimitHint(state, maxActive) {
+export function fxLimitHint(state, maxActive, registry) {
   if (!(maxActive > 0)) return null;
-  const n = activeFxCount(state);
+  const n = activeFxCount(state, registry);
   if (n <= maxActive) return null;
   return `${n} aktif çıktı efekti var; en çok ${maxActive} uygulanır, sıradaki fazlası atlanır.`;
 }

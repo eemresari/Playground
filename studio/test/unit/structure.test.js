@@ -10,6 +10,9 @@ const abs = (p) => join(studioRoot, p);
 const inDir = (d) => walk(abs(d));
 const all = (...dirs) => dirs.flatMap(inDir);
 const isUnder = (r, dir) => r === dir || r.startsWith(`${dir}/`);
+// Palet (ADR-0037 §4): çıktı eşleme LUT'u renk bağıyla aynı OKLab gradyanını kullanmalı, sayılar platform config.palette'ten gelmeli.
+// Yalnız bu iki içe aktarma katman kurallarından muaf (saf modüller: DOM/three yok).
+const PALET_SHARED = { 'src/operators/palet/lut.js': 'src/core/signals/color.js', 'src/operators/palet/config.js': 'src/config.js' };
 const isThree = (s) => s === 'three' || s.startsWith('three/');
 const DOM = /\b(window|document|localStorage|sessionStorage|location|HTMLElement|HTMLCanvasElement|OffscreenCanvas|ImageData|requestAnimationFrame|cancelAnimationFrame|indexedDB|navigator)\b/;
 const AUDIO_GLOBALS = /\b(navigator|AudioContext|performance)\b/;
@@ -52,7 +55,7 @@ const IMPORT_RULES = [
       if (/^three-msdf-text-utils\/src\/[\w/.-]+\.js$/.test(spec) || /^three\/addons\/tsl\/display\/\w+\.js$/.test(spec)) return null;
       return ['three', 'three/tsl', 'three/webgpu'].includes(spec) ? null : `izinsiz paket: ${spec}`;
     }
-    if (isUnder(resolved, own(file)) || resolved === 'src/operators/types.js') return null;
+    if (isUnder(resolved, own(file)) || resolved === 'src/operators/types.js' || PALET_SHARED[file] === resolved) return null;
     if (resolved === 'src/operators/_legacy/bridge.js' && existsSync(abs(`${own(file)}/effect.js`))) return null;
     return `kendi klasörü dışına çıkıyor: ${resolved}`;
   }],
@@ -103,7 +106,7 @@ describe('katman sınırları (içe aktarma izin tablosu)', () => {
 
   it('yasak katman kenarları: core/** platform/ui/electron yok; operators/** ui/platform/render/inputs/calib/signals/legacy yok', () => {
     const core = violations(nonEmpty(inDir('src/core')), ({ spec, resolved }) => (spec === 'electron' || (resolved && ['src/platform', 'src/ui', 'electron'].some((d) => isUnder(resolved, d))) ? 'yasak katman' : null));
-    const ops = violations(nonEmpty(inDir('src/operators')), ({ resolved }) => (resolved && /^src\/(core\/(render|inputs|calib|signals)|platform|ui)(\/|$)/.test(resolved) ? `yasak katman: ${resolved}` : null));
+    const ops = violations(nonEmpty(inDir('src/operators')), ({ file, resolved }) => (resolved && PALET_SHARED[file] !== resolved && /^src\/(core\/(render|inputs|calib|signals)|platform|ui)(\/|$)/.test(resolved) ? `yasak katman: ${resolved}` : null));
     expect([...core, ...ops]).toEqual([]);
   });
 

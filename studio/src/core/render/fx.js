@@ -31,12 +31,12 @@ export function fxMixValue(m, fallback = 1) {
 }
 
 /**
- * Halka zincire girer mi: yalnız `enabled`. `mix` derleme anahtarına GİRMEZ (inceleme: sinyale bağlı `mix` 0'a inince yeniden derleme
+ * Halka zincire girer mi: `enabled` ve (manifestte `fx.gate` varsa) o bool parametre `true` (`gate`: anahtar, `gateValue`: değer; F15c3). `mix` derleme anahtarına GİRMEZ (inceleme: sinyale bağlı `mix` 0'a inince yeniden derleme
  * kare takılması ve iz sıfırlaması yapıyordu; ADR-0030 §2 "parametre değişimi derleme yapmaz"). `mix = 0` halka girdisini aynen geçirir;
  * tüm halkalar `mix = 0` ise `active` false olur ve geçiş hiç çizilmez. Saf.
  */
 export function fxEligible(item) {
-  return item.enabled !== false;
+  return item.enabled !== false && (item.gate == null || item.gateValue === true);
 }
 
 /**
@@ -230,7 +230,7 @@ export function createFx({ config, program, now = () => performance.now() / 1000
     /**
      * Zinciri ayarlar (sıra = dizi sırası). Derleme anahtarı (kimlik+örnek, siyah sınıfı, feedback, uygulanan küme/sıra) değişince
      * +1 derleme; yalnız `mix` değeri değişirse uniform. Kare başına bir kez çağrılabilir.
-     * @param {{ id: string, instance: object, enabled?: boolean, mix?: number, black: 'zero'|'halo'|'lifts', feedback?: boolean }[]} list
+     * @param {{ id: string, instance: object, enabled?: boolean, gate?: string, gateValue?: boolean, mix?: number, black: 'zero'|'halo'|'lifts', feedback?: boolean }[]} list
      */
     setChain(list) {
       if (disposed) return;

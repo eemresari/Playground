@@ -23,7 +23,7 @@
 //     (body.setNodes: eklenince/silinince/enabled değişince/hata olunca yeniden derleme; opaklık uniform).
 //   - Çıktı efekti (`kind: 'fx'`, ADR-0030): ctx'siz `create({ assets })` (assets yalnız köprü sarmalayıcısı varsa); grup sahneye
 //     eklenmez, nesne üretmez. Kare başında (update, bir kez) açık + hazır fx düğümleri `state.order` sırasıyla
-//     `fx.setChain([{ id, instance, enabled, mix (çözülmüş), black, feedback }])` ile `o.fx` alıcısına verilir; ardından `fx.update(frame)`
+//     `fx.setChain([{ id, instance, enabled, gate, gateValue, mix (çözülmüş), black, feedback }])` ile `o.fx` alıcısına verilir; ardından `fx.update(frame)`
 //     (örnek update'ini fx.js yürütür, köprü çağırmaz). Hiç fx düğümü yoksa alıcıya dokunulmaz. Örnek dispose'u köprüde.
 //   - trigger(id) / reset(id) / phase(id): düğümün örneğine (yoksa güvenle reddedilir); canTrigger/canReset(id): saf erişimci (F8b2).
 // Değişiklikler immer'in yapısal paylaşımıyla (referans eşitliği) bulunur; yamalar okunmaz.
@@ -451,12 +451,16 @@ export function createBridge({
       if (!e || e.node.kind !== 'fx' || e.status !== 'ready') continue;
       if (e.node.enabled && needsResolve(e)) apply(e, dt);
       if (e.status !== 'ready') continue; // setParams attı
-      const m = (e.applied ?? e.node.params)?.mix;
+      const cur = e.applied ?? e.node.params;
+      const m = cur?.mix;
       const manifest = registry.get(e.node.type);
+      const gate = manifest.fx.gate; // isteğe bağlı bool parametre anahtarı (F15c3): false iken halka zincire girmez
       list.push({
         id,
         instance: e.instance,
         enabled: e.node.enabled,
+        gate,
+        gateValue: gate === undefined ? undefined : cur?.[gate] === true,
         mix: Number.isFinite(m) ? m : (config.fxParams?.mix?.default ?? 1),
         black: manifest.fx.black,
         feedback: manifest.fx.feedback === true,

@@ -52,7 +52,7 @@ seçeneklerde, ayrılmış anahtar yok, `signal` için `outputs`, `fx` için `fx
 sürükle = `node.move`), önce gelen önce uygulanır. Zincir: program → (beden varsa `postfx`) → **fx zinciri** → kalibrasyon deseni → güvenlik
 bileşimi (yüz koruma, karartma). Güvenlik hiçbir fx'e açık değildir; fx onu kapatamaz.
 
-Manifest alanları: `kind: 'fx'`, `params` (sayılar `config.js`'te, `bindable`), **zorunlu** `fx: { black, feedback? }`, `create({ assets })`.
+Manifest alanları: `kind: 'fx'`, `params` (sayılar `config.js`'te, `bindable`), **zorunlu** `fx: { black, feedback?, gate? }`, `create({ assets })`.
 - `needs`, `edit`, `maskSource` **yasak**. `opacity` yoktur; platform her fx düğümüne ortak **`mix`** (0..1, "Karışım"; core config `fxParams`)
   ekler, operatör `mix` (ya da `opacity`) tanımlayamaz. `mix = 0` ya da `enabled: false` halkayı atlar.
 - `fx.black`: siyah sınıfı (platform sınıfa göre koruma uygular, sonra `mix(girdi, çıktı, mix)`):
@@ -60,6 +60,7 @@ Manifest alanları: `kind: 'fx'`, `params` (sayılar `config.js`'te, `bindable`)
   - `halo`: ışık yayar (bloom, bulanıklık, anamorfik, iz); eklenen ışıktan `config.fx.blackFloor` çıkarılır.
   - `lifts`: siyahı kaldırabilir (LUT, bleach bypass); girdi parlaklığı ≈ 0 olan pikselde çıktı 0'a doğru karıştırılır (`config.fx.blackEps`).
   - Zorunlu sınama: tümüyle siyah girdi → varsayılan ve uç parametrelerde tümüyle `(0,0,0)` çıktı.
+- `fx.gate: '<bool param anahtarı>'` (isteğe bağlı): parametre `false` iken halka zincire girmez ve `maxActive`'e sayılmaz (örn. palet `eslestir`); değişimi halka listesini değiştirdiğinden yeniden derleme yapar (renk/sayı değişimi yapmaz).
 - `fx.feedback: true`: platform fx başına bir önceki-kare hedefi verir (`env.previous`); boyut değişince sıfırlanır. Three'nin kendi durumlu
   düğümleri (AfterImage) kendi tamponunu yönetir, `feedback` gerekmez.
 
@@ -72,6 +73,8 @@ env = { time, aspect, size, previous? }   // TSL düğümleri; previous yalnız 
 - `setParams`/`update`/`dispose` `object` ile aynı kuralda. `build`/`update` atarsa halka atlanır, bir kez `console.warn`, zincir sürer.
 - Yasaklar: `renderer`, çıktı hedefleri, `setRenderTarget`, yüz uniform'ları ve safety'ye erişim yok (`env`'de ve `create` bağlamında bulunmaz);
   `ui/` ve `platform/` içe aktarılmaz; renk/sayı sabiti koda gömülmez (`config.js`). `config.fx.maxActive` aşılırsa fazlası atlanır.
+- Tek istisna (ADR-0037 §6): `palet/lut.js` → `core/signals/color.js` ve `palet/config.js` → `src/config.js` (saf modüller; `structure.test.js`
+  `PALET_SHARED`). Başka operatör kendi klasörü ve `operators/types.js` dışından içe aktarmaz.
 - Proje dosyası: düğümün `kind`'ı `fx` olur; sürüm artmaz (fx'siz eski dosyalar aynen açılır).
 
 ## Örnek (`create` dönüşü)

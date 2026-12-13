@@ -91,6 +91,10 @@ Kararları (tekrar sorulmaz): renk sinyale bağlanınca **paletin renkleri boyun
 7. **Proje dosyası.** Şema katkılıdır: `map.colors` isteğe bağlı alan, bağlantı `kind` kümesi `['signal','palette']`, yeni operatör `palet`. Sürüm **artmaz**
    (ADR-0030 §9 emsali), göç yok; eski dosyalar (renk bağı, palet yok) bayt bayt aynı yüklenir ve kaydedilir. Yeni dosyayı eski sürüm açamaz (kabul).
 8. **Eksik palet.** `palet` operatörü olmayan bir kopyada düğüm "eksik operatör" yolu (ADR-0017) ile korunur, `palette` bağları bağsız kalır, renkler taban.
+   **Katman istisnası (F15c3, Emre kararı 2026-12-13):** LUT'un renk bağıyla aynı OKLab sonucunu vermesi için `operators/palet/lut.js`
+   `core/signals/color.js`'i, sayıların tek kaynakta durması için `operators/palet/config.js` `src/config.js`'i içe aktarır. İkisi de saf (DOM/three yok).
+   Operatör sözleşmesinin "kendi klasörü dışına çıkmaz" kuralına tek istisnadır; `test/unit/structure.test.js` `PALET_SHARED` yalnız bu iki kenarı
+   izinler, başka operatöre emsal değildir (genişletmek yeni ADR ister).
 9. **Sayılar config'te:** `config.palette` (`maxColors: 8`, `minColors: 2`, `lutSize: 256`, `defaultBlend: '#ffffff'`, `gamutClip: 'clamp'`);
    ön ayarlar `operators/palet/config.js`.
 
