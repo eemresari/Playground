@@ -1,7 +1,5 @@
 // palette.test.js: F12c T5 komut paleti saf modeli (ui/palette.js; DOM yok).
 import { describe, it, expect } from 'vitest';
-import { layerBox } from '../../../src/ui/ekle-layer.js';
-import { config } from '../../../src/config.js';
 import { paletteItems, filterItems, filterCommands, addShortcutLabel } from '../../../src/ui/palette.js';
 
 describe('F12c T5 / F14c2 C3a palette modeli', () => {
@@ -15,23 +13,10 @@ describe('F12c T5 / F14c2 C3a palette modeli', () => {
     expect(filterItems(items, 'AYAR')[0].target).toBe('settings'); // büyük-küçük katlama
     expect(filterItems(items, 'kisayol').map((i) => i.target)).toEqual(['shortcuts']); // aksan katlama
     expect(filterItems(items, 'zzzz')).toEqual([]);
-    expect(filterCommands(items, '   ')).toEqual([]); // Ekle katmanında boş sorgu → komut bölümü gizli
+    expect(filterCommands(items, '   ')).toEqual([]); // Kütüphane panelinde boş sorgu → komut bölümü gizli
     expect(filterCommands(items, 'ayar').map((i) => i.target)).toContain('settings');
     expect(addShortcutLabel(true)).toBe('⌘K');
     expect(addShortcutLabel(false)).toBe('Ctrl+K');
-  });
-});
-
-describe('F14c2 C3a Ekle katmanı konumu (layerBox)', () => {
-  it('önizlemenin sol-üstüne yaslı, genişlik widthFrac/maxWidthPx ile sınırlı; önizleme yoksa görünüm penceresinde ortalı', () => {
-    const L = config.ui.ekleLayer;
-    const VP = { width: 1440, height: 900 };
-    const b = layerBox({ left: 100, top: 50, width: 800, height: 600 }, L, VP);
-    expect([b.left, b.top, b.maxHeight]).toEqual([100 + L.insetPx, 50 + L.insetPx, 600 - 2 * L.insetPx]);
-    expect(b.width).toBe(Math.min(L.maxWidthPx, Math.round(800 * L.widthFrac)));
-    expect(layerBox({ left: 0, top: 0, width: 5000, height: 900 }, L, VP).width).toBe(L.maxWidthPx);
-    const f = layerBox(null, L, VP);
-    expect([f.width, f.left, f.top]).toEqual([L.fallbackWidthPx, Math.round((VP.width - L.fallbackWidthPx) / 2), L.insetPx]);
   });
 });
 

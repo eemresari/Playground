@@ -51,5 +51,6 @@ Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
 | [0032](0032-calisma-alani-v2.md) | Çalışma alanı v2 (arayüz yeniden düzeni) | Kabul; §2 ve §6 yerini aldı: 0035 | 2026-12-08 |
 | [0033](0033-efekt-kaynaklari-ve-lisans.md) | Efekt kaynakları ve lisans | Kabul | 2026-12-09 |
 | [0034](0034-proje-turleri-ve-giris-ekrani.md) | Proje türleri ve giriş ekranı | Kabul | 2026-12-08 |
-| [0035](0035-calisma-alani-v3-grafit.md) | Çalışma alanı v3: Grafit tasarım dili ve esnek düzen | Kabul | 2026-12-12 |
+| [0035](0035-calisma-alani-v3-grafit.md) | Çalışma alanı v3: Grafit tasarım dili ve esnek düzen | Kabul; §5 Kütüphane kısmı yerini aldı: 0038 | 2026-12-12 |
 | [0036](0036-otomatik-kayit-proje-dosyasina.md) | Otomatik kayıt proje dosyasına + dosya bağı (ADR-0017 §5 son cümlenin yerini alır) | Kabul | 2026-12-13 |
+| [0038](0038-kutuphane-yan-paneli.md) | Kütüphane yan paneli (ADR-0035 §5 Kütüphane kısmının yerini alır) | Kabul | 2026-12-13 |

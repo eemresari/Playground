@@ -357,18 +357,15 @@ export function createUi(s) {
     // --- Kütüphane -----------------------------------------------------------------------------------------------
     // Sol panelin iç sekmeleri (Sahne/Kütüphane) `sahne` panel kutusu içinde aranır: dockview'un dock sekmesi de
     // role=tab "Sahne"dır (panel kutusunun dışında, `.dv-tab`), sayfa genelinde aramak iki eşleşme verir (F6 T6).
-    /** F14c2: Ekle katmanını (dialog.ekle-layer) .outliner-add düğmesiyle açar (açıksa dokunmaz); searchbox'u döner. */
+    /** F15b2: Kütüphane yan paneli (aside.lib-dock) kapalıysa ray düğmesiyle açar; searchbox'u döner. */
     async openLibrary() {
-      const dlg = page.locator('dialog.ekle-layer');
-      if (!(await dlg.evaluate((d) => d.open))) await page.locator('.outliner-add').click();
-      await dlg.waitFor({ state: 'visible' });
+      const dock = page.locator('aside.lib-dock');
+      if (!(await dock.isVisible())) await page.locator('button.lib-dock-rail').click();
+      await dock.waitFor({ state: 'visible' });
       return byRole(page, SEL.librarySearch);
     },
-    /** F14c2: Kütüphane bölümü yok; katman açıksa Esc ile kapatır. */
-    async openScene() {
-      const dlg = page.locator('dialog.ekle-layer');
-      if (await dlg.evaluate((d) => d.open)) await page.keyboard.press('Escape');
-    },
+    /** F15b2: ayrı Sahne bölümü yok, panel kalıcı; no-op (eski çağrılar için). */
+    async openScene() {},
     /**
      * Kütüphane'den nesne ekler: sekmeyi aç → ara → öğeyi seç → "Sahneye ekle". `nameOrOperator`: görünen ad ('Şekil') ya
      * da operatör kimliği ('shape'; küçük harf/rakam). Döner: yeni düğüm kimliği (store farkından).

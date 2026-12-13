@@ -72,38 +72,38 @@ test.describe('E124 Kütüphane → önizleme (K87, K88)', () => {
       return got;
     }, D.operatorMime);
     expect(mime, 'dragstart MIME = data-operator').toBe(opId);
-    // F14c2 C6d (e): sürüklerken katman saydamlaşır (data-dragging); dragend/başarılı bırakma sonrası katman kapalı
-    await expect(s.page.locator('dialog.ekle-layer'), 'sürüklerken data-dragging').toHaveAttribute('data-dragging', /.*/);
+    // F15b2: panel kalıcı; sürüklerken data-dragging yok, panel görünür
+    await expect(s.page.locator('aside.lib-dock'), 'sürüklerken panel görünür').toBeVisible();
 
     const n0 = await nodeCount(s);
     const h0 = await ui.history();
     await dropOn(s, stage(s), op(opId));
     await settle(s);
     expect(await nodeCount(s), '+1 düğüm').toBe(n0 + 1);
-    await expect(s.page.locator('dialog.ekle-layer'), 'bırakınca data-dragging kalktı').not.toHaveAttribute('data-dragging', /.*/);
+    await expect(s.page.locator('aside.lib-dock'), 'bırakınca panel açık kalır').toBeVisible();
     const id = (await s.api.state()).order.at(-1);
     expect(await selected(s), 'yeni düğüm seçili').toBe(id);
     expect((await ui.history()).undo - h0.undo, 'tek geri alma adımı').toBe(1);
-    await s.page.keyboard.press('Escape'); // sentetik bırakma katmanı kapatmaz (dropEffect yok); açık katmanda ⌘Z çalışmaz
+    await s.page.evaluate(() => document.activeElement?.blur?.()); // panel açıkken ⌘Z için odak metin alanında olmasın
     await ui.undo();
     await settle(s);
     expect(await nodeCount(s), 'tek undo geri alır').toBe(n0);
-    // C6d (e): gerçek fare sürüklemesi (dropEffect gerçek): bırakma +1 düğüm ekler ve katmanı kapatır
+    // C6d (e): gerçek fare sürüklemesi (dropEffect gerçek): bırakma +1 düğüm ekler, panel açık kalır
     await ui.openLibrary();
     {
-      const a = await s.page.locator('dialog.ekle-layer .library-item[draggable="true"]').first().boundingBox();
+      const a = await s.page.locator('aside.lib-dock .library-item[draggable="true"]').first().boundingBox();
       const b = await stage(s).boundingBox();
       await s.page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
       await s.page.mouse.down();
       await s.page.mouse.move(a.x + a.width / 2 + 10, a.y + a.height / 2 + 10, { steps: 4 });
-      await expect(s.page.locator('dialog.ekle-layer'), 'sürüklerken data-dragging').toHaveAttribute('data-dragging', '1');
+      await expect(s.page.locator('aside.lib-dock'), 'sürüklerken panel görünür').toBeVisible();
+      await expect(s.page.locator('aside.lib-dock'), 'data-dragging yok').not.toHaveAttribute('data-dragging', /.*/);
       await s.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
       await s.page.mouse.up();
     }
     await settle(s);
     expect(await nodeCount(s), 'gerçek sürükle-bırak +1').toBe(n0 + 1);
-    await expect(s.page.locator('dialog.ekle-layer'), 'bırakmadan sonra katman kapalı').toBeHidden();
-    await expect(s.page.locator('dialog.ekle-layer')).not.toHaveAttribute('data-dragging', /.*/);
+    await expect(s.page.locator('aside.lib-dock'), 'bırakmadan sonra panel açık').toBeVisible();
     await s.page.evaluate(() => document.activeElement?.blur?.());
     await ui.undo();
     await settle(s);
@@ -228,10 +228,10 @@ test.describe('E124 Kütüphane → önizleme (K87, K88)', () => {
 
       // E126: Ekle katmanı gövdesine png → içe aktarılır, katman kapanır
       await ui.openLibrary();
-      expect(await s.page.locator('dialog.ekle-layer p.ekle-hint').count(), 'ekle-hint DOM\'da').toBe(1);
-      await dropOn(s, s.page.locator('dialog.ekle-layer .ekle-body'), { files: [png] });
+      expect(await s.page.locator('aside.lib-dock p.lib-hint').count(), 'lib-hint DOM\'da').toBe(1);
+      await dropOn(s, s.page.locator('aside.lib-dock .lib-dock-body'), { files: [png] });
       await expect.poll(() => nodeCount(s), { message: 'katman gövdesine png: +1' }).toBe(n0 + 3);
-      await expect(s.page.locator('dialog.ekle-layer'), 'png sonrası katman kapanır').toBeHidden();
+      await expect(s.page.locator('aside.lib-dock'), 'png sonrası panel açık kalır').toBeVisible();
 
       // katmandaki bırakma alanına .studyo → proje açılır
       const [dl] = await Promise.all([s.page.waitForEvent('download'), s.api.saveProjectAs()]);
@@ -240,7 +240,7 @@ test.describe('E124 Kütüphane → önizleme (K87, K88)', () => {
       await s.api.newProject();
       await settle(s);
       await ui.openLibrary();
-      await dropOn(s, s.page.locator('dialog.ekle-layer .drop-zone'), { files: [{ name: 'p.studyo', type: '', b64: Buffer.from(studyo, 'utf8').toString('base64') }] });
+      await dropOn(s, s.page.locator('aside.lib-dock .drop-zone'), { files: [{ name: 'p.studyo', type: '', b64: Buffer.from(studyo, 'utf8').toString('base64') }] });
       await expect.poll(() => nodeCount(s), { message: 'katman bırakma alanı .studyo açar' }).toBe(total);
       await s.page.keyboard.press('Escape');
 

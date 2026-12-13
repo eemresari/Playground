@@ -123,9 +123,6 @@ button.app-dev:hover { background: var(--field); color: var(--strong); }
 .sol-section { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
 .sol-section[hidden] { display: none; }
 .sol-section > .outliner { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--gap); }
-.sol-section .library-search { padding: var(--gap); }
-.sol-section .library-list { padding: 0 var(--gap) var(--gap); }
-.sol-section .library-detail { padding: var(--space-2); }
 .sol-section .vz-list { padding: var(--gap); }
 .sol-section .panel-foot { padding: var(--space-1) var(--space-2); }
 

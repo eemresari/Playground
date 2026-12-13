@@ -94,6 +94,7 @@ export const test = base.extend({
         if (autosave !== undefined && !isElectron) await presetAutosave(context, autosave);
         if (isElectron) {
           page = await el.app.firstWindow();
+          el.launchBounds = await el.app.evaluate(() => globalThis.studioShell.controlWindow.getBounds()); // F15b2: yeniden boyutlamadan önceki üretim boyutu
           await sizeControlWindow(el.app, viewport);
           const v = await versions(el.app);
           browserVersion = `Chromium ${v.chrome} (Electron ${v.electron})`;

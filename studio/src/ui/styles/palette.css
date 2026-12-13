@@ -46,29 +46,3 @@
 @media (prefers-reduced-motion: reduce) {
   .dlg, .dlg::backdrop { transition: none; }
 }
-
-/* --- "Ekle ⌘K" katmanı (F14c2 C3a/C3b; ui/ekle-layer.js): modal olmayan <dialog>, konum/boyut (left/top/width/maxHeight) JS'ten, önizleme panelinin sol-üstü;
-   sağ kalan alan bırakma içindir. Yüzey .dlg ile aynı (Grafit: panel zemini, kbd-line kenar, --shadow-pop). Kaydırma TEK: .ekle-body (Kütüphane listesi ve komutlar akışta). ---- */
-.ekle-layer { position: fixed; z-index: 55; margin: 0; border-radius: var(--radius-group); }
-.ekle-layer .dlg-h { padding: 0 var(--space-1) 0 var(--space-2); min-height: var(--head-h); }
-.ekle-layer .dlg-h h1 { font: var(--type-heading); color: var(--strong); }
-.ekle-layer .icon-btn { width: var(--control-h-sm); height: var(--control-h-sm); font-size: 18px; }
-.ekle-layer .ekle-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--kbd-line) transparent; }
-/* Kütüphane v2 katman içinde akar (kendi kaydırması kapalı); arama üstte yapışık, ayrıntı altta yapışık */
-.ekle-layer .library-panel { display: block; flex: none; min-height: 0; }
-.ekle-layer .library-search { position: sticky; top: 0; z-index: 2; padding: var(--space-2) var(--space-2) var(--gap); background: var(--panel); }
-.ekle-layer .lib-chips { padding: 0 var(--space-2) var(--space-2); }
-.ekle-layer .library-list { flex: none; overflow: visible; padding: 0 var(--space-2) var(--space-2); }
-.ekle-layer .lib-grid { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
-.ekle-layer .library-detail { position: sticky; bottom: 0; z-index: 2; background: var(--panel); padding: var(--space-2); }
-.ekle-layer .library-panel > .drop-zone { margin: 0 var(--space-2) var(--space-2); }
-/* Komutlar: Kütüphane'nin altında, ayrı kaydırma yok (.pal-list'in kendi max-height/overflow'u kapalı) */
-.ekle-layer .ekle-commands { border-top: 1px solid var(--line); padding-bottom: var(--space-1); }
-.ekle-layer .ekle-commands[hidden] { display: none; }
-.ekle-layer .ekle-cmd-list { max-height: none; overflow: visible; padding: var(--space-1) var(--space-1) 0; }
-.ekle-layer .ekle-cmd-list:focus-visible { outline-offset: -2px; border-radius: var(--radius-ctl); }
-/* Sürüklerken görünmez ama DOM'da (kaynak düğüm silinirse/display:none olursa Chromium sürüklemeyi iptal eder; plan C3.0) */
-.ekle-layer[data-dragging] { opacity: 0; pointer-events: none; transition: none; }
-/* İpucu satırı (ui/ekle-layer.js `<p class="ekle-hint">`): katmanın altında tek satır, soluk; sürüklemede katmanla birlikte görünmez olur */
-.ekle-layer .ekle-hint { flex: none; margin: 0; padding: var(--space-1) var(--space-2); border-top: 1px solid var(--line); font: var(--type-meta); color: var(--muted);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
