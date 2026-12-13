@@ -85,7 +85,7 @@ export function createScenePanel({ store, registry, selection, config, platform,
   // --- iskelet ---------------------------------------------------------------------------------------------------------
   const meta = el('span', { className: 'outliner-meta' });
   const listbox = el('div', { className: 'outliner-list', role: 'listbox', tabindex: '0', 'aria-label': 'Sahne nesneleri' });
-  const emptyHint = el('p', { className: 'outliner-empty', hidden: true }, 'Sahne boş. Ekle düğmesinden nesne ekle.');
+  const emptyHint = el('p', { className: 'outliner-empty', hidden: true }, 'Sahne boş. Ekle düğmesine bas ya da bir dosyayı buraya sürükle.');
   const addBtn = el('button', { type: 'button', className: 'btn btn-dashed outliner-add', 'aria-haspopup': 'dialog' },
     'Ekle ', el('kbd', { className: 'st-kbd', textContent: addShortcutLabel(detectMac()) }));
   // Çıktı efektleri bölümü (ADR-0030, F10a1): uygulanma sırasıyla yukarıdan aşağı; fx yoksa gizli. Nesne listesinden ayrı listbox.
@@ -142,6 +142,8 @@ export function createScenePanel({ store, registry, selection, config, platform,
   // Bırakma hedefleri (F9b-1). Segment kalktığı için başlık/spring-load hedefi de kalktı (F14c2): Maske görünümünde Outliner gizli,
   // bırakma yalnız önizleme hedefine gider (görünüm kendiliğinden değişmez); Sahne görünümünde liste hedefi çalışır.
   if (dropRouter) disposers.push(attachDropTarget(listbox, { router: dropRouter }));
+  // Boş sahnede liste 0 yükseklikte: boş durum metni de hedef (F15b B1), ilk düğüm buraya bırakılabilir.
+  if (dropRouter) disposers.push(attachDropTarget(emptyHint, { router: dropRouter }));
   // Kütüphane'den sürüklenen fx bölüme de bırakılabilir (konumsuz, sona eklenir: node.add)
   if (dropRouter) disposers.push(attachDropTarget(fxSection, { router: dropRouter }));
 

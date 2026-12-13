@@ -63,9 +63,9 @@ import { createFileAutosave } from './core/project/file-autosave.js';
 import { mountApp } from './ui/app.js';
 import { createScenePanel } from './ui/panels/scene.js';
 import { createViewportPanel } from './ui/panels/viewport.js';
-import { createDropRouter } from './ui/dnd.js';
+import { createDropRouter, LIVE_DROP_MESSAGE } from './ui/dnd.js';
 import { dropParams } from './ui/edit/edit-model.js';
-import { splitDropFiles } from './ui/dnd-model.js';
+import { strayDropVerdict, splitDropFiles } from './ui/dnd-model.js';
 import { createSignalsPanel } from './ui/panels/signals.js';
 import { createInspectorPanel } from './ui/panels/inspector.js';
 import { createSelection } from './ui/selection.js';
@@ -632,7 +632,7 @@ async function boot() {
     const e = store.registry.entry(op);
     return e ? dropParams(e, at, r.context.space.outAspect(), e.specs) : {};
   };
-  const dropRouter = createDropRouter({ store, importer, selection, notify, placeParams, onProject: openDroppedProject });
+  const dropRouter = createDropRouter({ store, importer, selection, notify, placeParams, onProject: openDroppedProject, isLive: () => Boolean(app?.workspace?.sceneMode) });
 
   // Bırakma alanı dışına düşen dosya sayfayı dosyaya yönlendirmesin (Electron/tarayıcı varsayılanı); bırakma hedefleri
   // (önizleme, Outliner, Kütüphane; ui/dnd.js) olayı işleyip preventDefault yapar (defaultPrevented → kalkan dokunmaz),
@@ -646,8 +646,12 @@ async function boot() {
       // 'copy' kalır. Hedef dışına (üst çubuk, giriş ekranı vb.) bırakılan .studyo proje açar, diğer dosyalar drop'ta yok sayılır.
       if (type === 'dragover' && e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
       if (type === 'drop') {
-        const { project } = splitDropFiles(e.dataTransfer?.files, config.project.extension); // eşzamanlı oku
-        if (project) openDroppedProject(project).catch((err) => notifyError('Proje açılamadı', err));
+        const files = Array.from(e.dataTransfer?.files ?? []); // eşzamanlı oku
+        const verdict = strayDropVerdict(files, config.project.extension);
+        if (verdict === 'project') {
+          const { project } = splitDropFiles(files, config.project.extension);
+          openDroppedProject(project).catch((err) => notifyError('Proje açılamadı', err));
+        } else if (verdict === 'reject') notify('warn', app?.workspace?.sceneMode ? LIVE_DROP_MESSAGE : "Buraya bırakılamaz: dosyayı önizlemeye ya da Outliner'a bırak."); // bırakma başına tek ileti (F15b)
       }
     });
   }
@@ -756,6 +760,7 @@ async function boot() {
     overlay,
     visionStats: () => vision.stats(),
     importer, // "Ekle ⌘K" katmanındaki Kütüphane bırakma alanı
+    dropRouter, // aynı katman: dosya/operatör/.studyo bırakması tek yönlendiriciden (F15b)
     setupWizard,
     audioDevices, // F14a: üst çubuk "Ses: ..." metni ve cihaz menüsü
     camera, // F14a: üst çubuk "Kamera: ..." metni

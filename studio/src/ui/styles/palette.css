@@ -69,3 +69,6 @@
 .ekle-layer .ekle-cmd-list:focus-visible { outline-offset: -2px; border-radius: var(--radius-ctl); }
 /* Sürüklerken görünmez ama DOM'da (kaynak düğüm silinirse/display:none olursa Chromium sürüklemeyi iptal eder; plan C3.0) */
 .ekle-layer[data-dragging] { opacity: 0; pointer-events: none; transition: none; }
+/* İpucu satırı (ui/ekle-layer.js `<p class="ekle-hint">`): katmanın altında tek satır, soluk; sürüklemede katmanla birlikte görünmez olur */
+.ekle-layer .ekle-hint { flex: none; margin: 0; padding: var(--space-1) var(--space-2); border-top: 1px solid var(--line); font: var(--type-meta); color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

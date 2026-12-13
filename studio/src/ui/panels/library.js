@@ -14,6 +14,7 @@ import { el, setAttr } from '../dom.js';
 import { libraryOrderFor } from '../../core/project/templates.js';
 import { libraryGroups, categoryChips, categoryOf, flattenGroups, operatorStats, statsText, stepSelection } from '../outliner-model.js';
 import { dropAccept, formatsLine } from '../assets-model.js';
+import { splitDropFiles } from '../dnd-model.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -89,8 +90,10 @@ export function addOperator({ store, selection, platform }, operatorId) {
  * @param {(id: string, kind: string) => void} [deps.onAdded] ekleme başarılı olunca (scene.js sekmeyi değiştirir)
  * @param {object} [deps.config] platform config (bırakma alanı metinleri; verilmezse alan kurulmaz)
  * @param {object} [deps.importer] createImportController sonucu (importDrop, busy, subscribe)
+ * @param {{ handle: Function }|null} [deps.dropRouter] ui/dnd.js yönlendiricisi (F15b): bırakılan/seçilen dosyalar buradan geçer (`.studyo` proje olarak açılır, Canlı kuralı); yoksa `importer.importDrop`
+ * @param {(() => void)|null} [deps.onProjectDrop] dosyalar arasında `.studyo` varsa router'dan önce eşzamanlı çağrılır (Ekle katmanı kapanır: açık dialog proje açmayı engeller)
  */
-export function createLibraryPanel({ store, registry, selection, platform, onAdded, config = null, importer = null }) {
+export function createLibraryPanel({ store, registry, selection, platform, onAdded, config = null, importer = null, dropRouter = null, onProjectDrop = null }) {
   let query = '';
   let category = 'all';
   let chipSig = '';
@@ -146,7 +149,16 @@ export function createLibraryPanel({ store, registry, selection, platform, onAdd
     const takeFiles = (files) => {
       const list = Array.from(files ?? []);
       if (!list.length) return;
-      if (!importer) notify('warn', 'Bu pencerede içe aktarma kullanılamıyor');
+      if (dropRouter) {
+        if (splitDropFiles(list, config?.project?.extension).project) onProjectDrop?.();
+        Promise.resolve(dropRouter.handle({ types: ['Files'], files: list }))
+          .then((res) => {
+            if (!res?.added?.length) return;
+            const last = res.added[res.added.length - 1];
+            onAdded?.(last, manifests().find((x) => x.id === store.state?.nodes?.[last]?.type)?.kind ?? 'object'); // gerçek tür (addSelected ile aynı)
+          })
+          .catch(() => {}); // router hata yollarını kendisi bildirir
+      } else if (!importer) notify('warn', 'Bu pencerede içe aktarma kullanılamıyor');
       else importer.importDrop(list, { onAdded: (id, kind) => onAdded?.(id, kind) });
     };
     dropInput.addEventListener('change', () => {
@@ -175,8 +187,7 @@ export function createLibraryPanel({ store, registry, selection, platform, onAdd
     });
     dropEl.addEventListener('drop', (e) => {
       if (!hasFiles(e)) return;
-      e.preventDefault();
-      e.stopPropagation();
+      e.preventDefault(); // defaultPrevented: katman hedefi (dnd.js) bu bırakmayı işlemez, yalnız vurgusunu temizler
       dropDepth = 0;
       over(false);
       takeFiles(e.dataTransfer.files);

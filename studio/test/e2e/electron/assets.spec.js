@@ -8,7 +8,7 @@ import { e2e } from '../e2e.config.js';
 import { config } from '../../../src/config.js';
 import { openUi, uiOf, VIEW } from '../helpers/ui-flows.js';
 import { recordMetric } from '../helpers/metrics.js';
-import { depotFiles, importViaInspector, waitAssetState } from '../helpers/assets.js';
+import { fixturePath, fixtureMime, depotFiles, importViaInspector, waitAssetState } from '../helpers/assets.js';
 
 const A = e2e.assets;
 const T = A.thresholds;
@@ -53,6 +53,36 @@ test.describe('E80 üretim kipi CSP (K32)', () => {
     expect(viol, `securitypolicyviolation 0: ${JSON.stringify(viol)}`).toEqual([]);
     console.log(`[e2e] E80 electron üretim: ${JSON.stringify(out)}; CSP ihlali ${viol.length}`);
     recordMetric('electron.e80csp', { statuses: out, violations: viol.length, csp });
+
+    // --- F15b T6: .vp-stage'e dosya bırakma (png/webm/glb) + gerçek fare ile Ekle katmanından operatör ----------------------
+    {
+      const rows = () => s.page.locator('.outliner-list[aria-label="Sahne nesneleri"] [role="option"]').count();
+      const stage = s.page.locator('.vp-stage');
+      for (const name of ['dort-renk.png', 'hareket.webm', 'kutu-draco.glb']) {
+        const n0 = await rows();
+        const spec = { name, type: fixtureMime(name), b64: readFileSync(fixturePath(name)).toString('base64') };
+        await stage.evaluate((el, f) => {
+          const dt = new DataTransfer();
+          dt.items.add(new File([Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0))], f.name, { type: f.type }));
+          for (const ty of ['dragenter', 'dragover', 'drop']) el.dispatchEvent(new DragEvent(ty, { bubbles: true, cancelable: true, dataTransfer: dt }));
+        }, spec);
+        await expect.poll(rows, { message: `${name} .vp-stage bırakma: +1 düğüm`, timeout: 10_000 }).toBe(n0 + 1);
+      }
+      const n1 = await rows();
+      await ui.openLibrary();
+      const item = s.page.locator('dialog.ekle-layer .library-item[draggable="true"][data-operator="shape"]').first();
+      await item.scrollIntoViewIfNeeded();
+      const a = await item.boundingBox();
+      const b = await stage.boundingBox();
+      await s.page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+      await s.page.mouse.down();
+      await s.page.mouse.move(a.x + a.width / 2 + 10, a.y + a.height / 2 + 10, { steps: 4 });
+      await s.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+      await s.page.mouse.up();
+      await expect.poll(rows, { message: 'gerçek fare: Ekle katmanından operatör +1' }).toBe(n1 + 1);
+      await expect(s.page.locator('dialog.ekle-layer'), 'bırakınca katman kapanır').toBeHidden();
+      await expect(s.page.locator('dialog.ekle-layer')).not.toHaveAttribute('data-dragging', /.*/);
+    }
     await s.shot('e80-uretim-kipi', 'control');
   });
 });
