@@ -1,10 +1,11 @@
 // giris.js: giriş ekranı, tam pencere modal <dialog> (F12d; tasarım GirisOdak.dc.html "C · Seç, önizle, karıştır", ADR-0011/0034).
 // Saf DOM modülü: durum giris-model.js'te; çekirdek/platform bilgisi yok, her şey parametreyle gelir. Yerel <dialog> (showModal);
 // klavye yalnız dialog'un kendi keydown'unda (genel dinleyici yok). Renkler CSS'te token'dan (giris.css), burada renk sabiti yok.
-// Kapanış kuralı: onStart ve onContinue önce diyaloğu kapatır; onOpen ve onOpenRecent kapatmaz (dosya seçimi iptal/hata olabilir,
-// başarıda main.js openFlow/newProject kapatır; menüden açılan proje de ekranı kapatır).
+// İki bölüm (ADR-0039 §5): solda Projeler (açık proje `current` ilk, son projeler, Dosyadan aç…), sağda Yeni proje (tür + başlangıç kutuları).
+// Kapanış kuralı: onStart ve onClose önce diyaloğu kapatır (Esc ve açık proje satırı = onClose); onOpen ve onOpenRecent kapatmaz
+// (dosya seçimi iptal/hata olabilir, başarıda main.js openFlow/newProject kapatır; menüden açılan proje de ekranı kapatır).
 import { el, setAttr, setText, uniqueId } from '../dom.js';
-import { absoluteWhen, createGirisModel, emptyRecentText, relativeWhen, turLabel } from './giris-model.js';
+import { absoluteWhen, createGirisModel, emptyRecentText, orderRecent, relativeWhen, turLabel } from './giris-model.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const BARS = [22, 40, 64, 90, 70, 110, 84, 52, 96, 120, 76, 48, 30, 58, 36];
@@ -73,36 +74,37 @@ export function createGiris({ document: doc = globalThis.document, types, items,
   const startBtn = el('button', { type: 'button', className: 'gr-baslat', dataset: { testid: 'giris-baslat' }, 'aria-keyshortcuts': 'Enter' }, startText, el('kbd', { textContent: '↵', 'aria-hidden': 'true' }));
   startBtn.addEventListener('click', () => start());
 
-  const devamName = el('span', { className: 'gr-devam-ad' });
-  const devamKbd = el('kbd', { textContent: '' });
-  const devamBtn = el('button', { type: 'button', className: 'gr-devam', hidden: true, dataset: { testid: 'giris-devam', enter: 'native' }, 'aria-keyshortcuts': 'Control+Enter Meta+Enter' },
-    el('span', { className: 'gr-devam-uzun', textContent: 'Kaldığın yerden' }), el('span', { textContent: 'devam:' }), devamName, devamKbd);
   const versionEl = el('span', { className: 'gr-ver' });
 
   const recentList = el('ul', { className: 'gr-son-liste' });
   const bosEl = el('p', { className: 'gr-bos', dataset: { testid: 'giris-bos' }, hidden: true });
   const projId = uniqueId('giris-projeler');
-  // Projeler bölümü her zaman görünür: son projeler + "Dosyadan aç…"; liste boşsa boş durum metni
-  const footer = el('section', { className: 'gr-projeler', 'aria-labelledby': projId, dataset: { testid: 'giris-projeler' } },
-    el('div', { className: 'gr-pr-ust' }, el('h2', { id: projId, textContent: 'Projeler' }),
-      el('p', { className: 'gr-drop-ipucu', dataset: { testid: 'giris-drop-hint' }, textContent: 'Bir .studyo dosyasını buraya sürükleyip açabilirsin.' }), acBtn), recentList, bosEl);
+  // Projeler bölümü (sol) her zaman görünür: açık proje + son projeler + "Dosyadan aç…"; liste boşsa boş durum metni
+  const projeler = el('section', { className: 'gr-projeler', 'aria-labelledby': projId, dataset: { testid: 'giris-projeler' } },
+    el('div', { className: 'gr-pr-ust' }, el('h2', { id: projId, textContent: 'Projeler' }), acBtn),
+    recentList, bosEl,
+    el('p', { className: 'gr-drop-ipucu', dataset: { testid: 'giris-drop-hint' }, textContent: 'Bir .studyo dosyasını buraya sürükleyip açabilirsin.' }));
 
   const titleId = uniqueId('giris-title');
+  const yeniId = uniqueId('giris-yeni');
   const element = el('dialog', { className: 'gr-dialog', 'aria-labelledby': titleId, dataset: { testid: 'giris' } },
     el('header', { className: 'gr-ust' },
       svg('svg', { viewBox: '0 0 24 24', width: 18, height: 18, class: 'gr-logo', 'aria-hidden': 'true' }, svg('circle', { cx: 12, cy: 12, r: 9 }), svg('circle', { cx: 12, cy: 12, r: 3 })),
-      el('strong', { textContent: 'Stüdyo' }), versionEl, devamBtn),
-    el('div', { className: 'gr-orta' },
-      el('section', { className: 'gr-turler', 'aria-label': 'Proje türü' },
-        el('h1', { id: titleId, textContent: 'Ne yapacaksın?' }), ...turBtns.values()),
-      el('section', { className: 'gr-onizleme-kart', 'aria-label': 'Başlangıç önizlemesi' },
-        el('div', { className: 'gr-sahne' }, preview, el('span', { className: 'gr-not', textContent: 'örnek görünüm · çıktı zemini saf siyah' })),
-        el('div', { className: 'gr-baslik' }, el('h2', { textContent: 'Başlangıçta açılanlar' }), mixEl),
-        el('div', { className: 'gr-ogeler' }, ...itemBtns.values()),
-        durumEl,
-        el('div', { className: 'gr-alt' },
-          el('span', { className: 'gr-ipucu', textContent: 'Tür kilit değil. Kutuları değiştir ya da sonra Kütüphane\'den ekle.' }), startBtn))),
-    footer);
+      el('strong', { textContent: 'Stüdyo' }), versionEl),
+    el('h1', { id: titleId, className: 'gr-sr', textContent: 'Stüdyo: proje aç ya da yeni proje başlat' }),
+    el('div', { className: 'gr-govde' },
+      projeler,
+      el('section', { className: 'gr-yeni', 'aria-labelledby': yeniId, dataset: { testid: 'giris-yeni' } },
+        el('h2', { id: yeniId, className: 'gr-yeni-baslik', textContent: 'Yeni proje' }),
+        el('div', { className: 'gr-orta' },
+          el('div', { className: 'gr-turler', role: 'group', 'aria-label': 'Proje türü' }, ...turBtns.values()),
+          el('div', { className: 'gr-onizleme-kart' },
+            el('div', { className: 'gr-sahne' }, preview, el('span', { className: 'gr-not', textContent: 'örnek görünüm · çıktı zemini saf siyah' })),
+            el('div', { className: 'gr-baslik' }, el('h3', { textContent: 'Başlangıçta açılanlar' }), mixEl),
+            el('div', { className: 'gr-ogeler' }, ...itemBtns.values()),
+            durumEl,
+            el('div', { className: 'gr-alt' },
+              el('span', { className: 'gr-ipucu', textContent: 'Tür kilit değil. Kutuları değiştir ya da sonra Kütüphane\'den ekle.' }), startBtn))))));
 
   let opts = {};
   let opener = null;
@@ -144,9 +146,9 @@ export function createGiris({ document: doc = globalThis.document, types, items,
     shut();
     opts.onStart?.(payload);
   };
-  const resume = () => {
+  const close = () => {
     shut();
-    opts.onContinue?.();
+    opts.onClose?.();
   };
 
   // Aç / son proje: sürerken ikinci çağrı yok (çift tıklama ana süreçteki açma jetonunu ezmesin). Başarıda kapatma çağıranda.
@@ -162,19 +164,17 @@ export function createGiris({ document: doc = globalThis.document, types, items,
   }
   element.addEventListener('keydown', (e) => {
     const native = !!e.target?.closest?.('[data-enter="native"]');
-    const a = model.keyAction(e, { nativeEnter: native, hasAutosave: !!opts.autosave });
+    const a = model.keyAction(e, { nativeEnter: native });
     if (!a) return;
     e.preventDefault();
     e.stopPropagation();
     if (a.type === 'tur') select(a.id);
     else if (a.type === 'baslat') start();
-    else if (a.type === 'devam') resume();
     else if (a.type === 'ac') guarded(opts.onOpen);
-    else if (a.type === 'esc') resume(); // Esc yalnız kapatır: mevcut proje (boş olsa da) ve geçmişi korunur
+    else if (a.type === 'kapat') close(); // Esc yalnız kapatır: mevcut proje (boş olsa da) ve geçmişi korunur
   });
-  // Native Esc (cancel) kapanışı biz yönetiriz: kapatma yalnız onContinue/onStart ile
+  // Native Esc (cancel) kapanışı biz yönetiriz: kapatma yalnız onClose/onStart ile
   element.addEventListener('cancel', (e) => e.preventDefault());
-  devamBtn.addEventListener('click', () => resume());
   acBtn.addEventListener('click', () => guarded(opts.onOpen));
 
   function fill(o) {
@@ -182,23 +182,25 @@ export function createGiris({ document: doc = globalThis.document, types, items,
     const mac = /Mac|iPhone|iPad/.test(doc.defaultView?.navigator?.platform ?? '');
     const mod = mac ? '⌘' : 'Ctrl+';
     setText(acKbd, `${mod}O`);
-    setText(devamKbd, `${mod}↵`);
     setText(versionEl, opts.version ?? '');
     versionEl.hidden = !opts.version;
-    const auto = opts.autosave;
-    devamBtn.hidden = !auto;
-    setText(devamName, auto?.name ?? '');
-    setAttr(devamBtn, 'aria-label', auto ? `Kaldığın yerden devam: ${auto.name}` : null);
-    const recent = (opts.recent ?? []).filter((r) => r?.path);
+    const recent = orderRecent(opts.recent);
     bosEl.hidden = recent.length > 0;
     setText(bosEl, emptyRecentText(opts.kind));
     recentList.replaceChildren(...recent.map((r, i) => {
+      const cur = !!r.current;
       const btn = el('button', { type: 'button', className: 'gr-son-oge', dataset: { signal: sig(types.find((t) => t.id === r.tur)?.signal), testid: `giris-son-${i}`, enter: 'native' } },
         el('span', { className: 'gr-son-nokta', 'aria-hidden': 'true' }),
         el('span', { className: 'gr-son-ad', textContent: r.name }),
+        ...(cur ? [el('span', { className: 'gr-son-acik', textContent: 'açık' })] : []),
         el('span', { className: 'gr-son-tur', textContent: turLabel(types, r.tur) }),
         el('span', { className: 'gr-son-zaman', title: absoluteWhen(r.at), textContent: relativeWhen(r.at) }));
-      btn.addEventListener('click', () => guarded(() => opts.onOpenRecent?.(r.path)));
+      if (cur) {
+        btn.dataset.current = 'true';
+        btn.setAttribute('aria-current', 'true');
+      }
+      // Açık proje satırı yalnız ekranı kapatır (zaten açık); diğerleri açılır, kapatma başarıda çağıranda
+      btn.addEventListener('click', () => (cur ? close() : guarded(() => opts.onOpenRecent?.(r.path))));
       return el('li', {}, btn);
     }));
   }

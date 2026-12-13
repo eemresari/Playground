@@ -25,7 +25,7 @@ import { defaultPanelState, setWidth, setSide, toggleHidden, applyPreset } from 
 import { createViewportPanel, frameRate } from './panels/viewport.js';
 import { blackoutButtonView, createProjectorChip, createProjectorPanel } from './panels/projector.js';
 import { createAudioMenu } from './audio-menu.js';
-import { deviceTextView, fpsText as formatFps, topbarModeView, sceneExitView } from './topbar-model.js';
+import { deviceTextView, fpsText as formatFps, topbarModeView, sceneExitView, projectRenameValue } from './topbar-model.js';
 import { createSettingsDialog } from './settings-dialog.js';
 import { createWorkspaceModel } from './workspace-model.js';
 import { createShortcutCard, paletteItems } from './palette.js';
@@ -184,7 +184,10 @@ export function mountApp({
   const getProjector = () => (typeof projector === 'function' ? projector() : projector);
 
   // --- üst çubuk ----------------------------------------------------------------------------------------------------
-  const projectName = el('span', { className: 'app-project' });
+  const projectName = el('span', {
+    className: 'app-project', role: 'button', tabIndex: 0, title: 'Çift tıkla: yeniden adlandır',
+    'aria-description': 'Proje adı. Yeniden adlandırmak için Enter ya da çift tıkla', 'data-testid': 'project-name',
+  });
   const dirtyMark = el('span', { className: 'app-dirty', textContent: 'Kaydedilmedi', hidden: true });
   const statusMsg = el('span', { className: 'app-message', role: 'status', 'aria-live': 'polite' });
   const projChip = createProjectorChip({ projector: getProjector, blackout });
@@ -328,6 +331,50 @@ export function mountApp({
     statusTimer = setTimeout(() => setText(statusMsg, ''), ui.statusMs);
   }
   disposers.push(() => clearTimeout(statusTimer));
+
+  // Proje adını satır içi düzenle (F16b T11, ADR-0039 §4): çift tık / odakta Enter·F2 → input; Enter/blur kaydeder (tek
+  // `project.rename`), Esc vazgeçer. Canlı modda açılmaz. Dosya adı main.js'te meta.name'i izleyerek kendiliğinden değişir.
+  let nameInput = null;
+  let cancelNameEdit = () => {};
+  function startNameEdit() {
+    if (nameInput || workspace.sceneMode) return;
+    const input = el('input', {
+      type: 'text', className: 'app-project-input', value: store.state.meta.name, 'aria-label': 'Proje adı',
+      maxLength: config.project.nameMaxLength, 'data-testid': 'project-name-input',
+    });
+    nameInput = input;
+    let done = false;
+    const finish = (commit) => {
+      if (done) return;
+      done = true;
+      const focusWasIn = document.activeElement === input;
+      const name = commit ? projectRenameValue(input.value, store.state.meta.name, config.project.nameMaxLength) : null;
+      nameInput = null;
+      cancelNameEdit = () => {};
+      if (input.isConnected) input.replaceWith(projectName);
+      if (name) {
+        const r = store.dispatch({ type: 'project.rename', name });
+        if (!r.ok) status(`Yeniden adlandırılamadı: ${r.error.message}`, 'warn');
+      }
+      if (focusWasIn && !workspace.sceneMode) projectName.focus();
+    };
+    cancelNameEdit = () => finish(false);
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.isComposing || e.keyCode === 229) return; // IME aday seçimi sürerken Enter/Esc kompozisyona aittir
+      if (e.key === 'Enter') finish(true);
+      else if (e.key === 'Escape') finish(false);
+    });
+    input.addEventListener('blur', () => finish(true));
+    projectName.replaceWith(input);
+    input.focus();
+    input.select();
+  }
+  projectName.addEventListener('dblclick', startNameEdit);
+  projectName.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); startNameEdit(); }
+  });
+  disposers.push(workspace.subscribe(() => { if (workspace.sceneMode) cancelNameEdit(); }), () => cancelNameEdit());
 
   // Üst çubuk durumu: kamera/ses/projektör metni, fps, mod düğmeleri, Karart. Metinler yalnız değişince yazılır (setText/setAttr).
   const setTone = (node, tone) => setAttr(node, 'data-tone', tone);

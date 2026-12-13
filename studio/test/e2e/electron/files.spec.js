@@ -246,8 +246,10 @@ test.describe('E41 Electron dosya', () => {
         await expect(row.locator('.gr-son-tur'), 'K7: tür etiketi').not.toHaveText('');
         await expect(row.locator('.gr-son-zaman'), 'K7: tarih').not.toHaveText('');
         await b.shot('giris-projeler-electron', 'control');
+        await expect(row, 'K7: açık proje satırı current').toHaveAttribute('data-current', 'true');
+        // F16b: yuva = dosya → bu satır açık projedir (current): tıklayınca yalnız giriş kapanır, durum aynı kalır
         await row.click();
-        await expect(b.page.getByTestId('giris'), 'K7: tıklayınca açılır, giriş kapanır').toBeHidden();
+        await expect(b.page.getByTestId('giris'), 'K7: tıklayınca giriş kapanır').toBeHidden();
         expect(await dirty2(), 'K7: açılan proje temiz').toBe(false);
         expect((await b.api.state()).nodes[nodeB]?.params.opacity, 'K7: dosya içeriği açıldı').toBe(0.41);
 

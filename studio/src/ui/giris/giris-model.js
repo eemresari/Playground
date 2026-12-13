@@ -43,7 +43,19 @@ export function turLabel(types, tur) {
 export function emptyRecentText(kind) {
   return kind === 'browser'
     ? 'Tarayıcı sürümünde son projeler tutulmaz. Dosyadan aç… ile bir proje seç.'
-    : 'Henüz kaydedilmiş proje yok. Kaydettiğin projeler burada görünür.';
+    : 'Henüz proje yok. Sağdan yeni bir proje başlat.';
+}
+
+/**
+ * Proje listesi sırası (saf): açık proje (`current`) ilk, kalanı `at` azalan (kararlı). Adı olmayan/geçersiz girdiler elenir.
+ * Yolsuz girdi yalnız `current` ise kalır (açık ama henüz dosyası olmayan proje).
+ */
+export function orderRecent(list) {
+  const ok = (Array.isArray(list) ? list : []).filter((r) => r && typeof r.name === 'string' && r.name !== '' && (r.path || r.current));
+  const at = (r) => (Number.isFinite(Number(r.at)) ? Number(r.at) : 0);
+  const cur = ok.find((r) => r.current);
+  const rest = ok.filter((r) => r !== cur).sort((a, b) => at(b) - at(a));
+  return cur ? [cur, ...rest] : rest;
 }
 
 /**
@@ -92,14 +104,13 @@ export function createGirisModel({ types, items, derive, isMixed }) {
     },
     /**
      * Klavye olayı → eylem (saf). `nativeEnter`: odak Enter'ı kendisi işleyen bir düğmede (kutu, aç, son proje), tür başlatma yapma.
-     * @returns {{type:'tur',id:string}|{type:'baslat'}|{type:'devam'}|{type:'ac'}|{type:'esc'}|null}
+     * @returns {{type:'tur',id:string}|{type:'baslat'}|{type:'ac'}|{type:'kapat'}|null}
      */
-    keyAction(e, { nativeEnter = false, hasAutosave = false } = {}) {
-      if (e.key === 'Escape') return { type: 'esc' };
+    keyAction(e, { nativeEnter = false } = {}) {
+      if (e.key === 'Escape') return { type: 'kapat' };
       if (e.altKey) return null;
       const mod = e.metaKey || e.ctrlKey;
       if (mod) {
-        if (e.key === 'Enter') return hasAutosave ? { type: 'devam' } : null;
         if (e.key === 'o' || e.key === 'O') return { type: 'ac' };
         return null;
       }

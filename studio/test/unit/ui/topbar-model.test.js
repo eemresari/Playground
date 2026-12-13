@@ -1,6 +1,6 @@
 // topbar-model.js: üst çubuk mod grubu, cihaz metni, fps (F14a T5). Saf.
 import { describe, it, expect } from 'vitest';
-import { deviceTextView, fpsText, sceneExitView, topbarModeView } from '../../../src/ui/topbar-model.js';
+import { deviceTextView, fpsText, sceneExitView, topbarModeView, projectRenameValue } from '../../../src/ui/topbar-model.js';
 
 describe('topbar-model', () => {
   it('mod grubu: Canlı = sahne modu, Kurulum açıkken yalnız Kurulum, çıkınca Sahne', () => {
@@ -43,5 +43,16 @@ describe('sceneExitView', () => {
   });
   it('fare düğmenin üstündeyken sönmez', () => {
     expect(sceneExitView({ ...base, now: 99999, hover: true })).toEqual({ hidden: false, faded: false });
+  });
+});
+
+describe('projectRenameValue (F16b T11)', () => {
+  it('kırpar, boşluğu tekilleştirir; boş ya da aynı adda null', () => {
+    expect(projectRenameValue('  Yeni   ad ', 'Eski', 120)).toBe('Yeni ad');
+    expect(projectRenameValue('   ', 'Eski', 120)).toBeNull();
+    expect(projectRenameValue('Eski', 'Eski', 120)).toBeNull();
+  });
+  it('kod noktasıyla kırpar', () => {
+    expect(projectRenameValue('abcdef', 'x', 3)).toBe('abc');
   });
 });

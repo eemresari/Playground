@@ -2,6 +2,8 @@
 // Mod grubu Kurulum / Sahne / Canlı: Kurulum = sihirbaz açık · Canlı = sahne modu (workspace.sceneMode) · Sahne = geri kalan.
 // Cihaz metni düz metindir; renk yalnız sorunda: tone 'warn' | 'danger' | null (CSS `data-tone`).
 
+import { sanitizeName } from './outliner-model.js';
+
 /**
  * @param {{ sceneMode: boolean, setupOpen: boolean }} s
  * @returns {{ setup: boolean, scene: boolean, live: boolean }} hangi mod düğmesi `aria-pressed="true"`
@@ -49,4 +51,15 @@ export function deviceTextView(prefix, status, label = null, source = null) {
 /** fps metni: oran yoksa `— fps`, varsa tam sayı. */
 export function fpsText(rate) {
   return rate ? `${Math.round(rate.fps)} fps` : '— fps';
+}
+
+/**
+ * Proje adı düzenleme girdisi → komuta gidecek ad ya da null (vazgeç). Boşluklar kırpılıp tekilleştirilir, `maxLength`
+ * kod noktasına kırpılır; boşsa ya da mevcut adla aynıysa null (komut gönderilmez).
+ * @param {string} raw @param {string} current @param {number} maxLength
+ * @returns {string | null}
+ */
+export function projectRenameValue(raw, current, maxLength) {
+  const name = sanitizeName(raw, maxLength);
+  return name && name !== current ? name : null;
 }

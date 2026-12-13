@@ -1,6 +1,6 @@
 // giris-model (F12d): tür seçimi varsayılanlara döner, karma etiketi, türetilmiş durum satırı, başlatma yükü, klavye eylemleri.
 import { describe, expect, it, vi } from 'vitest';
-import { absoluteWhen, createGirisModel, derivedLabel, emptyRecentText, relativeWhen, turLabel } from '../../../src/ui/giris/giris-model.js';
+import { absoluteWhen, createGirisModel, derivedLabel, emptyRecentText, orderRecent, relativeWhen, turLabel } from '../../../src/ui/giris/giris-model.js';
 
 const types = [
   { id: 'beden', title: 'Beden projeksiyonu', desc: '', key: '1', signal: 'pose', defaults: ['seg', 'silFx'] },
@@ -64,17 +64,17 @@ describe('createGirisModel', () => {
     expect(derivedLabel({ audio: true })).toBe('Ses girişi açılır');
   });
 
-  it('klavye: 1-4 tür, Enter başlat, mod+Enter devam (yalnız autosave varsa), mod+O aç, Esc', () => {
+  it('klavye: 1-4 tür, Enter başlat, mod+Enter hiçbir şey yapmaz, mod+O aç, Esc kapatır', () => {
     const m = make();
     expect(m.keyAction({ key: '3' })).toEqual({ type: 'tur', id: 'ses' });
     expect(m.keyAction({ key: '2' })).toBeNull();
     expect(m.keyAction({ key: 'Enter' })).toEqual({ type: 'baslat' });
     expect(m.keyAction({ key: 'Enter' }, { nativeEnter: true })).toBeNull();
-    expect(m.keyAction({ key: 'Enter', metaKey: true }, { hasAutosave: true })).toEqual({ type: 'devam' });
+    expect(m.keyAction({ key: 'Enter', metaKey: true })).toBeNull();
     expect(m.keyAction({ key: 'Enter', ctrlKey: true })).toBeNull();
     expect(m.keyAction({ key: 'o', metaKey: true })).toEqual({ type: 'ac' });
     expect(m.keyAction({ key: '1', metaKey: true })).toBeNull();
-    expect(m.keyAction({ key: 'Escape' })).toEqual({ type: 'esc' });
+    expect(m.keyAction({ key: 'Escape' })).toEqual({ type: 'kapat' });
   });
 });
 
@@ -97,8 +97,21 @@ describe('Projeler bölümü yardımcıları', () => {
   });
   it('emptyRecentText: tarayıcı ve masaüstü metinleri farklı', () => {
     expect(emptyRecentText('browser')).toContain('Tarayıcı sürümünde');
-    expect(emptyRecentText('electron')).toContain('Henüz kaydedilmiş proje yok');
-    expect(emptyRecentText(undefined)).toContain('Henüz kaydedilmiş proje yok');
+    expect(emptyRecentText('electron')).toContain('Henüz proje yok');
+    expect(emptyRecentText(undefined)).toContain('Henüz proje yok');
+  });
+  it('orderRecent: current ilk, kalanı at azalan; adsız ve yolsuz-current-olmayan elenir', () => {
+    const list = [
+      { path: '/a', name: 'A', at: 10 },
+      { path: '/b', name: 'B', at: 30 },
+      { path: '/c', name: 'C', at: 20, current: true },
+      { path: '/d', at: 99 },
+      null,
+      { name: 'Yolsuz', at: 50 },
+    ];
+    expect(orderRecent(list).map((r) => r.name)).toEqual(['C', 'B', 'A']);
+    expect(orderRecent([{ name: 'Sanal', current: true, at: 1 }, { path: '/x', name: 'X', at: 5 }]).map((r) => r.name)).toEqual(['Sanal', 'X']);
+    expect(orderRecent(undefined)).toEqual([]);
   });
   it('absoluteWhen: geçerli tarih dolu, geçersiz boş', () => {
     expect(absoluteWhen(Date.UTC(2026, 11, 8, 12))).toMatch(/2026/);
