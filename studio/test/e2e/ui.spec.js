@@ -15,6 +15,9 @@ import { recordMetric } from './helpers/metrics.js';
 
 const U = e2e.ui;
 const O = e2e.objects;
+async function dialogRemove(s, T) {
+  await s.page.getByRole('button', { name: T.remove, exact: true }).click();
+}
 const proj = (studio) => (studio.isElectron ? 'electron' : 'chromium');
 
 // =====================================================================================================================
@@ -30,10 +33,10 @@ test.describe('E62 "+ Bağla"', () => {
     const shape = await ui.addFromLibrary(O.names.shape);
     expect(await ui.hasBindButton('Konum X'), 'sayı parametresinde "+ Bağla" var').toBe(true);
     expect(await ui.hasBindButton('Biçim'), 'enum (form) "+ Bağla" yok').toBe(false);
-    expect(await ui.hasBindButton('Renk'), 'renk "+ Bağla" yok').toBe(false);
+    expect(await ui.hasBindButton('Renk'), 'renk "+ Bağla" var (F15c, ADR-0037)').toBe(true);
     const textNode = await ui.addFromLibrary(O.names.text);
     expect(await ui.hasBindButton('Metin'), 'metin "+ Bağla" yok').toBe(false);
-    expect(await ui.hasBindButton('Renk'), 'metin rengi "+ Bağla" yok').toBe(false);
+    expect(await ui.hasBindButton('Renk'), 'metin rengi "+ Bağla" var (F15c)').toBe(true);
     await s.api.removeNode(textNode);
     await ui.select(O.names.shape);
 
@@ -206,6 +209,40 @@ test.describe('E62 "+ Bağla"', () => {
     expect(names.filter((n) => n === 'Değer'), `LFO kendi hızına bağlanamaz, lfo2 (lfo'dan sürülüyor) döngü yaratır; menüdeki düğmeler: ${JSON.stringify(names)}`).toEqual([]);
     await expect(d2.getByText(T.noSignal, { exact: true })).toBeVisible();
     await ui.cancelBind();
+
+    // --- F15c K7: renk satırı bağı (ADR-0037): menü → bağlı kutu (çip + A/B seçici + şerit), taban devre dışı, kaldır/geri al ---
+    await test.step('K7 renk bağı: Bağla menüsü, bağlı kutu, taban devre dışı, taşma yok, kaldır, ⌘Z', async () => {
+      await ui.select(shape);
+      const colorRow = ui.param('color');
+      const base = colorRow.locator('input[type="color"]').first();
+      await expect(base, 'bağsız: taban seçici etkin').toBeEnabled();
+      const connsBefore = Object.keys((await s.api.state()).connections);
+      const cid = await ui.bind('Renk', { output: 'Değer' });
+      expect(cid, 'renk bağı kuruldu').toBeTruthy();
+      const cc = (await s.api.state()).connections[cid];
+      expect(cc.to, 'hedef color').toEqual({ node: shape, param: 'color' });
+      const baseColor = (await s.api.state()).nodes[shape].params.color;
+      expect(cc.map.colors, 'varsayılan colors [taban, beyaz (taban beyazsa alt renk)]').toEqual([baseColor, baseColor.toLowerCase() === '#ffffff' ? '#00c8ff' : '#ffffff']);
+      await expect(colorRow.locator('.st-bindbox-chip'), 'kaynak çipi').toBeVisible();
+      await expect(colorRow.locator('.st-bindcolors input[type="color"]'), 'iki uç seçici (A/B)').toHaveCount(2);
+      await expect(colorRow.locator('.st-bindstrip'), 'önizleme şeridi').toHaveCount(1);
+      await expect(base, 'bağlıyken taban seçici devre dışı').toBeDisabled();
+      const ov = await s.page.locator('.st-inspector-body').first().evaluate((e) => ({ sw: Math.max(e.scrollWidth, e.closest('.st-inspector').scrollWidth), cw: e.closest('.st-inspector').clientWidth }));
+      expect(ov.sw, `Inspector yatay taşma yok (scrollWidth ${ov.sw} ≤ clientWidth ${ov.cw})`).toBeLessThanOrEqual(ov.cw);
+      if (!studio.isElectron) await s.page.screenshot({ path: '/private/tmp/claude-501/s/163673447379/scratchpad/f15c1-renk.png' });
+      // bağı kaldır → taban seçici geri
+      await ui.openBindEdit('color');
+      await dialogRemove(s, T);
+      expect(Object.keys((await s.api.state()).connections), 'bağ kalktı').not.toContain(cid);
+      await expect(base, 'bağ kalkınca taban seçici etkin').toBeEnabled();
+      // tek ⌘Z kaldırmayı geri alır, bir ⌘Z daha bağı kurmayı geri alır
+      await ui.undo();
+      expect(Object.keys((await s.api.state()).connections), 'tek ⌘Z bağı geri getirir').toContain(cid);
+      await expect(base).toBeDisabled();
+      await ui.undo();
+      expect(Object.keys((await s.api.state()).connections), 'ikinci ⌘Z bağı kurmayı geri alır').toEqual(connsBefore);
+      await expect(base).toBeEnabled();
+    });
     recordMetric(`${proj(studio)}.e62`, { hz: round(dom.hz, 3) });
   });
 });

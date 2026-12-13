@@ -2,7 +2,7 @@
 // Aday listesi graph kural modülüyle aynı sonucu vermeli: menüde görünen her seçenek connection.add ile kabul
 // edilir, görünmeyen her sinyal çıkışı reddedilir.
 import { describe, it, expect } from 'vitest';
-import { candidateSources, msToSmooth, needsAudio, rangeSpan, readMapForm, signalLabel, signalOperators, smoothToMs } from '../../../src/ui/bind/model.js';
+import { candidateSources, colorStripCss, defaultMap, describeMap, isBindable, msToSmooth, needsAudio, rangeSpan, readMapForm, signalLabel, signalOperators, smoothToMs } from '../../../src/ui/bind/model.js';
 import { uiSettings } from '../../../src/ui/params.js';
 import { createStore } from '../../../src/core/graph/index.js';
 import { config, registry } from '../core/fixtures.js';
@@ -109,5 +109,33 @@ describe('bağlı gösterim: signalLabel, rangeSpan (F14c C2a)', () => {
     expect(rangeSpan({ range: [1, 1] }, spec)).toEqual({ from: 50, to: 50 });
     expect(rangeSpan({ range: [NaN, 1] }, spec)).toEqual({ from: 0, to: 100 });
     expect(rangeSpan({ range: [0, 1] }, { min: 1, max: 1 })).toEqual({ from: 0, to: 100 });
+  });
+});
+
+describe('renk bağlama (ADR-0037, F15c1 T5)', () => {
+  it('isBindable: sayı ve renk evet; bool/enum/text hayır; bindable:false renk de hayır', () => {
+    expect(isBindable({ type: 'number', min: 0, max: 1 })).toBe(true);
+    expect(isBindable({ type: 'color' })).toBe(true);
+    expect(isBindable({ type: 'color', bindable: false })).toBe(false);
+    for (const type of ['bool', 'enum', 'text', 'asset', 'node']) expect(isBindable({ type })).toBe(false);
+  });
+  it('renk eşlemesi paletin [0,1] dilimine göre: defaultMap, rangeSpan, readMapForm, describeMap', () => {
+    const spec = { type: 'color' };
+    expect(defaultMap(spec, config).range).toEqual([0, 1]);
+    expect(rangeSpan({ range: [0.25, 0.75] }, spec)).toEqual({ from: 25, to: 75 });
+    const ok = readMapForm({ lo: '0.2', hi: '0.8', ms: '0', curve: 'linear', invert: false }, spec, config);
+    expect(ok.ok).toBe(true);
+    expect(ok.map.range).toEqual([0.2, 0.8]);
+    expect(readMapForm({ lo: '0', hi: '2', ms: '0', curve: 'linear', invert: false }, spec, config)).toMatchObject({ ok: false, field: 'hi' });
+    expect(describeMap({ range: [0, 1], smooth: 0, curve: 'linear', invert: false }, spec, config, uiSettings(config))).toBe('tam aralık');
+  });
+  it('colorStripCss: durak sayısı, uçlar A ve B; ters sırada B başta', () => {
+    const map = { colors: ['#000000', '#ffffff'], range: [0, 1], invert: false };
+    const css = colorStripCss(map, 10);
+    expect(css.startsWith('linear-gradient(90deg, #000000 0.0%')).toBe(true);
+    expect(css.endsWith('#ffffff 100.0%)')).toBe(true);
+    expect(css.match(/#[0-9a-f]{6}/g)).toHaveLength(10);
+    expect(colorStripCss({ ...map, invert: true }, 2)).toBe('linear-gradient(90deg, #ffffff 0.0%, #000000 100.0%)');
+    expect(colorStripCss(map, 0).match(/#[0-9a-f]{6}/g)).toHaveLength(2);
   });
 });

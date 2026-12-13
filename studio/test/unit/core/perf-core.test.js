@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { performance } from 'node:perf_hooks';
 import { createStore } from '../../../src/core/graph/index.js';
+import { createEvaluator } from '../../../src/core/signals/evaluate.js';
 import { serialize, parse } from '../../../src/core/project/file.js';
 import { registry, config, rng, fixedNow, percentile, perf } from './fixtures.js';
 
@@ -78,5 +79,41 @@ describe('U-PERF (K12)', () => {
     expect(percentile(undo, 95)).toBeLessThanOrEqual(perf.undoRedoP95Ms);
     expect(percentile(redo, 95)).toBeLessThanOrEqual(perf.undoRedoP95Ms);
     expect(percentile(parseMs, 95)).toBeLessThanOrEqual(perf.validateP95Ms);
+  });
+});
+
+describe('K5 renk bağı bütçesi (ADR-0037)', () => {
+  it('100 bağlı renk düğümü için evaluate p95 ≤ config.signals.budgetMs', () => {
+    const reg = new Map(registry);
+    reg.set('col', {
+      id: 'col',
+      kind: 'object',
+      name: 'col',
+      description: 'test',
+      params: { tint: { type: 'color', default: '#112233', label: 'Renk' } },
+      create: () => ({ objects: [], setParams() {}, update() {}, dispose() {} }),
+    });
+    const store = createStore({ registry: reg, config, random: rng(5), now: fixedNow });
+    const sig = store.dispatch({ type: 'node.add', operator: 'lfo' }).id;
+    const nodes = [];
+    for (let i = 0; i < 100; i++) {
+      const id = store.dispatch({ type: 'node.add', operator: 'col' }).id;
+      const r = store.dispatch({ type: 'connection.add', from: { node: sig, output: 'value' }, to: { node: id, param: 'tint' }, map: { colors: ['#ff0000', '#0000ff'], smooth: 0.3 } });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      nodes.push(store.state.nodes[id]);
+    }
+    const ev = createEvaluator({ entryOf: (type) => store.registry.entry(type), config });
+    ev.sync(store.state);
+    const prev = new Map();
+    const times = [];
+    const dt = 1 / 60;
+    for (let f = 0; f < 200; f++) {
+      const v = 0.5 + 0.5 * Math.sin(f / 7);
+      const t0 = performance.now();
+      for (const n of nodes) prev.set(n.id, ev.resolve(n, () => ({ value: v }), dt, prev.get(n.id) ?? null).params);
+      times.push(performance.now() - t0);
+    }
+    console.log(`evaluate renk x100 p95 ${percentile(times, 95).toFixed(3)} ms`);
+    expect(percentile(times, 95)).toBeLessThanOrEqual(config.signals.budgetMs);
   });
 });

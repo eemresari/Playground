@@ -16,9 +16,9 @@
 // Graph'a yalnız store.dispatch ile yazar (geri al): kaydırıcı sürüklemesi ve metin düzenleme oturumu tek adım
 // (coalesceKey `param:<id>:<anahtar>:<oturum>`). Stil T1'de (src/ui/styles); burada yalnız sınıf adı + ARIA.
 import { el } from '../dom.js';
-import { createControl, createSegmented, createToggle } from '../controls/index.js';
+import { createColor, createControl, createSegmented, createToggle } from '../controls/index.js';
 import { createBindMenu } from '../bind/menu.js';
-import { connectionFor, describeMap, isBindable, needsAudio, outputLevel, rangeSpan, signalColorOf, signalLabel, sourceLabel } from '../bind/model.js';
+import { colorStripCss, connectionFor, describeMap, isBindable, mapSpec, needsAudio, outputLevel, rangeSpan, signalColorOf, signalLabel, sourceLabel } from '../bind/model.js';
 import { formatValue, uiSettings } from '../params.js';
 import { foldOpen, setFold } from '../workspace-model.js';
 import { groupParamKeys, nodeRefModel } from '../controls/noderef.js';
@@ -129,13 +129,16 @@ export function createInspectorPanel({ store, selection, signals = null, config,
       const row = { key, spec, label, control, element: control.element, bindline: control.bindline, bindSig: null, conn: null, meter: null, meterW: '' };
       return row;
     }
+    // Renk (ADR-0037): sayıdaki gibi sinyale bağlanabilir; "Bağla" / bağlı kutu aynı bindline yolundan (renderBindline)
+    const bindline = isBindable(spec) ? el('div', { className: 'st-bindline' }) : null;
     const element = el(
       'div',
       { className: 'st-param', dataset: { param: key, kind: spec.type } },
       el('span', { className: 'lab', textContent: label }),
       el('div', { className: 'st-param-control' }, control.element),
+      bindline,
     );
-    return { key, spec, label, control, element, bindline: null, bindSig: null, conn: null, meter: null, meterW: '', hintEl: null, status: undefined };
+    return { key, spec, label, control, element, bindline, bindSig: null, conn: null, meter: null, meterW: '', hintEl: null, status: undefined };
   }
 
   /**
@@ -174,18 +177,27 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     const c = connectionFor(state, node.id, row.key);
     if (!c) return { sig: '', conn: null };
     const src = state.nodes[c.from.node];
-    return { sig: JSON.stringify([c.id, c.from, c.map, src?.type, sourceLabel(state, registry, c.from.node)]), conn: c };
+    // Renkte eşleme imzada yok: A/B seçici sürüklenirken kutu yeniden kurulmaz (yerinde güncellenir, updateColorBox)
+    return { sig: JSON.stringify([c.id, c.from, row.spec.type === 'color' ? null : c.map, src?.type, sourceLabel(state, registry, c.from.node)]), conn: c };
   }
 
   function renderBindline(state, node, row) {
     if (!row.bindline || !isBindable(row.spec)) return;
     const { sig, conn } = bindSignature(state, node, row);
-    if (sig === row.bindSig) return;
+    if (sig === row.bindSig) {
+      if (conn && row.colorBox) updateColorBox(row, conn);
+      return;
+    }
     const hadFocus = row.bindline.contains(document.activeElement);
     row.bindSig = sig;
     row.conn = conn;
     row.meter = null;
     row.meterW = '';
+    row.colorBox = null;
+    if (row.spec.type === 'color') {
+      if (conn) row.element.dataset.bound = 'signal';
+      else delete row.element.dataset.bound;
+    }
     if (!conn) {
       row.control.setBound(null);
       row.control.setLive(null);
@@ -214,23 +226,75 @@ export function createInspectorPanel({ store, selection, signals = null, config,
         'aria-haspopup': 'dialog',
         onclick: () => openMenu(row.key),
       });
-      const { from, to } = rangeSpan(conn.map, row.spec);
       const bar = el('i');
       const seg = el('span', { className: 'st-bindrange-span' }, bar);
-      seg.style.left = `${from.toFixed(1)}%`;
-      seg.style.width = `${(to - from).toFixed(1)}%`;
+      const desc = el('span', { className: 'st-bind-desc' });
       row.meter = { bar, out: out ?? { min: 0, max: 1 } };
+      const head = [el('div', { className: 'st-bindbox-head' }, chip)];
+      if (row.spec.type === 'color') {
+        // A→B uç seçicileri + OKLab önizleme şeridi (ADR-0037 §3); aralık/yumuşatma/eğri/ters sayıdaki menüden (chip)
+        const strip = el('span', { className: 'st-bindstrip', 'aria-hidden': 'true' });
+        const picker = (i, name) =>
+          createColor({
+            nodeId: node.id,
+            key: `${row.key}:${i}`,
+            spec: row.spec,
+            label: `${row.label} ${name}`,
+            value: conn.map.colors?.[i] ?? node.params[row.key],
+            compact: true,
+            onCommit: (hex, coalesceKey) => setColorEnd(node, row, i, hex, coalesceKey),
+          });
+        const a = picker(0, 'başlangıç rengi (A)');
+        const b = picker(1, 'bitiş rengi (B)');
+        head.push(el('div', { className: 'st-bindcolors' }, a.element, strip, b.element));
+        row.colorBox = { a, b, strip, seg, desc, css: '', sig: '' };
+      }
       row.bindline.replaceChildren(
         el(
           'div',
           { className: 'st-bindbox', dataset: { source: src?.type ?? '' } },
-          el('div', { className: 'st-bindbox-head' }, chip),
+          ...head,
           el('span', { className: 'st-bindrange', 'aria-hidden': 'true' }, seg),
-          el('span', { className: 'st-bind-desc', textContent: describeMap(conn.map, row.spec, config, settings) }),
+          desc,
         ),
       );
+      if (row.colorBox) updateColorBox(row, conn);
+      else updateMapView(row, conn, seg, desc);
     }
     if (hadFocus) focusBindControl(row.key);
+  }
+
+  /** Aralık çizgisi dilimi + eşleme özeti (sayı ve renk ortak). Değişmedikçe DOM'a yazılmaz. */
+  function updateMapView(row, conn, seg, desc) {
+    const { from, to } = rangeSpan(conn.map, row.spec);
+    const left = `${from.toFixed(1)}%`;
+    const width = `${(to - from).toFixed(1)}%`;
+    if (seg.style.left !== left) seg.style.left = left;
+    if (seg.style.width !== width) seg.style.width = width;
+    const text = describeMap(conn.map, mapSpec(row.spec), config, settings);
+    if (desc.textContent !== text) desc.textContent = text;
+  }
+
+  /** Renk bağlı kutusu: uç seçiciler, önizleme şeridi, aralık, özet; kutu yeniden kurulmadan eşitlenir. */
+  function updateColorBox(row, conn) {
+    const box = row.colorBox;
+    const colors = conn.map.colors;
+    if (colors) {
+      box.a.set(colors[0]);
+      box.b.set(colors[1]);
+      const css = colorStripCss(conn.map, settings.bind.stripStops);
+      if (css !== box.css) box.strip.style.background = box.css = css;
+    }
+    updateMapView(row, conn, box.seg, box.desc);
+  }
+
+  /** A (0) ya da B (1) ucu değişti: `connection.setMap` `colors` yaması (geri al: seçici oturumu başına tek adım). */
+  function setColorEnd(node, row, index, hex, coalesceKey) {
+    const c = connectionFor(store.state, node.id, row.key);
+    if (!c?.map?.colors) return;
+    const colors = [...c.map.colors];
+    colors[index] = hex;
+    dispatch({ type: 'connection.setMap', id: c.id, map: { colors } }, `${row.label} bağ rengi değiştirilemedi`, coalesceKey);
   }
 
   function buildSignalOutputs(node, entry) {

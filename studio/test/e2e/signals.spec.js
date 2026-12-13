@@ -11,7 +11,7 @@ import { audioToShape, recordFrames, useFixture } from './helpers/signals.js';
 import { expectPureBlack, readOut, round } from './helpers/scene.js';
 import { queueOpen, queueSave } from './helpers/electron.js';
 import { recordMetric } from './helpers/metrics.js';
-import { stats, worldEllipse, outsideEllipse, cropContain, cornerPatches } from './helpers/pixels.js';
+import { stats, worldRect, worldEllipse, outsideEllipse, cropContain, cornerPatches } from './helpers/pixels.js';
 import { config } from '../../src/config.js';
 import { e2e } from './e2e.config.js';
 
@@ -42,6 +42,40 @@ test.describe('F7 sinyal çekirdeği', () => {
     expect(Math.abs(peaks.length - S.opacity.peaks), `tepe sayısı ${peaks.length}`).toBeLessThanOrEqual(S.opacity.peaksTol);
     expect(sw, 'tepe-dip').toBeGreaterThanOrEqual(S.opacity.swingMin);
     expect(await s.api.get('inputs.audio.error'), 'ses hatası yok').toBeNull();
+    // F15c K4: renk ← ses (ADR-0037): bas sinyali t, OKLab lerp(#ff0000, #0000ff); sessizde kırmızı, tepede mavi (piksel + çözülmüş)
+    await test.step('K4 renk ← ses bas: sessiz ≈ #ff0000, tepe ≈ #0000ff, kanal farkı ≥ 200', async () => {
+      await s.api.removeNode(shape);
+      const cs = await s.api.addNode('shape', e2e.scenes.shape.params);
+      const audioId = Object.values((await s.api.state()).nodes).find((n) => n.type === 'audio').id;
+      await s.api.dispatchOk({ type: 'connection.add', from: { node: audioId, output: 'bass' }, to: { node: cs, param: 'color' }, map: { colors: ['#ff0000', '#0000ff'] } });
+      const conn = Object.values((await s.api.state()).connections).find((c) => c.to.param === 'color');
+      expect(conn.map.colors, 'renk eşlemesi').toEqual(['#ff0000', '#0000ff']);
+      const hexOf = async () => s.page.evaluate((id) => window.studio.test.resolved(id)?.color ?? null, cs);
+      const ser = await recordFrames(s, `(st) => parseInt(st.test.resolved(${JSON.stringify(cs)})?.color.slice(5, 7), 16)`, { ms: 3000 });
+      console.log(`[e2e] K4 mavi serisi min ${Math.min(...ser.values)} maks ${Math.max(...ser.values)} n ${ser.values.length}`);
+      const reads = [];
+      const t0 = Date.now();
+      while (Date.now() - t0 < 4000) {
+        const hex = await hexOf();
+        const img = await readOut(s, 'preview');
+        const st = stats(img, worldRect({ cx: 0, cy: 0, w: 0.1, h: 0.1 }, img.w / img.h));
+        reads.push({ hex, px: st.mean.map((v) => Math.round(v)) });
+      }
+      const byB = [...reads].sort((a, b) => b.px[2] - a.px[2]);
+      const byR = [...reads].sort((a, b) => b.px[0] - a.px[0]);
+      const peak = byB[0], quiet = byR[0];
+      const diff = Math.abs(peak.px[2] - quiet.px[2]);
+      console.log(`[e2e] K4 ${who(studio)}: ${reads.length} okuma; sessiz px ${quiet.px} resolved ${quiet.hex}; tepe px ${peak.px} resolved ${peak.hex}; mavi farkı ${diff}/255`);
+      recordMetric(`${who(studio)}.f15c.K4`, { reads: reads.length, quiet: quiet.px, peak: peak.px, blueDiff: diff });
+      const near = (px, want) => px.every((v, i) => Math.abs(v - want[i]) <= 3);
+      expect(near(quiet.px, [255, 0, 0]), `sessiz piksel ${quiet.px} ≈ #ff0000`).toBe(true);
+      // Fikstürde bas çıkışı 1,0'a ulaşmaz (tepe ≈ 0,85-0,9; ölçüm: çözülmüş mavi maks ≈ 218): tepe tam #0000ff değil, mavi baskın
+      expect(peak.px[2], `tepe pikseli mavi baskın ${peak.px}`).toBeGreaterThanOrEqual(200);
+      expect(peak.px[0], `tepe pikseli kırmızı düşük ${peak.px}`).toBeLessThanOrEqual(90);
+      expect(Math.max(...ser.values), 'çözülmüş mavi tepesi').toBeGreaterThanOrEqual(200);
+      expect(Math.min(...ser.values), 'çözülmüş mavi dibi').toBe(0);
+      expect(diff, 'tepe-dip mavi kanal farkı').toBeGreaterThanOrEqual(200);
+    });
     // F14a ses cihazı menüsü dilimi (yalnız Chromium; sahte cihaz bayrakları)
     if (!studio.isElectron) {
       const KEY = 'playground.audio.devices';

@@ -151,6 +151,9 @@ export const config = deepFreeze({
     smooth: { min: 0, max: 1, default: 0 },
   },
 
+  // Renk bağlama ve palet (ADR-0037 §9). gamutClip: OKLab → sRGB kutu dışı kanalın kırpılması.
+  palette: { maxColors: 8, minColors: 2, lutSize: 256, defaultBlend: '#ffffff', defaultBlendAlt: '#00c8ff', gamutClip: 'clamp' },
+
   // Bağlama motoru (ADR-0019 §1; core/signals, core/render/bridge.js)
   signals: {
     smoothMaxSec: 1, // s; yumuşatma zaman sabiti τ = map.smooth × smoothMaxSec (smooth 1 → τ 1 s)
@@ -547,7 +550,7 @@ export const config = deepFreeze({
     // sürükleme başlamaz (tek tık = yalnız odak, çift tık = değer yazma kazara değer değiştirmez)
     slider: { shiftMultiplier: 10, defaultSteps: 100, maxDecimals: 4, keySessionMs: 1000, dragThresholdPx: 3 },
     inspector: { segmentedMax: 4, textRows: 3 }, // bu sayıya kadar seçenekli enum segment, fazlası açılır liste
-    bind: { msStep: 10 }, // bağlama menüsü yumuşatma kutusunun adımı (ms)
+    bind: { msStep: 10, stripStops: 10 }, // bağlama menüsü yumuşatma adımı (ms); renk önizleme şeridi durak sayısı
     // Varlık içe aktarma: bırakma alanında en çok dosya; ilerleme çubuğu bu boyutun üstünde görünür (bayt)
     assets: { maxDropFiles: 8, progressMinBytes: 16_000_000 },
   },

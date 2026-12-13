@@ -99,3 +99,8 @@ button.st-chip:focus-visible { outline: var(--focus-ring); outline-offset: 2px; 
 .st-bindrange-span { position: absolute; top: 0; bottom: 0; min-width: 2px; border-radius: 1px; background: color-mix(in srgb, var(--signal) 60%, transparent); }
 .st-bindrange-span i { display: block; height: 100%; width: 0; border-radius: 1px; background: var(--signal); }
 .st-bindbox .st-bind-desc { padding: 2px var(--space-1) 0; color: var(--signal-text); }
+
+/* Renk bağı (ADR-0037): A seçici · önizleme şeridi · B seçici tek satır; 260 px sütunda taşmaz (şerit esner, seçiciler 36 px). */
+.st-bindcolors { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.st-bindcolors .st-color-field.is-compact .st-color { width: 36px; }
+.st-bindstrip { flex: 1 1 0; min-width: 24px; height: var(--control-h-sm); border-radius: var(--radius-ctl); border: 1px solid var(--kbd-line); box-sizing: border-box; }

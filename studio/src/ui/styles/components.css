@@ -204,6 +204,19 @@ textarea.st-input { height: auto; min-height: calc(var(--field-h) * 2); padding:
 .st-param[data-kind="number"] .st-bind:hover { color: var(--signal-text); text-decoration: underline; border: 0; }
 @media (hover: none) { .st-param[data-kind="number"] .st-bind { opacity: 1; pointer-events: auto; } }
 @media (prefers-reduced-motion: reduce) { .st-param[data-kind="number"] .st-bind { transition: none; } }
+/* Renk satırı (ADR-0037): sayı satırıyla aynı bağlama dili. Bağsız "Bağla" hover/odakta, bağlıysa sinyal kutusu; taban seçici devre dışı. */
+.st-param[data-kind="color"] > .lab, .st-param[data-kind="color"] > .st-param-control { grid-row: 1; }
+.st-param[data-kind="color"]:not([data-bound]) > .st-bindline { position: relative; grid-row: 1; grid-column: 1; justify-self: end; flex-wrap: nowrap; gap: 0; }
+.st-param[data-kind="color"] .st-bind { height: calc(var(--row-h) - 4px); padding: 0 var(--space-1); border: 0; border-radius: var(--radius-ctl); background: transparent;
+  color: var(--signal); font: var(--type-meta); opacity: 0; pointer-events: none; transition: opacity .12s ease; }
+.st-param[data-kind="color"]:is(:hover, :focus-within) .st-bind, .st-param[data-kind="color"] .st-bind:focus-visible { opacity: 1; pointer-events: auto; }
+.st-param[data-kind="color"] .st-bind:hover { color: var(--signal-text); text-decoration: underline; border: 0; }
+@media (hover: none) { .st-param[data-kind="color"] .st-bind { opacity: 1; pointer-events: auto; } }
+@media (prefers-reduced-motion: reduce) { .st-param[data-kind="color"] .st-bind { transition: none; } }
+.st-param[data-kind="color"][data-bound] { --c: var(--signal); gap: 4px var(--space-2); margin: 4px calc(var(--space-3) - 6px); padding: 6px 6px 8px;
+  border-bottom: 0; border-radius: var(--radius-group); background: var(--signal-bg); }
+.st-param[data-kind="color"][data-bound] > .lab { color: var(--signal-text); }
+.st-color:disabled { opacity: .55; cursor: default; }
 .st-track .fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--c); }
 .st-track .knob { position: absolute; top: 50%; width: var(--knob); height: var(--knob); margin: calc(var(--knob) / -2) 0 0 calc(var(--knob) / -2);
   border-radius: 50%; background: var(--strong); box-shadow: 0 0 0 3px var(--panel); }

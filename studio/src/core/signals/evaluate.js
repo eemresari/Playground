@@ -9,6 +9,7 @@
 // Taban değer `node.params`'tır (store); çözüm hiçbir yere yazılmaz. Yumuşatma durumu bağlantı başınadır ve bağlantı
 // nesnesinin referansı değişince (connection.add, setMap, undo/redo, load) sıfırlanır.
 import { createSmoothState, mapValue, resetSmooth } from './map.js';
+import { hexToOklab, lerpOklab } from './color.js';
 
 const own = (obj, key) => (obj != null && Object.hasOwn(obj, key) ? obj[key] : undefined);
 
@@ -69,6 +70,11 @@ const NO_CHANGE = Object.freeze([]);
 const isNumberTarget = (spec) =>
   spec != null && spec.type === 'number' && Number.isFinite(spec.min) && Number.isFinite(spec.max);
 
+/** Bağlanabilir renk hedefi (ADR-0037): `type: 'color'`; eşleme [0,1] içinde `t` üretir, `map.colors` ile karışır. */
+const isColorTarget = (spec) => spec != null && spec.type === 'color';
+/** Renk hedefinde eşleme bu aralıkla çalışır (t); sayı yoluyla aynı zincir. */
+const COLOR_SPEC = Object.freeze({ type: 'color', min: 0, max: 1 });
+
 /**
  * @param {object} o
  * @param {(type: string) => ({ specs: object, outputs: object } | undefined)} o.entryOf graph kaydı girdisi
@@ -120,7 +126,16 @@ export function createEvaluator({ entryOf, config }) {
       resetSmooth(st.smooth);
       return null;
     }
-    return mapValue(v, out, c.map, spec, st.smooth, dt, smoothMaxSec);
+    const mapped = mapValue(v, out, c.map, spec, st.smooth, dt, smoothMaxSec);
+    if (mapped === null || !isColorTarget(spec)) return mapped;
+    const colors = c.map.colors;
+    // Savunma: şema `colors` zorunlu kılar; yoksa taban
+    if (!Array.isArray(colors) || colors.length !== 2) return null;
+    // Uçlar birebir (küçük harf); aradaki t için OKLab'lar bağlantı başına önbellekte (st bağlantı değişince yenilenir)
+    if (!(mapped > 0)) return colors[0].toLowerCase();
+    if (mapped >= 1) return colors[1].toLowerCase();
+    if (st.labs?.colors !== colors) st.labs = { colors, a: hexToOklab(colors[0]), b: hexToOklab(colors[1]) };
+    return lerpOklab(st.labs.a, st.labs.b, mapped);
   }
 
   return {
@@ -177,10 +192,11 @@ export function createEvaluator({ entryOf, config }) {
         for (const c of conns) {
           const key = c.to.param;
           const spec = own(entry.specs, key);
-          // Savunma: yalnız sınırlı sayı hedefi çözülür (şema zaten engeller); değilse taban
-          if (!isNumberTarget(spec) || !Object.hasOwn(base, key)) continue;
-          const v = valueOf(c, spec, outputsOf, dt);
-          if (v === null || Object.is(v, base[key])) continue;
+          // Savunma: yalnız sınırlı sayı ya da renk hedefi çözülür (şema zaten engeller); değilse taban
+          const color = isColorTarget(spec);
+          if ((!color && !isNumberTarget(spec)) || !Object.hasOwn(base, key)) continue;
+          const v = valueOf(c, color ? COLOR_SPEC : spec, outputsOf, dt);
+          if (v === null || (color ? v === String(base[key]).toLowerCase() : Object.is(v, base[key]))) continue;
           copy ??= { ...base };
           copy[key] = v;
         }
