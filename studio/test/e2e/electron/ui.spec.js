@@ -22,7 +22,7 @@ test.describe('E67 Electron kaydedilmemiş değişiklik', () => {
   test('E67 yerel onay: Vazgeç korur, Kaydetme boş proje, Kaydet önce kaydeder, temizken sorulmaz; Aç için de aynısı', async ({ studio }) => {
     const dir = mkdtempSync(join(tmpdir(), 'studio-e2e-dirty-'));
     try {
-      const s = await openUi(studio, { projector: false });
+      const s = await openUi(studio, { projector: false, electron: { env: { STUDIO_FAKE_SPOTIFY: e2e.lyrics.json } } });
       const app = s.electron.app;
       // F15b2: kontrol penceresi genişliği = fitWindowSize(shell.window, workArea) (1440 + 280 + 20 = 1740; ekrana kıstırılır)
       {
@@ -120,6 +120,27 @@ test.describe('E67 Electron kaydedilmemiş değişiklik', () => {
       const n1 = (await calls()).filter((x) => x.type === 'message').length;
       expect((await s.api.newProject()).ok, 'geri alınca temiz → Yeni onaysız').toBe(true);
       expect((await calls()).filter((x) => x.type === 'message').length, 'kaydedilmiş duruma geri alınca onay sorulmaz').toBe(n1);
+
+      // F18a K14: sahte Spotify (STUDIO_FAKE_SPOTIFY): Ayarlar > Lirik durumu, önbellek özeti, temizle, kapatınca "Kapalı"
+      await test.step('K14 Ayarlar > Lirik: Hazır (≤ 5 sn), önbellek ≥ 1 şarkı, temizle → boş, kutu kapalı → Kapalı', async () => {
+        await s.api.addNode('lirik');
+        await s.page.locator('.app-settings').click();
+        const box = s.page.getByTestId('ayar-lirik');
+        await expect(box, 'Lirik kutusu görünür').toBeVisible();
+        const toggle = s.page.getByTestId('ayar-lirik-acik');
+        const durum = s.page.getByTestId('ayar-lirik-durum');
+        const onbellek = s.page.getByTestId('ayar-lirik-onbellek');
+        await expect(toggle, 'varsayılan: Spotify okuma açık').toBeChecked();
+        await expect(durum, 'durum Hazır').toHaveText('Hazır', { timeout: e2e.lyrics.readyTimeoutMs });
+        await expect(onbellek, 'önbellekte ≥ 1 şarkı').toHaveText(/^[1-9]\d* şarkı/);
+        await s.page.getByTestId('ayar-lirik-temizle').click();
+        await expect(onbellek, 'temizle → boş').toHaveText('Önbellek boş');
+        await toggle.uncheck();
+        await expect(durum, 'kapatınca Kapalı').toHaveText('Kapalı');
+        console.log(`[e2e] K14 electron: durum Hazır, önbellek temizlendi, kapalı: ${await durum.innerText()}`);
+        await s.shot('k14-lirik-ayarlar', 'control');
+        await s.page.keyboard.press('Escape');
+      });
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
     }

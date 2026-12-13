@@ -56,3 +56,5 @@ Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
 | [0037](0037-renk-baglama-ve-palet.md) | Renk bağlama ve Palet (sinyal → palet boyunca renk, tek palet fx düğümü, çıktıyı palete eşle) | Kabul | 2026-12-13 |
 | [0038](0038-kutuphane-yan-paneli.md) | Kütüphane yan paneli (ADR-0035 §5 Kütüphane kısmının yerini alır) | Kabul | 2026-12-13 |
 | [0039](0039-her-proje-dosyali-proje-kutuphanesi.md) | Her proje dosyalı (proje klasörü) + giriş ekranında Projeler önde | Kabul | 2026-12-13 |
+| [0040](0040-bag-duzenleme-anlik-kaynak-kazanc.md) | Bağ düzenleme: anında kalıcı, kaynak değiştirme, kazanç (ADR-0019 §1 eşleme sırasını genişletir) | Kabul | 2026-12-13 |
+| [0041](0041-lirik-girdisi.md) | Lirik girdisi (Spotify çalan şarkı + zamanlı sözler → `lirik` sinyali ve metin kaynağı; LRCLIB, ana süreçte önbellekli) | Kabul (Emre teyit 2026-12-13) | 2026-12-13 |

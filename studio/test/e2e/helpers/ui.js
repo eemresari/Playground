@@ -488,15 +488,20 @@ export function createUi(s) {
       return d.getByRole('button', { name: output, exact: true }).or(d.getByRole('radio', { name: output, exact: true })).nth(index);
     },
     /**
-     * "+ Bağla" akışı: menüyü aç → kaynak çıkışı seç → (isteğe bağlı) aralık/yumuşatma/eğri/ters → "Bağla".
-     * map: { range: [min, max], smoothMs, curve: 'linear'|'ease-in'|'ease-out'|'ease-in-out', invert }. Döner: yeni bağlantı kimliği.
+     * "+ Bağla" akışı (ADR-0040): menüyü aç → kaynak çipine tıkla (bağ HEMEN kurulur) → (isteğe bağlı) kazanç/aralık/
+     * yumuşatma/eğri/ters (her biri anında setMap) → "Kapat". Döner: çip tıklamasıyla oluşan yeni bağlantı kimliği.
+     * map: { gain, range: [min, max], smoothMs, curve: 'linear'|'ease-in'|'ease-out'|'ease-in-out', invert }.
      */
-    async bind(label, { output, index = 0, range, smoothMs, curve, invert, confirm = true } = {}) {
+    async bind(label, { output, index = 0, gain, range, smoothMs, curve, invert, close = true } = {}) {
       const T = U.bindText;
+      const before = Object.keys((await api.state()).connections);
       const added = await diffAdded('connections', async () => {
         await ui.openBind(label);
         const d = dialog();
         if (output) await ui.bindChip(output, index).click();
+        // çip tıklaması bağı hemen kurar: kısa yoklama (en çok ~2 sn)
+        for (let k = 0; k < 40 && Object.keys((await api.state()).connections).length === before.length; k++) await new Promise((r) => setTimeout(r, 50));
+        if (gain !== undefined) await d.getByLabel(T.gain, { exact: true }).fill(String(gain));
         if (range) {
           await d.getByLabel(T.rangeMin, { exact: true }).fill(String(range[0]));
           await d.getByLabel(T.rangeMax, { exact: true }).fill(String(range[1]));
@@ -504,15 +509,16 @@ export function createUi(s) {
         if (smoothMs !== undefined) await d.getByLabel(T.smooth, { exact: false }).fill(String(smoothMs));
         if (curve) await d.getByLabel(T.curve, { exact: true }).selectOption({ label: U.curves[curve] }); // <select> "Eğri"
         if (invert) await d.getByLabel(T.invert, { exact: false }).check();
-        if (confirm) {
-          await d.getByRole('button', { name: T.confirm, exact: true }).click();
+        if (close) {
+          await d.getByRole('button', { name: T.close, exact: true }).click();
           await d.waitFor({ state: 'hidden' });
         }
       });
-      return confirm ? added[0] ?? null : null;
+      return added[0] ?? null;
     },
-    async cancelBind() {
-      await dialog().getByRole('button', { name: U.bindText.cancel, exact: true }).click();
+    async closeBind() {
+      await dialog().getByRole('button', { name: U.bindText.close, exact: true }).click();
+      await dialog().waitFor({ state: 'hidden' });
     },
     /** Esc ile kapat (K7). */
     async closeBindWithEscape() {

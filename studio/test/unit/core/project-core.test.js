@@ -162,3 +162,23 @@ describe('U-AUTO (K16)', () => {
 
 });
 
+
+describe('U-FILE-GAIN (ADR-0040 K4)', () => {
+  it('gain\'siz eski dosya bayt bayt aynı, version aynı; gain: 2 gidiş-dönüş korunur', () => {
+    const { text } = validText();
+    const old = parse(text, { registry });
+    expect(old.ok).toBe(true);
+    expect(serialize(old.state, { registry })).toBe(text);
+    expect(text).not.toContain('"gain"');
+    const f = JSON.parse(text);
+    f.connections[0].map.gain = 2;
+    const withGain = JSON.stringify(f, null, 2) + '\n';
+    const r = parse(withGain, { registry });
+    expect(r.ok, JSON.stringify(r.errors)).toBe(true);
+    expect(Object.values(r.state.connections).find((c) => c.id === 'c_a').map.gain).toBe(2);
+    const out = serialize(r.state, { registry });
+    expect(JSON.parse(out).version).toBe(f.version);
+    expect(JSON.parse(out).connections.find((c) => c.id === 'c_a').map.gain).toBe(2);
+    expect(parse(out, { registry }).state).toStrictEqual(r.state);
+  });
+});

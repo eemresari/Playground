@@ -128,6 +128,7 @@ export function maskStats(mask, threshold) {
  * @param {{ test: object | null, frames: number }} deps.renderer  createRenderer({ test: true }) sonucu
  * @param {{ get: Function, resolved: Function, outputs: Function, stats: Function, signalOrder: Function }} deps.bridge
  * @param {{ frame: Function, stats: Function }} deps.audio  createAudioInput sonucu
+ * @param {object} [deps.lyrics]  createLyricsInput sonucu: `test.lyrics` (play({ track, lrc, startAtMs, state }) sahte host kurar; stop(); frame(); status)
  * @param {object} [deps.ui]  T6: { selection, stats, layout } işlevleri (varsa `ui` olarak eklenir)
  * @param {{ setSyntheticBody: Function, maskStats: Function, faceEllipse: Function, frameAge: Function }} [deps.vision]
  *   F8: `test.vision` (setSyntheticBody(shape|null), maskStats(), faceEllipse() → kamera uzayı { cx, cy, rx, ry } | null,
@@ -141,7 +142,7 @@ export function maskStats(mask, threshold) {
  * @param {{ verify: Function }} [deps.operators]  F8: `test.operators.verify(nodeId)` (gommage verifyNoise; yoksa null)
  * @returns {Readonly<object> | null} renderer test kancası yoksa null
  */
-export function installTestHooks({ store, renderer, bridge, audio, ui, vision, operators, preview, overlay, setup }) {
+export function installTestHooks({ store, renderer, bridge, audio, lyrics, ui, vision, operators, preview, overlay, setup }) {
   const t = renderer.test;
   if (!t) return null;
   const hooks = {
@@ -165,6 +166,12 @@ export function installTestHooks({ store, renderer, bridge, audio, ui, vision, o
       return renderer.fxFrames ?? 0;
     },
     fxStats: () => renderer.fx?.stats?.() ?? null,
+    /** Operatör örneğinin teşhisi (F18b K22): `stats()` ([{label,value}]) ve `bounds()` kopyaları; örnek yoksa null. */
+    instanceInfo: (id) => {
+      const i = bridge.get(id)?.instance;
+      if (!i) return null;
+      return { stats: i.stats ? i.stats().map((r) => ({ ...r })) : null, bounds: i.bounds ? { ...i.bounds() } : null };
+    },
     /** Düğümün çözülmüş (bağlama uygulanmış, donmuş) parametreleri ya da null; taban için `state`. */
     resolved: (id) => bridge.resolved(id),
     /** Sinyal düğümünün bu kareki çıkışları ya da null. */
@@ -182,6 +189,27 @@ export function installTestHooks({ store, renderer, bridge, audio, ui, vision, o
     /** Ses sağlayıcısı update() süresi, son config.inputs.audio.statsWindow karenin p95'i (ms). */
     audioUpdateMs: () => audio.stats().p95Ms,
   };
+  if (lyrics) {
+    // Sahte host (gerçek Spotify/ağ yok; ADR-0041 §12): konum = startAtMs + geçen süre (state 'playing'), 'paused'ta sabit.
+    // Yoklama için ≥1 tüketici (lirik/text düğümü) gerekir; stop() özgün host'u geri koyar.
+    const originalHost = lyrics.host;
+    hooks.lyrics = Object.freeze({
+      /** @param {{ track: { name, artist, album, durationMs }, lrc: string, plain?: string, startAtMs?: number, state?: 'playing'|'paused' }} o */
+      play: ({ track, lrc, plain, startAtMs = 0, state = 'playing' }) => {
+        const t0 = performance.now();
+        lyrics.setHost({
+          nowPlaying: async () => ({ state, track: { ...track }, positionMs: startAtMs + (state === 'playing' ? performance.now() - t0 : 0) }),
+          get: async () => ({ status: 'ready', synced: lrc, plain }),
+        });
+      },
+      stop: () => lyrics.setHost(originalHost),
+      frame: () => lyrics.frame(),
+      get status() {
+        return lyrics.status;
+      },
+      setSettings: (s) => lyrics.setSettings(s),
+    });
+  }
   if (ui) hooks.ui = Object.freeze({ ...ui });
   if (vision) {
     hooks.vision = Object.freeze({

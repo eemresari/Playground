@@ -1,6 +1,6 @@
 // map.js: bağlantı eşlemesi (ADR-0019 §1). Saf: three/DOM/platform yok; sayılar çağırandan (config) gelir.
 //
-// Sıra (bağlantı başına): normalize (kaynak çıkış aralığı) → üstel yumuşatma → eğri → ters → aralık (hedef birimi)
+// Sıra (bağlantı başına): normalize (kaynak çıkış aralığı) → kazanç → üstel yumuşatma → eğri → ters → aralık (hedef birimi)
 // → hedef belirtimin [min, max]'ına kırpma.
 
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
@@ -80,7 +80,7 @@ export function shapeValue(s, map, spec) {
  * yumuşatma durumu sıfırlanır ve null döner; çağıran taban değeri kullanır.
  * @param {number} v kaynak çıkış değeri
  * @param {{ min: number, max: number }} out kaynak çıkış aralığı (manifest `outputs`)
- * @param {{ range: [number, number], smooth: number, curve: string, invert: boolean }} map
+ * @param {{ range: [number, number], smooth: number, curve: string, invert: boolean, gain?: number }} map
  * @param {{ min: number, max: number }} spec hedef parametre belirtimi
  * @param {{ s: number, primed: boolean }} state bağlantının yumuşatma durumu
  * @param {number} dt saniye
@@ -88,12 +88,14 @@ export function shapeValue(s, map, spec) {
  * @returns {number | null}
  */
 export function mapValue(v, out, map, spec, state, dt, smoothMaxSec) {
-  const t = normalize(v, out.min, out.max);
+  let t = normalize(v, out.min, out.max);
   // Savunma: hedef aralığı (min/max) sonlu değilse kırpılamaz → taban (null)
   if (t === null || !Number.isFinite(spec?.min) || !Number.isFinite(spec?.max)) {
     resetSmooth(state);
     return null;
   }
+  // Kazanç (ADR-0040 §3): normalize'dan sonra, yumuşatmadan önce; [0,1]'e kırpılır
+  t = clamp(t * (map.gain ?? 1), 0, 1);
   const s = smoothStep(state, t, dt, map.smooth * smoothMaxSec);
   return shapeValue(s, map, spec);
 }

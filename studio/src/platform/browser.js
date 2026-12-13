@@ -198,6 +198,13 @@ export function createBrowserPlatform({
       const label = String(name ?? '').trim() || cfg.project.defaultName;
       return confirm(`"${label}" projesinde kaydedilmemiş değişiklikler var. Değişiklikler atılsın mı?`) ? 'discard' : 'cancel';
     },
+    /** Lirik (ADR-0041): Spotify/LRCLIB erişimi yalnız Electron ana sürecinde; tarayıcıda hepsi 'unsupported'. */
+    lyrics: {
+      nowPlaying: async () => ({ state: 'unsupported' }),
+      get: async () => ({ status: 'unsupported' }),
+      cacheInfo: async () => ({ files: 0, bytes: 0 }),
+      cacheClear: async () => ({ files: 0, bytes: 0 }),
+    },
     /** Projektör ekranı seçimi yalnız masaüstü uygulamada (Electron); tarayıcıda yok. */
     displays: null,
     /** Belge "değişti" işareti: tarayıcıda yok (başlığı arayüz gösterir). */

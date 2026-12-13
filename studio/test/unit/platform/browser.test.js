@@ -61,7 +61,9 @@ describe('platform seçimi (ADR-0016 §3)', () => {
     const e = selectPlatform({ studioHost: hostOf() });
     const b = withStubs(() => selectPlatform({}));
     for (const p of [e, b]) {
-      expect(Object.keys(p).sort()).toEqual(['assets', 'autosave', 'confirmUnsaved', 'displays', 'kind', 'notify', 'onBeforeClose', 'project', 'setDirty', 'settings'].sort());
+      expect(Object.keys(p).sort()).toEqual(['assets', 'autosave', 'confirmUnsaved', 'displays', 'kind', 'lyrics', 'notify', 'onBeforeClose', 'project', 'setDirty', 'settings'].sort());
+      // F18 (ADR-0041): lyrics iki adaptörde de aynı cephe
+      expect(Object.keys(p.lyrics).sort()).toEqual(['cacheClear', 'cacheInfo', 'get', 'nowPlaying']);
       // F8b2 T25b: displays yalnız Electron'da nesne, tarayıcıda null
       if (p.kind === 'electron') expect(Object.keys(p.displays).sort()).toEqual(['list', 'onChange', 'select']);
       else expect(p.displays).toBeNull();

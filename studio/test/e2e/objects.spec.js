@@ -103,6 +103,72 @@ test.describe('E56 ekle → görünür', () => {
     await s.api.frames(3);
     expect(warns, 'atlasta olmayan karakter için tek [metin] uyarısı').toHaveLength(1);
 
+    // F18b K21-K23: lirik metin (sahte sağlayıcı): kelime kelime belirme, sabit yerleşim kutusu, kurulum sayacı, perf
+    if (!studio.isElectron) await test.step('K22 text source=satir reveal=kelime maxWords=3: glif 0 → n, bounds sabit, Kurulum satırda +0; sarkiSanatci; K23 fps/updateMs; K21 köşe siyah', async () => {
+      const L = e2e.lyrics;
+      const lrc = readFileSync(L.lrc, 'utf8');
+      const meta = JSON.parse(readFileSync(L.json, 'utf8'));
+      await s.api.setParam(tid, 'text', 'Merhaba');
+      await s.api.setParam(tid, 'font', 'manrope');
+      await s.api.setParam(tid, 'size', 0.2);
+      await s.api.setParam(tid, 'maxWords', 3);
+      await s.api.setParam(tid, 'source', 'satir');
+      await s.api.setParam(tid, 'reveal', 'kelime');
+      await s.api.frames(3);
+      await s.page.evaluate(({ track, lrc }) => window.studio.test.lyrics.play({ track, lrc, startAtMs: 0 }), { track: meta.track, lrc });
+      const samples = await s.page.evaluate(([id, ms]) => new Promise((res) => {
+        const out = [];
+        const t0 = performance.now();
+        let last = t0;
+        const tick = (now) => {
+          const h = window.studio.test;
+          const f = h.lyrics.frame();
+          const info = h.instanceInfo(id);
+          const g = (l) => Number(info?.stats?.find((r) => r.label === l)?.value);
+          out.push({ line: f ? f.lineIndex : -1, glyphs: g('Glif'), total: g('Toplam glif'), builds: g('Kurulum'), w: info?.bounds?.w, h: info?.bounds?.h, dt: now - last });
+          last = now;
+          if (now - t0 < ms) requestAnimationFrame(tick); else res(out);
+        };
+        requestAnimationFrame(tick);
+      }), [tid, 7000]);
+      await s.shot('k22-lirik-metin', 'projector');
+      const dts = samples.map((x) => x.dt).slice(5).sort((p, q) => p - q);
+      const fps = 1000 / (dts.reduce((p, q) => p + q, 0) / dts.length);
+      const p95 = dts[Math.floor(dts.length * 0.95)];
+      const sig = await s.page.evaluate(() => window.studio.test.signalStats());
+      let checked = 0;
+      for (const ln of [...new Set(samples.map((x) => x.line))].filter((i) => i >= 0)) {
+        if (!samples.some((x) => x.line === ln + 1)) continue; // pencere sonunda kesilen satır sayılmaz
+        const rows = samples.filter((x) => x.line === ln && x.total > 0);
+        if (rows.length < 5) continue;
+        checked++;
+        const first = rows[0], last = rows.at(-1);
+        expect(first.glyphs, `satır ${ln} başı glif`).toBeLessThan(first.total);
+        expect(last.glyphs, `satır ${ln} sonu glif = toplam`).toBe(last.total);
+        expect(rows.some((x) => x.glyphs > 0 && x.glyphs < x.total), `satır ${ln} ortası 0 < glif < toplam`).toBe(true);
+        expect(new Set(rows.map((x) => `${x.w}x${x.h}`)).size, `satır ${ln} bounds sabit`).toBe(1);
+        expect(new Set(rows.map((x) => x.builds)).size, `satır ${ln} içinde Kurulum artmaz`).toBe(1);
+      }
+      expect(checked, 'örneklenen tam satır sayısı').toBeGreaterThanOrEqual(2);
+      const buildsSeq = samples.filter((x) => x.line >= 0).map((x) => x.builds);
+      const lineChanges = samples.filter((x, i, a) => i > 0 && x.line !== a[i - 1].line && x.line >= 0 && a[i - 1].line >= 0).length;
+      expect(buildsSeq.at(-1) - buildsSeq[0], 'satır değişimi başına Kurulum +1').toBe(lineChanges);
+      // kare süresi (K23) ve köşe siyah (K21)
+      expect(fps, `fps ${fps.toFixed(1)}`).toBeGreaterThanOrEqual(30);
+      expect(sig.updateMs, 'updateMs ≤ budgetMs').toBeLessThanOrEqual(sig.budgetMs);
+      expect(cornerMax(await readStable(s, 'projector', 3)), 'projektör köşe yamaları saf siyah').toBe(0);
+      console.log(`[e2e] K22 chromium: ${checked} satır, ${lineChanges} geçiş, ${fps.toFixed(1)} fps, kare p95 ${p95.toFixed(1)} ms, updateMs ${sig.updateMs}, bütçe ${sig.budgetMs}`);
+      // şarkı · sanatçı
+      await s.api.setParam(tid, 'source', 'sarkiSanatci');
+      await s.api.setParam(tid, 'reveal', 'tum');
+      await s.api.frames(10);
+      await expect.poll(async () => {
+        const i = await s.page.evaluate((id) => window.studio.test.instanceInfo(id), tid);
+        return Number(i.stats.find((r) => r.label === 'Toplam glif').value);
+      }, { timeout: 5000, message: 'sarkiSanatci toplam glif' }).toBe([...`${meta.track.name} · ${meta.track.artist}`].filter((c) => c !== ' ').length);
+      await s.page.evaluate(() => window.studio.test.lyrics.stop());
+    });
+
     console.log(`[e2e] E56 ${proj(studio)}: kare ${JSON.stringify(result.frames)}; lit oranlar ${JSON.stringify(Object.fromEntries(Object.entries(result).filter(([k]) => /\./.test(k) && k !== 'frames')))}; glif öbeği ${result.glyphRuns}`);
     recordMetric(`${proj(studio)}.e56`, result);
     await s.shot('e56-tam-arayuz', 'control');

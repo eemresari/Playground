@@ -8,10 +8,39 @@ import * as THREE from 'three/webgpu';
 import MSDFTextGeometry from 'three-msdf-text-utils/src/MSDFTextGeometry/index.js';
 import MSDFTextNodeMaterial from 'three-msdf-text-utils/src/MSDFTextNodeMaterial/index.js';
 import { textConfig as C } from './config.js';
-import { atlasCodes, sanitizeText, anchorOf } from './layout.js';
+import { atlasCodes, sanitizeText, anchorOf, applyCase, resolveLocale, wrapWords, wordGlyphCountsByToken } from './layout.js';
 import thumbnail from './thumb.svg?raw';
 
 const DEG = Math.PI / 180;
+
+let seq = 0; // lirik tüketici kimliği (ctx'te düğüm kimliği yok)
+const SOURCES = [
+  { value: 'sabit', label: 'Sabit metin' },
+  { value: 'satir', label: 'Lirik satırı' },
+  { value: 'sarki', label: 'Şarkı adı' },
+  { value: 'sanatci', label: 'Sanatçı' },
+  { value: 'sarkiSanatci', label: 'Şarkı · Sanatçı' },
+];
+const REVEALS = [
+  { value: 'tum', label: 'Hepsi birden' },
+  { value: 'kelime', label: 'Kelime kelime' },
+];
+
+/** Lirik karesinden (null olabilir) kaynak metni. */
+function lyricText(source, f) {
+  if (!f) return '';
+  switch (source) {
+    case 'satir': return String(f.line ?? '');
+    case 'sarki': return String(f.track?.name ?? '');
+    case 'sanatci': return String(f.track?.artist ?? '');
+    case 'sarkiSanatci': {
+      const n = f.track?.name ?? '';
+      const a = f.track?.artist ?? '';
+      return n && a ? `${n} · ${a}` : n || a;
+    }
+    default: return '';
+  }
+}
 
 export default {
   id: 'text',
@@ -22,6 +51,7 @@ export default {
   category: 'Geometri',
   thumbnail,
   order: C.order,
+  needs: ['lyrics'],
 
   /** Düzenle görünümü (ADR-0029 §2.6): konum x/y, boyut `size` (tek ölçek `s`), döndürme `rotation`. */
   edit: { pos: ['x', 'y'], rotation: 'rotation', size: { s: 'size' } },
@@ -41,6 +71,14 @@ export default {
     rotation: { type: 'number', ...C.ranges.rotation, default: C.defaults.rotation, unit: '°', label: 'Döndürme', group: 'temel', bindable: true },
     color: { type: 'color', default: C.defaults.color, label: 'Renk', group: 'temel' },
     align: { type: 'enum', options: C.aligns, default: C.defaults.align, label: 'Hizalama', group: 'temel' },
+    source: { type: 'enum', options: SOURCES, default: 'sabit', label: 'Metin kaynağı', group: 'gelismis' },
+    reveal: { type: 'enum', options: REVEALS, default: 'tum', label: 'Beliriş', group: 'gelismis' },
+    maxChars: { type: 'number', min: C.wrap.maxChars.off, max: C.wrap.maxChars.max, step: C.wrap.maxChars.step, default: C.defaults.maxChars, label: 'Satır en çok karakter (0 = kapalı)', group: 'gelismis', bindable: false },
+    maxWords: { type: 'number', min: C.wrap.maxWords.off, max: C.wrap.maxWords.max, step: C.wrap.maxWords.step, default: C.defaults.maxWords, label: 'Satır en çok kelime (0 = kapalı)', group: 'gelismis', bindable: false },
+    wrapWidth: { type: 'number', ...C.wrap.wrapWidth, default: C.defaults.wrapWidth, label: 'Sarma genişliği (0 = kapalı)', group: 'gelismis', bindable: false },
+    lineHeight: { type: 'number', ...C.ranges.lineHeight, default: C.defaults.lineHeight, label: 'Satır aralığı', group: 'gelismis', bindable: false },
+    letterSpacing: { type: 'number', ...C.ranges.letterSpacing, default: C.defaults.letterSpacing, unit: 'em', label: 'Harf aralığı', group: 'gelismis', bindable: false },
+    case: { type: 'enum', options: C.cases, default: C.defaults.case, label: 'Harf biçimi', group: 'gelismis' },
   },
 
   /** @param {import('../types.js').OperatorContext} ctx */
@@ -68,51 +106,123 @@ export default {
     root.add(mesh);
 
     const warned = new Set();
-    const cur = { text: '', font: C.defaults.font, align: C.defaults.align, size: C.defaults.size };
+    const cur = {
+      text: '', font: C.defaults.font, align: C.defaults.align, size: C.defaults.size,
+      source: 'sabit', reveal: 'tum', maxChars: 0, maxWords: 0, wrapWidth: 0, lineHeight: 1, letterSpacing: 0, case: 'asis',
+    };
+    const lyrics = ctx?.inputs?.lyrics ?? null;
+    const consumerId = `text#${++seq}`;
+    let consuming = false;
+    let lyric = { text: '', shown: 0 }; // son lirik karesi (kaynak ≠ sabit)
+    let signature = null; // son kurulumun metin + yerleşim imzası
+    let counts = []; // kelime sonu kümülatif glif sayıları (sanitize sonrası metin)
+    let totalGlyphs = 0;
+    let builds = 0;
+    let drawn = -1; // setDrawRange'e verilen glif sayısı
     let geometry = null;
     let anchor = { ax: 0, cy: 0 };
     let lineHeightPx = 1;
-    let glyphs = 0;
+    let glyphs = 0; // görünür (çizilen) glif
     let boundsCache = { w: C.bounds.min, h: C.bounds.min }; // rebuild/size değişiminde güncellenir; bounds() hesap yapmaz
     let layoutInfo = null; // { width, lines } (atlas px)
 
     function place() {
-      const s = cur.size / lineHeightPx;
+      const s = scaleOf();
       mesh.scale.set(s, -s, s); // atlas y aşağı, dünya y yukarı
       mesh.position.set(-anchor.ax * s, anchor.cy * s, 0);
       // Gerçek ölçü: MSDF yerleşiminin genişliği (px) x ölçek; yükseklik = satır sayısı x satır yüksekliği (= size)
       const min = C.bounds.min;
       // ox/oy: kutu merkezinin (x,y)'ye göre yerel ofseti (döndürmeden önce). Sol hizada metin (x,y)'den sağa, sağ hizada sola uzanır;
       // dikey hizalama hep ortalı (anchorOf.cy) → oy = 0 (ADR-0029 bounds ox/oy).
-      if (layoutInfo && glyphs > 0) {
+      if (layoutInfo && totalGlyphs > 0) {
         const textW = layoutInfo.width * s;
         const ox = cur.align === 'left' ? textW / 2 : cur.align === 'right' ? -textW / 2 : 0;
-        boundsCache = { w: Math.max(textW, min), h: Math.max(layoutInfo.lines * cur.size, min), ox, oy: 0 };
+        boundsCache = { w: Math.max(textW, min), h: Math.max(layoutInfo.lines * cur.size * cur.lineHeight, min), ox, oy: 0 };
       } else {
         boundsCache = { w: Math.max(cur.size * C.bounds.emptyWidthRatio, min), h: Math.max(cur.size, min), ox: 0, oy: 0 };
       }
     }
 
-    function rebuild() {
+    /** Atlas pikseli → dünya ölçeği: `size` = temel satır yüksekliği (lineHeight çarpanından bağımsız). */
+    const scaleOf = () => cur.size / (lineHeightPx || 1);
+
+    const sourceText = () => (cur.source === 'sabit' ? cur.text : lyric.text);
+
+    /**
+     * Metin hattı: kaynak → büyük/küçük harf → sarma → atlas temizliği. Yerleşim yalnız imza değişince kurulur.
+     * wrapWidth açıkken sarma genişliği atlas birimine çevrilip `wrap.quantPx` adımına yuvarlanır: `size` sinyale bağlıysa
+     * yalnız bu adım geçildikçe yeniden kurulur (aynı yuvarlanmış değerde size değişimi kurulum yapmaz).
+     */
+    function sync() {
       const f = fonts[cur.font];
-      const { text, missing } = sanitizeText(cur.text, f.codes);
+      lineHeightPx = f.font.common.lineHeight || 1;
+      const q = C.wrap.quantPx;
+      const wrapPx = cur.wrapWidth > 0 ? Math.max(q, Math.round(cur.wrapWidth / scaleOf() / q) * q) : 0;
+      const raw = sourceText();
+      const sig = `${cur.font}|${cur.align}|${cur.case}|${cur.maxChars}|${cur.maxWords}|${wrapPx}|${cur.lineHeight}|${cur.letterSpacing}|${raw}`;
+      if (sig !== signature) {
+        signature = sig;
+        rebuild(f, raw, wrapPx);
+      }
+      applyReveal();
+    }
+
+    function rebuild(f, raw, wrapPx) {
+      const locale = resolveLocale(raw, C.locale, C.turkishLetters);
+      const wrapped = wrapWords(applyCase(raw, cur.case, locale), { maxChars: cur.maxChars, maxWords: cur.maxWords });
+      const { text, missing } = sanitizeText(wrapped, f.codes);
       for (const ch of missing) {
         const k = `${cur.font}:${ch}`;
         if (warned.has(k)) continue;
         warned.add(k);
         console.warn(`[metin] "${ch}" (U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}) ${C.fonts[cur.font].label} atlasında yok; çizilmez.`);
       }
-      const next = new MSDFTextGeometry({ text, font: f.font, align: cur.align });
+      // width yalnız > 0 iken verilir: width 0 hiçbir şey çizmez (L1)
+      const opts = {
+        text, font: f.font, align: cur.align,
+        lineHeight: cur.lineHeight * f.font.common.lineHeight,
+        letterSpacing: cur.letterSpacing * f.font.info.size,
+      };
+      if (wrapPx > 0) opts.width = wrapPx;
+      const next = new MSDFTextGeometry(opts);
       mesh.geometry = next;
       geometry?.dispose();
       geometry = next;
-      glyphs = next.visibleGlyphs.length;
-      lineHeightPx = next.layout.lineHeight || f.font.common.lineHeight || 1;
+      builds++;
+      totalGlyphs = next.visibleGlyphs.length;
+      // Kelime sayımı sağlayıcıyla aynı token bölmesiyle (atlasta olmayan token silinse de kelime sayısı kaymaz)
+      counts = wordGlyphCountsByToken(wrapped, (tok) => sanitizeText(tok, f.codes).text);
+      if (counts.length && counts[counts.length - 1] !== totalGlyphs) {
+        console.warn(`[metin] kelime glif sayımı geometriyle uyuşmuyor (${counts[counts.length - 1]} ≠ ${totalGlyphs}); son kelime tüm glifleri gösterir.`);
+        counts[counts.length - 1] = totalGlyphs;
+      }
       anchor = anchorOf(next.layout, cur.align);
       layoutInfo = { width: next.layout.width, lines: Math.max(1, next.layout.linesTotal || 1) };
       mesh.material = f.material;
-      mesh.visible = glyphs > 0; // boş geometri çizilmez
+      drawn = -1;
       place();
+    }
+
+    /** Çizilecek glif sayısı: kelime beliriminde (yalnız lirik satırı) görünen kelimeye kadar; yerleşim tam satıra göre kalır. */
+    function applyReveal() {
+      let n = totalGlyphs;
+      if (cur.reveal === 'kelime' && cur.source === 'satir') {
+        const k = Math.min(Math.max(0, Math.floor(lyric.shown) || 0), counts.length);
+        n = k === 0 ? 0 : Math.min(counts[k - 1], totalGlyphs);
+      }
+      if (n !== drawn) {
+        drawn = n;
+        geometry.setDrawRange(0, 6 * n);
+      }
+      glyphs = n;
+      mesh.visible = n > 0; // boş geometri çizilmez
+    }
+
+    function setConsuming(on) {
+      if (on === consuming || !lyrics) return;
+      consuming = on;
+      lyrics.use?.(consumerId, on);
+      if (!on) lyric = { text: '', shown: 0 };
     }
 
     return {
@@ -121,28 +231,54 @@ export default {
       setParams(params, changed) {
         const has = (key) => !changed || (changed.has ? changed.has(key) : changed.includes(key));
         let dirty = false;
-        for (const key of ['text', 'font', 'align']) {
-          if (has(key) && params[key] !== cur[key]) {
+        for (const key of ['text', 'font', 'align', 'source', 'reveal', 'maxChars', 'maxWords', 'wrapWidth', 'lineHeight', 'letterSpacing', 'case']) {
+          if (has(key) && params[key] !== undefined && params[key] !== cur[key]) {
             cur[key] = params[key];
             dirty = true;
+            if (key === 'source') lyric = { text: '', shown: 0 }; // eski kaynağın satırıyla bir kare kurulmasın
           }
         }
         if (!geometry) dirty = true; // ilk çağrı
-        if (has('size')) cur.size = params.size;
-        if (dirty) rebuild();
-        else if (has('size')) place();
+        let sizeChanged = false;
+        if (has('size') && params.size !== cur.size) {
+          cur.size = params.size;
+          sizeChanged = true;
+        }
+        if (has('source')) setConsuming(cur.source !== 'sabit');
+        if (dirty || sizeChanged) {
+          sync(); // imza değişmediyse yeniden kurma yok
+          if (sizeChanged) place();
+        }
         if (has('x') || has('y')) root.position.set(params.x, params.y, 0);
         if (has('rotation')) root.rotation.z = params.rotation * DEG;
         if (has('color')) for (const f of Object.values(fonts)) f.material.color.value.set(params.color);
+      },
+
+      /** Kare başı: yalnız lirik kaynağında sağlayıcıdan satır okunur; imza değişmedikçe geometri kurulmaz. */
+      update() {
+        if (cur.source === 'sabit' || !lyrics) return;
+        const f = lyrics.frame?.() ?? null;
+        const text = lyricText(cur.source, f);
+        const shown = f && cur.source === 'satir' ? f.wordsShown ?? 0 : 0;
+        if (text === lyric.text && shown === lyric.shown) return;
+        const textSame = text === lyric.text;
+        lyric = { text, shown };
+        if (textSame) applyReveal(); // yalnız kelime ilerlemesi: imza/yerleşim değişmez
+        else sync();
       },
 
       /** Düzenle sınırı (dünya birimi, döndürmeden önce): gerçek metin bloğu; merkez (x,y) + (ox,oy) (sol/sağ hizada ofsetli); boş metinde küçük yer tutucu kutu. */
       bounds: () => boundsCache,
 
       /** Test/stats: çizilen glif sayısı. */
-      stats: () => [{ label: 'Glif', value: String(glyphs) }],
+      stats: () => [
+        { label: 'Glif', value: String(glyphs) },
+        { label: 'Toplam glif', value: String(totalGlyphs) },
+        { label: 'Kurulum', value: String(builds) },
+      ],
 
       dispose() {
+        setConsuming(false);
         geometry?.dispose();
         geometry = null;
         for (const f of Object.values(fonts)) f.material.dispose(); // atlas dokusu ctx.assets'in (paylaşımlı)

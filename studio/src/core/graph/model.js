@@ -4,7 +4,7 @@
 // state = { version, meta: { name, created, tur? }, nodes: { [id]: Node }, order: [id...], connections: { [id]: Connection },
 //           assets: { [id]: Asset } }
 // Node = { id, type, kind, name, enabled, params }
-// Connection = { id, kind: 'signal'|'palette', from: { node, output }, to: { node, param }, map?: { range, smooth, curve, invert, colors? } }
+// Connection = { id, kind: 'signal'|'palette', from: { node, output }, to: { node, param }, map?: { range, smooth, curve, invert, gain?, colors? } }
 //   (`palette` bağında `map` yok: palet düğümünün cN rengine doğrudan başvuru; ADR-0037)
 // Asset = { kind, name, mime, bytes }   (anahtar: sha256 kimliği; ADR-0020 §7). Başvurulmayan girdi durumda kalabilir
 //   (sil → geri al künyeyi korusun); kanonik yazıcı yalnız başvurulanları yazar (§8).
@@ -94,6 +94,8 @@ function canonicalConnection(c) {
       smooth: c.map.smooth,
       curve: c.map.curve,
       invert: c.map.invert,
+      // `gain` yalnız tanımlıysa yazılır (ADR-0040 §3; eski dosya bayt bayt aynı, sürüm artmaz).
+      ...(c.map.gain !== undefined ? { gain: c.map.gain } : {}),
       // `colors` yalnız renk bağlarında var; yoksa anahtar yazılmaz (eski dosya bayt bayt aynı).
       ...(c.map.colors ? { colors: [c.map.colors[0], c.map.colors[1]] } : {}),
     },

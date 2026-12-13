@@ -366,3 +366,42 @@ describe('U-GRAPH-PALETTE (ADR-0037 K10/K12) palette bağı', () => {
     expect(serialize(back.state, { registry })).toBe(text);
   });
 });
+
+describe('U-GRAPH-GAIN (ADR-0040 K2/K3) bağ kazancı', () => {
+  const addCmd = (c, map) => ({ type: 'connection.add', from: { node: c.lfo2, output: 'value' }, to: { node: c.box, param: 'y' }, map });
+
+  it.each([0.25, 1, 8])('K2 add: gain %s kabul, map.gain saklanır', (g) => {
+    const c = seeded();
+    const r = c.store.dispatch(addCmd(c, { gain: g }));
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(c.store.state.connections[r.id].map.gain).toBe(g);
+  });
+
+  it.each([0.24, 8.01, NaN, Infinity, '2'])('K2 aralık/biçim dışı gain %s ret (add ve setMap)', (g) => {
+    const c = seeded();
+    expectRejected(c.store, addCmd(c, { gain: g }));
+    expectRejected(c.store, { type: 'connection.setMap', id: c.conn, map: { gain: g } });
+  });
+
+  it('K2 gain alanı yoksa geçerli; eski biçim map\'te gain anahtarı oluşmaz', () => {
+    const { store, conn } = seeded();
+    expect('gain' in store.state.connections[conn].map).toBe(false);
+  });
+
+  it('K2 palette bağında gain ret', () => {
+    const { store, box, lfo } = seeded();
+    expectRejected(store, { type: 'connection.add', kind: 'palette', from: { node: lfo, output: 'c1' }, to: { node: box, param: 'color' }, map: { gain: 2 } });
+  });
+
+  it('K3 setMap gain değişince geçmiş +1; aynı değer → geçmiş artmaz', () => {
+    const { store, conn } = seeded();
+    const len = () => store.history.undo;
+    const h0 = len();
+    expect(store.dispatch({ type: 'connection.setMap', id: conn, map: { gain: 2 } }).ok).toBe(true);
+    expect(len()).toBe(h0 + 1);
+    const before = store.state;
+    store.dispatch({ type: 'connection.setMap', id: conn, map: { gain: 2 } });
+    expect(len()).toBe(h0 + 1);
+    expect(store.state).toBe(before);
+  });
+});

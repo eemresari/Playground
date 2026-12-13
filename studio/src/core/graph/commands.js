@@ -56,6 +56,7 @@ export function commandSchema(base) {
   const mapPatch = v.strictObject({
     range: v.optional(v.tuple([num, num], 'aralık [a, b] olmalı')),
     smooth: v.optional(num),
+    gain: v.optional(num), // aralık denetimi varlık şemasında (ADR-0040 §3)
     curve: v.optional(v.string('eğri metin olmalı')),
     invert: v.optional(v.boolean('invert true/false olmalı')),
     colors: v.optional(v.tuple([v.string('renk metni olmalı'), v.string('renk metni olmalı')], 'colors [hexA, hexB] olmalı')),

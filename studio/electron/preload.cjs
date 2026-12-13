@@ -34,6 +34,10 @@ const CH = {
   displaysList: 'studio:displays-list',
   projectorDisplaySet: 'studio:projector-display-set',
   displaysChanged: 'studio:displays-changed',
+  lyricsNowPlaying: 'studio:lyrics-now-playing',
+  lyricsGet: 'studio:lyrics-get',
+  lyricsCache: 'studio:lyrics-cache',
+  lyricsCacheClear: 'studio:lyrics-cache-clear',
 };
 const MAX_BYTES = 20000000; // = src/config.js project.maxBytes (ana süreç de denetler)
 const ASSET_CHUNK_BYTES = 8388608; // = src/config.js assets.chunkBytes (ana süreç de denetler)
@@ -55,6 +59,12 @@ function assetIds(ids) {
   const out = ids.map(String);
   for (const id of out) if (!ASSET_ID.test(id)) throw new TypeError('studioHost: geçersiz varlık kimliği');
   return out;
+}
+
+/** lyricsGet girdisi: { name, artist, album, durationMs } (dizgi/sayı; sınır denetimi ana süreçte). */
+function lyricsTrack(t) {
+  if (!t || typeof t !== 'object') throw new TypeError('studioHost: şarkı nesnesi bekleniyordu');
+  return { name: String(t.name ?? ''), artist: String(t.artist ?? ''), album: String(t.album ?? ''), durationMs: Number(t.durationMs) };
 }
 
 function text(t) {
@@ -134,6 +144,11 @@ contextBridge.exposeInMainWorld('studioHost', {
   // Projektör ekranı (F8b2 T25b)
   displaysList: () => ipcRenderer.invoke(CH.displaysList),
   projectorDisplaySet: async (id) => ipcRenderer.invoke(CH.projectorDisplaySet, displayId(id)),
+  // Lirik (ADR-0041): şarkı bilgisi ve söz yalnız veri; yol yok
+  lyricsNowPlaying: () => ipcRenderer.invoke(CH.lyricsNowPlaying),
+  lyricsGet: (track) => ipcRenderer.invoke(CH.lyricsGet, lyricsTrack(track)),
+  lyricsCache: () => ipcRenderer.invoke(CH.lyricsCache),
+  lyricsCacheClear: () => ipcRenderer.invoke(CH.lyricsCacheClear),
   onDisplaysChanged: (cb) => {
     if (typeof cb !== 'function') return () => {};
     displayListeners.add(cb);

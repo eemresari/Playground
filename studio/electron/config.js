@@ -87,6 +87,11 @@ export const shell = {
       displaysList: 'studio:displays-list', // invoke → [{ id, label, width, height, primary, active }]
       projectorDisplaySet: 'studio:projector-display-set', // invoke(id: sayı) → { ok } (kimlik listede yoksa { ok: false })
       displaysChanged: 'studio:displays-changed', // ana → renderer: ekran listesi/etkin ekran değişti (yük yok)
+      // Lirik (ADR-0041): Spotify çalan şarkı (AppleScript) + LRCLIB sözleri; ağ ve işletim sistemi yalnız ana süreçte, yol/dosya yok
+      lyricsNowPlaying: 'studio:lyrics-now-playing', // invoke → { state, track?, positionMs? }
+      lyricsGet: 'studio:lyrics-get', // invoke({ name, artist, album, durationMs }) → { status, synced?, plain? }
+      lyricsCache: 'studio:lyrics-cache', // invoke → { files, bytes }
+      lyricsCacheClear: 'studio:lyrics-cache-clear', // invoke → { files: 0, bytes: 0 }
     },
     maxBytes: appConfig.project.maxBytes, // metin boyutu sınırı (UTF-8 bayt)
     assetChunkBytes: appConfig.assets.chunkBytes, // varlık parçası en çok (preload ve ana süreç denetler)
@@ -129,6 +134,16 @@ export const shell = {
     renameRetry: { attempts: 3, delayMs: 50, codes: ['EPERM', 'EACCES', 'EBUSY'] },
   },
 
+  // Lirik (ADR-0041): önbellek userData/<dir>/<sha1>.json. Sayılar (TTL, maxFiles, LRCLIB, zaman aşımları) src/config.js
+  // inputs.lyrics'te (tek kaynak); burada yalnız ana sürece özgü adlar.
+  lyrics: {
+    dir: 'lirik',
+    processName: 'Spotify', // pgrep -x <ad>: süreç yoksa AppleScript çalıştırılmaz (Spotify'ı açmamak için)
+    fakeEnv: 'STUDIO_FAKE_SPOTIFY', // STUDIO_E2E=1 iken: sahte Spotify/LRCLIB fikstürü (JSON dosya yolu); paketlide yok sayılır
+    userAgent: 'Playground-Studio', // <ad>/<sürüm> (yerel)
+    ...appConfig.inputs.lyrics,
+  },
+
   // Varlık deposu (ADR-0020 §2–§3): userData/<dir>/<sha256>.<uzantı>; içe aktarma geçicileri <dir>/<tempDir>/ (açılışta
   // boşaltılır). Sınırlar, imzalar, parça boyu ve şema src/config.js `assets`'tedir (tek kaynak).
   assets: {
@@ -158,7 +173,7 @@ export const shell = {
 
   // Yalnız geliştirme/test (app.isPackaged değilken) dikkate alınan ortam değişkenleri. Paketli sürümde hepsi yok
   // sayılır; tek geçerli başlangıç origin'i studio://app.
-  devEnv: ['STUDIO_URL', 'STUDIO_E2E', 'STUDIO_E2E_SWITCHES', 'STUDIO_USER_DATA', 'STUDIO_DOCUMENTS_DIR', 'STUDIO_FAKE_DISPLAYS'],
+  devEnv: ['STUDIO_URL', 'STUDIO_E2E', 'STUDIO_E2E_SWITCHES', 'STUDIO_USER_DATA', 'STUDIO_DOCUMENTS_DIR', 'STUDIO_FAKE_DISPLAYS', 'STUDIO_FAKE_SPOTIFY'],
 
   // Üretim modu: dist/ özel protokolle sunulur. Origin sabit (studio://app) → localStorage açılışlar arasında kalır.
   protocol: {

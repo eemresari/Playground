@@ -34,6 +34,11 @@ const IMPORT_RULES = [
     if (resolved === null) return `paket yasak: ${spec}`;
     return resolved === 'src/config.js' || isUnder(resolved, 'src/core/assets') ? null : `izinsiz: ${resolved}`;
   }, { dom: true, extra: /\b(Image|createImageBitmap|crypto|fetch|XMLHttpRequest|Blob|File|URL|process|Buffer)\b/ }],
+  ['core/lyrics saf: kendi klasörü ve config; paket/three/node/DOM/platform yok', () => all('src/core/lyrics'), ({ resolved, spec }) => {
+    if (spec.startsWith('node:') || isThree(spec) || spec === 'electron') return `${spec} yasak`;
+    if (resolved === null) return `paket yasak: ${spec}`;
+    return resolved === 'src/config.js' || isUnder(resolved, 'src/core/lyrics') ? null : `izinsiz: ${resolved}`;
+  }, { dom: true, extra: /\b(fetch|XMLHttpRequest|process|Buffer|performance)\b/ }],
   ['core/calib saf: kendi klasörü, config, graph/schema, valibot', () => all('src/core/calib'), ({ resolved, spec }) => {
     if (resolved === null) return spec === 'valibot' ? null : `paket yasak: ${spec}`;
     return isUnder(resolved, 'src/core/calib') || resolved === 'src/config.js' || resolved === 'src/core/graph/schema.js' ? null : `izinsiz: ${resolved}`;
@@ -44,6 +49,7 @@ const IMPORT_RULES = [
       return file === 'src/core/inputs/vision.worker.js' && spec === '@mediapipe/tasks-vision' ? null : `paket yasak: ${spec}`;
     }
     if (file === 'src/core/inputs/camera.js' && resolved === 'src/core/calib/setup.js') return null;
+    if (file === 'src/core/inputs/lyrics.js' && isUnder(resolved, 'src/core/lyrics')) return null;
     return isUnder(resolved, 'src/core/inputs') ? null : `izinsiz: ${resolved}`;
   }],
   ['core/render/preview.js ve fx.js: yalnız three (+tsl/webgpu/addons/tsl) ve core/render içi', () => ['preview', 'fx'].map((n) => abs(`src/core/render/${n}.js`)), ({ resolved, spec }) => {

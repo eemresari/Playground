@@ -61,7 +61,9 @@ button.st-chip:focus-visible { outline: var(--focus-ring); outline-offset: 2px; 
 
 /* Bağlama menüsü (role=dialog) */
 .st-bindmenu { margin: var(--space-2); background: var(--field); border: 1px solid var(--kbd-line); border-radius: var(--radius-group); padding: 14px;
-  display: flex; flex-direction: column; gap: var(--space-2); box-shadow: var(--shadow-pop); color: var(--text); }
+  display: flex; flex-direction: column; gap: var(--space-2); box-shadow: var(--shadow-pop); color: var(--text);
+  min-width: 0; max-width: 100%; box-sizing: border-box; } /* dar Inspector (300 px) taşmasın */
+.st-bindmenu-map > *, .st-bindmenu-sources, .st-bindmenu-chips { min-width: 0; }
 .st-bindmenu-h { font: var(--type-heading); color: var(--strong); }
 .st-bindmenu-sources { display: grid; gap: 8px; }
 .st-bindmenu-src { font: 500 12px/16px var(--font-ui); color: var(--muted); }
@@ -71,7 +73,7 @@ button.st-chip:focus-visible { outline: var(--focus-ring); outline-offset: 2px; 
 .st-bindmenu-map { display: grid; grid-template-columns: 1fr auto; gap: 8px var(--space-2); align-items: center; font: var(--type-label);
   border-top: 1px solid var(--kbd-line); padding-top: var(--space-2); }
 .st-bindmenu-map > :nth-child(even) { justify-self: end; }
-.st-bindmenu-range, .st-bindmenu-ms { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted); font-variant-numeric: tabular-nums; font: var(--type-meta-num); }
+.st-bindmenu-range, .st-bindmenu-ms, .st-bindmenu-gain { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: var(--space-1); color: var(--muted); font-variant-numeric: tabular-nums; font: var(--type-meta-num); }
 .st-bindmenu-map .st-input, .st-bindmenu-map .st-select { width: 72px; height: var(--control-h-sm); padding: 0 var(--space-2); font: var(--type-value); font-variant-numeric: tabular-nums; text-align: right; background: var(--bg); }
 .st-bindmenu-map .st-select { width: 132px; text-align: left; padding-right: var(--space-3); }
 .st-bindmenu-map .st-input[aria-invalid="true"] { border-color: var(--danger); }
@@ -86,6 +88,9 @@ button.st-chip:focus-visible { outline: var(--focus-ring); outline-offset: 2px; 
 .st-chip.st-chip-btn { border-color: var(--kbd-line); background: transparent; cursor: pointer; }
 .st-chip.st-chip-btn:hover { border-color: var(--c); }
 .st-chip.st-chip-btn[aria-pressed="true"] { background: var(--c); border-color: var(--c); color: var(--sig-ink); }
+/* F17: menüde seçili kaynak çipi kehribar (yalnız seçim, ADR-0035); sinyal rengi dolgu yapmaz */
+.st-bindmenu .st-chip-btn[aria-pressed="true"],
+.st-bindmenu .st-chip-btn[aria-pressed="true"]:hover { background: var(--row-selected); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--strong); }
 .st-hint-fx { color: var(--warn); }
 .st-hint-fx[hidden] { display: none; }
 

@@ -1,0 +1,7 @@
+{
+  "state": "playing",
+  "track": { "name": "Liman Türküsü (örnek)", "artist": "Test Sanatçı", "album": "Örnek Albüm", "durationMs": 180000 },
+  "positionMs": 0,
+  "synced": "[00:01.00]Gece yarısı limanda fener yanar\n[00:03.50]Dalgalar sessizce kumsala varır\n[00:06.00]Uzak bir yelken ufukta kaybolur\n[00:08.50]Rüzgar bir türküyü geri getirir\n[00:11.00]Taş duvarlar eski günleri anar\n[00:13.50]Sokak lambası gölgeyi uzatır\n[00:16.00]Sabaha kadar bu şarkı sürer\n[00:18.50]Son nota denize karışır",
+  "status": "ready"
+}

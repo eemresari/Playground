@@ -10,6 +10,7 @@ import { dominantFrequency, findPeaks, swing } from './helpers/series.js';
 import { audioToShape, recordFrames, useFixture } from './helpers/signals.js';
 import { expectPureBlack, readOut, round } from './helpers/scene.js';
 import { queueOpen, queueSave } from './helpers/electron.js';
+import { uiOf } from './helpers/ui-flows.js';
 import { recordMetric } from './helpers/metrics.js';
 import { stats, worldRect, worldEllipse, outsideEllipse, cropContain, cornerPatches } from './helpers/pixels.js';
 import { config } from '../../src/config.js';
@@ -42,6 +43,28 @@ test.describe('F7 sinyal çekirdeği', () => {
     expect(Math.abs(peaks.length - S.opacity.peaks), `tepe sayısı ${peaks.length}`).toBeLessThanOrEqual(S.opacity.peaksTol);
     expect(sw, 'tepe-dip').toBeGreaterThanOrEqual(S.opacity.swingMin);
     expect(await s.api.get('inputs.audio.error'), 'ses hatası yok').toBeNull();
+    // F17 K10: kazanç sahnede (ADR-0040): aynı bas sinyali, gain 1 vs 0,5 (fikstür basında kırpma payı için) → çözülmüş oran ≈ 2
+    await test.step('K10 kazanç: gain 1 / gain 0,5 çözülmüş oranı ≈ 2 (bas > 0,1 karelerinde)', async () => {
+      const audioId = Object.values((await s.api.state()).nodes).find((n) => n.type === 'audio').id;
+      const a = await s.api.addNode('shape', e2e.scenes.shape.params);
+      const b = await s.api.addNode('shape', e2e.scenes.shape.params);
+      const map = (gain) => ({ range: [0, 1], smooth: 0, curve: 'linear', gain });
+      await s.api.dispatchOk({ type: 'connection.add', from: { node: audioId, output: 'bass' }, to: { node: a, param: 'opacity' }, map: map(1) });
+      await s.api.dispatchOk({ type: 'connection.add', from: { node: audioId, output: 'bass' }, to: { node: b, param: 'opacity' }, map: map(0.5) });
+      const ratio = await recordFrames(
+        s,
+        `(st) => { const x = st.test.resolved(${JSON.stringify(a)})?.opacity, y = st.test.resolved(${JSON.stringify(b)})?.opacity; return x > 0.1 && y > 0 ? x / y : null; }`,
+        { ms: 3000 },
+      );
+      const vals = ratio.values.filter((v) => v !== null && Number.isFinite(v));
+      const med = vals.slice().sort((p, q) => p - q)[Math.floor(vals.length / 2)];
+      console.log(`[e2e] K10 oran medyan ${med?.toFixed(3)} (n ${vals.length}/${ratio.values.length})`);
+      recordMetric(`${who(studio)}.f17.K10`, { ratioMedian: round(med ?? 0, 3), samples: vals.length });
+      expect(vals.length, 'bas > 0,1 örneği var').toBeGreaterThan(5);
+      expect(Math.abs(med - 2), `gain oranı ${med}`).toBeLessThanOrEqual(0.05);
+      await s.api.removeNode(a);
+      await s.api.removeNode(b);
+    });
     // F15c K4: renk ← ses (ADR-0037): bas sinyali t, OKLab lerp(#ff0000, #0000ff); sessizde kırmızı, tepede mavi (piksel + çözülmüş)
     await test.step('K4 renk ← ses bas: sessiz ≈ #ff0000, tepe ≈ #0000ff, kanal farkı ≥ 200', async () => {
       await s.api.removeNode(shape);
@@ -75,6 +98,46 @@ test.describe('F7 sinyal çekirdeği', () => {
       expect(Math.max(...ser.values), 'çözülmüş mavi tepesi').toBeGreaterThanOrEqual(200);
       expect(Math.min(...ser.values), 'çözülmüş mavi dibi').toBe(0);
       expect(diff, 'tepe-dip mavi kanal farkı').toBeGreaterThanOrEqual(200);
+    });
+    // F18a K13: sahte lirik (ADR-0041): lirik düğümü + satir → opacity bağı; satır geçişlerinde tepe, durdurunca taban
+    if (!studio.isElectron) await test.step('K13 lirik → opaklık: satır geçişlerinde ≥ 0,9 tepe, ≤ 0,2 dip (≥ 3 geçiş), lineIndex artar, stop → taban, updateMs bütçede', async () => {
+      const L = e2e.lyrics;
+      const lrc = readFileSync(L.lrc, 'utf8');
+      const meta = JSON.parse(readFileSync(L.json, 'utf8'));
+      const ui = uiOf(s);
+      await s.api.removeNode(Object.values((await s.api.state()).nodes).find((n) => n.type === 'audio').id);
+      const target = await s.api.addNode('shape', { ...e2e.scenes.shape.params, opacity: L.base });
+      await s.api.addNode('lirik');
+      await ui.select(target);
+      const cid = await ui.bind('Opaklık', { output: 'Satır' });
+      expect(cid, 'lirik bağı kuruldu').toBeTruthy();
+      expect((await s.api.state()).connections[cid].from.output).toBe('satir');
+      await s.page.evaluate(({ track, lrc }) => window.studio.test.lyrics.play({ track, lrc, startAtMs: 0 }), { track: meta.track, lrc });
+      const r = await recordFrames(
+        s,
+        `(st) => { const f = st.test.lyrics.frame(); const o = st.test.resolved(${JSON.stringify(target)})?.opacity; return typeof o === 'number' ? ((f ? f.lineIndex : -1) + 1) * 10 + o : null; }`,
+        { ms: L.windowMs },
+      );
+      // kodlama: (lineIndex + 1) * 10 + opaklık (opaklık 0..1)
+      const idx = r.values.map((v) => Math.floor(v / 10) - 1);
+      const vals = r.values.map((v) => v - Math.floor(v / 10) * 10);
+      let crossings = 0, armed = true;
+      for (const v of vals) {
+        if (armed && v >= L.peakMin) { crossings++; armed = false; }
+        else if (!armed && v <= L.dipMax) armed = true;
+      }
+      const fps = (r.frames / r.ms) * 1000;
+      const st = await s.page.evaluate(() => window.studio.test.signalStats());
+      const status = await s.page.evaluate(() => window.studio.test.lyrics.status);
+      console.log(`[e2e] K13 chromium: ${crossings} tepe, maks ${Math.max(...vals).toFixed(3)}, lineIndex ${Math.min(...idx)}..${Math.max(...idx)}, durum ${status}, ${fps.toFixed(1)} fps, updateMs ${st.updateMs}, bütçe ${st.budgetMs}`);
+      recordMetric('chromium.f18.K13', { peaks: crossings, max: round(Math.max(...vals), 3), lineMax: Math.max(...idx), fps: round(fps, 1), updateMs: round(st.updateMs, 3) });
+      await s.shot('k13-lirik', 'control');
+      expect(crossings, `satır geçişi tepe sayısı (maks ${Math.max(...vals)})`).toBeGreaterThanOrEqual(L.minTransitions);
+      expect(Math.max(...idx), 'lineIndex arttı').toBeGreaterThanOrEqual(L.minTransitions);
+      expect(st.updateMs, 'updateMs ≤ budgetMs').toBeLessThanOrEqual(st.budgetMs);
+      await s.page.evaluate(() => window.studio.test.lyrics.stop());
+      await s.api.frames(30);
+      await expect.poll(() => s.page.evaluate((id) => window.studio.test.resolved(id)?.opacity, target), { timeout: 5000, message: 'stop → taban' }).toBeCloseTo(L.base, 2);
     });
     // F14a ses cihazı menüsü dilimi (yalnız Chromium; sahte cihaz bayrakları)
     if (!studio.isElectron) {
