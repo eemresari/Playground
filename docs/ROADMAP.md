@@ -394,6 +394,25 @@ Plan: `docs/phases/F18-plan.md` (≈ 4 saat, iki alt kapı). **F18a** veri hatt�
 - Kütüphane: yeni bağımlılık yok (LRC ayrıştırma, hece sayımı, osascript sıfırdan; gerekçe plan "Kütüphane adayları"). Sonra: Windows SMTC, kelime zamanlı LRC, çeviri, sıradaki şarkıyı önden yükleme.
 - **Durum (2026-12-13):** F18a (v0.31.0) ve F18b (v0.32.0) kapıları yeşil, paketlendi, dal `faz/18-lirik`'te commit; Emre teyit etti (2026-12-13), main'e birleştirildi.
 
+## F19: Nesne düzenleme: döndürme, nesneye özel efekt, çoğaltma (Emre isteği, 2026-12-13) · plan yok, sıraya alındı
+
+Emre "ekleyelim, sonra bakarız" dedi: başlamadı, `/faz` ile planlanacak. ADR-0026 sınıfı: Çekirdek değil (gösteri
+bunlarsız da yapılır), Emre'nin açık isteği olarak sırada. Planlamadan önce Emre'ye sorulacaklar her maddenin altında.
+
+- [ ] **F19a Serbest döndürme.** Bugün: `rotation` (derece, Inspector) yalnız shape, line, image, video, text, audioViz'de;
+  Düzenle görünümünde döndürme tutamacı yok. model, parçacıkAlanı, sürü, sıvı, reaksiyonDifüzyon, sesBulutu,
+  lissajous, spektrogram hiç dönmüyor. İş: önizlemede döndürme tutamacı (Shift ile 15° adım), eksik nesnelere
+  `rotation`, 3B model için X/Y/Z eksenleri. Muhtemelen yeni ADR gerekmez (ADR-0029 `edit` sözleşmesi genişler).
+  - Sor: "istediğim gibi" 2B düzlemde döndürme mi, 3B modeli her eksende çevirmek mi, ikisi mi?
+- [ ] **F19b Efekti yalnız seçili nesnelere uygulama** (ayna dahil). Bugün fx programın tamamını işler (ADR-0030 §7).
+  İş: fx'e hedef seçimi ("tüm çıktı" / seçili nesneler); hedef nesneler ayrı katmana çizilir, fx o katmana uygulanır,
+  sonra bileştirilir. **Yeni ADR gerekir** (render sırası, maliyet: hedefli her fx bir katman daha; yüz koruma ve
+  siyah zemin yine en sonda). Beden efektleri ve geri besleme fx'leri için ayrı karar.
+  - Sor: bir efekt birden çok nesneye mi, yoksa nesnenin kendi efekt listesi mi (Inspector'da "Efektler")?
+- [ ] **F19c Kopyala / yapıştır / çoğalt.** Bugün yok. İş: ⌘C / ⌘V / ⌘D, sağ tık "Çoğalt", yapıştırınca küçük ofset,
+  tek geri al adımı, projeler arası pano. İsteğe bağlı: dizi çoğaltma (N kopya ızgara/daire, kopyalar arası faz farkı).
+  - Sor: sinyal bağları da kopyalansın mı? Dizi çoğaltma istiyor musun?
+
 ## Sonraki fazlar
 
 P2 ve P3 satırları; sıra P0–P1 bitince yeniden gözden geçirilir.
