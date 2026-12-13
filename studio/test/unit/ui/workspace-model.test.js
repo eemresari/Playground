@@ -89,4 +89,44 @@ describe('workspace-model', () => {
     expect(createWorkspaceModel(CFG, st).isFoldOpen('gelismis')).toBe(true);
     expect(parseWorkspace({ version: 2, stripOpen: true, inspectorOpen: ['x'] }).inspectorOpen).toBeUndefined(); // bozuk → varsayılan
   });
+  it('F15b2: libraryOpen varsayılan açık; toggle emit eder ve kalıcıdır; yeni örnekte geri okunur', () => {
+    const st = fakeStorage();
+    const w = createWorkspaceModel(CFG, st);
+    let n = 0;
+    w.subscribe(() => n++);
+    expect(w.isLibraryOpen()).toBe(true);
+    expect(w.setLibraryOpen(true)).toBe(false); // değişmedi
+    expect(w.toggleLibrary()).toBe(true);
+    expect(w.isLibraryOpen()).toBe(false);
+    expect(n).toBe(1);
+    expect(st.m.get(CFG.workspaceKey)).toMatchObject({ version: 2, libraryOpen: false });
+    expect(createWorkspaceModel(CFG, st).isLibraryOpen()).toBe(false);
+    expect(w.setLibraryOpen(true)).toBe(true);
+    expect(createWorkspaceModel(CFG, st).isLibraryOpen()).toBe(true);
+  });
+
+  it('F15b2: eksik/bozuk libraryOpen ve bozuk kayıt → açık (sürüm 2 kalır)', () => {
+    const ok = { version: 2, stripOpen: true };
+    expect(parseWorkspace(ok).libraryOpen).toBe(true);
+    for (const bad of ['evet', 0, null, [], {}]) expect(parseWorkspace({ ...ok, libraryOpen: bad }).libraryOpen, String(bad)).toBe(true);
+    expect(parseWorkspace({ ...ok, libraryOpen: false }).libraryOpen).toBe(false);
+    expect(parseWorkspace('{bozuk').libraryOpen).toBe(true);
+    expect(createWorkspaceModel(CFG, fakeStorage({ ...ok, libraryOpen: 'x' })).isLibraryOpen()).toBe(true);
+    expect(WORKSPACE_VERSION).toBe(2);
+  });
+
+  it('F15b2: sahne (Canlı) modunda libraryOpen donar, kayıt askıda; çıkışta aynen geri', () => {
+    const st = fakeStorage();
+    const w = createWorkspaceModel(CFG, st);
+    w.setLibraryOpen(false);
+    const saved = JSON.stringify([...st.m]);
+    w.enterSceneMode();
+    expect(w.setLibraryOpen(true)).toBe(false);
+    expect(w.toggleLibrary()).toBe(false);
+    expect(w.isLibraryOpen()).toBe(false);
+    expect(JSON.stringify([...st.m])).toBe(saved);
+    w.exitSceneMode();
+    expect(w.isLibraryOpen()).toBe(false);
+    expect(w.toggleLibrary()).toBe(true);
+  });
 });

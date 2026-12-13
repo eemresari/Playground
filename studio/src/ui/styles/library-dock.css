@@ -1,0 +1,60 @@
+/* Kütüphane yan paneli (F15b2, ADR-0038; ui/library-dock.js). Grafit: panel zemini, --line ayırıcı, renk yalnız token.
+   Genişlikler config.ui.libraryDock'tan JS ile `--lib-dock-w` / `--lib-rail-w` değişkenlerine yazılır.
+   Yapı: aside.lib-dock > .lib-dock-head + .lib-dock-body (kaydırılmaz; içinde .library-panel listeyi kaydırır, ayrıntı + bırakma alanı altta yapışık). */
+.lib-dock { flex: none; box-sizing: border-box; width: var(--lib-dock-w, 280px); min-height: 0; display: flex; flex-direction: column;
+  background: var(--panel); color: var(--text); }
+.lib-dock[hidden] { display: none; }
+.lib-dock[data-side="left"] { border-right: 1px solid var(--line); }
+.lib-dock[data-side="right"] { border-left: 1px solid var(--line); }
+.lib-dock-head { flex: none; display: flex; align-items: center; height: var(--control-h); padding: 0 var(--space-2); border-bottom: 1px solid var(--line); }
+.lib-dock-title { margin: 0; font: var(--type-heading); color: var(--strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-dock-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.lib-dock .lib-commands[hidden] { display: none; }
+
+/* İçerik: kütüphane paneli kalan yüksekliği alır; yalnız liste kayar (arama, çipler, ayrıntı ve bırakma alanı sabit) */
+.lib-dock .library-panel { flex: 1 1 0; min-height: 0; }
+.lib-dock .library-search { padding: var(--gap) var(--gap) 0; }
+.lib-dock .library-search-input { height: var(--control-h-sm); }
+.lib-dock .lib-chips { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; padding: var(--gap);
+  scrollbar-width: thin; scrollbar-color: var(--kbd-line) transparent; }
+.lib-dock .lib-chips .chip { flex: none; }
+.lib-dock .library-list { padding: 0 var(--gap) var(--gap); overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--kbd-line) transparent; }
+.lib-dock .library-group { gap: 0; margin-bottom: var(--space-1); }
+.lib-dock .library-group-head { padding: var(--gap) var(--space-1) 2px; }
+
+/* Tek sütun kompakt liste: ızgara kartı satıra döner (küçük önizleme + ad). Açıklama satırda gizli (ayrıntı bölümünde ve aria-describedby'da) */
+.lib-dock .lib-grid { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+.lib-dock .library-item.lib-card { flex-direction: row; align-items: center; gap: var(--space-1); min-height: var(--row-h); padding: 2px var(--gap) 2px var(--space-1);
+  border-color: transparent; background: transparent; }
+.lib-dock .library-item.lib-card:hover { background: var(--field); border-color: transparent; }
+.lib-dock .library-item.lib-card[aria-selected="true"], .lib-dock .library-item.lib-card.is-selected { background: var(--row-selected); border-color: transparent;
+  box-shadow: inset 2px 0 0 var(--accent); }
+.lib-dock .lib-thumb { flex: none; width: 24px; height: 20px; aspect-ratio: auto; }
+.lib-dock .lib-thumb-ph { font-size: 12px; }
+.lib-dock .lib-name { flex: 1 1 auto; min-width: 0; padding: 0; font: var(--type-body); }
+.lib-dock .lib-desc { display: none; }
+
+/* Alt kısım: ayrıntı + bırakma alanı gövdenin altında sabit ve kompakt */
+.lib-dock .library-detail { padding: var(--gap) var(--gap) var(--space-1); gap: 2px; }
+.lib-dock .library-detail-desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font: var(--type-meta); color: var(--text-2); }
+.lib-dock .library-add { margin-top: var(--gap); }
+.lib-dock .library-panel > .drop-zone { margin: 0 var(--gap) var(--gap); }
+.lib-hint { flex: none; margin: 0; padding: var(--gap) var(--space-2); border-top: 1px solid var(--line); font: var(--type-meta); color: var(--muted); }
+
+/* Komutlar (Canlı dışı, ⌘K kısayolu): hint'in altında, kendi kaydırmasıyla ama panelin yarısını aşmaz */
+.lib-dock .lib-commands { flex: none; max-height: 40%; overflow: auto; overscroll-behavior: contain; border-top: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--kbd-line) transparent; }
+.lib-dock .lib-cmd-list { max-height: none; overflow: visible; padding: var(--space-1) var(--gap) var(--gap); }
+.lib-dock .lib-cmd-list:focus-visible { outline: var(--focus-ring); outline-offset: -2px; border-radius: var(--radius-ctl); }
+
+/* Ray: pencerenin dış kenarında ince dikey şerit; kapalıyken de görünür. İşaret ‹/›: açıkken panelin çekileceği kenara, kapalıyken içeri bakar. */
+.lib-dock-rail { flex: none; box-sizing: border-box; width: var(--lib-rail-w, 20px); min-height: 0; padding: 0; display: flex; align-items: center; justify-content: center;
+  border: 0; background: var(--bar); color: var(--muted); cursor: pointer; }
+.lib-dock-rail[data-side="left"] { border-right: 1px solid var(--line); }
+.lib-dock-rail[data-side="right"] { border-left: 1px solid var(--line); }
+.lib-dock-rail[hidden] { display: none; }
+.lib-dock-rail:hover { background: var(--field); color: var(--strong); }
+.lib-dock-rail:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.lib-dock-rail-mark { display: block; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; pointer-events: none;
+  rotate: -45deg; translate: -1px 0; } /* › : kapalı + sol ray (içe), açık + sağ ray (kenara) */
+.lib-dock-rail[data-side="left"][aria-expanded="true"] .lib-dock-rail-mark,
+.lib-dock-rail[data-side="right"][aria-expanded="false"] .lib-dock-rail-mark { rotate: 135deg; translate: 1px 0; } /* ‹ */

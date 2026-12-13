@@ -69,8 +69,9 @@ test.describe('E80 üretim kipi CSP (K32)', () => {
         await expect.poll(rows, { message: `${name} .vp-stage bırakma: +1 düğüm`, timeout: 10_000 }).toBe(n0 + 1);
       }
       const n1 = await rows();
-      await ui.openLibrary();
-      const item = s.page.locator('dialog.ekle-layer .library-item[draggable="true"][data-operator="shape"]').first();
+      const libSearch = await ui.openLibrary();
+      await libSearch.fill(''); // F15b2: panel açık kalır, önceki adımların arama metni durur
+      const item = s.page.locator('aside.lib-dock .library-item[draggable="true"][data-operator="shape"]').first();
       await item.scrollIntoViewIfNeeded();
       const a = await item.boundingBox();
       const b = await stage.boundingBox();
@@ -80,8 +81,8 @@ test.describe('E80 üretim kipi CSP (K32)', () => {
       await s.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
       await s.page.mouse.up();
       await expect.poll(rows, { message: 'gerçek fare: Ekle katmanından operatör +1' }).toBe(n1 + 1);
-      await expect(s.page.locator('dialog.ekle-layer'), 'bırakınca katman kapanır').toBeHidden();
-      await expect(s.page.locator('dialog.ekle-layer')).not.toHaveAttribute('data-dragging', /.*/);
+      await expect(s.page.locator('aside.lib-dock'), 'bırakınca panel açık kalır').toBeVisible();
+      await expect(s.page.locator('aside.lib-dock')).not.toHaveAttribute('data-dragging', /.*/);
     }
     await s.shot('e80-uretim-kipi', 'control');
   });

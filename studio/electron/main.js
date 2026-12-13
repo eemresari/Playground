@@ -20,6 +20,7 @@ import { registerIpc } from './lib/ipc.js';
 import { editableFocusScript, readyProbeScript, studioCallScript, studioQueryScript } from './lib/studioApi.js';
 import { buildReport, createNetCounter, formatReport, probePaths, probeScript } from './lib/smokeProbe.js';
 import { parseSwitches } from './lib/switches.js';
+import { fitWindowSize } from './lib/window-size.js';
 
 const tStart = performance.now(); // ms, süreç başlangıcına göre
 const electronDir = dirname(fileURLToPath(import.meta.url));
@@ -220,11 +221,15 @@ async function installAssets(ses) {
 let ipc = null; // registerIpc sonucu (ready sonrası)
 
 function createControlWindow() {
+  // Boyut ana ekranın çalışma alanına kıstırılır (ADR-0038: pencere 1440 + Kütüphane paneli; küçük ekranda taşmasın).
+  const size = fitWindowSize(shell.window, screen.getPrimaryDisplay().workArea);
+  studioShell.windowRequest = size; // test kancası: istenen boyut (macOS Stage Manager gibi OS kısıtları gerçek boyutu daraltabilir)
   const win = new BrowserWindow({
-    width: shell.window.width,
-    height: shell.window.height,
-    minWidth: shell.window.minWidth,
-    minHeight: shell.window.minHeight,
+    ...(Number.isFinite(size.x) ? { x: size.x, y: size.y } : {}),
+    width: size.width,
+    height: size.height,
+    minWidth: size.minWidth,
+    minHeight: size.minHeight,
     backgroundColor: shell.window.backgroundColor,
     title: shell.appName,
     show: false,

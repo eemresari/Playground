@@ -4,9 +4,10 @@
 // app.js (B3b) bunu dock boyutlarına ve düğmelerin `aria-pressed` durumuna çevirir.
 //
 // Kalıcılık: kullanıcı ayarı `config.ui.layout.workspaceKey` (`playground.workspace`),
-// `{ version: 2, stripOpen, panel, inspectorOpen? }` (panel: serializePanelState; inspectorOpen: açık Inspector
+// `{ version: 2, stripOpen, panel, libraryOpen?, inspectorOpen? }` (panel: serializePanelState; inspectorOpen: açık Inspector
 // grupları, eksik = ['temel']); dockview JSON'una girmez. v1 kayıt (açık bölüm kümesi) SESSİZ varsayılandır.
 // F14c2: "bölüm" kavramı kalktı (sütun gövdesi Vision görünümünden gelir). Eski kayıttaki `section` alanı sessiz yok sayılır.
+// libraryOpen (F15b2, ADR-0038): Kütüphane yan paneli; eksik/bozuk = true.
 // Sahne modu KALICI DEĞİLDİR: açılışta her zaman kapalı, modda iken kayıt askıdadır.
 // Sahne modunda durum donar: şerit ve panel durumunu saklar, çıkış aynen geri verir (mod içi değişiklikler yok sayılır).
 //
@@ -19,7 +20,7 @@ export const WORKSPACE_VERSION = 2;
 
 /** Varsayılan durum: şerit açık, Dengeli panel. */
 export function defaultWorkspace() {
-  return { stripOpen: true, panel: defaultPanelState() };
+  return { stripOpen: true, panel: defaultPanelState(), libraryOpen: true };
 }
 
 /** Inspector parametre grupları (validate.js `group` alanı) ve varsayılan açık küme (F12c T4). */
@@ -45,7 +46,7 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
  * Eski `section` alanı (scene/library/vision, her değer) sessiz yok sayılır.
  * `panel` alanı alan alan düzeltilir (parsePanelState); eksikse varsayılan panel.
  * @param {unknown} raw
- * @returns {{ stripOpen: boolean, panel: object, inspectorOpen?: string[] }}
+ * @returns {{ stripOpen: boolean, panel: object, libraryOpen: boolean, inspectorOpen?: string[] }}
  */
 export function parseWorkspace(raw) {
   let v = raw;
@@ -57,7 +58,8 @@ export function parseWorkspace(raw) {
     }
   }
   if (!isObj(v) || v.version !== WORKSPACE_VERSION || typeof v.stripOpen !== 'boolean') return defaultWorkspace();
-  const out = { stripOpen: v.stripOpen, panel: parsePanelState(v.panel) };
+  // F15b2 (ADR-0038): Kütüphane yan paneli açık/kapalı. Eksik/bozuk = açık (sürüm 2 kalır, göç yok).
+  const out = { stripOpen: v.stripOpen, panel: parsePanelState(v.panel), libraryOpen: typeof v.libraryOpen === 'boolean' ? v.libraryOpen : true };
   // Inspector katlama (F12c): isteğe bağlı alan; eksik/bozuksa yazılmaz (= varsayılan).
   if (Array.isArray(v.inspectorOpen) && v.inspectorOpen.every((g) => INSPECTOR_GROUPS.includes(g))) out.inspectorOpen = [...new Set(v.inspectorOpen)];
   return out;
@@ -79,14 +81,14 @@ export function createWorkspaceModel(cfg, storage = null) {
   };
   const persist = () => {
     if (before || !storage) return false; // sahne modu kalıcı değil
-    const rec = { version: WORKSPACE_VERSION, stripOpen: state.stripOpen, panel: serializePanelState(state.panel) };
+    const rec = { version: WORKSPACE_VERSION, stripOpen: state.stripOpen, panel: serializePanelState(state.panel), libraryOpen: state.libraryOpen };
     if (state.inspectorOpen) rec.inspectorOpen = [...state.inspectorOpen];
     return storage.set(cfg.workspaceKey, rec) !== false;
   };
   const samePanel = (a, b) => a.side === b.side && a.width === b.width && a.hidden === b.hidden && a.strip === b.strip;
   const change = (next) => {
     if (before) return false; // mod içinde durum donar
-    const same = next.stripOpen === state.stripOpen && samePanel(next.panel, state.panel);
+    const same = next.stripOpen === state.stripOpen && next.libraryOpen === state.libraryOpen && samePanel(next.panel, state.panel);
     if (same) return false;
     state = next;
     persist();
@@ -114,6 +116,10 @@ export function createWorkspaceModel(cfg, storage = null) {
     isStripOpen: () => state.stripOpen,
     setStrip: (open) => change({ ...state, stripOpen: !!open }),
     toggleStrip: () => api.setStrip(!state.stripOpen),
+    /** Kütüphane yan paneli açık mı (varsayılan açık; sahne modunda da son durum, mod içinde değişmez). */
+    isLibraryOpen: () => state.libraryOpen,
+    setLibraryOpen: (open) => change({ ...state, libraryOpen: !!open }),
+    toggleLibrary: () => api.setLibraryOpen(!state.libraryOpen),
     /** Şerit yüksekliği (px): kapalı `stripClosed`, açık `stripOpen`; sahne modunda 0 (gizli). Panel `strip` (görünürlük) uygulayan koda aittir. */
     stripHeight: () => (before ? 0 : state.stripOpen ? cfg.stripOpen : cfg.stripClosed),
 

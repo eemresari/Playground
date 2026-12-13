@@ -1,6 +1,6 @@
 # 0035: Çalışma alanı v3: Grafit tasarım dili ve esnek düzen
 
-- **Durum:** Kabul (Emre, 2026-12-12: Grafit dili ve esnek düzen prototipi onaylandı)
+- **Durum:** Kabul (Emre, 2026-12-12: Grafit dili ve esnek düzen prototipi onaylandı); §5'in Kütüphane kısmı yerini aldı: ADR-0038 (kısmen yerini aldı; Vision/Maske kısmı sürer)
 - **Tarih:** 2026-12-12
 - **İlgili:** ADR-0011 (tasarımı kullanıcı seçer), ADR-0015 (arayüz yığını), ADR-0032 (çalışma alanı v2; §2 ve §6'nın yerini alır), ADR-0006 (karanlık oda, çevrimdışı)
 
@@ -44,7 +44,7 @@ https://claude.ai/artifact/VUBABoj1K7AtwneRJvZrBn (sayfa "2. tur").
 4. **Esnek düzen:** sütun kenarı ve liste/ayar sınırı sürüklenir; panel sağa/sola alınır; `⌘\` paneli gizler;
    hazır düzenler **Dengeli / Geniş / Ayar / Odak**; düzen kullanıcı ayarı olarak kaydedilir. Yığın aynı:
    dockview-core (ADR-0015).
-5. **Kütüphane** kalıcı panel değil: "Ekle ⌘K" ile önizleme üstünde açılan katman. **Vision** ayrı panel değil:
+5. **Kütüphane** _(yerini aldı: ADR-0038, kalıcı yan panel)_ kalıcı panel değil: "Ekle ⌘K" ile önizleme üstünde açılan katman. **Vision** ayrı panel değil:
    Maske görünümünde katman listesi sağ sütunda.
 6. **Kontrol:** sayı parametresi satırın tamamı sürüklenen alan-kaydırıcı (28 px). Bağlı parametre camgöbeği
    kutu + aralık çizgisi + "Ses, bas" etiketi; bağsızda "Bağla" üzerine gelince görünür.

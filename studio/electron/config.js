@@ -9,7 +9,9 @@ export const shell = {
 
   // Kontrol penceresi
   window: {
-    width: 1440,
+    // Taban 1440 + Kütüphane yan paneli (açık genişlik + ray düğmesi; src/config.js ui.libraryDock, ADR-0038).
+    // Ekran küçükse main.js pencereyi çalışma alanına kıstırır (lib/window-size.js).
+    width: 1440 + appConfig.ui.libraryDock.width + appConfig.ui.libraryDock.railWidth,
     height: 900,
     minWidth: 960,
     minHeight: 600,

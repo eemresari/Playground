@@ -434,6 +434,10 @@ export const config = deepFreeze({
     titleSeparator: ' · ',
     statusMs: 4000, // üst çubuk durum iletisinin görünme süresi
     liveHz: 30, // tek UI saati (ui.tick): canlı panel güncellemeleri en çok bu sıklıkta (Hz)
+    // Kütüphane yan paneli (F15b2, ADR-0038): açıkken sütun genişliği, kapalıyken ray düğmesi genişliği (px).
+    // electron/config.js pencere genişliğini bunlardan türetir (tek kaynak).
+    // previewSelector: Esc sonrası odağın döneceği önizleme öğesi (odaklanabilirse)
+    libraryDock: { width: 280, railWidth: 20, previewSelector: '[data-panel="onizleme"] .vp-stage' },
     statsWindow: 240, // UI saati süre ölçümü penceresi (tur; test.ui.stats p95, K16)
     // Dock düzeni (ui/layout.js, dockview-core). Kullanıcı ayarı (platform.settings), proje dosyası değil.
     layout: {
@@ -533,10 +537,6 @@ export const config = deepFreeze({
     outliner: { maxDots: 3, dropTiePx: 1 }, // satır başı en çok sinyal noktası; sürükle-bırak eşitlik payı (px)
     // Sinyal düğümü türü → renk token'ı (tokens.css `--<ad>`): şerit çubuğu, bağlı satır dolgusu, nokta
     signalColors: { audio: 'sig-audio', lfo: 'sig-lfo' },
-    library: { returnToScene: true }, // Kütüphane'den ekleyince "Ekle ⌘K" katmanı kapanır (Sahne görünür kalır)
-    // "Ekle ⌘K" katmanı (F14c2 C3a; ui/ekle-layer.js): önizleme paneline göre konum (px: kenar boşluğu, en çok genişlik; frac: önizleme genişliğinin payı,
-    // geri kalanı sürükle-bırak alanı), önizleme paneli seçicisi, yedek genişlik (önizleme yoksa)
-    ekleLayer: { previewSelector: '[data-panel="onizleme"] .vp-stage', insetPx: 12, maxWidthPx: 640, widthFrac: 0.6, fallbackWidthPx: 560 },
     // Sinyal şeridi: tür → birincil çıkış; beat çıkışı yanında BPM ve vuruş noktası (en düşük opaklık)
     strip: {
       primary: { audio: 'level', lfo: 'value' },

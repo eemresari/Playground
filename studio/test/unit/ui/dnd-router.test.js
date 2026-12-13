@@ -1,7 +1,7 @@
 // dnd-router.test.js: F9b-1 T48 router + attachDropTarget (K88, K90, K92). Ortam node: sahte element/olay kullanılır.
 import { describe, it, expect, vi } from 'vitest';
 import { config } from '../../../src/config.js';
-import { ekleLayerAccepts } from '../../../src/ui/dnd-model.js';
+import { libraryDockAccepts } from '../../../src/ui/dnd-model.js';
 import { createDropRouter, attachDropTarget, withDropHooks, LIVE_DROP_MESSAGE } from '../../../src/ui/dnd.js';
 
 const MIME = config.ui.dnd.operatorMime;
@@ -200,7 +200,7 @@ describe('Ekle katmanı bırakma hedefi (F15b T1)', () => {
     const { router, importer } = setup();
     const after = vi.fn();
     const el = fakeEl();
-    attachDropTarget(el, { router: withDropHooks(router, { after }), accept: (k) => ekleLayerAccepts(k, false) });
+    attachDropTarget(el, { router: withDropHooks(router, { after }), accept: (k) => libraryDockAccepts(k, false) });
     const d = { ...dtFiles([{ name: 'a.png' }]), dropEffect: 'none' };
     el.fire('dragenter', { dataTransfer: d });
     el.fire('drop', { dataTransfer: d });
@@ -213,7 +213,7 @@ describe('Ekle katmanı bırakma hedefi (F15b T1)', () => {
     const spy = vi.spyOn(router, 'handle');
     const el = fakeEl();
     let dragging = true;
-    attachDropTarget(el, { router, accept: (k) => ekleLayerAccepts(k, dragging) });
+    attachDropTarget(el, { router, accept: (k) => libraryDockAccepts(k, dragging) });
     const d = dt([MIME]);
     el.fire('dragenter', { dataTransfer: d });
     expect(lit(el)).toBe(false);

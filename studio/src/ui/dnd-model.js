@@ -7,7 +7,7 @@
 //   isProjectName(name, ext) → boolean            dosya adı `.<ext>` ile bitiyor mu (büyük/küçük harf duyarsız; yalnız uzantı, ad boş olamaz)
 //   splitDropFiles(files, ext) → { project, rest }  bırakılan dosyalar: ilk proje dosyası (yoksa null) ve kalanlar (F14c C5a)
 //   strayDropVerdict(files, ext?) → 'project' | 'reject' | 'none'   hedef dışına düşen dosyalar (F15b T2): .studyo varsa 'project', başka dosya 'reject', boşsa 'none'
-//   ekleLayerAccepts(kind, dragging) → boolean   Ekle katmanı bırakma hedefi: dosya ve operatör; kendi sürüklemesi sürerken (dragging) hedef değil
+//   libraryDockAccepts(kind, dragging) → boolean   Kütüphane paneli bırakma hedefi: dosya ve operatör; kendi sürüklemesi sürerken (dragging) hedef değil
 // Spike (C5a): `dragover` korumalı modda `DataTransfer.files` boş, `items[i].getAsFile()` null döner; yalnız `types: ['Files']` ve
 //   items kind/type okunur (HTML DnD spec "protected mode"; Chromium'da böyle). Dosya adı/uzantısı yalnız `drop`'ta görünür; bu yüzden
 //   `classifyDragTypes` değişmez ('project' sınıfı yok) ve ayrım drop'ta `File.name` ile yapılır. (Spec bilgisidir; sentetik olay
@@ -63,8 +63,8 @@ export function strayDropVerdict(files, ext = config.project.extension) {
   return splitDropFiles(list, ext).project ? 'project' : 'reject';
 }
 
-/** @param {string} kind classifyDragTypes sonucu @param {boolean} dragging katmanın kendi Kütüphane sürüklemesi sürüyor mu */
-export function ekleLayerAccepts(kind, dragging) {
+/** @param {string} kind classifyDragTypes sonucu @param {boolean} dragging panelin kendi Kütüphane sürüklemesi sürüyor mu */
+export function libraryDockAccepts(kind, dragging) {
   if (dragging) return false;
   return kind === 'files' || kind === 'operator';
 }

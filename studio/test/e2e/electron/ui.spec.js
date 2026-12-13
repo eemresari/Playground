@@ -10,6 +10,7 @@ import { e2e } from '../e2e.config.js';
 import { clickMenu, dialogCalls, queueMessage, queueOpen, queueSave, setFileAutosave } from '../helpers/electron.js';
 import { openUi, uiOf } from '../helpers/ui-flows.js';
 import { shell } from '../../../electron/config.js';
+import { fitWindowSize } from '../../../electron/lib/window-size.js';
 
 const O = e2e.objects;
 const C = e2e.ui.confirm;
@@ -23,6 +24,21 @@ test.describe('E67 Electron kaydedilmemiş değişiklik', () => {
     try {
       const s = await openUi(studio, { projector: false });
       const app = s.electron.app;
+      // F15b2: kontrol penceresi genişliği = fitWindowSize(shell.window, workArea) (1440 + 280 + 20 = 1740; ekrana kıstırılır)
+      {
+        const got = await app.evaluate(({ screen }) => {
+          return { wa: screen.getPrimaryDisplay().workArea };
+        });
+        got.width = s.electron.launchBounds.width; // açılışta (test harness'ın yeniden boyutlamasından önce)
+        got.request = await app.evaluate(() => globalThis.studioShell.windowRequest);
+        const want = fitWindowSize(shell.window, got.wa);
+        console.log('F15B2-WIN', JSON.stringify({ ...got, want: want.width }));
+        expect(shell.window.width, 'istenen genişlik 1740').toBe(1740);
+        expect(got.request, 'BrowserWindow isteği = fitWindowSize').toEqual(want);
+        // Gerçek genişlik OS'ça daraltılabilir (macOS Stage Manager sol şeridi workArea'ya yansımaz; ölçüm 1579): aşmaz, alt sınırın altına düşmez
+        expect(got.width, 'pencere genişliği isteği aşmaz').toBeLessThanOrEqual(want.width);
+        expect(got.width, 'pencere genişliği ≥ minWidth').toBeGreaterThanOrEqual(want.minWidth);
+      }
       await setFileAutosave(s.page, false); // F15a: dosyaya otomatik yazım kapalı (eski beklenti: kirli kalır)
       const ui = uiOf(s);
       const calls = () => dialogCalls(app);

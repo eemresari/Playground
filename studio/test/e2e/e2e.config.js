@@ -152,7 +152,7 @@ export const e2e = {
   // Metin etiketleri (Türkçe arayüz) ve eşikler buradadır; arayüz metni değişirse yalnız burası değişir.
   // F12b çalışma alanı v2 (docs/phases/F12b-plan.md K1-K9; W1 + E103 araç çubuğu). Piksel ölçüleri 1440×900.
   workspace: {
-    column: { min: 260, max: 480, balanced: 340, tol: 3 }, previewBalancedMin: { w: 1068, h: 600 }, // F14b1: sol rail yok; tek sütun (sahne+inspector), segment .sol-seg
+    column: { min: 260, max: 480, balanced: 340, tol: 3 }, previewBalancedMin: { w: 1048, h: 600 }, // F15b2: 1068 - ray 20 px (Kütüphane rayı kapalıyken de yer tutar, ADR-0038); F14b1: sol rail yok; tek sütun (sahne+inspector), segment .sol-seg
     topbarButtons: ['Kurulum', 'Sahne', 'Canlı', 'Karart', 'Ayarlar'], // F14a T5: Kurulum/Ayarlar üst çubukta (nav.rail dışı; header.app-bar)
     previewClosedMin: 1050, // üç bölüm kapalıyken önizleme en az (K3)
     sceneModeMin: 1430, sceneModeTol: 1, // sahne modunda önizleme en az; geri dönüş ± (K5)

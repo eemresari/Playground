@@ -1,5 +1,5 @@
 // palette.js: komut modeli + kısayol kartı (F12c T5; ADR-0032 §6, maket calisma-alani-v2.html `.dlg`).
-// F14c2 C3a: komut paleti ayrı diyalog olmaktan çıktı; komutlar "Ekle ⌘K" katmanında (ui/ekle-layer.js) yazınca görünür.
+// F14c2 C3a: komut paleti ayrı diyalog olmaktan çıktı; komutlar Kütüphane yan panelinde (ui/library-dock.js) yazınca görünür.
 // Burada: (1) SAF model (`PALETTE_COMMANDS`, `paletteItems`, `filterItems`; DOM'suz, Vitest ile sınanır), (2) DOM (`createShortcutCard`).
 // Kısayol kartı yerel <dialog> + `showModal`: açıkken genel kısayollar `hasOpenDialog` (`dialog[open]`) ile susar.
 // Esc kapatır; kapanışta odak açılıştaki öğeye döner. Bağlama (app.js): komut `target` ile eşlenir.
