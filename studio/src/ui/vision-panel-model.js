@@ -4,7 +4,7 @@
 export const SCOPE_LABELS = Object.freeze({ hepsi: 'Hepsi', secili: 'Seçili', cikti: 'Çıktı üstünde' });
 /** Ayarlar diyaloğu düzen kartları: etiket + tek satır açıklama (tasarım VisionAyar). */
 export const LAYOUT_CARDS = Object.freeze({
-  katman: { letter: 'A', label: 'Katman listesi', hint: 'Sol panelde Vision sekmesi, ayarlar Inspector\'da.' },
+  katman: { letter: 'A', label: 'Katman listesi', hint: 'Maske görünümünde sağ sütunda katman listesi.' },
   hat: { letter: 'B', label: 'İşlem hattı', hint: 'Adım kartları ve kare bütçesi, teşhis için.' },
   mozaik: { letter: 'C', label: 'Katman mozaiği', hint: 'Altı katman yan yana, karşılaştırma için.' },
   karisik: { letter: 'D', label: 'Karışık', hint: 'Katman listesi ve kare bütçesi birlikte.' },

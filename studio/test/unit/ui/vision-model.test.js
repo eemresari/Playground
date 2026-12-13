@@ -2,6 +2,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { config } from '../../../src/config.js';
 import { createVisionModel, layerVisibility } from '../../../src/ui/vision-model.js';
+import { LAYOUT_CARDS } from '../../../src/ui/vision-panel-model.js';
 
 const KEY = config.ui.vision.settingsKey;
 const memSettings = (init = {}) => {
@@ -23,6 +24,7 @@ describe('katman listesi', () => {
     expect(l.map((x) => x.locked)).toEqual([false, false, false, false, false, false, true, false]);
     expect(l.map((x) => x.opacity)).toEqual([0.4, 1, 0.5, 0.55, 1, 1, 1, 1]);
     expect(model.layer('x')).toBeNull();
+    expect(LAYOUT_CARDS.katman.hint).toBe('Maske görünümünde sağ sütunda katman listesi.'); // C4a metni
   });
   it('yuzKoruma kapatılamaz: setVisible/setOpacity/toggleIndex etkisiz, kayda yazılmaz', () => {
     const { model, settings } = make();

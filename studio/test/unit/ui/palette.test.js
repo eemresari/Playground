@@ -1,38 +1,37 @@
 // palette.test.js: F12c T5 komut paleti saf modeli (ui/palette.js; DOM yok).
 import { describe, it, expect } from 'vitest';
-import { paletteItems, filterItems } from '../../../src/ui/palette.js';
+import { layerBox } from '../../../src/ui/ekle-layer.js';
+import { config } from '../../../src/config.js';
+import { paletteItems, filterItems, filterCommands, addShortcutLabel } from '../../../src/ui/palette.js';
 
-const manifests = [
-  { id: 'shape', name: 'Şekil', kind: 'object', category: 'Geometri', description: 'Düz geometri', tags: ['küre'] },
-  { id: 'gommage', name: 'Gommage', kind: 'object', category: 'Beden', description: 'Bedeni toza çevirir' },
-  { id: 'silhouetteGlow', name: 'Silüet Işığı', kind: 'fx', category: 'Işık', description: 'Siluete bloom benzeri parıltı' },
-  { id: 'bloomFx', name: 'Bloom', kind: 'fx', category: 'Işık', description: 'Parlak bölgelerden yayılan ışık' },
-  { id: 'lfo', name: 'LFO', kind: 'signal', category: 'Sinyal', description: 'Salınım' },
-];
-const sections = [{ id: 'scene', label: 'Sahne' }, { id: 'library', label: 'Kütüphane' }, { id: 'vision', label: 'Vision' }, { id: 'setup', label: 'Kurulum' }];
-
-describe('F12c T5 palette modeli', () => {
-  it('komut kümesi, boş sorgu sırası, katlanmış arama ve sıralama (etiket başı > kelime başı > içinde > ipucu)', () => {
-    const items = paletteItems({ manifests, sections, extra: [{ id: 'command:x', label: 'Özel', kind: 'command', target: 'x' }] });
-    expect(items.filter((i) => i.kind === 'command').map((i) => i.target)).toEqual(['settings', 'setup', 'shortcuts', 'sceneMode', 'x']);
-    expect(items.filter((i) => i.kind === 'panel').map((i) => i.target)).toEqual(['scene', 'library', 'vision', 'setup']);
-    expect(items.filter((i) => i.kind === 'add').map((i) => i.id)).toEqual(manifests.map((m) => `add:${m.id}`));
+describe('F12c T5 / F14c2 C3a palette modeli', () => {
+  it('yalnız komutlar (add/panel yok), boş sorgu sırası, katlanmış arama ve sıralama; filterCommands boş sorguda gizli; kısayol etiketi', () => {
+    const items = paletteItems({ extra: [{ id: 'command:x', label: 'Özel', kind: 'command', target: 'x' }] });
+    expect(items.map((i) => i.target)).toEqual(['settings', 'setup', 'shortcuts', 'sceneMode', 'x']);
+    expect(items.every((i) => i.kind === 'command' && i.id.startsWith('command:'))).toBe(true);
     expect(new Set(items.map((i) => i.id)).size).toBe(items.length);
-    // boş sorgu = tüm liste, komutlar → paneller → ekle
-    const all = filterItems(items, '  ');
-    expect(all).toHaveLength(items.length);
-    expect(all.map((i) => i.kind)).toEqual([...all.map((i) => i.kind)].sort((a, b) => ['command', 'panel', 'add'].indexOf(a) - ['command', 'panel', 'add'].indexOf(b)));
-    // "bloom": Bloom fx ilk (etiket başı, "Ekle: " öneki sayılmaz); Silüet'in açıklamasındaki bloom ipucu sonra gelir
-    expect(filterItems(items, 'bloom').map((i) => i.id)).toEqual(['add:bloomFx', 'add:silhouetteGlow']);
-    // Türkçe katlama: "sekil", "ISIK", "gommage" (kelime içinde) bulur
-    expect(filterItems(items, 'sekil')[0].id).toBe('add:shape');
-    expect(filterItems(items, 'ISIK').map((i) => i.id)).toContain('add:silhouetteGlow');
-    expect(filterItems(items, 'kutuphane')[0].id).toBe('panel:library');
-    // çok terimli: hepsi eşleşmeli; eşleşmeyen sorgu boş
-    expect(filterItems(items, 'ekle lfo').map((i) => i.id)).toEqual(['add:lfo']);
+    expect(filterItems(items, '  ')).toHaveLength(items.length); // boş sorgu = tüm liste, girdi sırası
+    expect(filterItems(items, 'kurulum').map((i) => i.target)).toEqual(['setup']);
+    expect(filterItems(items, 'AYAR')[0].target).toBe('settings'); // büyük-küçük katlama
+    expect(filterItems(items, 'kisayol').map((i) => i.target)).toEqual(['shortcuts']); // aksan katlama
     expect(filterItems(items, 'zzzz')).toEqual([]);
-    // kelime başı etiket içinden önce gelir: "ışığı" kelime başı, "ayar" etiket başı
-    expect(filterItems(items, 'ayar')[0].id).toBe('command:settings');
+    expect(filterCommands(items, '   ')).toEqual([]); // Ekle katmanında boş sorgu → komut bölümü gizli
+    expect(filterCommands(items, 'ayar').map((i) => i.target)).toContain('settings');
+    expect(addShortcutLabel(true)).toBe('⌘K');
+    expect(addShortcutLabel(false)).toBe('Ctrl+K');
+  });
+});
+
+describe('F14c2 C3a Ekle katmanı konumu (layerBox)', () => {
+  it('önizlemenin sol-üstüne yaslı, genişlik widthFrac/maxWidthPx ile sınırlı; önizleme yoksa görünüm penceresinde ortalı', () => {
+    const L = config.ui.ekleLayer;
+    const VP = { width: 1440, height: 900 };
+    const b = layerBox({ left: 100, top: 50, width: 800, height: 600 }, L, VP);
+    expect([b.left, b.top, b.maxHeight]).toEqual([100 + L.insetPx, 50 + L.insetPx, 600 - 2 * L.insetPx]);
+    expect(b.width).toBe(Math.min(L.maxWidthPx, Math.round(800 * L.widthFrac)));
+    expect(layerBox({ left: 0, top: 0, width: 5000, height: 900 }, L, VP).width).toBe(L.maxWidthPx);
+    const f = layerBox(null, L, VP);
+    expect([f.width, f.left, f.top]).toEqual([L.fallbackWidthPx, Math.round((VP.width - L.fallbackWidthPx) / 2), L.insetPx]);
   });
 });
 

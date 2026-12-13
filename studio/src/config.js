@@ -526,11 +526,14 @@ export const config = deepFreeze({
       mask: { emaMin: 0.05, emaMax: 1, emaStep: 0.01 }, // Inspector: yumuşatma (`mask.emaAlpha`) aralığı ve adımı
     },
     // Sürükle-bırak (F9b-1; ui/dnd*.js): Kütüphane öğesi MIME'ı, Sahne sekmesi bekleme süresi (spring-load, ms), vurgu sınıfı, operatör id üst sınırı (karakter)
-    dnd: { operatorMime: 'application/x-studio-operator', springLoadMs: 500, overClass: 'is-drop-over', maxIdLength: 128 },
+    dnd: { operatorMime: 'application/x-studio-operator', overClass: 'is-drop-over', maxIdLength: 128 },
     outliner: { maxDots: 3, dropTiePx: 1 }, // satır başı en çok sinyal noktası; sürükle-bırak eşitlik payı (px)
     // Sinyal düğümü türü → renk token'ı (tokens.css `--<ad>`): şerit çubuğu, bağlı satır dolgusu, nokta
     signalColors: { audio: 'sig-audio', lfo: 'sig-lfo' },
-    library: { returnToScene: true }, // Kütüphane'den ekleyince Sahne sekmesine dön
+    library: { returnToScene: true }, // Kütüphane'den ekleyince "Ekle ⌘K" katmanı kapanır (Sahne görünür kalır)
+    // "Ekle ⌘K" katmanı (F14c2 C3a; ui/ekle-layer.js): önizleme paneline göre konum (px: kenar boşluğu, en çok genişlik; frac: önizleme genişliğinin payı,
+    // geri kalanı sürükle-bırak alanı), önizleme paneli seçicisi, yedek genişlik (önizleme yoksa)
+    ekleLayer: { previewSelector: '[data-panel="onizleme"] .vp-stage', insetPx: 12, maxWidthPx: 640, widthFrac: 0.6, fallbackWidthPx: 560 },
     // Sinyal şeridi: tür → birincil çıkış; beat çıkışı yanında BPM ve vuruş noktası (en düşük opaklık)
     strip: {
       primary: { audio: 'level', lfo: 'value' },

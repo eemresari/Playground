@@ -1,20 +1,18 @@
-// scene.js: sütunun üst paneli (dock kimliği `sahne`), çalışma alanı v3 (F14b B3b, ADR-0035). Sekme şeridi yok: panel başlığında
-// segment `Sahne | Kütüphane | Vision` (`<button aria-pressed>`, aynı anda tek bölüm; geçici erişim, F14c'de Kütüphane katmana,
-// Vision katman listesine taşınınca kalkar). Bölüm durumu ui/workspace-model.js'te (`deps.workspace`, yoksa kalıcılıksız yerel
-// model); seçim `workspace.setSection`. Panel bir `sections` yüzü döner (set/open/toggle/isOpen). Outliner `object` düğümlerini üstteki önce listeler; seç, yeniden
+// scene.js: sütunun üst paneli (dock kimliği `sahne`), çalışma alanı v3 (F14b B3b, ADR-0035; F14c2 C4a). Segment yok: gövdeyi Vision görünümü
+// seçer (`visionModel.view() === 'mask'` → Vision katman listesi, başlık "Katmanlar"; aksi halde Sahne/Outliner, başlık "Sahne").
+// Kütüphane F14c2 C3a'dan beri "Ekle ⌘K" katmanında (ui/ekle-layer.js); "Ekle ⌘K" düğmesi (`deps.openAdd`) onu açar. Outliner `object` düğümlerini üstteki önce listeler; seç, yeniden
 // adlandır (node.rename), sürükle-bırak sırala (node.move), Delete ile sil (node.remove). Tüm yazımlar graph komutu
 // (ADR-0017; geri al'a girer); seçim arayüz durumudur (graph'ta değil). Canlı güncelleme T2'nin UI saatinden (ui.tick).
 // Stil T1'in: yalnız sınıf + ARIA. Saf mantık: ../outliner-model.js.
 //
 // Seçici sözleşmesi: listbox "Sahne nesneleri", öğe role=option + aria-selected + data-node-id; bölümler
-// `[data-section="scene|library|vision"]` (id `sol-panel-sahne|kutuphane|vision`, kapalıyken `hidden`); segment düğmeleri
-// `.sol-seg button` (erişilebilir ad: Sahne, Kütüphane, Vision; `data-seg`, `aria-pressed`).
+// `[data-section="scene|vision"]` (id `sol-panel-sahne|vision`, görünmeyen `hidden`); başlık `.sol-title` (`Sahne` | `Katmanlar`); Ekle düğmesi `.outliner-add` (ad "Ekle ⌘K").
 //
 // Beklenen config (T6 src/config.js `ui` bölümüne taşır):
-//   ui.outliner { maxDots, dropTiePx }, ui.signalColors { <operatör>: '<token adı>' }, ui.library { returnToScene }
+//   ui.outliner { maxDots, dropTiePx }, ui.signalColors { <operatör>: '<token adı>' }, ui.library { returnToScene: katman kapanır, ekle-layer.js }
 import { el } from '../dom.js';
-import { createWorkspaceModel } from '../workspace-model.js';
-import { createLibraryPanel } from './library.js';
+import { addShortcutLabel } from '../palette.js';
+import { detectMac } from '../shortcuts.js';
 import { createVisionPanel } from './vision.js';
 import { outlinerWarning } from '../assets-model.js';
 import { attachDropTarget } from '../dnd.js';
@@ -51,68 +49,6 @@ function icon(type) {
 }
 
 /**
- * Spring-load sayacı (F9b-1): `start()` ms sonra `onFire` çağırır, `cancel()` iptal eder; tekrar `start` öncekini yeniler.
- * `ms <= 0` kapalıdır (yedek: springLoadMs: 0). Zamanlayıcı enjekte edilebilir (test).
- * @param {{ ms: number, onFire: () => void, timers?: { set: Function, clear: Function } }} o
- */
-export function createSpringLoad({ ms, onFire, timers = { set: (fn, t) => setTimeout(fn, t), clear: (h) => clearTimeout(h) } }) {
-  let handle = null;
-  const cancel = () => {
-    if (handle === null) return;
-    timers.clear(handle);
-    handle = null;
-  };
-  return {
-    start() {
-      cancel();
-      if (!(ms > 0)) return;
-      handle = timers.set(() => {
-        handle = null;
-        onFire();
-      }, ms);
-    },
-    cancel,
-    get pending() {
-      return handle !== null;
-    },
-  };
-}
-
-/**
- * Sahne bırakma hedefleri (F9b-1, K89): Outliner listesi ve "Sahne" segment düğmesi operatör/dosya kabul eder.
- * Sekme başlığında kabul edilen sürükleme `springLoadMs` kalınca `openScene` çağrılır (çıkış/bırakma sayacı iptal eder);
- * başlığa bırakma da ekler ve sekmeyi açar. Outliner'ın kendi satır sürüklemesi (`text/plain`) `none` sınıflanır: vurgu/kabul yok.
- * @returns {() => void} detach
- */
-export function attachSceneDropTargets({ dropRouter, listbox, tabScene, springLoadMs, isSceneOpen, openScene }) {
-  if (!dropRouter) return () => {};
-  const spring = createSpringLoad({ ms: springLoadMs, onFire: openScene });
-  const detachList = attachDropTarget(listbox, { router: dropRouter });
-  const tabRouter = {
-    handle(dt) {
-      const p = dropRouter.handle(dt); // DataTransfer eşzamanlı okunur (router ilk await'ten önce okur)
-      // Sahne sekmesi yalnız gerçekten nesne eklendiyse açılır (bilinmeyen id / boş dosya → sekme değişmez, uyarı yeter)
-      return Promise.resolve(p).then((r) => {
-        if (r?.added?.length > 0) openScene();
-        return r;
-      });
-    },
-  };
-  const detachTab = attachDropTarget(tabScene, {
-    router: tabRouter,
-    onOver(over) {
-      if (over && !isSceneOpen()) spring.start();
-      else spring.cancel();
-    },
-  });
-  return () => {
-    spring.cancel();
-    detachList();
-    detachTab();
-  };
-}
-
-/**
  * @param {object} deps
  * @param {object} deps.store ADR-0017 store (state, dispatch, subscribe, registry)
  * @param {object} deps.registry operatör kaydı
@@ -125,21 +61,20 @@ export function attachSceneDropTargets({ dropRouter, listbox, tabScene, springLo
  * @param {{ source: string, status: string }} [deps.audio] ses durumu; verilmezse `globalThis.studio.inputs.audio`
  * @param {{ size(): { width: number, height: number } }} [deps.output] çıktı çözünürlüğü; verilmezse config.output sanal boyutu
  * @param {{ status(nodeId: string): object|null, readonly revision: number }} [deps.assetsView] varlık durumu (F6b S5): Outliner uyarı ışığı
- * @param {object} [deps.importer] createImportController sonucu (Kütüphane bırakma alanı)
- * @param {object} [deps.visionModel] F8b1: verilirse Vision bölümü de kurulur
- * @param {object} [deps.workspace] createWorkspaceModel sonucu (app.js); yoksa kalıcılıksız yerel model
+ * @param {object} [deps.importer] createImportController sonucu (kullanılmaz; sözleşme uyumu, Kütüphane katmanda)
+ * @param {(from?: HTMLElement) => void} [deps.openAdd] "Ekle ⌘K" katmanını açar/kapatır (app.js)
+ * @param {object} [deps.visionModel] F8b1: verilirse Maske görünümünde katman listesi gösterilir
+ * @param {object} [deps.workspace] kullanılmaz (F14c2: bölüm kavramı kalktı; sözleşme uyumu)
  * @param {() => object} [deps.visionStats] vision.stats() (Vision alt metinleri)
  * @param {{ handle(dt: DataTransfer): Promise<object> }} [deps.dropRouter] F9b-1 createDropRouter sonucu; yoksa bırakma hedefi takılmaz
- * @returns {{ element: HTMLElement, dispose(): void, onShow(): void, startRename(id?: string): void, showLibrary(focus?: boolean): void, showScene(): void,
- *   sections: { set(id: string, open: boolean): boolean, open(id: string): boolean, toggle(id: string): boolean, isOpen(id: string): boolean } }}
+ * @returns {{ element: HTMLElement, dispose(): void, onShow(): void, startRename(id?: string): void, showLibrary(): void }}
  */
-export function createScenePanel({ store, registry, selection, config, platform, ui, audio, output, assetsView = null, importer = null, visionModel = null, visionStats = null, dropRouter = null, workspace = null }) {
+export function createScenePanel({ store, registry, selection, config, platform, ui, audio, output, assetsView = null, importer = null, visionModel = null, visionStats = null, dropRouter = null, openAdd = null }) {
   const C = config.ui;
   const cfg = {
     maxDots: C.outliner.maxDots,
     dropTiePx: C.outliner.dropTiePx,
     signalColors: C.signalColors,
-    returnToScene: C.library.returnToScene,
     nameMax: config.project.nameMaxLength,
   };
   const reg = typeof registry?.entry === 'function' ? registry : store.registry;
@@ -148,12 +83,11 @@ export function createScenePanel({ store, registry, selection, config, platform,
   let disposed = false;
 
   // --- iskelet ---------------------------------------------------------------------------------------------------------
-  const ws = workspace ?? createWorkspaceModel(config.ui.layout, null);
-
   const meta = el('span', { className: 'outliner-meta' });
   const listbox = el('div', { className: 'outliner-list', role: 'listbox', tabindex: '0', 'aria-label': 'Sahne nesneleri' });
-  const emptyHint = el('p', { className: 'outliner-empty', hidden: true }, 'Sahne boş. Kütüphane’den nesne ekle.');
-  const addBtn = el('button', { type: 'button', className: 'btn btn-dashed outliner-add' }, '+ Nesne ekle');
+  const emptyHint = el('p', { className: 'outliner-empty', hidden: true }, 'Sahne boş. Ekle düğmesinden nesne ekle.');
+  const addBtn = el('button', { type: 'button', className: 'btn btn-dashed outliner-add', 'aria-haspopup': 'dialog' },
+    'Ekle ', el('kbd', { className: 'st-kbd', textContent: addShortcutLabel(detectMac()) }));
   // Çıktı efektleri bölümü (ADR-0030, F10a1): uygulanma sırasıyla yukarıdan aşağı; fx yoksa gizli. Nesne listesinden ayrı listbox.
   const fxCount = el('span', { className: 'outliner-section-count' });
   const fxHead = el('div', { className: 'outliner-section-head' }, el('span', { className: 'outliner-section-title' }, 'Çıktı efektleri'), fxCount);
@@ -163,7 +97,7 @@ export function createScenePanel({ store, registry, selection, config, platform,
   const footOut = el('span', { className: 'panel-foot-line', dataset: { line: 'output' } });
   const foot = el('div', { className: 'panel-foot' }, footAudio, footOut);
 
-  // Bölüm kabı: gövde (başlık segmentte). Kapalıyken `hidden` (DOM'da kalır; kaynak Kütüphane öğesi sürüklenebilsin).
+  // Gövde kabı. Görünmeyen gövde `hidden` (DOM'da kalır). Hangisinin görüneceğini Vision görünümü seçer (`view() === 'mask'` → Vision).
   const sectionBox = (id, domId, title, ...body) =>
     el('section', {
       className: 'sol-section tabpanel', id: `sol-panel-${domId}`, role: 'region', 'aria-label': title,
@@ -171,66 +105,43 @@ export function createScenePanel({ store, registry, selection, config, platform,
     }, ...body);
   const sceneBox = sectionBox('scene', 'sahne', 'Sahne', el('div', { className: 'outliner' }, meta, listbox, emptyHint, fxSection, addBtn), foot);
 
-  const library = createLibraryPanel({
-    store, registry: reg, selection, platform, config, importer,
-    // Ekleme sonrası Sahne bölümü açılır (returnToScene)
-    onAdded: () => {
-      if (cfg.returnToScene) ws.setSection('scene');
-    },
-  });
-  const libBox = sectionBox('library', 'kutuphane', 'Kütüphane', library.element);
-
   const visionPanel = visionModel ? createVisionPanel({ visionModel, visionStats, selection, config, ui }) : null;
-  const visionBox = visionPanel ? sectionBox('vision', 'vision', 'Vision', visionPanel.element) : null;
+  const visionBox = visionPanel ? sectionBox('vision', 'vision', 'Katmanlar', visionPanel.element) : null;
 
-  const boxes = { scene: sceneBox, library: libBox, ...(visionBox ? { vision: visionBox } : {}) };
-  const LABELS = { scene: 'Sahne', library: 'Kütüphane', vision: 'Vision' };
-  const order = ['scene', 'library', 'vision'].filter((id) => boxes[id]); // segment sırası
-  const segBtns = new Map(order.map((id) => [id, el('button', {
-    type: 'button', textContent: LABELS[id], 'aria-pressed': 'false', dataset: { seg: id }, onclick: () => ws.setSection(id),
-  })]));
-  segBtns.get('scene').id = 'sol-tab-sahne'; // bırakma hedefi + vurgu (assets.css)
-  const seg = el('div', { className: 'st-seg sol-seg', role: 'group', 'aria-label': 'Bölüm' }, ...segBtns.values());
-  const head = el('header', { className: 'sol-head' }, seg);
+  const MASK_VIEW = 'mask';
+  const boxes = { scene: sceneBox, ...(visionBox ? { vision: visionBox } : {}) };
+  const order = ['scene', 'vision'].filter((id) => boxes[id]);
+  const titleEl = el('span', { className: 'sol-title', textContent: 'Sahne' });
+  const head = el('header', { className: 'sol-head' }, titleEl);
   const rowEl = el('div', { className: 'sol-sections' }, ...order.map((id) => boxes[id]));
   const element = el('aside', { className: 'panel panel-left' }, head, rowEl);
 
-  // --- bölümler (segment ↔ DOM) ----------------------------------------------------------------------------------------
+  // --- gövde (Vision görünümü ↔ DOM) -----------------------------------------------------------------------------------
+  const maskView = () => !!visionModel && visionModel.view() === MASK_VIEW;
   const shown = new Set();
+  let lastCur = null;
   function syncSections() {
     if (disposed) return;
-    const cur = ws.section();
+    const cur = maskView() && boxes.vision ? 'vision' : 'scene';
+    if (cur === lastCur) return; // vision modeli başka alanlar için de yayın yapar; yalnız görünüm değişince işle
+    lastCur = cur;
     for (const id of order) {
       const on = id === cur;
       if (boxes[id].hidden === on) boxes[id].hidden = !on;
-      const btn = segBtns.get(id);
-      if (btn.getAttribute('aria-pressed') !== String(on)) btn.setAttribute('aria-pressed', String(on));
       if (on && !shown.has(id)) {
         shown.add(id);
-        if (id === 'library') library.onShow();
-        else if (id === 'vision') visionPanel.onShow();
+        if (id === 'vision') visionPanel.onShow();
       } else if (!on) shown.delete(id);
     }
+    titleEl.textContent = cur === 'vision' ? 'Katmanlar' : 'Sahne';
   }
-  const sections = Object.freeze({
-    set: (id, on) => (on ? ws.setSection(id) : id === ws.section() && id !== 'scene' && ws.setSection('scene')),
-    open: (id) => ws.setSection(id),
-    toggle: (id) => (ws.section() === id ? id !== 'scene' && ws.setSection('scene') : ws.setSection(id)),
-    isOpen: (id) => ws.section() === id,
-  });
-  disposers.push(ws.subscribe(syncSections));
-  const showLibrary = (focus = true) => {
-    ws.setSection('library');
-    syncSections();
-    if (focus) library.focusSearch();
-  };
-  addBtn.addEventListener('click', () => showLibrary(true));
+  if (visionModel) disposers.push(visionModel.subscribe(syncSections));
+  const showLibrary = () => openAdd?.(addBtn);
+  addBtn.addEventListener('click', () => showLibrary());
 
-  // Bırakma hedefleri + spring-load (F9b-1). Bölüm gizleme `hidden` (display:none): kaynak Kütüphane öğesi DOM'da kalır.
-  disposers.push(attachSceneDropTargets({
-    dropRouter, listbox, tabScene: segBtns.get('scene'), springLoadMs: C.dnd?.springLoadMs ?? 0,
-    isSceneOpen: () => ws.section() === 'scene', openScene: () => ws.setSection('scene'),
-  }));
+  // Bırakma hedefleri (F9b-1). Segment kalktığı için başlık/spring-load hedefi de kalktı (F14c2): Maske görünümünde Outliner gizli,
+  // bırakma yalnız önizleme hedefine gider (görünüm kendiliğinden değişmez); Sahne görünümünde liste hedefi çalışır.
+  if (dropRouter) disposers.push(attachDropTarget(listbox, { router: dropRouter }));
   // Kütüphane'den sürüklenen fx bölüme de bırakılabilir (konumsuz, sona eklenir: node.add)
   if (dropRouter) disposers.push(attachDropTarget(fxSection, { router: dropRouter }));
 
@@ -379,7 +290,7 @@ export function createScenePanel({ store, registry, selection, config, platform,
     const item = id ? rows.get(id) : null;
     const node = id ? store.state.nodes[id] : null;
     if (!item || !node || renamingId) return;
-    ws.setSection('scene');
+    if (maskView()) return; // Outliner gizli (Maske görünümü): görünmeyen satırda yeniden adlandırma açılmaz
     renamingId = id;
     item.row.draggable = false;
     const input = el('input', { type: 'text', className: 'outliner-rename', value: node.name, 'aria-label': 'Nesne adı', maxLength: cfg.nameMax });
@@ -539,14 +450,11 @@ export function createScenePanel({ store, registry, selection, config, platform,
     },
     startRename: (id) => beginRename(id),
     showLibrary,
-    showScene: () => ws.setSection('scene'),
-    sections,
     dispose() {
       if (disposed) return;
       disposed = true;
       for (const d of disposers) d();
       visionPanel?.dispose();
-      library.dispose();
       element.replaceChildren();
     },
   };

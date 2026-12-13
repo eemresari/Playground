@@ -27,8 +27,9 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
   const s = await openUi(studio, { projector: false, prepare });
   const ui = uiOf(s);
   const page = s.page;
-  const seg = page.locator('.sol-seg');
-  const railBtn = (name) => seg.getByRole('button', { name, exact: true }); // segment düğmesi (F14b1; eski rail adı korunur)
+  const layer = page.locator('dialog.ekle-layer'); // F14c2: Ekle ⌘K katmanı (Kütüphane + Komutlar)
+  const addBtn = page.locator('.outliner-add');
+  const openLayer = async () => { if (!(await layer.evaluate((d) => d.open))) await addBtn.click(); await expect(layer).toBeVisible(); };
   const colBox = () => ui.groupBox('sahne'); // sütun = sahne grubu (inspector aynı genişlikte)
   const box = async (loc) => { const b = await loc.boundingBox(); expect(b, 'kutu görünür').toBeTruthy(); return b; };
   const preview = () => box(page.locator('[data-panel="onizleme"]').first());
@@ -40,22 +41,21 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
   // F14b1: sol rail yok; tek sütun (sahne üst + inspector alt) önizlemenin sağında; Kütüphane/Vision segmentle
   const C = W.column;
   await expect(page.locator('nav.rail'), 'nav.rail DOM\'da yok').toHaveCount(0);
-  for (const n of W.segButtons) await expect(railBtn(n), n).toBeVisible();
-  await expect(railBtn('Sahne')).toHaveAttribute('aria-pressed', 'true'); // varsayılan yalnız Sahne
-  await expect(railBtn('Kütüphane')).toHaveAttribute('aria-pressed', 'false');
-  await expect(railBtn('Vision')).toHaveAttribute('aria-pressed', 'false');
-  await railBtn('Kütüphane').click();
-  await expect(railBtn('Kütüphane')).toHaveAttribute('aria-pressed', 'true');
-  await expect(railBtn('Sahne')).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.locator('#sol-panel-kutuphane')).toBeVisible();
-  await expect(page.locator('#sol-panel-sahne')).toBeHidden();
-  await railBtn('Vision').click();
-  await expect(railBtn('Vision')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#sol-panel-vision')).toBeVisible();
-  await railBtn('Sahne').click();
-  await expect(railBtn('Sahne')).toHaveAttribute('aria-pressed', 'true');
+  // C6d (a): segment/Kütüphane bölümü yok
+  for (const q of ['.sol-seg', '[data-seg]', '[data-section=library]', '#sol-panel-kutuphane', '#sol-tab-sahne']) await expect(page.locator(q), q).toHaveCount(0);
   await expect(page.locator('#sol-panel-sahne')).toBeVisible();
-  await expect(page.locator('#sol-panel-kutuphane')).toBeHidden();
+  await expect(page.locator('aside.panel-left .sol-title')).toHaveText('Sahne');
+  // C6d (d): Maske görünümü (2) Katmanlar'ı gösterir, Sahne listesi gizlenir
+  await page.locator('body').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('2');
+  await expect(page.locator('#sol-panel-vision')).toBeVisible();
+  await expect(page.locator('#sol-panel-sahne')).toBeHidden();
+  await expect(page.locator('aside.panel-left .sol-title')).toHaveText('Katmanlar');
+  await expect(page.locator('ul[aria-label="Vision katmanları"]')).toBeVisible();
+  await expect(page.locator('[data-locked="true"]').first(), 'kilitli yüz koruma satırı').toBeVisible();
+  await page.keyboard.press('1');
+  await expect(page.locator('#sol-panel-sahne')).toBeVisible();
+  await expect(page.locator('ul[aria-label="Vision katmanları"]')).toBeHidden();
 
   // Dengeli: önizleme >= 1068x600; sütun 340±3; inspector sahne ile aynı sütunda
   await page.waitForTimeout(e2e.waits.settleMs);
@@ -165,16 +165,18 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
     expect(Math.abs(c.width - 340), `Dengeli sütun ${c.width}`).toBeLessThanOrEqual(2);
     await b2shot('dengeli');
   }
-  // Kütüphane segmenti: sahne grubu sütun yüksekliğinin ~%60'ı; Sahne'ye dönünce eski yükseklik ±3
+  // C6d (d): Maske'ye geçip dönünce sol grup (sahne) yüksekliği ±3 aynı; Maske'deki oran ölçüm olarak kaydedilir
   {
     const hs = async () => { const a = await colBox(); const b = await ui.groupBox('inspector'); return { sahne: a.height, total: a.height + b.height }; };
     const h0 = await hs();
-    await railBtn('Kütüphane').click();
+    await page.locator('body').click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press('2');
+    await expect(page.locator('#sol-panel-vision')).toBeVisible();
     await page.waitForTimeout(e2e.waits.settleMs + 300);
     const h1 = await hs();
     MEAS.b2Grow = { before: h0, lib: h1, ratio: h1.sahne / h1.total };
-    expect(Math.abs(h1.sahne / h1.total - 0.6), `Kütüphane açıkken sahne oranı ${(h1.sahne / h1.total).toFixed(3)}`).toBeLessThanOrEqual(0.05);
-    await railBtn('Sahne').click();
+    expect(Math.abs(h1.sahne / h1.total - 0.6), `Maske'de sol grup oranı ${(h1.sahne / h1.total).toFixed(3)}`).toBeLessThanOrEqual(0.05);
+    await page.keyboard.press('1');
     await page.waitForTimeout(e2e.waits.settleMs + 300);
     const h2 = await hs();
     expect(Math.abs(h2.sahne - h0.sahne), `Sahne'ye dönüş ${h0.sahne} → ${h2.sahne}`).toBeLessThanOrEqual(3);
@@ -293,7 +295,7 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
     expect(await page.evaluate(([f, g]) => document.fonts.check(f, g), [D.uiFontTr, D.trGlyphs]), 'Atkinson Türkçe glif').toBe(true);
     expect(Object.values(await ui.fontsOk()).every(Boolean), 'fontChecks').toBe(true);
     // büyük harf dönüşümü yok (birkaç etiket), .st-led yok
-    const tt = await page.evaluate(() => ['.app-bar button', '.app-brand', '.sol-seg button', '.app-modes button', '.app-blackout']
+    const tt = await page.evaluate(() => ['.app-bar button', '.app-brand', '.app-modes button', '.app-blackout']
       .flatMap((q) => [...document.querySelectorAll(q)].slice(0, 5).map((e) => getComputedStyle(e).textTransform)));
     expect(tt.length, 'etiket örneklendi').toBeGreaterThan(5);
     expect(tt.filter((v) => v === 'uppercase'), 'uppercase yok').toEqual([]);
@@ -342,18 +344,20 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
   await expect(chip).toHaveAttribute('aria-expanded', 'false');
 
   // K9 (2/2): yalnız Kütüphane açık → yenile → segment durumu korunur, uyarı/hata yok
-  await railBtn('Kütüphane').click();
-  await expect(railBtn('Kütüphane')).toHaveAttribute('aria-pressed', 'true');
+  // C6d (f): eski v2 kayıt {section:'library'} + varsayılanın tersi stripOpen → uyarı yok, stripOpen korunur
   await page.waitForTimeout(e2e.waits.settleMs);
+  const flipped = await page.evaluate(({ wk }) => { const w = JSON.parse(localStorage.getItem(wk)); w.version = 2; w.section = 'library'; w.stripOpen = !w.stripOpen; localStorage.setItem(wk, JSON.stringify(w)); return w.stripOpen; }, { wk: W.workspaceKey });
+  warnings.length = 0;
   await page.reload();
   await expect(page.locator('[data-panel="sahne"]').first()).toBeVisible();
-  await expect(railBtn('Kütüphane')).toHaveAttribute('aria-pressed', 'true');
-  await expect(railBtn('Sahne')).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.locator('#sol-panel-kutuphane')).toBeVisible();
+  await page.waitForTimeout(e2e.waits.settleMs);
+  expect(await page.evaluate(({ wk }) => JSON.parse(localStorage.getItem(wk)).stripOpen, { wk: W.workspaceKey }), 'stripOpen korunur').toBe(flipped);
+  await expect(page.locator('#sol-panel-kutuphane')).toHaveCount(0);
+  await expect(page.locator('#sol-panel-sahne')).toBeVisible();
   expect(warnings, 'yenileme sonrası uyarı').toEqual([]);
 
   // K5: sahne modu
-  const before = { prev: await preview(), lib: await box(page.locator('#sol-panel-kutuphane')) };
+  const before = { prev: await preview(), lib: await box(page.locator('#sol-panel-sahne')) };
   await page.evaluate(() => document.activeElement?.blur?.());
   await page.keyboard.press('Tab');
   const sceneOn = page.locator('[data-scene-mode="1"]');
@@ -362,31 +366,35 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
   // "görünmez": hidden/display:none ya da kutu 0 genişlik/yükseklik (dockview grubu 0 boyuta iner; içerik 1 px taşabilir ama grup kırpar)
   const gone = (sel) => page.locator(sel).first().evaluate((e) => { const g = e.closest('.dv-groupview') ?? e; const r = g.getBoundingClientRect(); return !g.checkVisibility() || r.width === 0 || r.height === 0; });
   await expect.poll(async () => (await preview()).width).toBeGreaterThanOrEqual(W.sceneModeMin);
-  for (const sel of ['#sol-panel-kutuphane', '[data-panel="inspector"]', '[data-panel="sinyaller"]']) expect(await gone(sel), `${sel} sahne modunda gizli`).toBe(true);
+  for (const sel of ['#sol-panel-sahne', '[data-panel="inspector"]', '[data-panel="sinyaller"]']) expect(await gone(sel), `${sel} sahne modunda gizli`).toBe(true);
   await expect.poll(async () => (await preview()).width).toBeGreaterThanOrEqual(W.sceneModeMin);
   await expect(chip).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(sceneOn).toHaveCount(0);
   await expect(page.locator('[data-panel="sahne"]').first()).toBeVisible();
   await expect.poll(async () => Math.abs((await preview()).width - before.prev.width)).toBeLessThanOrEqual(W.sceneModeTol);
-  const after = { prev: await preview(), lib: await box(page.locator('#sol-panel-kutuphane')) };
+  const after = { prev: await preview(), lib: await box(page.locator('#sol-panel-sahne')) };
   expect(Math.abs((await colBox()).width - colBase), 'çıkışta sütun genişliği geri gelir').toBeLessThanOrEqual(W.sceneModeTol + 1);
   for (const k of ['x', 'y', 'width', 'height']) {
     expect(Math.abs(after.prev[k] - before.prev[k]), `önizleme ${k} geri döndü`).toBeLessThanOrEqual(W.sceneModeTol);
-    expect(Math.abs(after.lib[k] - before.lib[k]), `Kütüphane ${k} geri döndü`).toBeLessThanOrEqual(W.sceneModeTol);
+    expect(Math.abs(after.lib[k] - before.lib[k]), `Sahne bölümü ${k} geri döndü`).toBeLessThanOrEqual(W.sceneModeTol);
   }
   // metin alanı odağında Tab mod değiştirmez
+  await openLayer();
   const search = page.getByRole('searchbox', { name: 'Kütüphanede ara' });
   await search.focus();
   await page.keyboard.press('Tab');
   await expect(sceneOn).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(layer).toBeHidden();
 
   // ===== F12c P1 (K1, K3, K4, K6, K7, K8): aynı açılışta Kütüphane ızgarası, Inspector grupları, palet, kısayol kartı, çekmeceler =====
   const SHOTS = '/private/tmp/claude-501/s/826280713114/scratchpad/f12c';
   const shotTo = (n) => page.screenshot({ path: `${SHOTS}/${n}.png` });
   const nodeCount = () => page.evaluate(() => Object.keys(window.studio.store.state.nodes).length);
   const libSearch = page.getByRole('searchbox', { name: 'Kütüphanede ara' });
-  await expect(page.locator('#sol-panel-kutuphane')).toBeVisible();
+  await openLayer();
+  await page.waitForTimeout(e2e.waits.settleMs + 200); // açılış geçişi (translate/opacity) bitsin
   const chips = page.locator('.lib-chips button.chip');
   const cards = page.locator('.lib-card[role=option]');
   await expect(chips.first()).toContainText('Tümü');
@@ -398,7 +406,7 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
   for (let i = 1; i < await chips.count(); i++) sum += await chipN(i);
   expect(sum, 'kategori çip toplamı = kart sayısı').toBe(total);
   // ilk iki kart aynı satırda (kütüphane bölümü 292 px)
-  const lw = (await box(page.locator('#sol-panel-kutuphane'))).width;
+  const lw = (await box(layer.locator('.lib-grid, [role=listbox]').first())).width;
   const c0 = await box(cards.nth(0));
   const c1 = await box(cards.nth(1));
   expect(Math.abs(c0.y - c1.y), `ilk iki kart aynı satırda (bölüm ${lw} px)`).toBeLessThanOrEqual(1);
@@ -436,7 +444,7 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
 
   // K1 Inspector: nesne ekle → grup başlığı, sayaç, Temel açık / Gelişmiş kapalı, katla, yenile
   await ui.addFromLibrary('Bloom'); // ekleme sonrası bölüm Sahne'ye döner (returnToScene)
-  await expect(railBtn('Sahne')).toHaveAttribute('aria-pressed', 'true');
+  await expect(layer, 'başarılı ekleme katmanı kapatır').toBeHidden();
   const insp = page.locator('[data-panel="inspector"]').first();
   const grps = insp.locator('details.grp');
   await expect.poll(() => grps.count()).toBeGreaterThanOrEqual(2);
@@ -464,40 +472,67 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
   expect(await insp2.locator('details.grp[data-group="temel"]').evaluate((e) => e.open), 'Temel kapalı kalır (yenileme)').toBe(false);
   expect(await insp2.locator('details.grp[data-group="gelismis"]').evaluate((e) => e.open), 'Gelişmiş kapalı kalır').toBe(false);
 
-  // K6 Palet
-  const pal = page.locator('dialog.palette[open]');
-  if ((await railBtn('Kütüphane').getAttribute('aria-pressed')) !== 'true') await railBtn('Kütüphane').click();
+  // K6 / C6d (b, c): Ekle ⌘K katmanı: açılış süresi, Esc + odak dönüşü, Komutlar bölümü, ekleme
+  const pal = layer;
   const sb = page.getByRole('searchbox', { name: 'Kütüphanede ara' });
-  await sb.focus();
-  await page.keyboard.press('ControlOrMeta+K');
-  await expect(pal).toHaveCount(1);
+  await expect(pal).toBeHidden();
+  await page.evaluate(() => document.activeElement?.blur?.());
+  const openMs = [];
+  for (let i = 0; i < 5; i++) {
+    await page.evaluate(() => {
+      const dlg = document.querySelector('dialog.ekle-layer');
+      window.__ekleMs = new Promise((res) => {
+        window.addEventListener('keydown', (e) => {
+          if (!((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k')) return;
+          const t0 = performance.now();
+          const tick = () => { if (dlg.open && dlg.getBoundingClientRect().height > 0) requestAnimationFrame(() => res(performance.now() - t0)); else requestAnimationFrame(tick); };
+          requestAnimationFrame(tick);
+        }, { capture: true });
+      });
+    });
+    await page.keyboard.press('ControlOrMeta+K');
+    openMs.push(await page.evaluate(() => Promise.race([window.__ekleMs, new Promise((r) => setTimeout(() => { const d = document.querySelector('dialog.ekle-layer'); r('TIMEOUT open=' + d.open + ' h=' + d.getBoundingClientRect().height + ' scene=' + !!document.querySelector('[data-scene-mode="1"]') + ' ae=' + document.activeElement?.tagName); }, 3000))])));
+    if (typeof openMs[openMs.length - 1] === 'string') throw new Error(String(openMs[openMs.length - 1]));
+    await expect(pal).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(pal).toBeHidden();
+  }
+  const sortedMs = [...openMs].sort((x, y) => x - y);
+  MEAS.eklePalMs = { all: openMs, median: sortedMs[2] };
+  console.log('W1-EKLE-MEAS', JSON.stringify(MEAS.eklePalMs));
+  expect(sortedMs[2], `⌘K açılış medyanı ${sortedMs[2].toFixed(1)} ms (${openMs.map((v) => v.toFixed(0))})`).toBeLessThanOrEqual(150);
+  // gerçek tuş + Esc → odak açan düğmeye döner
+  await addBtn.click();
+  await expect(pal).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(pal).toHaveCount(0);
-  await expect(sb, 'Esc sonrası odak önceki öğede').toBeFocused();
+  await expect(pal).toBeHidden();
+  await expect(addBtn, 'Esc sonrası odak açan düğmede').toBeFocused();
   await page.evaluate(() => document.activeElement?.blur?.());
   await page.keyboard.press('ControlOrMeta+K');
-  await expect(pal).toHaveCount(1);
+  await expect(pal).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(pal).toBeHidden();
+  await page.keyboard.press('ControlOrMeta+K');
+  await expect(pal).toBeVisible();
   await page.keyboard.press('Tab');
-  await expect(sceneOn, 'palet açıkken Tab sahne modunu açmaz').toHaveCount(0);
-  await pal.locator('input').focus();
-  await page.keyboard.type('bloom');
-  const items = pal.locator('.pal-item');
-  await expect(items.first()).toContainText(/Bloom/i);
+  await expect(sceneOn, 'katman açıkken Tab sahne modunu açmaz').toHaveCount(0);
+  const cmds = pal.locator('section[aria-label=Komutlar]');
+  await expect(cmds, 'boş aramada Komutlar gizli').toBeHidden();
+  await sb.fill('kurulum');
+  await expect(cmds).toBeVisible();
+  await expect(cmds.locator('.pal-item[role=option]').first()).toBeVisible();
+  await sb.fill('bloom');
+  await expect(page.getByRole('option').filter({ hasText: /Bloom/i }).first()).toBeVisible();
   await page.waitForTimeout(400);
   await shotTo('palet');
+  await sb.fill('');
+  await expect(cmds).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(pal).toBeHidden();
   const n0 = await nodeCount();
-  await page.keyboard.press('Enter');
-  await expect(pal).toHaveCount(0);
+  await ui.addFromLibrary('Bloom');
   await expect.poll(nodeCount).toBe(n0 + 1);
-  await railBtn('Sahne').click(); // segment: tek bölüm açık, Kütüphane kapanır
-  await expect(railBtn('Kütüphane')).toHaveAttribute('aria-pressed', 'false');
-  await page.keyboard.press('ControlOrMeta+K');
-  await expect(pal).toHaveCount(1);
-  await page.keyboard.type('Kütüphane');
-  await expect(items.first()).toContainText(/Kütüphane/);
-  await page.keyboard.press('Enter');
-  await expect(pal).toHaveCount(0);
-  await expect(railBtn('Kütüphane'), 'Kütüphane komutu rail düğmesini açar').toHaveAttribute('aria-pressed', 'true');
+  await expect(pal).toBeHidden();
 
   // K7 kısayol kartı
   await page.evaluate(() => document.activeElement?.blur?.());
@@ -506,14 +541,15 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
   await expect(sc).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(sc).toHaveCount(0);
-  await sb.focus().catch(() => {});
-  if (await sb.isVisible()) {
-    await sb.fill('');
-    await page.keyboard.press('?');
-    await expect(sc, 'metin alanında ? kartı açmaz').toHaveCount(0);
-    expect(await sb.inputValue()).toBe('?');
-    await sb.fill('');
-  }
+  await openLayer();
+  await sb.focus();
+  await sb.fill('');
+  await page.keyboard.press('?');
+  await expect(sc, 'metin alanında ? kartı açmaz').toHaveCount(0);
+  expect(await sb.inputValue()).toBe('?');
+  await sb.fill('');
+  await page.keyboard.press('Escape');
+  await expect(layer).toBeHidden();
 
   // K8 çekmeceler
   const settle = () => page.waitForTimeout(600);

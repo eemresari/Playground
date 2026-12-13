@@ -43,7 +43,7 @@ export const OVERLAY_SHORTCUTS = Object.freeze(['openPalette', 'openShortcuts'])
  * `keys`: gösterim jetonları, `Mod` = ⌘ (Mac) / Ctrl, `–` = aralık. Tek doğruluk kaynağı: yeni kısayol eklenince buraya da eklenir (birim test kapsamayı sınar).
  */
 export const SHORTCUT_HELP = Object.freeze([
-  { group: 'Genel', label: 'Komut paleti', keys: ['Mod', 'K'], actions: ['openPalette'] },
+  { group: 'Genel', label: 'Ekle ve komutlar', keys: ['Mod', 'K'], actions: ['openPalette'] },
   { group: 'Genel', label: 'Kısayol kartı', keys: ['?'], actions: ['openShortcuts'] },
   { group: 'Genel', label: 'Sahne modu', keys: ['Tab'], actions: ['toggleSceneMode'] },
   { group: 'Genel', label: 'Paneli gizle / göster', keys: ['Mod', '\\'], actions: ['toggleColumn'] },
