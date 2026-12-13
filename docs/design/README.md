@@ -25,7 +25,7 @@ Eski prototipin onaylı tasarımı (referans): `docs/archive/PLAN-v1.md` §11.
   (sayfalar: onizleme, vision, kurulum, kutuphane, telefon). Sahne görünümü ayrı tuvalde (yukarıdaki bağlantı).
 - Açık sorular (ilgili fazda karar verilecek):
   - `V` kısayolu çakışması: eski prototipte "kamera penceresini taşı", yeni tasarımda "Vision düzenini değiştir". F6/F8'de kısayol tablosu.
-  - Ayarlar ekranı ayrıca tasarlanmadı. Şimdilik yalnız "Vision paneli düzeni" kartı var (#artboard-VisionAyar).
+  - Ayarlar ekranı ayrıca tasarlanmadı. Şimdilik yalnız "Vision paneli düzeni" kartı var (#artboard-VisionAyar). F15a "Kayıt" ve F18a "Lirik" kutuları (ADR-0041: Spotify'dan lirik oku, Zaman kaydırma, durum, önbellek) aynı kutu düzeninde eklendi.
   - Kütüphane tarayıcısının açılış kısayolu (öneri: panelden "Tümü" ve `⌘L`).
   - Telefonda Sensör modu (C) ileride ayrı bir sekme olabilir. Telefon kumandası fazında yeniden sorulacak.
 - Nereye: "Stüdyo · Ekranlar" tuvali https://claude.ai/artifact/M7UXxv12q67d9RyZWnk97j — her ekran yeni bir **sayfa**

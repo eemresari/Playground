@@ -16,7 +16,7 @@
 //     ctx.assets sarmalayıcısı verilir (durumu düğüm kimliğiyle yazar; künye iletisi state.assets'ten). Düğüm silinince
 //     (operatör dispose'undan SONRA) sarmalayıcı kalan başvuruları ve yer tutucuları bırakır. Eksik varlık sonradan
 //     içe aktarılınca (assets.refresh) durumu 'missing' olan düğüm yeniden kurulur.
-//   - Girdiler (ADR-0019 §2, ADR-0021 §3-4): manifest `needs` ile istenen sağlayıcı ctx.inputs'a girer (audio, hand, pose;
+//   - Girdiler (ADR-0019 §2, ADR-0021 §3-4): manifest `needs` ile istenen sağlayıcı ctx.inputs'a girer (audio, hand, pose, lyrics;
 //     camera yalnız { status, size } görünümüyle: video öğesi operatöre verilmez). `needs: ['body']` ise ctx.body (maske,
 //     doku düğümleri, CPU maske/uzaklık, maskToWorld ailesi, perlin) ve ctx.builtin (uygulama içi doku/model) eklenir;
 //     create'ten önce perlin yüklenir (async). Açık beden düğümlerinin `light` düğümleri gövde quad'ına toplanır

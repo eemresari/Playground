@@ -150,6 +150,7 @@ export function audioLight(status) {
  *   F8b2: kurulum sihirbazı (ui/setup/wizard.js; main.js kurar). Üst çubuktaki "Kurulum" modu açar; `deps.setupWizard` olarak paneller de görür.
  * @param {object | null} [o.audioDevices] F14a: ui/audio-devices-model.js örneği (üst çubuk "Ses: ..." metni ve cihaz menüsü)
  * @param {{ status: string, subscribe(fn: Function): () => void } | null} [o.camera] F14a: kamera girişi (üst çubuk "Kamera: ..." metni)
+ * @param {object | null} [o.lyrics] F18: lirik sağlayıcısı (Ayarlar "Lirik" kutusu; status, enabled, offsetMs, setSettings)
  */
 export function mountApp({
   root,
@@ -173,6 +174,7 @@ export function mountApp({
   setupWizard = null,
   audioDevices = null,
   camera = null,
+  lyrics = null,
 }) {
   const ui = config.ui;
   const L = ui.layout;
@@ -193,7 +195,7 @@ export function mountApp({
   const projChip = createProjectorChip({ projector: getProjector, blackout });
   disposers.push(() => projChip.dispose());
   // Ayarlar (F8b1 T22): Görünüm › Vision paneli düzeni; yalnız Vision modeli verilmişse
-  const settingsDialog = visionModel ? createSettingsDialog({ visionModel, config, platform }) : null;
+  const settingsDialog = visionModel ? createSettingsDialog({ visionModel, config, platform, lyrics }) : null;
   // Cihaz metinleri (düz metin; renk yalnız sorunda, data-tone): Kamera, Ses (menü düğmesi), Projektör (çip)
   const cameraText = el('span', { className: 'app-dev app-camera' });
   const audioMenu = audioDevices ? createAudioMenu({ model: audioDevices, config }) : null;

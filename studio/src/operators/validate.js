@@ -12,7 +12,7 @@ import { config } from '../config.js';
 
 export const KINDS = ['object', 'signal', 'operator', 'fx'];
 export const FX_BLACK = ['zero', 'halo', 'lifts'];
-export const NEEDS = ['body', 'camera', 'audio', 'hand', 'pose'];
+export const NEEDS = ['body', 'camera', 'audio', 'hand', 'pose', 'lyrics'];
 export const GROUPS = ['temel', 'gelismis'];
 /** Kütüphane kategorileri (ADR-0032; görünen sıra). Manifest `category` isteğe bağlıdır, varsa bunlardan biri olmalı. */
 export const CATEGORIES = ['Stilize', 'Retro/Glitch', 'Geometri', 'Geri besleme', 'Renk', 'Işık', 'Visualizer', 'Simülasyon', 'Beden', 'Sinyal'];

@@ -5,9 +5,12 @@
 // Değer kullanıcı ayarlarına yazılır (`playground.vision.layout`), proje dosyasına değil: vision-model.setLayout.
 // F15a: "Kayıt" bölümünde otomatik dosya kaydı onay kutusu (`config.autosave.toFileKey`, varsayılan açık = anahtar yok ya da true);
 // yalnız dosya yazabilen platformda (tarayıcıda gizli). Okuma/yazma `platform.settings` ile.
+// F18a T8: "Lirik" bölümü (ADR-0041): Spotify okuma onayı, zaman kaydırma (ms), durum satırı (açıkken ~pollMs'de yenilenir), önbellek özeti + temizle.
+// Ayar yazımı `lyrics.setSettings` ile (sağlayıcı görür); sağlayıcı yok / 'unsupported' ise alanlar devre dışı.
 import { el, uniqueId } from './dom.js';
 import { closeOnBackdrop } from './dialog-dismiss.js';
 import { LAYOUT_CARDS } from './vision-panel-model.js';
+import { statusText, parseOffset, cacheText } from './lyrics-settings-model.js';
 
 /** Düzen küçük resimleri (viewBox 160×90): sol/sağ panel + sahne; renkler Grafit token'ından (CSS değişkeni, hex yok). Sabit, kullanıcı verisi içermeyen işaretleme. */
 const THUMBS = {
@@ -26,10 +29,11 @@ function thumb(layoutId) {
  * @param {object} o
  * @param {object} o.visionModel
  * @param {object} o.config
- * @param {{kind?:string, settings?:{get(k:string):any, set(k:string,v:any):any}}} [o.platform]
+ * @param {{kind?:string, settings?:{get(k:string):any, set(k:string,v:any):any}, lyrics?:{cacheInfo():Promise<object>, cacheClear():Promise<object>}}} [o.platform]
+ * @param {{ status: string, enabled: boolean, offsetMs: number, setSettings(next: object): void, use?(id: string, on: boolean): void } | null} [o.lyrics] createLyricsInput örneği
  * @returns {{ element: HTMLDialogElement, open(opener?: HTMLElement|null): void, close(): void, isOpen(): boolean, dispose(): void }}
  */
-export function createSettingsDialog({ visionModel: model, config, platform = null }) {
+export function createSettingsDialog({ visionModel: model, config, platform = null, lyrics = null }) {
   const titleId = uniqueId('settings-title');
   const radios = new Map();
   const cards = config.ui.vision.layouts.map((l) => {
@@ -64,13 +68,110 @@ export function createSettingsDialog({ visionModel: model, config, platform = nu
       el('small', { id: autoHintId, textContent: 'Kapalıyken yalnız kurtarma kaydı tutulur; ⌘S ile elle kaydedersin.' }))
     : null;
 
+  // Lirik (F18a T8): tarayıcıda (unsupported) kutu görünür, alanlar devre dışı
+  const lyCfg = config.inputs?.lyrics;
+  let lyFieldset = null;
+  let lyRefresh = () => {};
+  let lyStart = () => {};
+  let lyStop = () => {};
+  if (lyrics && lyCfg) {
+    const offCfg = lyCfg.offsetMs;
+    const enabledInput = el('input', { type: 'checkbox', dataset: { testid: 'ayar-lirik-acik' } });
+    const offsetId = uniqueId('settings-lyrics-offset');
+    const offsetHintId = uniqueId('settings-lyrics-offset-hint');
+    const offsetHintDefault = `${offCfg.min} ile ${offCfg.max} ms, ${offCfg.step} ms adımlarla; + sözleri erkene alır`;
+    const offsetInput = el('input', { id: offsetId, type: 'text', inputMode: 'decimal', className: 'st-input mono vz-lirik-ms', autocomplete: 'off', spellcheck: false, dataset: { testid: 'ayar-lirik-kaydirma' } });
+    offsetInput.setAttribute('aria-describedby', offsetHintId);
+    const offsetHint = el('small', { id: offsetHintId, textContent: offsetHintDefault });
+    const statusEl = el('small', { className: 'vz-lirik-durum', dataset: { testid: 'ayar-lirik-durum' } });
+    statusEl.setAttribute('role', 'status');
+    const cacheEl = el('small', { className: 'vz-lirik-onbellek', dataset: { testid: 'ayar-lirik-onbellek' } });
+    const clearBtn = el('button', { type: 'button', className: 'btn', textContent: 'Önbelleği temizle', dataset: { testid: 'ayar-lirik-temizle' } });
+    const hostCache = platform?.lyrics;
+    const refreshCache = async () => {
+      if (!hostCache?.cacheInfo) { cacheEl.textContent = cacheText(null); return; }
+      try {
+        cacheEl.textContent = cacheText(await hostCache.cacheInfo());
+      } catch {
+        cacheEl.textContent = cacheText(null);
+      }
+    };
+    const syncControls = () => {
+      const unsupported = lyrics.status === 'unsupported';
+      enabledInput.disabled = unsupported;
+      offsetInput.disabled = unsupported;
+      clearBtn.disabled = unsupported || !hostCache?.cacheClear;
+    };
+    lyRefresh = () => {
+      const text = statusText(lyrics.status);
+      if (statusEl.textContent !== text) statusEl.textContent = text;
+      syncControls();
+    };
+    const syncFields = () => {
+      enabledInput.checked = !!lyrics.enabled;
+      offsetInput.value = String(lyrics.offsetMs);
+      offsetInput.removeAttribute('aria-invalid');
+      offsetHint.textContent = offsetHintDefault;
+    };
+    enabledInput.addEventListener('change', () => {
+      lyrics.setSettings({ enabled: enabledInput.checked });
+      lyRefresh();
+    });
+    offsetInput.addEventListener('input', () => {
+      const r = parseOffset(offsetInput.value, offCfg);
+      if (r.ok) {
+        offsetInput.removeAttribute('aria-invalid');
+        offsetHint.textContent = offsetHintDefault;
+        lyrics.setSettings({ offsetMs: r.value });
+      } else {
+        offsetInput.setAttribute('aria-invalid', 'true');
+        offsetHint.textContent = r.message;
+      }
+    });
+    offsetInput.addEventListener('change', () => {
+      const r = parseOffset(offsetInput.value, offCfg);
+      if (r.ok) syncFields(); // adıma yuvarlanmış değeri göster
+    });
+    clearBtn.addEventListener('click', async () => {
+      clearBtn.disabled = true;
+      try {
+        await hostCache?.cacheClear?.();
+      } catch { /* özet yenilemesi gerçek durumu gösterir */ }
+      await refreshCache();
+      syncControls();
+    });
+    lyFieldset = el('fieldset', { className: 'vz-kayit vz-lirik', dataset: { testid: 'ayar-lirik' } }, el('legend', { textContent: 'Lirik' }),
+      el('label', { className: 'vz-check' }, enabledInput, el('span', { textContent: "Spotify'dan lirik oku" })),
+      el('div', { className: 'vz-lirik-satir' },
+        el('label', { htmlFor: offsetId, textContent: 'Zaman kaydırma' }), offsetInput, el('span', { textContent: 'ms' })),
+      offsetHint,
+      statusEl,
+      el('div', { className: 'vz-lirik-satir' }, cacheEl, clearBtn));
+    let timer = null;
+    // Ayarlar açıkken sağlayıcıya tüketici olarak kaydolur ('ayarlar'): yoklama sürer, durum satırı gerçekten güncellenir ve
+    // macOS Otomasyon izni buradan da tetiklenebilir. Kapanınca bırakılır (başka tüketici yoksa yoklama durur).
+    lyStart = () => {
+      lyrics.use?.('ayarlar', true);
+      syncFields();
+      lyRefresh();
+      refreshCache();
+      if (timer === null) timer = setInterval(lyRefresh, lyCfg.pollMs);
+    };
+    lyStop = () => {
+      lyrics.use?.('ayarlar', false);
+      if (timer !== null) clearInterval(timer);
+      timer = null;
+    };
+  }
+
   // Çekmece (F12c T6): başlıkta × düğmesi (aria-label "Kapat"); `data-drawer` CSS'e sağdan kayan çekmece işareti verir
   const closeBtn = el('button', { type: 'button', className: 'btn', textContent: '×', 'aria-label': 'Kapat', dataset: { action: 'close' } });
   const element = el('dialog', { className: 'vz-dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, dataset: { drawer: '' } },
     el('header', {}, el('h2', { id: titleId, textContent: 'Ayarlar' }), el('span', { className: 'vz-crumb', textContent: 'Ayarlar › Görünüm' }), closeBtn),
     fieldset,
     el('p', { textContent: 'Seçim proje dosyasına değil kullanıcı ayarlarına yazılır. Yüz koruma her düzende görünür ve kapatılamaz.' }),
-    autoFieldset);
+    autoFieldset,
+    lyFieldset);
 
   let opener = null;
   const isOpen = () => element.hasAttribute('open');
@@ -81,6 +182,7 @@ export function createSettingsDialog({ visionModel: model, config, platform = nu
     onClosed();
   }
   function onClosed() {
+    lyStop();
     const o = opener;
     opener = null;
     if (o?.isConnected) o.focus();
@@ -108,6 +210,7 @@ export function createSettingsDialog({ visionModel: model, config, platform = nu
       opener = from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
       for (const [id, input] of radios) input.checked = model.layout() === id;
       if (canAutoFile) autoInput.checked = readAuto();
+      lyStart();
       if (typeof element.showModal === 'function') element.showModal();
       else element.setAttribute('open', '');
       (radios.get(model.layout()) ?? closeBtn).focus();
@@ -115,6 +218,7 @@ export function createSettingsDialog({ visionModel: model, config, platform = nu
     close,
     isOpen,
     dispose() {
+      lyStop();
       unsub();
       if (isOpen()) close();
       element.remove();

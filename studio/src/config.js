@@ -195,6 +195,25 @@ export const config = deepFreeze({
         menu: { inputTitle: 'Giriş', outputTitle: 'Çıkış', unsupported: 'Bu ortamda desteklenmiyor' }, // üst çubuk cihaz menüsü
       },
     },
+    // Lirik (ADR-0041; core/lyrics saf çekirdek, core/inputs/lyrics.js sağlayıcı, electron/lib/lyrics.js ana süreç).
+    lyrics: {
+      pollMs: 1000, // Spotify durum yoklaması aralığı (önceki dönmeden yeni çağrı yok)
+      dropAfterPolls: 2, // ardışık bu kadar başarısız yoklamadan (error/stopped/notRunning/denied) önce son konum modeli korunur
+      memoryEntries: 8, // renderer'da bellekte tutulan söz sayısı (şarkı başına; en eski atılır)
+      resyncMs: 400, // |tahmin − gerçek konum| bunu aşarsa sıçra
+      blend: 0.2, // aşmazsa tahmini gerçeğe bu oranda yaklaştır (0..1)
+      pad: 0.05, // satır sonu = sonraki satır başı − pad (sn)
+      maxLineSec: 8, // bir satırın kelime zamanlaması için üst süre (sn)
+      minWordSec: 0.03, // end ≤ start ise kelime başına asgari süre (sn)
+      syllableWeight: 1, // kelime ağırlığı = ünlü grubu × bu
+      charWeight: 0.15, //  + karakter × bu
+      execTimeoutMs: 1500, // ana süreç: pgrep/osascript zaman aşımı (aşılırsa durum 'error')
+      maxFieldChars: 300, // ana süreç: lyricsGet şarkı alanı (ad/sanatçı/albüm) en çok karakter; aşan istek reddedilir
+      offsetMs: { min: -2000, max: 2000, step: 50, default: 0 }, // Ayarlar "Zaman kaydırma" (+ = sözler daha erken)
+      settingsKeys: { enabled: 'lyrics.enabled', offsetMs: 'lyrics.offsetMs' }, // platform.settings (kurulum ayarı; proje dosyasına girmez)
+      cache: { maxFiles: 500, ttlNoneDays: 7, ttlOfflineSec: 60 }, // userData/lirik; ready süresiz
+      lrclib: { base: 'https://lrclib.net/api/get', timeoutMs: 8000, maxPerMinute: 20, maxPerHour: 120, maxBytes: 262144, defaultRetryAfterSec: 60 }, // yalnız ana süreç; maxBytes: yanıt gövdesi, her söz alanı ve önbellek dosyası üst sınırı
+    },
     // Kamera (ADR-0021; core/inputs/camera.js). Kendiliğinden açılmaz, kaynak proje durumunda değildir.
     camera: {
       width: 1280, // ideal istek; tarayıcı/cihaz farklı verebilir

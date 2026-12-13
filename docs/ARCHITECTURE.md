@@ -17,7 +17,7 @@ studio/
   src/core/render/       WebGPURenderer, program sahnesi, güvenlik bileşimi (yüz koruma), projektör, köprü (ADR-0018),
                          varlık yükleyicileri (doku/video/glTF + Draco/Meshopt, başvuru sayımı, yer tutucu; ADR-0020 §9)
   src/operators/         registry, sözleşme (README, types), _template, _legacy köprüsü; shape, line, text, image, video,
-                         model (nesne), lfo, audio (sinyal)
+                         model (nesne), lfo, audio, lirik (sinyal)
   src/platform/          adaptör: browser (localStorage, indirme, IndexedDB varlık deposu) · electron (studioHost, fs)
   src/ui/                Sahne görünümü A (dockview paneller, Outliner, Inspector, + Bağla, Kütüphane + dosya bırakma; ADR-0015)
   electron/              kabuk: main.js, preload.cjs (studioHost), run.mjs, config.js, lib/ (appUrl, displays, files, ipc,
@@ -68,7 +68,7 @@ yükleyici, imza ve otomatik güncelleme sonraki ADR'lerde (ADR-0014).
 | three.js 0.181.x, yükseltme yok | 0005 |
 | Yüz koruma platformda, hiçbir operatör kapatamaz | 0006 |
 | Çıktı zemini saf siyah | 0006 |
-| Çevrimdışı varlıklar, CDN yok | 0006 |
+| Çevrimdışı varlıklar, CDN yok (istisna: isteğe bağlı lirik girdisi, yalnız ana süreçten LRCLIB, diske önbellek; renderer ağ kullanmaz) | 0006, 0041 |
 | Sayılar config'te | 0006 |
 | macOS + Windows ikisi de çalışır | 0009 |
 | `WebGPU-clair-obscur-gommage-codrops/` salt okunur | `.claude/settings.json` |

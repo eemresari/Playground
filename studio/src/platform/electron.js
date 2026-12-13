@@ -256,6 +256,42 @@ export function createElectronPlatform(
       onChange: (fn) => (typeof host.onDisplaysChanged === 'function' ? host.onDisplaysChanged(fn) : () => {}),
     },
     /**
+     * Lirik (ADR-0041; yalnız Electron): ağ ve Spotify erişimi ana süreçte, yol yok. Hata → durum nesnesi (fırlatmaz).
+     * nowPlaying() → { state: 'playing'|'paused'|'stopped'|'notRunning'|'denied'|'unsupported'|'error', track?, positionMs? } ·
+     * get(track) → { status: 'ready'|'none'|'instrumental'|'offline'|'unsupported'|'error', synced?, plain? } (ham LRC) ·
+     * cacheInfo() → { files, bytes } · cacheClear() → { files: 0, bytes: 0 }.
+     */
+    lyrics: {
+      nowPlaying: async () => {
+        try {
+          return unwrap(await host.lyricsNowPlaying());
+        } catch {
+          return { state: 'error' };
+        }
+      },
+      get: async (track) => {
+        try {
+          return unwrap(await host.lyricsGet(track));
+        } catch {
+          return { status: 'error' };
+        }
+      },
+      cacheInfo: async () => {
+        try {
+          return unwrap(await host.lyricsCache());
+        } catch {
+          return { files: 0, bytes: 0 };
+        }
+      },
+      cacheClear: async () => {
+        try {
+          return unwrap(await host.lyricsCacheClear());
+        } catch {
+          return { files: 0, bytes: 0 };
+        }
+      },
+    },
+    /**
      * Kaydedilmemiş değişiklik onayı: ana süreçte yerel diyalog (Kaydet / Kaydetme / Vazgeç). Hata → 'cancel'
      * (belirsizlikte çalışma kaybedilmez).
      * @returns {Promise<'save'|'discard'|'cancel'>}

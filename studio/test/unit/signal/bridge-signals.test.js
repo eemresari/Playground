@@ -6,6 +6,7 @@ import { createStore } from '../../../src/core/graph/index.js';
 import { createBridge } from '../../../src/core/render/bridge.js';
 import { createEvaluator } from '../../../src/core/signals/evaluate.js';
 import { lerpHex } from '../../../src/core/signals/color.js';
+import lirik from '../../../src/operators/lirik/index.js';
 import { config, rng, fixedNow } from '../core/fixtures.js';
 
 const DT = 1 / 60;
@@ -484,5 +485,28 @@ describe('U-SIG kazanç (ADR-0040 K3)', () => {
       expect(s.bridge.resolved(ob).x).toBeCloseTo(Math.min(1, 2 * (v / 10)), 9);
       expect(s.bridge.resolved(col).tint).toBe(lerpHex('#ff0000', '#0000ff', Math.min(1, 2 * (v / 10))));
     }
+  });
+});
+
+describe('U-SIG lirik bağı (F18 K12)', () => {
+  it('K12 lirik.satir → sayı parametresi: tetikte aralık ucu, sinyal yokken taban', () => {
+    const obj = objectOp();
+    const registry = new Map([
+      ['obj', obj.manifest],
+      ['lirik', lirik],
+    ]);
+    const frame = { cur: { lineIndex: 0, sinceLine: 0, sinceWord: Infinity, lineProgress: 0, songProgress: 0, playing: true } };
+    const inputs = { lyrics: { frame: () => frame.cur, use: vi.fn() } };
+    const store = createStore({ registry, config, random: rng(7), now: fixedNow });
+    const bridge = createBridge({ store, registry, scene: new Scene(), context: Object.freeze({}), config, warn: vi.fn(), inputs });
+    const s = store.dispatch({ type: 'node.add', operator: 'lirik' });
+    const o = store.dispatch({ type: 'node.add', operator: 'obj', params: { x: -1 } });
+    const c = store.dispatch({ type: 'connection.add', from: { node: s.id, output: 'satir' }, to: { node: o.id, param: 'x' }, map: { range: [0, 3] } });
+    expect(c.ok, JSON.stringify(c)).toBe(true);
+    bridge.update({ dt: DT, now: DT, outAspect: 16 / 9 });
+    expect(bridge.resolved(o.id).x).toBeCloseTo(3, 9);
+    frame.cur = null;
+    bridge.update({ dt: DT, now: 2 * DT, outAspect: 16 / 9 });
+    expect(bridge.resolved(o.id).x).toBe(-1);
   });
 });

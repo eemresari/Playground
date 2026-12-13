@@ -14,6 +14,15 @@ const audioArgs = [...audioDevice, '--use-fake-ui-for-media-stream']; // Chromiu
 
 export const e2e = {
   appRoot,
+  // F18a (ADR-0041): sahte lirik fikstürü; K13 Chromium (satır → opaklık), K14 Electron (STUDIO_FAKE_SPOTIFY)
+  lyrics: {
+    lrc: resolve(appRoot, 'test/fixtures/lyrics/ornek.lrc'),
+    json: resolve(appRoot, 'test/fixtures/lyrics/ornek.json'),
+    base: 0.1, // bağsız taban opaklık
+    peakMin: 0.9, dipMax: 0.2, minTransitions: 3,
+    windowMs: 10_000,
+    readyTimeoutMs: 5_000,
+  },
   // Vite dev server: kullanıcının dev'i 5280, legacy e2e 5199, bu paket 5299. --strictPort. Paralel koşu: STUDIO_E2E_PORT
   port: Number(process.env.STUDIO_E2E_PORT) || 5299,
   viewport: { width: 1280, height: 720 }, // kontrol sayfası (chromium) ve kontrol penceresi içeriği (electron)

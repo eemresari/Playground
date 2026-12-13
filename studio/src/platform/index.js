@@ -11,6 +11,9 @@
 // yol dönmez), project.autoWrite(text) → { status: 'written'|'nofile'|'lost', skipped?, lost? } (diyalogsuz dosya yazımı).
 // F8b2 T25b: displays: { list() → [{ id, label, width, height, primary, active }], select(id) → { ok }, onChange(fn) →
 // unsubscribe } | null (tarayıcıda null; projektör ekranı seçimi yalnız Electron).
+// F18 (ADR-0041): lyrics: { nowPlaying() → { state, track?, positionMs? }, get(track) → { status, synced?, plain? },
+// cacheInfo() → { files, bytes }, cacheClear() } — Electron'da ana süreç (Spotify AppleScript + LRCLIB + önbellek), tarayıcıda
+// 'unsupported'.
 // F6b (ADR-0020 §2): assets: { import(file, { accept, onProgress? }) → { id, kind, name, mime, bytes } (ret:
 // AssetError { code, message }), has(ids) → string[], url(id) → string|null, release(id), releaseAll() }. Tarayıcı
 // IndexedDB + blob:, Electron parçalı IPC + varlik://depo/<id>. Görsel boyutu iki adaptörde de import'tan önce ölçülür.

@@ -16,7 +16,7 @@ Başlamak için `_template/` klasörünü kopyala, `id`'yi klasör adıyla aynı
 | `category` | İsteğe bağlı kütüphane kategorisi: `Stilize`, `Retro/Glitch`, `Geometri`, `Geri besleme`, `Renk`, `Işık`, `Visualizer`, `Simülasyon`, `Beden`, `Sinyal` (`validate.js` `CATEGORIES`; ADR-0032). Yoksa `signal` → Sinyal, diğerleri "Diğer". Geçersiz değer doğrulama hatası. |
 | `params` | **Tek kaynak**: şema, varsayılan, Inspector, bağlanabilirlik. Aşağıda. |
 | `outputs` | Yalnız `signal`: `{ anahtar: { label, min, max } }`. |
-| `needs` | İstenen platform girdileri: `body`, `camera`, `audio`, `hand`, `pose` (F7/F8). `audio`: `ctx.inputs.audio.frame()` (skaler öznitelikler) ve `raw()` (ADR-0028: `{ wave, spectrum, sampleRate }` ya da null; sağlayıcının tamponları, salt okunur, her karede çağır, referans saklama). |
+| `needs` | İstenen platform girdileri: `body`, `camera`, `audio`, `hand`, `pose` (F7/F8), `lyrics` (F18, ADR-0041: `ctx.inputs.lyrics` = `{ status, use(id, on), frame() }`; `use` ile tüketici ol, dispose'da bırak; `frame()` null olabilir). `audio`: `ctx.inputs.audio.frame()` (skaler öznitelikler) ve `raw()` (ADR-0028: `{ wave, spectrum, sampleRate }` ya da null; sağlayıcının tamponları, salt okunur, her karede çağır, referans saklama). |
 | `edit` | İsteğe bağlı (ADR-0029): Düzenle görünümünde sürükle/boyutlandır. `{ pos: ['x','y'], rotation: 'rotation' \| null, size: { w?, h? } \| { s } }`; hepsi manifestte var olan `number` parametre (`validateManifest` denetler). Yoksa nesne yalnız Inspector'dan düzenlenir (gövde efektleri taşımaz). |
 | `create(ctx)` | Örneği kurar (async olabilir). |
 

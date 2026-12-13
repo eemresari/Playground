@@ -13,6 +13,7 @@
 //               status, source, bpm, bpmStatus, error (değer) } },                    // ADR-0019 §3
 //     inputs.camera: { start(deviceId?) → Promise<{ ok, status, ... }>, stop, status ('off'|'starting'|'running'|'denied'|'error'),
 //               devices() → Promise<[{ deviceId, label }]>, error (değer) },               // ADR-0021 §1; kendiliğinden açılmaz
+//     inputs.lyrics (operatör cephesi, needs 'lyrics'): { status, frame(), use(id, on) } (ADR-0041)
 //     inputs.vision: { status, stats() },                                                  // salt okunur (ADR-0021 §2, ADR-0024)
 //     calibration: { status (değer), load, save, reset, setPoints(proj, cam, camSize?), nudge(dx, dy, ds, big),
 //               runAuto, measureLatency (Promise), cancel, export() → metin, import(metin) → sonuç },   // ADR-0023
@@ -51,6 +52,7 @@ import { createRenderer, createBridge } from './core/render/index.js';
 import { createAudioInput, audioView } from './core/inputs/audio.js';
 import { createAudioDevicesModel } from './ui/audio-devices-model.js';
 import { createCameraInput } from './core/inputs/camera.js';
+import { createLyricsInput, lyricsView, unsupportedHost } from './core/inputs/lyrics.js';
 import { createVision, releaseMask } from './core/inputs/vision.js';
 import { createMask } from './core/inputs/mask.js';
 import { createDistance } from './core/inputs/distance.js';
@@ -524,6 +526,11 @@ async function boot() {
   const notify = (level, msg) => platform.notify(level, msg);
   const settings = platform.settings ?? null;
   const camera = createCameraInput({ config, notify, settings, createVideo: createCameraVideo });
+  // Lirik sağlayıcısı (ADR-0041): host = platform.lyrics (yoksa 'desteklenmiyor'); ayarlar kurulum ayarı (lyrics.enabled/offsetMs).
+  // Yoklama yalnız ≥1 tüketici varken çalışır: lirik/text düğümü ya da açık Ayarlar diyaloğu (`use('ayarlar', true/false)`).
+  // Otomasyon izni ilk yoklamada sorulur.
+  const lyrics = createLyricsInput({ host: platform.kind === 'electron' && platform.lyrics ? platform.lyrics : unsupportedHost, clock: nowMs, config, settings });
+  window.addEventListener('pagehide', () => lyrics.dispose());
   const mask = createMask(config.mask, { now: nowMs });
   const dist = createDistance(config.distanceField);
   // Projektör boyutu (kalibrasyon `screenMismatch`): bağlıysa projektör, değilse sanal çıktı boyutu (UI çıktı boyutuyla aynı kural)
@@ -621,6 +628,7 @@ async function boot() {
   // ile isteyene verir; `camera` köprüde { status, size }'a daraltılır (video öğesi verilmez).
   const operatorInputs = {
     audio: audioView(audio),
+    lyrics: lyricsView(lyrics),
     camera: Object.freeze({
       get status() {
         return camera.status;
@@ -663,6 +671,7 @@ async function boot() {
   // → köprü (sinyaller → nesneler) → render (renderer içinde; güvenlik bileşimi yüz kaynağını burada ilerletir)
   r.start((frame) => {
     audio.update(frame);
+    lyrics.tick();
     vision.update(frame);
     synthetic?.tick();
     // Kamera 'running' dışına düştüyse (stop, ended→error, denied) maske kameradan beslenmez: holdMs sonra boşalır; gövde ışığı
@@ -818,6 +827,7 @@ async function boot() {
     projector: projectorView,
     blackout: r.blackout,
     audio,
+    lyrics, // F18: Ayarlar "Lirik" kutusu (status, setSettings)
     selection,
     visionModel,
     overlay,
@@ -1131,6 +1141,7 @@ async function boot() {
       renderer: r,
       bridge,
       audio,
+      lyrics,
       ui,
       vision: vision_,
       operators: operators_,

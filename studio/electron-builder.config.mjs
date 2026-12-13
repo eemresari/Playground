@@ -35,6 +35,9 @@ export default {
       CFBundleDisplayName: shell.appName,
       // Mikrofon izin istemi metni (ADR-0019 §4). Yoksa macOS paketli uygulamada sessizce reddeder.
       NSMicrophoneUsageDescription: 'Playground, görüntüyü sese tepki verecek şekilde çalıştırmak için mikrofonu kullanır.',
+      // Otomasyon izin istemi metni (ADR-0041; Spotify'dan çalan şarkı/konum AppleScript ile okunur). hardenedRuntime kapalı
+      // olduğundan ek entitlement (com.apple.security.automation.apple-events) gerekmez; açılırsa eklenmeli.
+      NSAppleEventsUsageDescription: 'Çalan şarkının lirikleri için Spotify\'dan şarkı ve konum bilgisi okunur.',
       // Kamera izin istemi metni (ADR-0021; kamera girdisi, beden efektleri). Yoksa macOS paketli uygulamada sessizce reddeder.
       NSCameraUsageDescription: 'Playground, bedeninizi ve ellerinizi algılayıp görüntüyü onlara tepki verecek şekilde çalıştırmak için kamerayı kullanır. Görüntü kaydedilmez ve dışarı gönderilmez.',
     },

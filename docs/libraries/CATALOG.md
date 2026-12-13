@@ -547,3 +547,8 @@ Efekt kütüphanesi (F13, ADR-0033) için kaynak olarak tutulan repolar. Kendi T
 | WebGL-Fluid-Simulation (Pavel Dobryakov) | https://github.com/PavelDoGreat/WebGL-Fluid-Simulation | MIT (c) 2017 | `sivi`: stable fluids adım sırası ve varsayılanlar (SIM 128, Jacobi 20, CURL 30); WebGL → TSL compute portu, son commit 2024-11-12 | **referans (F13d)** |
 | three.js webgpu compute örnekleri | r181 `webgpu_compute_{birds,particles,texture_pingpong}.html` | MIT | `suru` boids bölge eşikleri, `parcacikAlani` instancedArray kalıbı; kopya yok | **referans (F13d)** |
 | Gray-Scott reaksiyon-difüzyon | Karl Sims, karlsims.com/rd.html; Pearson 1993 | yayımlanmış formül | `reaksiyonDifuzyon`: D_A 1, D_B 0,5, 3×3 Laplace; f/k ön ayarları | **referans (F13d)** |
+
+## F18 Lirik (2026-12-13, ADR-0041)
+- **Sıfırdan yazıldı, bağımlılık yok:** LRC ayrıştırma (`core/lyrics/lrc.js`), kelime zamanlama (`words.js`), osascript çağrısı (`electron/lib/lyrics.js`). `lrc-kit`, `run-applescript`, `lrclib-api` değerlendirildi; işler küçük (≈ 100 satır), saf ve test edilebilir olduğu için eklenmedi (plan `docs/phases/F18-plan.md` §Kütüphane adayları).
+- **Servis:** LRCLIB (lrclib.net, sunucu MIT, kimlik doğrulamasız), yalnız ana süreçten, diske önbellek. IsaacSante/spotify-td (TouchDesigner, lisanssız) yalnız fikir kaynağı; yöntemi (CDP + DOM kazıma) kullanılmadı, kod alınmadı (ADR-0033).
+

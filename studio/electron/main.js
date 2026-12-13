@@ -5,8 +5,12 @@
 // Kabuk → uygulama: DOM seçicisi yok; menü sayfadaki window.studio API'sini çağırır (config.studioApi).
 // Uygulama → kabuk: preload (studioHost) → IPC (lib/ipc.js). Sayılar electron/config.js'te.
 // Kullanım: npm run studio | studio:dev (run.mjs başlatır).
-import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, screen, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, screen, session } from 'electron';
+import { execFile } from 'node:child_process';
+import * as fsp from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { promisify } from 'node:util';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shell } from './config.js';
@@ -17,6 +21,7 @@ import { effectiveEnv, isAppOrigin, isProjectorOpen, mediaCheckOk, mediaTypesOk,
 import { chooseDisplay, frameFor, needsReopen, onDisplaysChanged } from './lib/displays.js';
 import { afterConfirm, decideClose, decideQuit, flushThenClose } from './lib/closing.js';
 import { registerIpc } from './lib/ipc.js';
+import { createLyricsService } from './lib/lyrics.js';
 import { editableFocusScript, readyProbeScript, studioCallScript, studioQueryScript } from './lib/studioApi.js';
 import { buildReport, createNetCounter, formatReport, probePaths, probeScript } from './lib/smokeProbe.js';
 import { parseSwitches } from './lib/switches.js';
@@ -422,6 +427,18 @@ let projectorPref = shell.projector.preferredDisplayId; // menüden seçilen ekr
 let lastDisplays = [];
 const isDev = Boolean(env.STUDIO_URL) && START !== 'about:blank' && START === env.STUDIO_URL.trim();
 
+/** STUDIO_E2E=1 iken STUDIO_FAKE_SPOTIFY (fikstür JSON yolu) → sahte Spotify/LRCLIB (ADR-0041 §12); yoksa/okunamazsa null (gerçek). */
+function readFakeLyrics() {
+  const file = e2e ? env[shell.lyrics.fakeEnv]?.trim() : '';
+  if (!file) return null;
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch (e) {
+    fail(`${shell.lyrics.fakeEnv} okunamadı: ${e.message}`);
+    return null;
+  }
+}
+
 /** Ekran listesi. STUDIO_E2E=1 iken STUDIO_FAKE_DISPLAYS (JSON) gerçek ekranların yerine geçer. */
 function readDisplays() {
   const raw = e2e ? env[shell.fakeDisplaysEnv] : '';
@@ -742,6 +759,17 @@ if (gotLock) app.whenReady().then(async () => {
   await installAssets(ses);
   studioShell.projectsDir = join(app.getPath('userData'), shell.files.dir);
   const documentsDir = env.STUDIO_DOCUMENTS_DIR || app.getPath('documents'); // e2e/dev: gerçek Belgeler'e yazmamak için (paketlide yok sayılır)
+  const lyrics = createLyricsService({
+    exec: promisify(execFile),
+    fetch: (url, init) => net.fetch(url, init), // Chromium ağ yığını (sistem proxy'si); yalnız ana süreç
+    fs: fsp,
+    clock: { now: () => Date.now() },
+    userDataDir: join(app.getPath('userData'), shell.lyrics.dir),
+    config: shell.lyrics,
+    platform: process.platform,
+    version: app.getVersion(),
+    fake: readFakeLyrics(),
+  });
   ipc = registerIpc({
     ipcMain,
     dialog,
@@ -758,6 +786,7 @@ if (gotLock) app.whenReady().then(async () => {
     fail,
     assets: assetStore,
     assetRules: { idPattern: shell.ipc.assetIdPattern, maxHasIds: shell.assets.maxHasIds },
+    lyrics,
     displays: {
       read: () => {
         const { displays, primaryId } = readDisplays();

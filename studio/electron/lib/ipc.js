@@ -31,8 +31,10 @@ import { assetDecl, assetErrorResponse, assetIds, checkText, confirmChoice, conf
  * @param {{ idPattern: string, maxHasIds: number }} [deps.assetRules]
  * @param {{ read: () => { displays: object[], primaryId: number, activeId: number|null }, select: (id: number) => void }} [deps.displays]
  *   projektör ekranı (verilmezse displaysList/projectorDisplaySet kurulmaz; F8b2 T25b)
+ * @param {ReturnType<import('./lyrics.js').createLyricsService>} [deps.lyrics] lirik servisi (ADR-0041; verilmezse lirik
+ *   kanalları kurulmaz). Yanıtlarda dosya yolu yok.
  */
-export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, originRules, log, fail, assets = null, assetRules = null, displays = null }) {
+export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, originRules, log, fail, assets = null, assetRules = null, displays = null, lyrics = null }) {
   const C = shell.ipc.channels;
   const { maxBytes } = shell.ipc;
   const { extension: ext, renameRetry: retry } = shell.files;
@@ -483,6 +485,14 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
       displays.select(picked);
       return ok();
     });
+  }
+
+  // --- Lirik (ADR-0041): ağ ve işletim sistemi erişimi yalnız ana süreçte; yanıt yalnız veri (yol yok)
+  if (lyrics) {
+    handle(C.lyricsNowPlaying, async () => ok(await lyrics.nowPlaying()));
+    handle(C.lyricsGet, async (_e, track) => ok(await lyrics.getLyrics(track)));
+    handle(C.lyricsCache, async () => ok(await lyrics.cacheInfo()));
+    handle(C.lyricsCacheClear, async () => ok(await lyrics.cacheClear()));
   }
 
   /** Ekran listesi/etkin ekran değişti: kontrol penceresine bildirir (yük yok; renderer displaysList ile yeniden okur). */
