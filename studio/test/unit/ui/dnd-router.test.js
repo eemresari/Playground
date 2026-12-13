@@ -120,3 +120,39 @@ describe('attachDropTarget', () => {
     expect(el.win.count()).toBe(0);
   });
 });
+
+describe('createDropRouter: proje dosyası (F14c C5a)', () => {
+  const make = (extra = {}) => {
+    const base = setup();
+    const onProject = vi.fn(async () => {});
+    return { ...base, onProject, router: createDropRouter({ ...base, onProject, ...extra }) };
+  };
+  it('.studyo varsa yalnız onProject(ilk proje); importer çağrılmaz, kalan dosya için uyarı', async () => {
+    const { router, onProject, importer, notify } = make();
+    const proj = { name: 'a.STUDYO' };
+    const res = await router.handle(dtFiles([{ name: 'x.png' }, proj, { name: 'b.studyo' }]));
+    expect(res.kind).toBe('project');
+    expect(onProject).toHaveBeenCalledTimes(1);
+    expect(onProject).toHaveBeenCalledWith(proj);
+    expect(importer.importDrop).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith('warn', expect.stringContaining('2'));
+  });
+  it('tek proje dosyası: uyarı yok', async () => {
+    const { router, onProject, notify } = make();
+    await router.handle(dtFiles([{ name: 'a.studyo' }]));
+    expect(onProject).toHaveBeenCalledTimes(1);
+    expect(notify).not.toHaveBeenCalled();
+  });
+  it('proje yoksa importer yolu değişmez', async () => {
+    const { router, onProject, importer } = make();
+    await router.handle(dtFiles([{ name: 'x.png' }]));
+    expect(onProject).not.toHaveBeenCalled();
+    expect(importer.importDrop).toHaveBeenCalledTimes(1);
+  });
+  it('onProject yoksa uyarı, importer çağrılmaz', async () => {
+    const { router, importer, notify } = setup();
+    await router.handle(dtFiles([{ name: 'a.studyo' }]));
+    expect(importer.importDrop).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith('warn', expect.any(String));
+  });
+});

@@ -173,6 +173,37 @@ textarea.st-input { height: auto; min-height: calc(var(--field-h) * 2); padding:
 /* Kaydırıcı: <div class="st-track" role="slider" tabindex="0"> (.fill, .knob) ya da yerel <input type=range class="st-range"> */
 .st-track { grid-column: 1 / -1; position: relative; height: 8px; margin: calc((var(--knob) - 8px) / 2) 0; border-radius: var(--radius-pill);
   background: var(--field); box-shadow: inset 0 0 0 1px var(--kbd-line); cursor: pointer; touch-action: none; outline-offset: 8px; }
+/* F14c1: sayı kaydırıcısı = alan-kaydırıcı (Grafit .fs): 28 px alan, 6 px köşe, değer oranında .fill dolgusu. İz satırın (1. grid
+   satırı) tamamını kaplar; etiket (sol, UI fontu) ve değer (sağ, mono) izin üstünde, tıklamayı izlere geçirir (yazma kutusu hariç).
+   Tutamak yok. Bağlı (data-bound) renkler C2b'de. */
+.st-param[data-kind="number"] > .st-track { grid-row: 1; height: var(--row-h); margin: 0; border-radius: var(--radius-ctl); background: var(--field); box-shadow: none;
+  cursor: ew-resize; outline-offset: 2px; overflow: hidden; transition: box-shadow .12s ease; }
+.st-param[data-kind="number"] > .st-track:hover { box-shadow: inset 0 0 0 1px var(--kbd-line); }
+.st-param[data-kind="number"].is-dragging > .st-track { box-shadow: inset 0 0 0 1px var(--accent); }
+.st-param[data-kind="number"] > .st-track .fill { background: var(--field-fill); border-radius: 0; }
+.st-param[data-kind="number"] > .st-track .knob { display: none; }
+.st-param[data-kind="number"] > .lab, .st-param[data-kind="number"] > .val, .st-param[data-kind="number"] > .st-param-input { position: relative; grid-row: 1; }
+.st-param[data-kind="number"] > .lab, .st-param[data-kind="number"] > .val { padding: 0 var(--space-2); pointer-events: none; }
+.st-param[data-kind="number"] > .lab { grid-column: 1; min-width: 0; white-space: nowrap; color: var(--text-2); }
+.st-param[data-kind="number"] > .val { grid-column: 2; color: var(--text); font-variant-numeric: tabular-nums; }
+.st-param[data-kind="number"].is-dragging > .lab, .st-param[data-kind="number"].is-dragging > .val { color: var(--strong); }
+.st-param[data-kind="number"] > .st-param-input { grid-column: 2; box-sizing: border-box; width: 72px; height: calc(var(--row-h) - 4px); margin: 0 2px; padding: 0 var(--space-1); }
+.st-param[data-kind="number"] > .st-track[aria-disabled="true"] { cursor: default; }
+/* F14c1 C2b: bağlı satır = sinyal kutusu (Grafit): kutu --signal-bg 8 px, iz --signal-field, dolgu --signal-fill, etiket/değer --signal-text.
+   Kutu satırı sarar (padding 6 + negatif kenar boşluğu: iz bağsız satırla aynı x hizasında). Alt satırlar (.st-bindline) kutunun içinde. */
+.st-param[data-kind="number"][data-bound] { --c: var(--signal); gap: 4px var(--space-2); margin: 4px calc(var(--space-3) - 6px); padding: 6px 6px 8px;
+  border-bottom: 0; border-radius: var(--radius-group); background: var(--signal-bg); }
+.st-param[data-kind="number"][data-bound] > .st-track { background: var(--signal-field); }
+.st-param[data-kind="number"][data-bound] > .st-track .fill { background: var(--signal-fill); }
+.st-param[data-kind="number"][data-bound] > .lab, .st-param[data-kind="number"][data-bound] > .val { color: var(--signal-text); }
+/* Bağsız: "Bağla" etiketi satırın içinde, değerin solunda; yalnız hover / odak içindeyken görünür (opacity: Tab ile ulaşılabilir kalır) */
+.st-param[data-kind="number"]:not([data-bound]) > .st-bindline { position: relative; grid-row: 1; grid-column: 1; justify-self: end; flex-wrap: nowrap; gap: 0; }
+.st-param[data-kind="number"] .st-bind { height: calc(var(--row-h) - 4px); padding: 0 var(--space-1); border: 0; border-radius: var(--radius-ctl); background: transparent;
+  color: var(--signal); font: var(--type-meta); opacity: 0; pointer-events: none; transition: opacity .12s ease; }
+.st-param[data-kind="number"]:is(:hover, :focus-within) .st-bind, .st-param[data-kind="number"] .st-bind:focus-visible { opacity: 1; pointer-events: auto; }
+.st-param[data-kind="number"] .st-bind:hover { color: var(--signal-text); text-decoration: underline; border: 0; }
+@media (hover: none) { .st-param[data-kind="number"] .st-bind { opacity: 1; pointer-events: auto; } }
+@media (prefers-reduced-motion: reduce) { .st-param[data-kind="number"] .st-bind { transition: none; } }
 .st-track .fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--c); }
 .st-track .knob { position: absolute; top: 50%; width: var(--knob); height: var(--knob); margin: calc(var(--knob) / -2) 0 0 calc(var(--knob) / -2);
   border-radius: 50%; background: var(--strong); box-shadow: 0 0 0 3px var(--panel); }

@@ -1,7 +1,7 @@
 // dnd-model.test.js: F9b-1 T48 tür sınıflama ve operatör id doğrulama (K87, K88, K91, K92). DOM yok.
 import { describe, it, expect } from 'vitest';
 import { config } from '../../../src/config.js';
-import { classifyDragTypes, resolveOperator } from '../../../src/ui/dnd-model.js';
+import { classifyDragTypes, resolveOperator, isProjectName, splitDropFiles } from '../../../src/ui/dnd-model.js';
 
 const MIME = config.ui.dnd.operatorMime;
 
@@ -16,5 +16,22 @@ describe('operatör id doğrulama', () => {
     expect(resolveOperator(registry, 'yok')).toBeNull();
     expect(resolveOperator(registry, '')).toBeNull();
     expect(resolveOperator(null, 'shape')).toBeNull();
+  });
+});
+
+describe('proje dosyası ayırma (C5a)', () => {
+  const ext = config.project.extension;
+  it('isProjectName: büyük/küçük harf duyarsız, yalnız uzantı ya da başka uzantı değil', () => {
+    expect(isProjectName('Sahne.studyo', ext)).toBe(true);
+    expect(isProjectName('SAHNE.STUDYO', ext)).toBe(true);
+    expect(isProjectName('.studyo', ext)).toBe(false);
+    expect(isProjectName('a.studyo.png', ext)).toBe(false);
+    expect(isProjectName(undefined, ext)).toBe(false);
+  });
+  it('splitDropFiles: birden çok proje → ilki, kalanlar rest; proje yoksa project null', () => {
+    const [a, b, c] = [{ name: 'a.png' }, { name: 'x.studyo' }, { name: 'y.studyo' }];
+    expect(splitDropFiles([a, b, c], ext)).toEqual({ project: b, rest: [a, c] });
+    expect(splitDropFiles([a], ext)).toEqual({ project: null, rest: [a] });
+    expect(splitDropFiles(null, ext)).toEqual({ project: null, rest: [] });
   });
 });

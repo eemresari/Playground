@@ -1,6 +1,7 @@
 // F9b-1 sürükle-bırak e2e'si (T53a): E124 Kütüphane → önizleme, E125 Kütüphane → Outliner/spring-load/sekme başlığı,
 // E126 dosya bırakma, E127 vurgu çerçevesi, E128 regresyon + FPS. Yöntem: sentetik DataTransfer + dispatchEvent (assets.spec emsali).
 // Okuma window.studio.test (düğüm sayısı, seçim); toast = console.warn `[studio] …` (tarayıcı notify). Yalnız chromium.
+import { readFileSync } from 'node:fs';
 import { test, expect } from './helpers/studio.js';
 import { config } from '../../src/config.js';
 import { openUi, uiOf } from './helpers/ui-flows.js';
@@ -89,5 +90,80 @@ test.describe('E124 Kütüphane → önizleme (K87, K88)', () => {
     await sleep(s, 100);
     expect(await nodeCount(s), 'bilinmeyen id → düğüm yok').toBe(n0);
     expect(w.filter((x) => x.includes('[studio]')).length, 'uyarı (toast)').toBeGreaterThanOrEqual(1);
+
+    // --- F14c C5: .studyo bırakma (File.text()) ------------------------------------------------------------------------
+    await test.step('proje bırakma: temiz açılış, kirli + Vazgeç korur, bozuk ret, .txt açmaz, Ayarlar açıkken yok sayılır', async () => {
+      const seen = [];
+      let answer = 'accept';
+      s.page.on('dialog', async (d) => {
+        seen.push({ type: d.type(), message: d.message() });
+        if (answer === 'accept') await d.accept();
+        else await d.dismiss();
+      });
+      const b64 = (t) => Buffer.from(t, 'utf8').toString('base64');
+      const download = async (name) => {
+        const [dl] = await Promise.all([s.page.waitForEvent('download'), s.api.saveProjectAs()]);
+        return readFileSync(await dl.path(), 'utf8').replace(/"name"\s*:\s*"[^"]*"/, `"name":${JSON.stringify(name)}`);
+      };
+      const file = (name, text) => ({ files: [{ name, type: '', b64: b64(text) }] });
+      const names = async () => Object.values((await s.api.state()).nodes).map((n) => n.operator ?? n.type).sort();
+      const dirty = () => s.page.locator('.app-dirty').isVisible();
+
+      // iki geçerli proje metni: A = 1 shape, B = boş
+      await s.api.newProject();
+      await s.api.addNode('shape');
+      const textA = await download('Proje A');
+      await s.api.newProject();
+      const textB = await download('Proje B');
+      expect(JSON.parse(textA).format, 'indirilen metin proje dosyası').toBe('playground');
+
+      // temiz durum + sahne önizlemesine bırak → doğrudan açılır (onay yok)
+      seen.length = 0;
+      await dropOn(s, stage(s), file('a.studyo', textA));
+      await expect.poll(async () => (await names()).length, { message: 'temiz: proje açıldı' }).toBe(1);
+      expect(seen, 'temiz durumda onay sorulmaz').toHaveLength(0);
+      expect((await s.api.state()).meta.name, 'proje adı uzantısız').toBe('Proje A');
+
+      // kirli + pencere kalkanına (gövde) bırak → onay; Vazgeç durumu korur
+      await s.api.addNode('shape');
+      await expect.poll(dirty, { message: 'değişiklik sonrası kirli', timeout: 5_000 }).toBe(true);
+      const keep = JSON.stringify(await s.api.state());
+      answer = 'dismiss';
+      seen.length = 0;
+      await dropOn(s, s.page.locator('body'), file('b.studyo', textB));
+      await expect.poll(() => seen.length, { message: 'kirli: Kaydet/Vazgeç onayı sorulur' }).toBeGreaterThanOrEqual(1);
+      await settle(s);
+      expect(seen[0].type).toBe('confirm');
+      expect(JSON.stringify(await s.api.state()), 'Vazgeç: durum aynı').toBe(keep);
+
+      // bozuk dosya: onay yok, durum aynı, hata iletisi
+      seen.length = 0;
+      const logs = [];
+      s.page.on('console', (m) => logs.push(m.text()));
+      await dropOn(s, stage(s), file('bozuk.studyo', '{bu json degil'));
+      await expect.poll(() => logs.some((l) => l.includes('Proje açılamadı')), { message: 'bozuk dosya: hata iletisi' }).toBe(true);
+      expect(seen, 'bozuk dosyada onay sorulmaz').toHaveLength(0);
+      expect(JSON.stringify(await s.api.state()), 'bozuk dosya durumu değiştirmez').toBe(keep);
+      s.errors.splice(0, s.errors.length, ...s.errors.filter((e) => !/Proje açılamadı/.test(e))); // beklenen hata iletisi
+
+      // .txt pencere kalkanına bırakılınca proje açılmaz (geçerli proje metni olsa bile)
+      await dropOn(s, s.page.locator('body'), file('notlar.txt', textB));
+      await settle(s);
+      await sleep(s, 150);
+      expect(seen, '.txt onay sorduracak açılış başlatmaz').toHaveLength(0);
+      expect(JSON.stringify(await s.api.state()), '.txt proje açmaz').toBe(keep);
+
+      // Ayarlar (dialog[open]) açıkken .studyo bırakma yok sayılır (temiz duruma geçip denenir: açılsaydı düğüm sayısı değişirdi)
+      answer = 'accept';
+      await s.page.locator('.app-settings').click();
+      expect(await s.page.locator('dialog.vz-dialog').evaluate((d) => d.open), 'Ayarlar açık').toBe(true);
+      seen.length = 0;
+      await dropOn(s, s.page.locator('body'), file('b.studyo', textB));
+      await settle(s);
+      await sleep(s, 150);
+      expect(seen, 'Ayarlar açıkken bırakma onay bile sorduracak işlem başlatmaz').toHaveLength(0);
+      expect(JSON.stringify(await s.api.state()), 'Ayarlar açıkken bırakma yok sayılır').toBe(keep);
+      await s.page.keyboard.press('Escape');
+    });
   });
 });

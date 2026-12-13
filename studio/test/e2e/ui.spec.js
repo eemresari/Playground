@@ -37,6 +37,87 @@ test.describe('E62 "+ Bağla"', () => {
     await s.api.removeNode(textNode);
     await ui.select(O.names.shape);
 
+    // --- F14c C1/C2: alan-kaydırıcı (28 px satır, göreli sürükleme, eşik, yazma, klavye) + bağsız "Bağla" görünürlüğü -----
+    await test.step('alan-kaydırıcı: satır 28 px, göreli sürükleme, eşik, çift tık yazma, Shift+ok; Bağla yalnız hover/odakta', async () => {
+      const page = s.page;
+      const row = ui.param('x');
+      const track = row.locator('.st-track');
+      const rb = await track.boundingBox(); // .st-param bağ satırını da içerir; 28 px sözleşmesi .st-track'in
+      expect(Math.abs(rb.height - 28), `bağsız satır (track) yüksekliği ${rb.height}`).toBeLessThanOrEqual(1);
+      const sl = ui.slider('Konum X');
+      const lo = await sl.min();
+      const hi = await sl.max();
+      const range = hi - lo;
+      const mid = lo + range / 2;
+      const setMid = async () => { await s.api.setParam(shape, 'x', mid); await expect.poll(() => sl.value()).toBeCloseTo(mid, 6); };
+      const press = async (fx, dx, moves = 20) => {
+        await track.scrollIntoViewIfNeeded();
+        const b = await track.boundingBox();
+        const x = b.x + b.width * fx;
+        const y = b.y + b.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        for (let i = 1; i <= moves; i++) await page.mouse.move(x + (dx * i) / moves, y);
+        await page.mouse.up();
+        return b.width;
+      };
+      // sol / orta / sağ noktadan +60 px: Δ = 60/genişlik × aralık (±1 adım ≈ aralık/100 + pay)
+      for (const fx of [0.1, 0.5, 0.85]) {
+        await setMid();
+        const h0 = await ui.history();
+        const w = await press(fx, 60);
+        const d = (await sl.value()) - mid;
+        const want = (60 / w) * range;
+        console.log(`[e2e] alan-kaydırıcı fx=${fx}: Δ=${d.toFixed(4)} beklenen ${want.toFixed(4)} (aralık ${range}, genişlik ${w.toFixed(0)})`);
+        expect(d, `+60 px sürükleme değeri artırır (fx=${fx})`).toBeGreaterThan(0);
+        expect(Math.abs(d - want), `Δ ≈ 60/genişlik × aralık (fx=${fx})`).toBeLessThanOrEqual(range / 100 + 1e-6);
+        expect((await ui.history()).undo - h0.undo, `tek sürükleme = tek geri al adımı (fx=${fx})`).toBe(1);
+      }
+      // eşik: ≤ 2 px hareket değer değiştirmez, geçmiş artmaz
+      await setMid();
+      const hT = await ui.history();
+      await press(0.5, 2, 2);
+      expect(await sl.value(), '≤ 2 px hareket değeri değiştirmez').toBeCloseTo(mid, 6);
+      expect((await ui.history()).undo, '≤ 2 px hareket geri al adımı eklemez').toBe(hT.undo);
+      // çift tık satırın herhangi yerinde yazma kutusu; Esc vazgeçer, Enter uygular
+      const box = () => page.getByRole('textbox', { name: 'Konum X değeri', exact: true });
+      await track.dblclick({ position: { x: Math.round(rb.width * 0.3), y: 14 } });
+      await expect(box(), 'çift tık yazma kutusunu açar').toBeVisible();
+      await box().fill(String(lo));
+      await page.keyboard.press('Escape');
+      await expect(box(), 'Esc yazma kutusunu kapatır').toHaveCount(0);
+      expect(await sl.value(), 'Esc değeri değiştirmez').toBeCloseTo(mid, 6);
+      await track.dblclick({ position: { x: Math.round(rb.width * 0.6), y: 14 } });
+      await expect(box()).toBeVisible();
+      const typed = mid + range / 4;
+      await box().fill(String(typed));
+      await page.keyboard.press('Enter');
+      await expect(box(), 'Enter yazma kutusunu kapatır').toHaveCount(0);
+      expect(await sl.value(), 'Enter değeri uygular').toBeCloseTo(typed, 3);
+      // klavye: ok 1 adım, Shift+ok 10 adım
+      await setMid();
+      await sl.press('ArrowRight');
+      const d1 = (await sl.value()) - mid;
+      await setMid();
+      await sl.press('Shift+ArrowRight');
+      const d10 = (await sl.value()) - mid;
+      expect(d1, 'ok 1 adım artırır').toBeGreaterThan(0);
+      expect(d10 / d1, `Shift+ok = 10 adım (d1=${d1}, d10=${d10})`).toBeCloseTo(10, 1);
+      await setMid();
+      // "Bağla": normalde görünmez (opacity 0), hover ve odakta görünür; metin "Bağla"
+      const bind = row.locator('button.st-bind');
+      await expect(bind, 'görünen metin Bağla').toHaveText(U.bindText.confirm);
+      await page.mouse.move(5, 5);
+      await sl.locator.blur();
+      await expect.poll(async () => Number(await bind.evaluate((e) => getComputedStyle(e).opacity)), { message: 'bağsız Bağla normalde görünmez' }).toBe(0);
+      await row.hover({ position: { x: 20, y: 14 } });
+      await expect.poll(async () => Number(await bind.evaluate((e) => getComputedStyle(e).opacity)), { message: 'hover ile Bağla görünür' }).toBeGreaterThan(0.5);
+      await page.mouse.move(5, 5);
+      await bind.focus();
+      await expect.poll(async () => Number(await bind.evaluate((e) => getComputedStyle(e).opacity)), { message: 'odakta Bağla görünür' }).toBeGreaterThan(0.5);
+      await bind.evaluate((e) => e.blur());
+    });
+
     // --- K8: sinyal yokken menü -------------------------------------------------------------------------------------
     const dlg = await ui.openBind('Konum X');
     await expect(dlg.getByText(T.noSignal, { exact: true })).toBeVisible();
@@ -82,8 +163,15 @@ test.describe('E62 "+ Bağla"', () => {
     // --- bağlı satır: dolgu rengi, çip -------------------------------------------------------------------------------------
     const row = ui.param('x');
     const fill = await ui.style(row.locator('.fill').first(), ['background-color']);
-    expect(parseRgb(fill['background-color']), `bağlı satır dolgusu --sig-lfo (${fill['background-color']})`).toEqual(parseRgb(U.bind.lfoColor));
+    expect(parseRgb(fill['background-color']), `bağlı satır dolgusu --signal-fill (${fill['background-color']})`).toEqual(parseRgb(U.bind.lfoColor));
     await expect(ui.bindChipOf('x')).toContainText(U.bind.sourceLabel);
+    await test.step('bağlı kutu: etiket "LFO, değer", satır 28 px', async () => {
+      await expect(row.locator('.st-bindbox-chip'), 'bağlı kutu etiketi').toHaveText(/^LFO, değer$/i);
+      await expect(row.locator('.st-bindrange')).toHaveCount(1);
+      await expect(row.locator('.st-bind-desc')).toHaveCount(1);
+      const sb = await row.locator('.st-track').boundingBox();
+      expect(Math.abs(sb.height - 28), `bağlı satır (track) yüksekliği ${sb.height}`).toBeLessThanOrEqual(1);
+    });
 
     // --- düzenle → setMap (yumuşatma 200 ms → smooth 0,2) -------------------------------------------------------------------
     const ed = await ui.openBindEdit('x');

@@ -537,8 +537,9 @@ export const config = deepFreeze({
       beat: { type: 'audio', output: 'beat', bpm: 'bpm', dotMin: 0.2 },
     },
     // Kaydırıcı: Shift adım çarpanı; `step` yoksa aralık bölüm sayısı; gösterilen en çok ondalık; art arda ok tuşu
-    // basışlarının tek geri al adımında birleştiği en uzun ara (ms)
-    slider: { shiftMultiplier: 10, defaultSteps: 100, maxDecimals: 4, keySessionMs: 1000 },
+    // basışlarının tek geri al adımında birleştiği en uzun ara (ms); dragThresholdPx: bu kadar yatay kayma olmadan
+    // sürükleme başlamaz (tek tık = yalnız odak, çift tık = değer yazma kazara değer değiştirmez)
+    slider: { shiftMultiplier: 10, defaultSteps: 100, maxDecimals: 4, keySessionMs: 1000, dragThresholdPx: 3 },
     inspector: { segmentedMax: 4, textRows: 3 }, // bu sayıya kadar seçenekli enum segment, fazlası açılır liste
     bind: { msStep: 10 }, // bağlama menüsü yumuşatma kutusunun adımı (ms)
     // Varlık içe aktarma: bırakma alanında en çok dosya; ilerleme çubuğu bu boyutun üstünde görünür (bayt)

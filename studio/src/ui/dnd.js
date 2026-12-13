@@ -1,9 +1,11 @@
 // dnd.js: sürükle-bırak yönlendirici ve hedef bağlayıcı (F9b-1, ADR-0017 komut yolu, ADR-0026).
-//   createDropRouter({ store, importer, selection, notify, placeParams? }) → { handle(dataTransfer, { at }?) → Promise<{ kind, added }> }
+//   createDropRouter({ store, importer, selection, notify, placeParams?, onProject? }) → { handle(dataTransfer, { at }?) → Promise<{ kind, added }> }
 //     operator: `node.add` (Kütüphane "Sahneye ekle" ile aynı komut, tek geri al) + yeni düğüm seçilir.
 //       `at` (dünya noktası, F9b-3b K142) ve `placeParams(operatorId, at)` varsa params aynı tek komuta girer (bırakılan nokta);
 //       `at` null / placeParams yok / `{}` → varsayılan konum (K88).
 //     files   : `importer.importDrop(File[])` (mevcut içe aktarma; reddedilen dosya iletisini içe aktarıcı verir).
+//     proje : bırakılan dosyalar arasında `.<config.project.extension>` varsa yalnız `onProject(file)` çağrılır (F14c C5a; ilk proje,
+//       kalan dosyalar yok sayılır + uyarı); `onProject` yoksa uyarı. Proje yoksa yukarıdaki importer yolu değişmez.
 //     none / bilinmeyen id / boş taşıma: `notify('warn', …)`, düğüm yok.
 //   attachDropTarget(el, { router, locate?, accept?, onOver? }) → detach()
 //     locate(clientX, clientY) → { x, y } | null: bırakma noktasının dünya karşılığı (yalnız drop anında çağrılır); sonuç `{ at }` olarak iletilir.
@@ -11,7 +13,7 @@
 //     Vurgu: config.ui.dnd.overClass + data-drop-over="true". dragover yalnız sınıf/öznitelik yazar (düzen okuması yok).
 // `three`/`core/render` içe aktarılmaz; renk yok (stil CSS'te).
 import { config } from '../config.js';
-import { classifyDragTypes, resolveOperator } from './dnd-model.js';
+import { classifyDragTypes, resolveOperator, splitDropFiles } from './dnd-model.js';
 
 /**
  * @param {object} o
@@ -20,8 +22,9 @@ import { classifyDragTypes, resolveOperator } from './dnd-model.js';
  * @param {{ set?: (id: string|null) => void }|null} [o.selection]
  * @param {(level: string, message: string) => void} [o.notify]
  * @param {((operatorId: string, at: { x: number, y: number }) => Record<string, number>) | null} [o.placeParams]
+ * @param {((file: File) => unknown) | null} [o.onProject] `.studyo` bırakıldığında (File içeriği çağıranda okunur)
  */
-export function createDropRouter({ store, importer = null, selection = null, notify = () => {}, placeParams = null }) {
+export function createDropRouter({ store, importer = null, selection = null, notify = () => {}, placeParams = null, onProject = null }) {
   const mime = config.ui.dnd.operatorMime;
 
   async function handle(dt, { at = null } = {}) {
@@ -50,6 +53,16 @@ export function createDropRouter({ store, importer = null, selection = null, not
         if (files.length === 0) {
           notify('warn', 'Bırakılan öğe dosya olarak okunamadı (klasör ya da desteklenmeyen kaynak)');
           return { kind, added: [] };
+        }
+        const { project, rest } = splitDropFiles(files, config.project.extension);
+        if (project) {
+          if (!onProject) {
+            notify('warn', 'Bu pencerede proje açılamıyor');
+            return { kind: 'project', added: [] };
+          }
+          if (rest.length > 0) notify('warn', `Proje açılırken ${rest.length} dosya yok sayıldı (proje ile dosya birlikte bırakılamaz)`);
+          await onProject(project);
+          return { kind: 'project', added: [] };
         }
         if (!importer?.importDrop) {
           notify('warn', 'Bu pencerede içe aktarma kullanılamıyor');

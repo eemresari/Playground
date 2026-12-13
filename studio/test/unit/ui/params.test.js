@@ -1,7 +1,7 @@
 // params.test.js: Inspector'ın saf yardımcıları (src/ui/params.js; F6 T3b, U-UI-1..2).
 // parseParamInput/parseRangeInput/titleFor F5 kabuğundan taşındı (shell-helpers.test.js ile aynı davranış).
 import { describe, it, expect } from 'vitest';
-import { createEditSession, parseParamInput, parseRangeInput, snapValue, stepValue, titleFor, uiSettings } from '../../../src/ui/params.js';
+import { createEditSession, dragToValue, parseParamInput, parseRangeInput, snapValue, stepValue, titleFor, uiSettings } from '../../../src/ui/params.js';
 import { createStore } from '../../../src/core/graph/index.js';
 import { config, registry } from '../core/fixtures.js';
 
@@ -32,6 +32,23 @@ describe('U-UI-1 adım, ondalık, konum', () => {
     expect(snapValue(ROT, 44.6, S.slider)).toBe(45);
   });
 
+});
+
+describe('dragToValue (göreli sürükleme)', () => {
+  it('başlangıç + dxFrac × aralık, ızgaraya oturur', () => {
+    expect(dragToValue(X, 0.5, 0.25, S.slider)).toBe(snapValue(X, 0.5 + 0.25 * (X.max - X.min), S.slider));
+    expect(dragToValue(ROT, 0, 0.125, S.slider)).toBe(snapValue(ROT, 0.125 * (ROT.max - ROT.min), S.slider));
+  });
+  it('dx 0 başlangıç değerini korur (ızgaradaysa)', () => {
+    expect(dragToValue(X, 0.3, 0, S.slider)).toBe(0.3);
+  });
+  it('uçlarda kırpar (iki yönde)', () => {
+    expect(dragToValue(X, X.min + 0.01, -5, S.slider)).toBe(X.min);
+    expect(dragToValue(X, X.max - 0.01, 5, S.slider)).toBe(X.max);
+  });
+  it('sonlu olmayan kayma başlangıç değerini döndürür', () => {
+    expect(dragToValue(X, 0.4, NaN, S.slider)).toBe(0.4);
+  });
 });
 
 describe('U-UI-2 düzenleme oturumu / coalesce anahtarı', () => {

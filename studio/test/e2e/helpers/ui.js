@@ -480,6 +480,8 @@ export function createUi(s) {
     /** Bağlanabilir parametrede "+ Bağla" düğmesi var mı (K8: form/color/text'te yok). */
     hasBindButton: async (label) => (await ui.bindButton(label).count()) > 0,
     async openBind(label) {
+      // F14c C2: bağsız "Bağla" yalnız satır hover/odağında tıklanabilir (opacity 0 + pointer-events none); önce satırın üstüne gel
+      await ui.bindButton(label).locator('xpath=ancestor::*[@data-param][1]').hover();
       await ui.bindButton(label).click();
       await dialog().waitFor({ state: 'visible' });
       return dialog();

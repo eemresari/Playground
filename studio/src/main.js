@@ -64,6 +64,7 @@ import { createScenePanel } from './ui/panels/scene.js';
 import { createViewportPanel } from './ui/panels/viewport.js';
 import { createDropRouter } from './ui/dnd.js';
 import { dropParams } from './ui/edit/edit-model.js';
+import { splitDropFiles } from './ui/dnd-model.js';
 import { createSignalsPanel } from './ui/panels/signals.js';
 import { createInspectorPanel } from './ui/panels/inspector.js';
 import { createSelection } from './ui/selection.js';
@@ -203,6 +204,65 @@ async function boot() {
     if (giris?.isOpen) giris.close(); // menü (⌘O) giriş ekranı açıkken proje açtıysa ekran arkada kalmasın
     const missingAssets = await warnMissingAssets();
     return { ok: true, name: picked.name, warnings: p.warnings.length, missingAssets };
+  }
+
+  /**
+   * Bırakılan `.studyo` (F14c C5a): içerik `File.text()` ile okunur (yol yok; ADR-0016 §3, ADR-0020 §2). Açık dialog (Kurulum,
+   * Ayarlar, palet) varken yok sayılır; giriş ekranı istisnadır (openFlow kapatır). Bozuk dosya onay sorulmadan reddedilir.
+   * Bırakılan dosya "mevcut proje" olmaz: Electron'da son kayıt yolu unutulur (Kaydet önceki dosyanın üstüne yazmasın).
+   */
+  let droppedOpening = false; // art arda iki bırakma iki openFlow başlatmasın (F14c1 inceleme)
+  async function openDroppedProject(file) {
+    if (droppedOpening) {
+      status('Bir proje zaten açılıyor: bırakma yok sayıldı', 'warn');
+      return { ok: false, ignored: true };
+    }
+    if (app?.workspace?.sceneMode) {
+      // Canlı modda yanlış bırakma gösteriyi anında değiştirmesin (ADR-0026: canlı gösteri güvenliği)
+      const msg = 'Canlı modda proje açılmaz: önce Sahne moduna dönün';
+      status(msg, 'warn');
+      platform.notify('warn', msg);
+      return { ok: false, ignored: true };
+    }
+    droppedOpening = true;
+    try {
+      return await openDroppedProjectNow(file);
+    } finally {
+      droppedOpening = false;
+    }
+  }
+
+  async function openDroppedProjectNow(file) {
+    const blocking = Array.from(document.querySelectorAll('dialog[open]')).find((d) => d !== giris?.element);
+    if (blocking) {
+      const msg = 'Açık bir pencere var: proje bırakma yok sayıldı (önce pencereyi kapatın)';
+      status(msg, 'warn');
+      platform.notify('warn', msg);
+      return { ok: false, ignored: true };
+    }
+    const ext = `.${config.project.extension}`;
+    const rawName = file?.name ?? 'proje';
+    const name = rawName.toLowerCase().endsWith(ext) ? rawName.slice(0, -ext.length) || 'proje' : rawName; // tarayıcı open() ile aynı: uzantısız
+    if (!(file?.size <= config.project.maxBytes)) {
+      return notifyError('Proje açılamadı', `${rawName} çok büyük (en fazla ${Math.round(config.project.maxBytes / 1_000_000)} MB)`);
+    }
+    let text;
+    try {
+      text = await file.text();
+    } catch (err) {
+      return notifyError('Proje okunamadı', err);
+    }
+    const pre = parse(text, fileOpts);
+    if (!pre.ok) return notifyError('Proje açılamadı', pre.error);
+    const r = await openFlow(async () => ({ name, text }));
+    if (!r.ok) return r;
+    try {
+      await platform.project.reset?.(); // aksi halde sonraki Kaydet önceki projenin dosyasının üstüne yazar
+    } catch (err) {
+      console.warn('[studio] son kayıt yolu unutulamadı:', err);
+    }
+    if (platform.kind === 'electron' && !r.warnings) status(`Açıldı: ${name} (Farklı kaydet ile konumlandır)`);
+    return r;
   }
 
   /** Giriş ekranı (ADR-0034): tembel kurulur, mountApp sonrası açılır. Son projeler platformdan alınır (hata → boş liste). */
@@ -513,17 +573,23 @@ async function boot() {
     const e = store.registry.entry(op);
     return e ? dropParams(e, at, r.context.space.outAspect(), e.specs) : {};
   };
-  const dropRouter = createDropRouter({ store, importer, selection, notify, placeParams });
+  const dropRouter = createDropRouter({ store, importer, selection, notify, placeParams, onProject: openDroppedProject });
 
   // Bırakma alanı dışına düşen dosya sayfayı dosyaya yönlendirmesin (Electron/tarayıcı varsayılanı); bırakma hedefleri
   // (önizleme, Outliner, Kütüphane; ui/dnd.js) olayı işleyip preventDefault yapar (defaultPrevented → kalkan dokunmaz),
-  // hedef dışında bırakma etkisizdir (dropEffect='none', K91). Yalnız dosya sürüklemesi (dockview sekmeleri değil).
+  // hedef dışında bırakılan dosya etkisizdir (drop'ta yok sayılır; imleç 'copy', çünkü 'none' .studyo drop'unu da keser, C5a). Yalnız dosya sürüklemesi (dockview sekmeleri değil).
   const isFileDrag = (e) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
   for (const type of ['dragover', 'drop']) {
     window.addEventListener(type, (e) => {
       if (e.defaultPrevented || !isFileDrag(e)) return;
       e.preventDefault();
-      if (type === 'dragover' && e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+      // C5a: korumalı modda dragover'da dosya adı okunamaz (proje mi bilinmez) ve 'none' drop olayını tümüyle keser; bu yüzden
+      // 'copy' kalır. Hedef dışına (üst çubuk, giriş ekranı vb.) bırakılan .studyo proje açar, diğer dosyalar drop'ta yok sayılır.
+      if (type === 'dragover' && e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      if (type === 'drop') {
+        const { project } = splitDropFiles(e.dataTransfer?.files, config.project.extension); // eşzamanlı oku
+        if (project) openDroppedProject(project).catch((err) => notifyError('Proje açılamadı', err));
+      }
     });
   }
 

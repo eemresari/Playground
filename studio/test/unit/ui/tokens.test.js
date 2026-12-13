@@ -35,6 +35,12 @@ describe('tokens: Grafit (ADR-0035)', () => {
     expect(ratio(cssVar(m), cssVar(z))).toBeGreaterThanOrEqual(4.5);
   });
 
+  // F14c1 C2b: bağlı kutu metni ve Bağla etiketi sinyal zeminlerinde
+  it.each([['signal-text', 'signal-bg'], ['signal-text', 'signal-field'], ['signal-text', 'signal-fill'], ['signal', 'field'], ['signal', 'signal-field']])(
+    'kontrast >= 4,5:1 (bağlı gösterim): --%s / --%s', (m, z) => {
+      expect(ratio(cssVar(m), cssVar(z))).toBeGreaterThanOrEqual(4.5);
+    });
+
   it('text-transform: uppercase hiçbir stil dosyasında yok', () => {
     const bad = walk(join(studioRoot, 'src/ui/styles'), /\.css$/).filter((f) => /text-transform\s*:\s*uppercase/i.test(read(f)));
     expect(bad).toEqual([]);

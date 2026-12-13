@@ -18,7 +18,7 @@
 import { el } from '../dom.js';
 import { createControl, createSegmented, createToggle } from '../controls/index.js';
 import { createBindMenu } from '../bind/menu.js';
-import { chipLabel, connectionFor, describeMap, isBindable, needsAudio, outputLevel, signalColorOf, sourceLabel } from '../bind/model.js';
+import { connectionFor, describeMap, isBindable, needsAudio, outputLevel, rangeSpan, signalColorOf, signalLabel, sourceLabel } from '../bind/model.js';
 import { formatValue, uiSettings } from '../params.js';
 import { foldOpen, setFold } from '../workspace-model.js';
 import { groupParamKeys, nodeRefModel } from '../controls/noderef.js';
@@ -193,7 +193,7 @@ export function createInspectorPanel({ store, selection, signals = null, config,
         el('button', {
           type: 'button',
           className: 'st-bind',
-          textContent: '+ Bağla',
+          textContent: 'Bağla',
           'aria-label': `${row.label} için bağla`,
           'aria-haspopup': 'dialog',
           onclick: () => openMenu(row.key),
@@ -202,25 +202,32 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     } else {
       const src = state.nodes[conn.from.node];
       const out = registry.entry(src?.type)?.outputs?.[conn.from.output];
-      const token = signalColorOf(src?.type, settings);
-      row.control.setBound(token ?? 'accent');
-      const text = chipLabel(sourceLabel(state, registry, conn.from.node), out?.label ?? conn.from.output);
+      row.control.setBound('signal'); // bağlı satır tek renk (camgöbeği); türe göre renk yok
+      const text = signalLabel(sourceLabel(state, registry, conn.from.node), out?.label ?? conn.from.output);
+      // `st-chip` sınıfı e2e yardımcısının (button.st-chip) kancasıdır; tür sınıfı (audio/lfo) yok.
       const chip = el('button', {
         type: 'button',
-        className: `st-chip${src ? ` ${src.type}` : ''}`,
+        className: 'st-chip st-bindbox-chip',
         textContent: text,
         title: 'Bağı düzenle',
         'aria-label': `${text}, ${row.label} bağını düzenle`,
         'aria-haspopup': 'dialog',
         onclick: () => openMenu(row.key),
       });
-      if (token) chip.style.setProperty('--c', `var(--${token})`);
+      const { from, to } = rangeSpan(conn.map, row.spec);
       const bar = el('i');
+      const seg = el('span', { className: 'st-bindrange-span' }, bar);
+      seg.style.left = `${from.toFixed(1)}%`;
+      seg.style.width = `${(to - from).toFixed(1)}%`;
       row.meter = { bar, out: out ?? { min: 0, max: 1 } };
       row.bindline.replaceChildren(
-        chip,
-        el('span', { className: 'st-meter', 'aria-hidden': 'true' }, bar),
-        el('span', { className: 'st-bind-desc', textContent: describeMap(conn.map, row.spec, config, settings) }),
+        el(
+          'div',
+          { className: 'st-bindbox', dataset: { source: src?.type ?? '' } },
+          el('div', { className: 'st-bindbox-head' }, chip),
+          el('span', { className: 'st-bindrange', 'aria-hidden': 'true' }, seg),
+          el('span', { className: 'st-bind-desc', textContent: describeMap(conn.map, row.spec, config, settings) }),
+        ),
       );
     }
     if (hadFocus) focusBindControl(row.key);
