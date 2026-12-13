@@ -1,6 +1,6 @@
 # 0041: Lirik girdisi (Spotify çalan şarkı + zamanlı sözler → metin ve sinyal)
 
-- **Durum:** Kabul (özerk yetkiyle, Emre teyit edecek)
+- **Durum:** Kabul (özerk yetkiyle yazıldı; Emre teyit etti 2026-12-13)
 - **Tarih:** 2026-12-13
 - **İlgili:** ADR-0006 (çevrimdışı), ADR-0009 (platformsuz kabuk komutu yok), ADR-0016 (ana süreç / renderer sınırı),
   ADR-0017 (proje dosyası, sürüm), ADR-0018 (operatör sözleşmesi), ADR-0019 (girdi sağlayıcıları, sinyaller sayı taşır),
