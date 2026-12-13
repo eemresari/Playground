@@ -29,7 +29,7 @@ import { deviceTextView, fpsText as formatFps, topbarModeView, sceneExitView } f
 import { createSettingsDialog } from './settings-dialog.js';
 import { createWorkspaceModel } from './workspace-model.js';
 import { createShortcutCard, paletteItems } from './palette.js';
-import { createEkleLayer } from './ekle-layer.js';
+import { createLibraryDock, dockSide } from './library-dock.js';
 import { SHORTCUT_HELP, detectMac } from './shortcuts.js';
 
 // dockview-core 8.11.0'da CSS yalnız UMD girişinde (JS ile <style> enjekte eder; T0 spike A). UMD, ESM içe
@@ -134,7 +134,7 @@ export function audioLight(status) {
  * @param {{ resolved(id: string): object|null, outputs(id: string): object|null }} [o.signals] köprünün salt okunur görünümü
  * @param {HTMLCanvasElement} o.canvas önizleme canvas'ı (renderer'a verilmiş olan)
  * @param {{ readonly frames: number }} [o.render] renderer (kare sayacı)
- * @param {object} [o.importer] createImportController sonucu ("Ekle ⌘K" katmanındaki Kütüphane bırakma alanı)
+ * @param {object} [o.importer] createImportController sonucu (Kütüphane yan panelindeki bırakma alanı)
  * @param {object | (() => object|null)} [o.projector] window.studio.projector yüzü (open, close, connected, message, size?)
  * @param {{ get(): boolean, toggle(): boolean, subscribe(fn: (on: boolean) => void): () => void }} [o.blackout] F9 T37: render çekirdeğinin
  *   karartma yüzü (Projektör kartı `deps.blackout`; önizleme üstünde KARARTMA rozeti, önizleme kendisi karartılmaz)
@@ -279,7 +279,7 @@ export function mountApp({
   root.classList.add('app');
   root.style.display = 'flex';
   root.style.flexDirection = 'column';
-  // "Ekle ⌘K" katmanı + kısayol kartı (F14c2 C3a, ADR-0035 §5; F12c T7): katman başlangıçta kurulur (gizli); komutlar her açılışta okunur.
+  // Kütüphane yan paneli + kısayol kartı (F15b2, ADR-0038; F12c T7): panel başlangıçta kurulur; komutlar her açılışta okunur.
   const shortcutCard = createShortcutCard(SHORTCUT_HELP, { isMac: detectMac() });
   const runPaletteItem = (item) => {
     if (item.target === 'settings') settingsDialog?.open(settingsBtn);
@@ -287,17 +287,29 @@ export function mountApp({
     else if (item.target === 'shortcuts') shortcutCard.open();
     else if (item.target === 'sceneMode') workspace.toggleSceneMode();
   };
-  const layer = createEkleLayer({
+  const libraryDock = createLibraryDock({
     libraryDeps: { store, registry: store.registry, selection, platform, importer, dropRouter },
     config,
+    workspace,
     getCommands: () => paletteItems().filter((it) => !(it.target === 'settings' && !settingsDialog) && !(it.target === 'setup' && !setupWizard)),
     onRun: runPaletteItem,
   });
-  root.replaceChildren(...[bar, main, settingsDialog?.element, setupWizard?.element, layer.element, shortcutCard.element, sceneExit].filter(Boolean));
+  root.replaceChildren(...[bar, main, settingsDialog?.element, setupWizard?.element, shortcutCard.element, sceneExit].filter(Boolean));
+  // Panel dock'un kardeşi, Sahne sütununun karşı yanında (sağdaki Sahne → solda): ray dış kenarda. `⌘\` ve hazır düzenler panele dokunmaz.
+  let dockPlacedSide = null;
+  function placeLibraryDock() {
+    const side = dockSide(workspace.panel().side);
+    if (side === dockPlacedSide) return;
+    dockPlacedSide = side;
+    libraryDock.setSide(side);
+    if (side === 'left') dockHost.before(libraryDock.rail, libraryDock.element);
+    else dockHost.after(libraryDock.element, libraryDock.rail);
+  }
+  placeLibraryDock();
+  disposers.push(workspace.subscribe(placeLibraryDock));
   if (settingsDialog) disposers.push(() => settingsDialog.dispose());
   if (setupWizard) disposers.push(() => setupWizard.dispose());
-  disposers.push(() => layer.dispose(), () => shortcutCard.dispose());
-  disposers.push(workspace.subscribe(() => { if (workspace.sceneMode) layer.close(); })); // Canlı'ya geçişte katman kalmaz
+  disposers.push(() => libraryDock.dispose(), () => shortcutCard.dispose());
 
   let dirty = false;
   function syncTitle(state = store.state) {
@@ -397,7 +409,7 @@ export function mountApp({
     onLayoutAction: (action) => handleLayoutAction(action), // F14b: önizleme "Düzen ▾" menüsü olayları → applyPanelState
     setupWizard,
     workspace,
-    openAdd: (from) => layer.toggle(from), // Sahne panelinin "Ekle ⌘K" düğmesi
+    openAdd: (from) => libraryDock.open(from), // Sahne panelinin "Ekle" düğmesi: paneli açar ve aramaya odaklanır
   });
   // Projektör kartı içeriği (F12b T3): dock'ta değil; durum/karartma abonelikleri çalışsın diye kurulur, T6 elemanını çipin kartına bağlar.
   let projectorCard = null;
@@ -961,9 +973,9 @@ export function mountApp({
     },
     /** Çalışma alanı modeli (şerit, panel düzeni, sahne modu; ui/workspace-model.js). */
     workspace,
-    /** "Ekle ⌘K" katmanı / kısayol kartı açıcıları (main.js `openPalette` / `openShortcuts` kısayollarına bağlar) ve katman yüzü. */
-    openPalette: () => { if (!workspace.sceneMode) layer.open(); }, // Canlı'da ekleme yok (eski palet de önce çıkardı)
-    layer,
+    /** Kütüphane paneli ⌘K aç/kapa (Canlı'da etkisiz) / kısayol kartı açıcıları (main.js `openPalette` / `openShortcuts` kısayollarına bağlar) ve panel yüzü. */
+    openPalette: () => libraryDock.toggle(null, { fromKey: true }),
+    libraryDock,
     openShortcuts: () => shortcutCard.open(),
     /** Projektör kartı içeriği (dock dışı; T6 çipin kartına bağlar) ya da null. */
     projectorCard,

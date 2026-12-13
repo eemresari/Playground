@@ -1,6 +1,6 @@
 // scene.js: sütunun üst paneli (dock kimliği `sahne`), çalışma alanı v3 (F14b B3b, ADR-0035; F14c2 C4a). Segment yok: gövdeyi Vision görünümü
 // seçer (`visionModel.view() === 'mask'` → Vision katman listesi, başlık "Katmanlar"; aksi halde Sahne/Outliner, başlık "Sahne").
-// Kütüphane F14c2 C3a'dan beri "Ekle ⌘K" katmanında (ui/ekle-layer.js); "Ekle ⌘K" düğmesi (`deps.openAdd`) onu açar. Outliner `object` düğümlerini üstteki önce listeler; seç, yeniden
+// Kütüphane F15b2'den beri yan panelde (ui/library-dock.js); "Ekle ⌘K" düğmesi (`deps.openAdd`) paneli açar ve aramaya odaklar. Outliner `object` düğümlerini üstteki önce listeler; seç, yeniden
 // adlandır (node.rename), sürükle-bırak sırala (node.move), Delete ile sil (node.remove; genel kısayol dinleyicisi). Tüm yazımlar graph komutu
 // (ADR-0017; geri al'a girer); seçim arayüz durumudur (graph'ta değil). Canlı güncelleme T2'nin UI saatinden (ui.tick).
 // Stil T1'in: yalnız sınıf + ARIA. Saf mantık: ../outliner-model.js.
@@ -9,7 +9,7 @@
 // `[data-section="scene|vision"]` (id `sol-panel-sahne|vision`, görünmeyen `hidden`); başlık `.sol-title` (`Sahne` | `Katmanlar`); Ekle düğmesi `.outliner-add` (ad "Ekle ⌘K").
 //
 // Beklenen config (T6 src/config.js `ui` bölümüne taşır):
-//   ui.outliner { maxDots, dropTiePx }, ui.signalColors { <operatör>: '<token adı>' }, ui.library { returnToScene: katman kapanır, ekle-layer.js }
+//   ui.outliner { maxDots, dropTiePx }, ui.signalColors { <operatör>: '<token adı>' }
 import { el } from '../dom.js';
 import { addShortcutLabel } from '../palette.js';
 import { detectMac } from '../shortcuts.js';
@@ -62,7 +62,7 @@ function icon(type) {
  * @param {{ size(): { width: number, height: number } }} [deps.output] çıktı çözünürlüğü; verilmezse config.output sanal boyutu
  * @param {{ status(nodeId: string): object|null, readonly revision: number }} [deps.assetsView] varlık durumu (F6b S5): Outliner uyarı ışığı
  * @param {object} [deps.importer] createImportController sonucu (kullanılmaz; sözleşme uyumu, Kütüphane katmanda)
- * @param {(from?: HTMLElement) => void} [deps.openAdd] "Ekle ⌘K" katmanını açar/kapatır (app.js)
+ * @param {(from?: HTMLElement) => void} [deps.openAdd] Kütüphane panelini açar ve aramaya odaklar (app.js)
  * @param {object} [deps.visionModel] F8b1: verilirse Maske görünümünde katman listesi gösterilir
  * @param {object} [deps.workspace] kullanılmaz (F14c2: bölüm kavramı kalktı; sözleşme uyumu)
  * @param {() => object} [deps.visionStats] vision.stats() (Vision alt metinleri)

@@ -27,9 +27,11 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
   const s = await openUi(studio, { projector: false, prepare });
   const ui = uiOf(s);
   const page = s.page;
-  const layer = page.locator('dialog.ekle-layer'); // F14c2: Ekle ⌘K katmanı (Kütüphane + Komutlar)
+  const layer = page.locator('aside.lib-dock'); // F15b2: kalıcı Kütüphane yan paneli (Kütüphane + Komutlar)
   const addBtn = page.locator('.outliner-add');
-  const openLayer = async () => { if (!(await layer.evaluate((d) => d.open))) await addBtn.click(); await expect(layer).toBeVisible(); };
+  const openLayer = async () => { if (!(await layer.isVisible())) await page.locator('button.lib-dock-rail').click(); await expect(layer).toBeVisible(); };
+  // F15b2: 1440 px ölçümleri panel kapalıyken yapılır (panel 280 px yer ayırır); açık panel ölçümü K2 bloğunda
+  if (await layer.isVisible()) { await page.locator('button.lib-dock-rail').click(); await expect(layer).toBeHidden(); }
   const colBox = () => ui.groupBox('sahne'); // sütun = sahne grubu (inspector aynı genişlikte)
   const box = async (loc) => { const b = await loc.boundingBox(); expect(b, 'kutu görünür').toBeTruthy(); return b; };
   const preview = () => box(page.locator('[data-panel="onizleme"]').first());
@@ -160,7 +162,7 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
     const cv = await canvasBox(); const c = await colBox(); const pn = await preview();
     MEAS.b2Panel = [pn.width, pn.height];
     MEAS.b2Balanced = { stage: [cv.width, cv.height], canvasEl: await innerCanvas(), column: c.width };
-    expect(pn.width, `Dengeli önizleme paneli ${pn.width}x${pn.height} (sütun ${c.width}); sahne ${cv.width}x${cv.height}`).toBeGreaterThanOrEqual(1068);
+    expect(pn.width, `Dengeli önizleme paneli ${pn.width}x${pn.height} (sütun ${c.width}); sahne ${cv.width}x${cv.height}`).toBeGreaterThanOrEqual(1068 - 20); // F15b2: ray 20 px
     expect(cv.height, `Dengeli canvas yükseklik ${cv.height}`).toBeGreaterThanOrEqual(600);
     expect(Math.abs(c.width - 340), `Dengeli sütun ${c.width}`).toBeLessThanOrEqual(2);
     await b2shot('dengeli');
@@ -213,7 +215,7 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
     await page.waitForTimeout(e2e.waits.settleMs + 200);
     const wh = (await preview()).width;
     MEAS.b2Hidden = wh;
-    expect(wh, `⌘\\ gizli önizleme ${wh}`).toBeGreaterThanOrEqual(1430);
+    expect(wh, `⌘\\ gizli önizleme ${wh}`).toBeGreaterThanOrEqual(1430 - 20); // F15b2: ray 20 px
     await page.keyboard.press('ControlOrMeta+Backslash');
     await expect(page.locator('.app-dock[data-column-hidden="1"]')).toHaveCount(0);
     await page.waitForTimeout(e2e.waits.settleMs + 200);
@@ -386,7 +388,7 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
   await page.keyboard.press('Tab');
   await expect(sceneOn).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await expect(layer).toBeHidden();
+  await expect(layer, 'Esc paneli kapatmaz').toBeVisible();
 
   // ===== F12c P1 (K1, K3, K4, K6, K7, K8): aynı açılışta Kütüphane ızgarası, Inspector grupları, palet, kısayol kartı, çekmeceler =====
   const SHOTS = '/private/tmp/claude-501/s/826280713114/scratchpad/f12c';
@@ -405,12 +407,13 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
   let sum = 0;
   for (let i = 1; i < await chips.count(); i++) sum += await chipN(i);
   expect(sum, 'kategori çip toplamı = kart sayısı').toBe(total);
-  // ilk iki kart aynı satırda (kütüphane bölümü 292 px)
+  // F15b2: 280 px panelde tek sütun kompakt satır: ilk iki kart alt alta, kesişmez, panel içinde
   const lw = (await box(layer.locator('.lib-grid, [role=listbox]').first())).width;
   const c0 = await box(cards.nth(0));
   const c1 = await box(cards.nth(1));
-  expect(Math.abs(c0.y - c1.y), `ilk iki kart aynı satırda (bölüm ${lw} px)`).toBeLessThanOrEqual(1);
-  expect(c1.x, 'kartlar kesişmez').toBeGreaterThanOrEqual(c0.x + c0.width - 0.5);
+  expect(Math.abs(c0.x - c1.x), `tek sütun: kartlar aynı x'te (bölüm ${lw} px)`).toBeLessThanOrEqual(1);
+  expect(c1.y, 'kartlar kesişmez').toBeGreaterThanOrEqual(c0.y + c0.height - 0.5);
+  expect(c0.width, 'kart panel içinde').toBeLessThanOrEqual(281);
   for (let i = 0; i < total; i++) {
     const t = cards.nth(i).locator('.lib-thumb');
     const k = await t.locator('img, svg, .lib-thumb-ph').count();
@@ -418,12 +421,13 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
     const tb = await box(t);
     expect(tb.width > 0 && tb.height > 0, `kart ${i} önizleme boyutu`).toBe(true);
   }
-  // hover → açıklama
+  // F15b2: dar panelde hover kutusu yok (library-dock.css .lib-desc display:none); açıklama DOM'da + aria-describedby ile kalır
   const desc = cards.first().locator('.lib-desc');
   await page.mouse.move(0, 0);
   await cards.first().hover();
-  await expect.poll(() => desc.evaluate((e) => Number(getComputedStyle(e).opacity)), { timeout: 300 }).toBeGreaterThan(0);
-  await expect(desc).toBeVisible();
+  await expect(desc, 'açıklama DOM\'da, metinli').toHaveText(/\S/);
+  await expect(desc, 'dar panelde görsel kutu gizli').toBeHidden();
+  await expect(cards.first(), 'aria-describedby açıklamaya bağlı').toHaveAttribute('aria-describedby', /library-desc-/);
   await shotTo('kutuphane');
   // çip seçimi (Işık) ve çip ∧ arama
   const lightIdx = (await chips.allTextContents()).findIndex((t) => t.includes('Işık'));
@@ -444,7 +448,7 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
 
   // K1 Inspector: nesne ekle → grup başlığı, sayaç, Temel açık / Gelişmiş kapalı, katla, yenile
   await ui.addFromLibrary('Bloom'); // ekleme sonrası bölüm Sahne'ye döner (returnToScene)
-  await expect(layer, 'başarılı ekleme katmanı kapatır').toBeHidden();
+  await expect(layer, 'başarılı ekleme paneli açık bırakır').toBeVisible();
   const insp = page.locator('[data-panel="inspector"]').first();
   const grps = insp.locator('details.grp');
   await expect.poll(() => grps.count()).toBeGreaterThanOrEqual(2);
@@ -472,51 +476,57 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
   expect(await insp2.locator('details.grp[data-group="temel"]').evaluate((e) => e.open), 'Temel kapalı kalır (yenileme)').toBe(false);
   expect(await insp2.locator('details.grp[data-group="gelismis"]').evaluate((e) => e.open), 'Gelişmiş kapalı kalır').toBe(false);
 
-  // K6 / C6d (b, c): Ekle ⌘K katmanı: açılış süresi, Esc + odak dönüşü, Komutlar bölümü, ekleme
+  // K6 / F15b2 K1: ⌘K paneli aç/kapat (açılış süresi), Komutlar bölümü, ekleme; Esc paneli kapatmaz
   const pal = layer;
   const sb = page.getByRole('searchbox', { name: 'Kütüphanede ara' });
-  await expect(pal).toBeHidden();
   await page.evaluate(() => document.activeElement?.blur?.());
+  // Açık panel + odak dışarıda: ilk ⌘K aramaya odaklanır (panel açık kalır), ikinci ⌘K kapatır
+  if (await pal.isVisible()) {
+    await page.keyboard.press('ControlOrMeta+K');
+    await expect(pal).toBeVisible();
+    await expect(sb, 'açık panelde ⌘K önce aramaya odaklanır').toBeFocused();
+    await page.keyboard.press('ControlOrMeta+K');
+    await expect(pal).toBeHidden();
+  }
   const openMs = [];
   for (let i = 0; i < 5; i++) {
     await page.evaluate(() => {
-      const dlg = document.querySelector('dialog.ekle-layer');
+      const dlg = document.querySelector('aside.lib-dock');
       window.__ekleMs = new Promise((res) => {
-        window.addEventListener('keydown', (e) => {
+        const onKey = (e) => {
           if (!((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k')) return;
+          window.removeEventListener('keydown', onKey, { capture: true });
           const t0 = performance.now();
-          const tick = () => { if (dlg.open && dlg.getBoundingClientRect().height > 0) requestAnimationFrame(() => res(performance.now() - t0)); else requestAnimationFrame(tick); };
+          const tick = () => { if (!dlg.hidden && dlg.getBoundingClientRect().height > 0) requestAnimationFrame(() => res(performance.now() - t0)); else requestAnimationFrame(tick); };
           requestAnimationFrame(tick);
-        }, { capture: true });
+        };
+        window.addEventListener('keydown', onKey, { capture: true });
       });
     });
     await page.keyboard.press('ControlOrMeta+K');
-    openMs.push(await page.evaluate(() => Promise.race([window.__ekleMs, new Promise((r) => setTimeout(() => { const d = document.querySelector('dialog.ekle-layer'); r('TIMEOUT open=' + d.open + ' h=' + d.getBoundingClientRect().height + ' scene=' + !!document.querySelector('[data-scene-mode="1"]') + ' ae=' + document.activeElement?.tagName); }, 3000))])));
-    if (typeof openMs[openMs.length - 1] === 'string') throw new Error(String(openMs[openMs.length - 1]));
+    openMs.push(await page.evaluate(() => Promise.race([window.__ekleMs, new Promise((r) => setTimeout(() => { const d = document.querySelector('aside.lib-dock'); r('TIMEOUT hidden=' + d.hidden + ' h=' + d.getBoundingClientRect().height + ' scene=' + !!document.querySelector('[data-scene-mode="1"]') + ' ae=' + document.activeElement?.tagName); }, 3000))])));
+    if (typeof openMs[openMs.length - 1] === 'string') throw new Error('iter ' + i + ' ' + String(openMs[openMs.length - 1]));
     await expect(pal).toBeVisible();
-    await page.keyboard.press('Escape');
+    await expect(sb, '⌘K sonrası searchbox odakta').toBeFocused();
+    await page.keyboard.press('ControlOrMeta+K'); // açık + odak panelde: ⌘K kapatır
     await expect(pal).toBeHidden();
   }
   const sortedMs = [...openMs].sort((x, y) => x - y);
   MEAS.eklePalMs = { all: openMs, median: sortedMs[2] };
   console.log('W1-EKLE-MEAS', JSON.stringify(MEAS.eklePalMs));
   expect(sortedMs[2], `⌘K açılış medyanı ${sortedMs[2].toFixed(1)} ms (${openMs.map((v) => v.toFixed(0))})`).toBeLessThanOrEqual(150);
-  // gerçek tuş + Esc → odak açan düğmeye döner
+  // Outliner "Ekle" düğmesi açar + searchbox odaklı
   await addBtn.click();
   await expect(pal).toBeVisible();
+  await expect(sb, 'Ekle düğmesi sonrası searchbox odakta').toBeFocused();
+  // Esc paneli kapatmaz: arama doluysa temizler
+  await sb.fill('bloom');
   await page.keyboard.press('Escape');
-  await expect(pal).toBeHidden();
-  await expect(addBtn, 'Esc sonrası odak açan düğmede').toBeFocused();
-  await page.evaluate(() => document.activeElement?.blur?.());
-  await page.keyboard.press('ControlOrMeta+K');
-  await expect(pal).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(pal).toBeHidden();
-  await page.keyboard.press('ControlOrMeta+K');
-  await expect(pal).toBeVisible();
+  await expect(pal, 'Esc paneli kapatmaz').toBeVisible();
+  expect(await sb.inputValue(), 'Esc aramayı temizler').toBe('');
   await page.keyboard.press('Tab');
-  await expect(sceneOn, 'katman açıkken Tab sahne modunu açmaz').toHaveCount(0);
-  const cmds = pal.locator('section[aria-label=Komutlar]');
+  await expect(sceneOn, 'panel açıkken Tab sahne modunu açmaz').toHaveCount(0);
+  const cmds = pal.locator('section.lib-commands');
   await expect(cmds, 'boş aramada Komutlar gizli').toBeHidden();
   await sb.fill('kurulum');
   await expect(cmds).toBeVisible();
@@ -527,12 +537,53 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
   await shotTo('palet');
   await sb.fill('');
   await expect(cmds).toBeHidden();
-  await page.keyboard.press('Escape');
-  await expect(pal).toBeHidden();
   const n0 = await nodeCount();
   await ui.addFromLibrary('Bloom');
   await expect.poll(nodeCount).toBe(n0 + 1);
-  await expect(pal).toBeHidden();
+  await expect(pal, 'ekleme paneli açık bırakır').toBeVisible();
+
+  // F15b2 K2/K3/K4: yerleşim, taraf, ray aç/kapa, kalıcılık
+  {
+    const pw = (await box(pal)).width;
+    expect(Math.abs(pw - 280), `panel genişliği ${pw}`).toBeLessThanOrEqual(1);
+    const stg = await box(page.locator('.vp-stage'));
+    const pb = await box(pal);
+    expect(pb.x + pb.width <= stg.x + 0.5 || stg.x + stg.width <= pb.x + 0.5, 'panel ve .vp-stage kesişmez').toBe(true);
+    const sceneBox = await box(page.locator('[data-panel="sahne"]').first());
+    const sceneRight = sceneBox.x > stg.x;
+    await expect(pal, 'Sahne sağdayken panel solda').toHaveAttribute('data-side', sceneRight ? 'left' : 'right');
+    const rail = page.locator('button.lib-dock-rail');
+    await expect(rail).toHaveAttribute('aria-expanded', 'true');
+    const wOpen = (await box(page.locator('.vp-stage'))).width;
+    await rail.click();
+    await expect(pal).toBeHidden();
+    await expect(rail, 'kapalıyken ray görünür').toBeVisible();
+    await expect(rail).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(async () => (await box(page.locator('.vp-stage'))).width, { message: 'kapatınca önizleme genişler' }).toBeGreaterThanOrEqual(wOpen + pw - 2);
+    MEAS.libDock = { panelW: pw, stageOpen: wOpen, stageClosed: (await box(page.locator('.vp-stage'))).width, side: sceneRight ? 'left' : 'right' };
+    console.log('F15B2-DOCK-MEAS', JSON.stringify(MEAS.libDock));
+    await page.waitForTimeout(e2e.waits.settleMs);
+    await page.reload();
+    await expect(page.locator('[data-panel="sahne"]').first()).toBeVisible();
+    await expect(pal, 'kapalı durum yenilemede kalır').toBeHidden();
+    await page.locator('button.lib-dock-rail').click();
+    await expect(pal).toBeVisible();
+    await page.waitForTimeout(e2e.waits.settleMs);
+    await page.reload();
+    await expect(page.locator('[data-panel="sahne"]').first()).toBeVisible();
+    await expect(pal, 'açık durum yenilemede kalır').toBeVisible();
+    // K5: Canlı'da panel + ray gizli, ⌘K etkisiz
+    await page.getByRole('button', { name: 'Canlı', exact: true }).click();
+    await expect(page.locator('[data-scene-mode="1"]')).toHaveCount(1);
+    await expect(pal, "Canlı'da panel gizli").toBeHidden();
+    await expect(page.locator('button.lib-dock-rail'), "Canlı'da ray gizli").toBeHidden();
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await page.keyboard.press('ControlOrMeta+K');
+    await expect(pal, "Canlı'da ⌘K etkisiz").toBeHidden();
+    await page.keyboard.press('Tab'); // Canlı'dan çık
+    await expect(page.locator('[data-scene-mode="1"]')).toHaveCount(0);
+    await expect(pal, 'Canlı sonrası panel geri gelir').toBeVisible();
+  }
 
   // K7 kısayol kartı
   await page.evaluate(() => document.activeElement?.blur?.());
@@ -548,8 +599,6 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
   await expect(sc, 'metin alanında ? kartı açmaz').toHaveCount(0);
   expect(await sb.inputValue()).toBe('?');
   await sb.fill('');
-  await page.keyboard.press('Escape');
-  await expect(layer).toBeHidden();
 
   // K8 çekmeceler
   const settle = () => page.waitForTimeout(600);
