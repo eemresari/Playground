@@ -25,6 +25,14 @@ test.describe('E36 açılış', () => {
     const g = await studio.open({ query: `${e2e.testQuery}&giris=1`, projector: true });
     const dlg = g.page.getByTestId('giris');
     await expect(dlg, 'giriş ekranı açık').toBeVisible();
+    // F15a K8: Projeler bölümü boşken de görünür (boş durum metni, tarayıcı); 1280×720'de giriş kutusu taşmaz
+    await expect(g.page.getByTestId('giris-projeler'), 'K8: Projeler bölümü görünür').toBeVisible();
+    await expect(g.page.getByTestId('giris-bos'), 'K8: boş durum metni').toBeVisible();
+    expect(((await g.page.getByTestId('giris-bos').textContent()) ?? '').trim().length, 'K8: boş metin dolu').toBeGreaterThan(5);
+    await expect(g.page.getByTestId('giris-son-0'), 'K8: liste boş').toHaveCount(0);
+    const fit = await dlg.evaluate((e) => ({ sh: e.scrollHeight, ch: e.clientHeight, sw: e.scrollWidth, cw: e.clientWidth }));
+    expect(fit.sh, `K8: giriş kutusu dikey taşmaz (${JSON.stringify(fit)})`).toBeLessThanOrEqual(fit.ch);
+    expect(fit.sw, 'K8: yatay taşmaz').toBeLessThanOrEqual(fit.cw);
     await g.page.getByTestId('giris-oge-hand').click();
     await expect(g.page.getByTestId('giris-karma'), 'hand işareti → karma etiketi').toBeVisible();
     await g.page.getByTestId('giris-tur-ses').click();

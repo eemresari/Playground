@@ -59,6 +59,7 @@ import { createCalibrationService } from './core/calib/service.js';
 import { readSetup } from './core/calib/setup.js';
 import { createVisionFaceSource } from './core/render/faceSource.js';
 import { createDirtyTracker, contentFingerprint } from './core/project/dirty.js';
+import { createFileAutosave } from './core/project/file-autosave.js';
 import { mountApp } from './ui/app.js';
 import { createScenePanel } from './ui/panels/scene.js';
 import { createViewportPanel } from './ui/panels/viewport.js';
@@ -69,7 +70,7 @@ import { createSignalsPanel } from './ui/panels/signals.js';
 import { createInspectorPanel } from './ui/panels/inspector.js';
 import { createSelection } from './ui/selection.js';
 import { createImportController } from './ui/import.js';
-import { bindShortcuts, MENU_SHORTCUTS } from './ui/shortcuts.js';
+import { bindShortcuts, deletedMessage, MENU_SHORTCUTS } from './ui/shortcuts.js';
 import { createVisionModel } from './ui/vision-model.js';
 import { createOverlay } from './ui/overlay/overlay.js';
 import { createSetupModel } from './ui/setup-model.js';
@@ -100,13 +101,50 @@ async function boot() {
   const store = createStore({ registry: operators, config });
   const fileOpts = { registry: store.registry, config };
   const autosave = createAutosave({ store, platform, config });
-  await autosave.restore();
+  const restoredInfo = await autosave.restore();
   platform.onBeforeClose(() => autosave.flush());
+
+  // Otomatik kayıt bağı (ADR-0036): yalnız kurtarma yuvası geri yüklendiyse bağlı proje dosyası mevcut proje olur;
+  // dosyanın durumu izleyicinin temeli olur (yuva = dosya ise açılışta temiz). Tarayıcıda `link` yok, eski davranış.
+  let linkBaseline = null;
+  let externalNotice = null; // dosya dışarıda değişmişse açılışta gösterilecek ileti (app kurulunca status'a da yazılır)
+  if (platform.project?.link) {
+    try {
+      if (restoredInfo?.restored) {
+        const link = await platform.project.link();
+        if (link) {
+          const p = parse(link.text, fileOpts);
+          if (p.ok) {
+            linkBaseline = p.state;
+            // Dosya yuvadan yeni (dışarıda değişmiş) ve içerik farklıysa dosyadaki hali yükle: yuva eski kalır, dosya ezilmesin.
+            // Geçmiş boş (store.load sıfırlar), temel = dosya (temiz); touch() çağrılmaz. Yuva yazımı otomatik kayıt tarafından yapılır.
+            if (link.newer === true && serialize(p.state, fileOpts) !== serialize(store.state, fileOpts)) {
+              const loaded = store.load(p.state);
+              if (loaded.ok) externalNotice = 'Proje dosyası dışarıda değişmiş; dosyadaki hali açıldı.';
+              else {
+                linkBaseline = null;
+                await platform.project.reset?.(); // dosya yüklenemedi: bağ düşer, yuva dosyayı ezmesin
+                platform.notify('warn', 'Proje dosyası dışarıda değişmiş ama açılamadı; otomatik dosya kaydı kapalı. Kaydet ile yeni yer seç.');
+              }
+            }
+          } else {
+            await platform.project.reset?.(); // dosya ayrıştırılamıyor: bağ düşer (bugünkü davranış)
+            platform.notify('warn', 'Bağlı proje dosyası okunamadı; otomatik dosya kaydı kapalı. Kaydet ile yeni yer seç.');
+          }
+        }
+      } else {
+        await platform.project.reset?.(); // yuva yok: eski bağ yok sayılır
+      }
+    } catch (err) {
+      console.warn('[studio] otomatik kayıt bağı kurulamadı:', err);
+    }
+  }
 
   let r = null; // renderer (hazır olunca)
   let bridge = null; // graph → render köprüsü (hazır olunca)
   let app = null; // arayüz çerçevesi (mountApp; hazır olunca)
   let tracker = null; // kaydedilmemiş değişiklik takibi (hazır olunca)
+  let fileAutosave = null; // dosyası olan projeye otomatik yazım (yalnız Electron; tracker sonrası)
   const projectorView = () => r?.projector ?? null;
   const status = (msg, level) => app?.status(msg, level);
 
@@ -159,6 +197,11 @@ async function boot() {
    * @returns {Promise<boolean>} devam edilsin mi
    */
   async function confirmDiscard() {
+    try {
+      await fileAutosave?.flush(); // dosyalı projede <2 sn önceki düzenleme "Kaydet?" sordurmasın
+    } catch (err) {
+      console.warn('[studio] onay öncesi dosya yazımı tamamlanamadı:', err);
+    }
     if (!tracker?.check()) return true;
     let choice;
     try {
@@ -174,9 +217,9 @@ async function boot() {
 
   /**
    * Aç akışı (dosya diyaloğu ya da son projeler): onay → seç → ayrıştır → yükle → "mevcut proje" (K14). `pick` seçilen
-   * `{ name, text, token }` ya da iptalde null döner.
+   * `{ name, text, token }` ya da iptalde null döner. `unlink`: açılan dosya "mevcut proje" olmaz, bağ düşer (bırakma).
    */
-  async function openFlow(pick) {
+  async function openFlow(pick, { unlink = false } = {}) {
     if (!(await confirmDiscard())) return { ok: false, canceled: true };
     let picked;
     try {
@@ -187,15 +230,28 @@ async function boot() {
     if (!picked) return { ok: false, canceled: true };
     const p = parse(picked.text, fileOpts);
     if (!p.ok) return notifyError('Proje açılamadı', p.error);
+    fileAutosave?.cancel(); // eski projenin bekleyen/uçuştaki yazımı yeni projenin temelini bozmasın
+    if (unlink) {
+      // Bırakma: bağ yüklemeden ÖNCE düşer (yükleme ile bağ düşmesi arasında eski dosyaya yazım olmasın). Ayrıştırma
+      // yukarıda başarılı olduğundan yükleme hatası pratikte yoktur; olursa eski proje açık kalır ama dosya bağı kaybolur
+      // (Kaydet diyalog açar): veri kaybı değil, kabul edildi. newProject/Aç'ta tersi: bağ yükleme başarılıysa değişir.
+      try {
+        await platform.project.reset?.();
+      } catch (err) {
+        console.warn('[studio] son kayıt yolu unutulamadı:', err);
+      }
+    }
     const loaded = store.load(p.state);
     if (!loaded.ok) return notifyError('Proje açılamadı', loaded.error);
     releaseAllAssets();
     tracker?.markClean();
     // Yalnız yükleme başarılıysa dosya "mevcut proje" olur; yoksa sonraki Kaydet önceki dosyaya/diyaloğa gider.
-    try {
-      await platform.project.opened?.(picked);
-    } catch (err) {
-      console.warn('[studio] açılan dosya mevcut proje yapılamadı (Kaydet diyalog açar):', err);
+    if (!unlink) {
+      try {
+        await platform.project.opened?.(picked);
+      } catch (err) {
+        console.warn('[studio] açılan dosya mevcut proje yapılamadı (Kaydet diyalog açar):', err);
+      }
     }
     if (p.warnings.length) {
       platform.notify('warn', `Proje ${p.warnings.length} uyarıyla açıldı: ${p.warnings[0].message}`);
@@ -254,13 +310,8 @@ async function boot() {
     }
     const pre = parse(text, fileOpts);
     if (!pre.ok) return notifyError('Proje açılamadı', pre.error);
-    const r = await openFlow(async () => ({ name, text }));
+    const r = await openFlow(async () => ({ name, text }), { unlink: true }); // bağ düşer: sonraki Kaydet önceki dosyanın üstüne yazmaz
     if (!r.ok) return r;
-    try {
-      await platform.project.reset?.(); // aksi halde sonraki Kaydet önceki projenin dosyasının üstüne yazar
-    } catch (err) {
-      console.warn('[studio] son kayıt yolu unutulamadı:', err);
-    }
     if (platform.kind === 'electron' && !r.warnings) status(`Açıldı: ${name} (Farklı kaydet ile konumlandır)`);
     return r;
   }
@@ -286,6 +337,7 @@ async function boot() {
     const s = store.state;
     giris.open({
       recent,
+      kind: platform.kind,
       autosave: s.order.length > 0 ? { name: s.meta.name, tur: s.meta.tur ?? 'bos' } : null,
       version,
       onStart: ({ tur, items }) => void commands.newProject({ tur, items }),
@@ -302,7 +354,13 @@ async function boot() {
       return r.blackout.toggle();
     },
     /** Kapanışta ana süreç sorar: tracker gecikmesini beklemeden kesin kirli bayrağı (eşzamanlı hesap) döndürür. */
-    checkDirty() {
+    async checkDirty() {
+      // Dosyası olan projede bekleyen otomatik yazım önce biter (Canlı'da yazım durur, flush bir şey yapmaz).
+      try {
+        await fileAutosave?.flush();
+      } catch (err) {
+        console.warn('[studio] kapanışta dosya yazımı tamamlanamadı:', err);
+      }
       return tracker?.check() ?? false;
     },
     async undo() {
@@ -319,6 +377,7 @@ async function boot() {
         const tur = typeof opts?.tur === 'string' ? opts.tur : 'bos';
         const built = buildStarterState({ store, tur, items: Array.isArray(opts?.items) ? opts.items : undefined });
         if (!built.ok) return notifyError('Yeni proje açılamadı', built.error);
+        fileAutosave?.cancel(); // eski projenin yazımı yeni projenin temelini bozmasın
         const loaded = store.load(built.state);
         if (!loaded.ok) return notifyError('Yeni proje açılamadı', loaded.error);
         await platform.project.reset?.(); // yükleme başarılıysa son kayıt yolu unutulur (başarısızsa eski proje + yolu kalır)
@@ -716,13 +775,55 @@ async function boot() {
     store,
     fingerprint: contentFingerprint((s) => serialize(s, fileOpts)),
     delayMs: config.autosave.delayMs,
-    baseline: store.emptyState(),
+    baseline: linkBaseline ?? store.emptyState(),
     onChange: (d) => {
       app.setDirty(d);
       platform.setDirty(d);
     },
   });
   tracker.check();
+  if (externalNotice) {
+    status(externalNotice, 'warn');
+    platform.notify('warn', externalNotice);
+  }
+  // Dosyaya otomatik yazım (ADR-0036 §3): ayar açık, Canlı değil, proje kirli ve bağlı dosya varken; diyalog asla açılmaz.
+  if (platform.project?.link && platform.project?.autoWrite) {
+    const toFileEnabled = () => platform.settings?.get(config.autosave.toFileKey) !== false; // yok = açık; her çağrıda okunur
+    fileAutosave = createFileAutosave({
+      store,
+      serialize: (s) => serialize(s, fileOpts),
+      write: async (text) => {
+        const r = await platform.project.autoWrite(text);
+        if (r?.status === 'written') return { ok: true };
+        if (r?.status === 'lost') return { lost: true };
+        return { skipped: true };
+      },
+      delayMs: config.autosave.fileDelayMs,
+      enabled: toFileEnabled,
+      paused: () => !!app?.workspace?.sceneMode,
+      needed: () => tracker.check(),
+      onWritten: (s) => tracker.markClean(s),
+      onError: () => status('Otomatik kayıt dosyaya yazılamadı; ⌘S ile elle kaydet ya da dosya iznini kontrol et.', 'warn'),
+      onLost: () => {
+        const msg = 'Proje dosyası bulunamadı; otomatik kayıt durdu. Kaydet ile yeni yer seç.';
+        status(msg, 'warn');
+        platform.notify('warn', msg);
+      },
+    });
+    // Canlı'dan çıkışta bekleyen yazım hemen yapılır.
+    let wasLive = !!app.workspace.sceneMode;
+    app.workspace.subscribe(() => {
+      const live = !!app.workspace.sceneMode;
+      if (wasLive && !live) fileAutosave.kick();
+      wasLive = live;
+    });
+    window.addEventListener('pagehide', () => fileAutosave.dispose());
+    // Ayarlar'da otomatik dosya kaydı açılınca bekleyen yazım hemen yapılır (settings-dialog olayı yayar).
+    document.getElementById('app')?.addEventListener('studio:autosave-file-change', () => fileAutosave.kick());
+    // K3: kurtarma yuvası diskteki dosyadan farklı açıldıysa (son değişiklik dosyaya yazılamadan kapanmış) ilk yazım
+    // store değişikliği beklemeden zamanlanır; dosyasız projede `nofile` → sessiz atlanır.
+    if (tracker.check()) fileAutosave.touch();
+  }
   // Tarayıcıda kapanış/yenileme uyarısı (F9 T40, K72). Electron'da onay ana süreçte (`close`), burada bağlanmaz.
   if (platform.kind === 'browser') bindUnloadGuard(window, () => tracker.check());
 
@@ -732,6 +833,7 @@ async function boot() {
     target: window,
     skip: platform.kind === 'browser' ? [] : MENU_SHORTCUTS,
     sceneMode: () => app.workspace.sceneMode,
+    maskView: () => visionModel.view() === 'mask',
     commands: {
       ...commands,
       newProject() {
@@ -740,8 +842,11 @@ async function boot() {
       deleteSelection() {
         const id = selection.get();
         if (!id || !store.state.nodes[id]) return;
+        if (app?.workspace?.sceneMode) return; // Canlı'da silme yok (F15a T6; kısayol da eler, komut yolu için ikinci kapı)
+        const name = store.state.nodes[id].name;
         const res = store.dispatch({ type: 'node.remove', id });
         if (!res.ok) platform.notify('warn', `Silinemedi: ${res.error.message}`);
+        else status(deletedMessage(name));
       },
       renameSelection() {
         const id = selection.get();

@@ -189,7 +189,7 @@ export function mountApp({
   const projChip = createProjectorChip({ projector: getProjector, blackout });
   disposers.push(() => projChip.dispose());
   // Ayarlar (F8b1 T22): Görünüm › Vision paneli düzeni; yalnız Vision modeli verilmişse
-  const settingsDialog = visionModel ? createSettingsDialog({ visionModel, config }) : null;
+  const settingsDialog = visionModel ? createSettingsDialog({ visionModel, config, platform }) : null;
   // Cihaz metinleri (düz metin; renk yalnız sorunda, data-tone): Kamera, Ses (menü düğmesi), Projektör (çip)
   const cameraText = el('span', { className: 'app-dev app-camera' });
   const audioMenu = audioDevices ? createAudioMenu({ model: audioDevices, config }) : null;

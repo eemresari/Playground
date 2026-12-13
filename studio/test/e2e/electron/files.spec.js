@@ -2,11 +2,11 @@
 // baytları ikinci kayıtla aynı; değişiklikten hemen sonra pencereyi kapat (gecikme dolmadan) → aynı userData ile aç →
 // değişiklik var (kapanış flush, R8). Diyaloglar taklit: gerçek Belgeler klasörüne yazılmaz.
 // Yalnız Electron (electron/ klasörü chromium projesinde koşmaz).
-import { mkdirSync, mkdtempSync, readFileSync, existsSync, rmSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, existsSync, rmSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect } from '../helpers/studio.js';
-import { queueSave, queueOpen, queueMessage, dialogCalls, closeControlWindow } from '../helpers/electron.js';
+import { queueSave, queueOpen, queueMessage, dialogCalls, closeControlWindow, setFileAutosave } from '../helpers/electron.js';
 import { config } from '../../../src/config.js';
 import { e2e } from '../e2e.config.js';
 
@@ -84,6 +84,9 @@ test.describe('E41 Electron dosya', () => {
 
       // F14c C5: .studyo bırakma → açılır; bırakılan dosya "mevcut proje" olmaz: Kaydet diyalog açar, önceki dosyaların baytları değişmez
       await test.step('proje bırakma: kirli + Kaydetme → açılır; Kaydet diyalog açar; önceki dosyalar dokunulmamış', async () => {
+        // ADR-0036: dosyalı projede değişiklik dosyaya otomatik yazılır; "Kaydetme → dosya eski haliyle kalsın" yolu
+        // yalnız otomatik kayıt kapalıyken var. Bu adım o yolu sınar.
+        await setFileAutosave(s.page, false);
         await queueOpen(app, file1);
         expect(await s.api.openProject(), 'file1 açıldı (mevcut proje = file1)').toMatchObject({ ok: true, name: 'birinci' });
         const bytes2 = readFileSync(file2);
@@ -114,7 +117,8 @@ test.describe('E41 Electron dosya', () => {
     }
   });
 
-  test('E41 kapanış flush: değişiklikten hemen sonra kapat → aynı userData ile aç → değişiklik var', async ({ studio }) => {
+  test('E41 kapanış flush: değişiklikten hemen sonra kapat → aynı userData ile aç → değişiklik var; F15a dosyaya otomatik kayıt (K1-K7)', async ({ studio }) => {
+    test.setTimeout(e2e.timeouts.electronTest * 2);
     const userData = tmp();
     try {
       const s1 = await studio.open({ electron: { userData } });
@@ -134,6 +138,118 @@ test.describe('E41 Electron dosya', () => {
       const s2 = await studio.open({ electron: { userData } });
       expect(await s2.api.state(), 'yeniden açılışta son durum geri yüklenmeli').toEqual(state);
       expect(await s2.api.canUndo()).toBe(false);
+      expect(await closeControlWindow(s2.electron), 's2 çıkış kodu').toBe(0); // tek örnek kilidi olasılığına karşı: ikinci kabuktan önce kapat
+
+      // F15a (ADR-0036): dosyaya otomatik kayıt. K1-K5, K6 (Ayarlar kutusu: Electron'da var), K7 (giriş Projeler). Yeni test eklenmez (ADR-0031):
+      // bu ikinci E41 testi genişledi; ayrı kullanıcı klasörü kullanır.
+      await test.step('F15a dosyaya otomatik kayıt', async () => {
+        const userData2 = tmp();
+        const dir = tmp();
+      const F = config.autosave;
+      const file = join(dir, 'bagli.studyo');
+      const opacityIn = (f, id) => JSON.parse(readFileSync(f, 'utf8')).nodes.find((n) => n.id === id)?.params.opacity;
+      const inoOf = (f) => statSync(f, { throwIfNoEntry: false })?.ino ?? null;
+      try {
+        const a = await studio.open({ electron: { userData: userData2 } });
+        const app = a.electron.app;
+        const [, nodeB] = await buildGraph(a.api);
+        const dirty = () => a.api.call('commands.checkDirty');
+        await queueSave(app, file);
+        expect(await a.api.saveProject(), 'Kaydet').toMatchObject({ ok: true });
+        expect(await dirty(), 'kayıttan sonra temiz').toBe(false);
+
+        // K2: 5 art arda değişim → tek yazım; içerik store ile eşit; temiz; süre ≤ fileDelayMs + 1500
+        const ino0 = inoOf(file);
+        const t0 = Date.now();
+        for (const v of [0.11, 0.12, 0.13, 0.14, 0.15]) {
+          await a.api.setParam(nodeB, 'opacity', v);
+          await a.page.waitForTimeout(60);
+        }
+        await expect.poll(() => opacityIn(file, nodeB), { timeout: F.fileDelayMs + 1500 + 500, message: 'K2: dosya değişikliği aldı' }).toBe(0.15);
+        const writeMs = Date.now() - t0;
+        const inos = new Set([ino0]);
+        for (let i = 0; i < 25; i++) { inos.add(inoOf(file)); await a.page.waitForTimeout(100); }
+        expect(inos.size, 'K2: 5 değişim → bir yazım (yeni dosya kimliği 1)').toBe(2);
+        expect(await dirty(), 'K2: yazımdan sonra temiz').toBe(false);
+        console.log(`[e2e] E41 F15a K2: son değişiklikten dosyaya ${writeMs} ms (sınır ${F.fileDelayMs + 1500})`);
+
+        // K4: Canlı'da değişiklik dosyaya yazılmaz; çıkışta ≤ 1500 ms içinde yazılır
+        await a.page.evaluate(() => document.activeElement?.blur?.());
+        await a.page.keyboard.press('Tab');
+        await expect(a.page.locator('[data-scene-mode="1"]'), 'Canlı açık').toHaveCount(1);
+        const liveBytes = readFileSync(file);
+        await a.api.setParam(nodeB, 'opacity', 0.21);
+        await a.page.waitForTimeout(F.fileDelayMs * 2);
+        expect(readFileSync(file).equals(liveBytes), 'K4: Canlı\'da dosya baytları değişmez').toBe(true);
+        const tx = Date.now();
+        await a.page.keyboard.press('Tab');
+        await expect(a.page.locator('[data-scene-mode="1"]')).toHaveCount(0);
+        await expect.poll(() => opacityIn(file, nodeB), { timeout: 1500, message: 'K4: Canlı\'dan çıkış ≤ 1500 ms' }).toBe(0.21);
+        console.log(`[e2e] E41 F15a K4: Canlı çıkışından dosyaya ${Date.now() - tx} ms`);
+
+        // K6: Ayarlar kutusu görünür, değer settings'e yazılır; kapalıyken dosya değişmez, ⌘S yazar
+        await a.page.locator('.app-settings').click();
+        const box = a.page.getByTestId('ayar-otomatik-dosya');
+        await expect(box, 'K6: kutu Ayarlar\'da görünür').toBeVisible();
+        await expect(box, 'K6: varsayılan açık').toBeChecked();
+        await box.uncheck();
+        expect(await a.page.evaluate((k) => localStorage.getItem(k), F.toFileKey), 'K6: ayar yazıldı').toBe('false');
+        await a.page.keyboard.press('Escape');
+        const offBytes = readFileSync(file);
+        await a.api.setParam(nodeB, 'opacity', 0.31);
+        await a.page.waitForTimeout(F.fileDelayMs + 1500);
+        expect(readFileSync(file).equals(offBytes), 'K6: toFile=false → dosya değişmez').toBe(true);
+        const sd0 = (await dialogCalls(app)).filter((c) => c.type === 'save').length;
+        expect((await a.api.saveProject()).ok, 'K6: ⌘S çalışır').toBe(true);
+        expect(opacityIn(file, nodeB), 'K6: ⌘S dosyayı yazdı').toBe(0.31);
+        expect((await dialogCalls(app)).filter((c) => c.type === 'save').length, 'K6: ⌘S diyalog açmadı').toBe(sd0);
+        await setFileAutosave(a.page, true);
+
+        // K1/K3: değişiklik → hemen kapat (kapanış flush dosyayı yazar) → aynı userData ile aç
+        await a.api.setParam(nodeB, 'opacity', 0.41);
+        expect(await closeControlWindow(a.electron), 'çıkış kodu').toBe(0);
+        expect(opacityIn(file, nodeB), 'kapanış flush dosyayı güncelledi').toBe(0.41);
+
+        const b = await studio.open({ query: `${e2e.testQuery}&giris=1`, electron: { userData: userData2 } });
+        const app2 = b.electron.app;
+        const dirty2 = () => b.api.call('commands.checkDirty');
+        expect(await dirty2(), 'K3: yuva = dosya → açılış temiz').toBe(false);
+        // K7: giriş ekranı Projeler
+        await expect(b.page.getByTestId('giris'), 'giriş ekranı açık').toBeVisible();
+        await expect(b.page.getByTestId('giris-ac'), 'K7: Dosyadan aç… görünür').toBeVisible();
+        const row = b.page.getByTestId('giris-son-0');
+        await expect(row, 'K7: kaydedilen proje listede').toBeVisible();
+        await expect(row).toContainText('Işık Denemesi');
+        await expect(row.locator('.gr-son-tur'), 'K7: tür etiketi').not.toHaveText('');
+        await expect(row.locator('.gr-son-zaman'), 'K7: tarih').not.toHaveText('');
+        await b.shot('giris-projeler-electron', 'control');
+        await row.click();
+        await expect(b.page.getByTestId('giris'), 'K7: tıklayınca açılır, giriş kapanır').toBeHidden();
+        expect(await dirty2(), 'K7: açılan proje temiz').toBe(false);
+        expect((await b.api.state()).nodes[nodeB]?.params.opacity, 'K7: dosya içeriği açıldı').toBe(0.41);
+
+        // K1: yeniden açılışta bağ sürer: ⌘S diyalog açmadan dosyaya yazar
+        await b.api.setParam(nodeB, 'opacity', 0.51);
+        const s0 = (await dialogCalls(app2)).filter((c) => c.type === 'save').length;
+        expect((await b.api.saveProject()).ok, 'K1: ⌘S').toBe(true);
+        expect((await dialogCalls(app2)).filter((c) => c.type === 'save').length, 'K1: showSaveDialog çağrısı 0').toBe(s0);
+        expect(opacityIn(file, nodeB), 'K1: ⌘S dosyayı yazdı').toBe(0.51);
+        expect(await dirty2(), 'K1: ⌘S sonrası temiz').toBe(false);
+
+        // K5: dosya dışarıdan silinir → otomatik yazım yeniden yaratmaz, uyarı, sonraki ⌘S diyalog açar
+        rmSync(file);
+        await b.api.setParam(nodeB, 'opacity', 0.61);
+        await expect(b.page.locator('.app-message'), 'K5: bağ düştü iletisi').toContainText('bulunamadı', { timeout: F.fileDelayMs + 1500 });
+        expect(existsSync(file), 'K5: silinen dosya yeniden yaratılmadı').toBe(false);
+        const s1 = (await dialogCalls(app2)).filter((c) => c.type === 'save').length;
+        expect(await b.api.saveProject(), 'K5: ⌘S diyalog açar (iptal)').toMatchObject({ ok: false, canceled: true });
+        expect((await dialogCalls(app2)).filter((c) => c.type === 'save').length, 'K5: ⌘S save diyaloğu').toBe(s1 + 1);
+        expect(existsSync(file), 'K5: iptal sonrası dosya yok').toBe(false);
+      } finally {
+        rmSync(userData2, { recursive: true, force: true, maxRetries: 3 });
+        rmSync(dir, { recursive: true, force: true });
+      }
+      });
     } finally {
       rmSync(userData, { recursive: true, force: true, maxRetries: 3 });
     }

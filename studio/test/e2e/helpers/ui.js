@@ -339,7 +339,7 @@ export function createUi(s) {
       await page.keyboard.type(newName);
       await page.keyboard.press('Enter');
     },
-    /** Satır seçili/odakta iken Delete (K5, K6: liste odaktayken siler). */
+    /** Delete tuşu: metin alanı/diyalog/Canlı dışında her yerde seçili düğümü siler (F15a: Inspector düğmesi/kaydırıcısı odakta da; K9). */
     async removeSelected() {
       await page.keyboard.press('Delete');
     },

@@ -77,7 +77,18 @@ test.describe('E144 zorunlu kontroller', () => {
     const prev = await readOut(s, 'preview');
     for (const c of cornerPatches()) expect(stats(prev, c).max, `önizleme ${c.name} köşe (çerçeve/ızgara canvas'a girmez)`).toBe(0);
     // seçimi kaldır, düğümü sil → yine saf siyah
-    await s.api.removeNode(id);
+    // F15a K11: önizlemede düğüme tıkla → seçilir → Delete → silinir (kullanıcı yolu; api.removeNode değil)
+    const cur = await nodeParams(s, id);
+    const pc = await toPage(s, cur.x, cur.y);
+    await s.page.evaluate(() => document.activeElement?.blur?.());
+    await s.page.keyboard.press('Escape');
+    await s.api.frames(2);
+    expect(await selectionId(s), 'K11 ön koşul: seçim temiz').toBeNull();
+    await s.page.mouse.click(pc.x, pc.y);
+    await s.api.frames(2);
+    expect(await selectionId(s), 'K11: tıklama düğümü seçti').toBe(id);
+    await s.page.keyboard.press('Delete');
+    await expect.poll(async () => id in (await s.api.state()).nodes, { message: 'K11: Delete düğümü sildi' }).toBe(false);
     await s.api.frames(3);
     expectPureBlack(await readOut(s, 'preview'), 'silindikten sonra önizleme');
     expectPureBlack(await readOut(s, 'projector'), 'silindikten sonra projektör');

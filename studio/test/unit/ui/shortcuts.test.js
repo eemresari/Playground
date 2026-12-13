@@ -1,6 +1,6 @@
 // shortcuts.test.js: U-UI-5 kısayol eşlemesi (ui/shortcuts.js, saf). K6: metin alanında Delete/Cmd+Z graph'a gitmez.
 import { describe, it, expect, vi } from 'vitest';
-import { shortcutFor, bindShortcuts, isBlackoutKey, detectMac, EDIT_SHORTCUTS, MENU_SHORTCUTS, GRAPH_SHORTCUTS, SHORTCUT_HELP } from '../../../src/ui/shortcuts.js';
+import { shortcutFor, bindShortcuts, hasOpenMenu, isBlackoutKey, detectMac, deletedMessage, EDIT_SHORTCUTS, MENU_SHORTCUTS, GRAPH_SHORTCUTS, SHORTCUT_HELP } from '../../../src/ui/shortcuts.js';
 import { config } from '../../../src/config.js';
 
 const MAC = { isMac: true };
@@ -100,6 +100,84 @@ describe('U-UI-5 bindShortcuts (sahte hedef)', () => {
     const events = [s.fire('Delete'), s.fire('F2'), s.fire('Escape'), s.fire('z', { ctrlKey: true })];
     for (const n of ['undo', 'deleteSelection', 'renameSelection', 'clearSelection']) expect(s.commands[n]).not.toHaveBeenCalled();
     for (const e of events) expect(e.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it('F15a K9/K10 Delete/Backspace: düğme, kaydırıcı, liste, canvas, gövde odağında siler; metin alanı, Canlı, açık diyalog → silmez', () => {
+    const s = setup({ names: ['deleteSelection', 'triggerSelection'] });
+    const scoped = [{ tagName: 'BUTTON' }, { tagName: 'INPUT', type: 'range' }, { tagName: 'INPUT', type: 'checkbox' }, { tagName: 'DIV' }, { tagName: 'CANVAS' }, { tagName: 'BODY' }, null];
+    let n = 0;
+    for (const el of scoped) {
+      s.state.active = el;
+      for (const k of ['Delete', 'Backspace']) {
+        expect(s.fire(k).preventDefault).toHaveBeenCalled();
+        expect(s.commands.deleteSelection).toHaveBeenCalledTimes(++n);
+      }
+    }
+    for (const el of [{ tagName: 'INPUT', type: 'text' }, { tagName: 'INPUT', type: 'number' }, { tagName: 'SELECT' }, { tagName: 'TEXTAREA' }, { tagName: 'DIV', isContentEditable: true }]) {
+      s.state.active = el;
+      expect(s.fire('Delete').preventDefault).not.toHaveBeenCalled();
+      expect(s.fire('Backspace').preventDefault).not.toHaveBeenCalled();
+    }
+    expect(s.commands.deleteSelection).toHaveBeenCalledTimes(n);
+    s.state.active = { tagName: 'BUTTON' };
+    s.state.scene = true; // Canlı mod
+    expect(s.fire('Delete').preventDefault).not.toHaveBeenCalled();
+    s.state.scene = false;
+    s.state.dialog = true;
+    expect(s.fire('Delete').preventDefault).not.toHaveBeenCalled();
+    expect(s.commands.deleteSelection).toHaveBeenCalledTimes(n);
+    // Tetikle (Space) eski kapsamda: düğme odağında çalışmaz
+    s.state.dialog = false;
+    s.fire(' ', { code: 'Space' });
+    expect(s.commands.triggerSelection).not.toHaveBeenCalled();
+  });
+
+  it('F15a düzeltme: [role=slider] odağında Backspace silmez, Delete siler', () => {
+    const s = setup({ names: ['deleteSelection'] });
+    s.state.active = { tagName: 'DIV', getAttribute: (a) => (a === 'role' ? 'slider' : null) };
+    expect(s.fire('Backspace').preventDefault).not.toHaveBeenCalled();
+    expect(s.commands.deleteSelection).not.toHaveBeenCalled();
+    expect(s.fire('Delete').preventDefault).toHaveBeenCalled();
+    expect(s.commands.deleteSelection).toHaveBeenCalledTimes(1);
+    s.state.active = { tagName: 'DIV', getAttribute: () => null }; // başka DIV: Backspace siler
+    s.fire('Backspace');
+    expect(s.commands.deleteSelection).toHaveBeenCalledTimes(2);
+  });
+
+  it('F15a düzeltme: açık menü/popover ya da Maske görünümünde Delete/Backspace silmez; kapanınca siler', () => {
+    const state = { menu: false, mask: false };
+    const listeners = new Set();
+    const target = { addEventListener: (t, fn) => listeners.add(fn), removeEventListener: () => {} };
+    const commands = { deleteSelection: vi.fn() };
+    bindShortcuts({ target, commands, isMac: true, activeElement: () => ({ tagName: 'BODY' }), dialogOpen: () => false,
+      menuOpen: () => state.menu, maskView: () => state.mask });
+    const fire = (k) => {
+      const e = { ...key(k), defaultPrevented: false, isComposing: false, repeat: false, preventDefault: vi.fn() };
+      for (const fn of listeners) fn(e);
+      return e;
+    };
+    state.menu = true;
+    expect(fire('Delete').preventDefault).not.toHaveBeenCalled();
+    state.menu = false;
+    state.mask = true;
+    expect(fire('Delete').preventDefault).not.toHaveBeenCalled();
+    expect(fire('Backspace').preventDefault).not.toHaveBeenCalled();
+    expect(commands.deleteSelection).not.toHaveBeenCalled();
+    state.mask = false;
+    expect(fire('Delete').preventDefault).toHaveBeenCalled();
+    expect(commands.deleteSelection).toHaveBeenCalledTimes(1);
+  });
+
+  it('F15a düzeltme hasOpenMenu: görünür role=menu ya da genişletilmiş aria-haspopup', () => {
+    const doc = (sel) => ({ querySelector: (q) => (q.includes(sel) ? {} : null) });
+    expect(hasOpenMenu(doc('role="menu"'))).toBe(true);
+    expect(hasOpenMenu(doc('zzz'))).toBe(false);
+    expect(hasOpenMenu(null)).toBe(false);
+  });
+
+  it('F15a deletedMessage: "Silindi: <ad> · Geri al ⌘Z" (Mac), Ctrl+Z (diğer)', () => {
+    expect(deletedMessage('Nokta', true)).toBe('Silindi: Nokta · Geri al ⌘Z');
+    expect(deletedMessage('Nokta', false)).toBe('Silindi: Nokta · Geri al Ctrl+Z');
   });
 
   it('F12b T7 Tab → toggleSceneMode yalnız gövde/canvas odağında; metin alanı, düğme, açık diyalog, değiştirici, tekrar → yok', () => {

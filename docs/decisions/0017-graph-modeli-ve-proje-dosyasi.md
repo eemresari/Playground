@@ -1,6 +1,6 @@
 # 0017: Graph modeli, undo/redo ve proje dosyası
 
-- **Durum:** Kabul (2026-12-01; kullanıcı teyit etti)
+- **Durum:** Kabul (2026-12-01; kullanıcı teyit etti); §5 son cümle yerini aldı: 0036 (2026-12-13)
 - **Tarih:** 2026-12-01
 - **İlgili:** ADR-0003, ADR-0006, ADR-0012, ADR-0015, ADR-0016, ADR-0018, ROADMAP F5–F8, `docs/phases/F4-rapor.md`
   ("F5'e taşınan zorunlu kriterler"), `legacy/app/lab/proje-durum/` (D8 denemesi)

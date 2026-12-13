@@ -1,6 +1,6 @@
 // giris-model (F12d): tür seçimi varsayılanlara döner, karma etiketi, türetilmiş durum satırı, başlatma yükü, klavye eylemleri.
 import { describe, expect, it, vi } from 'vitest';
-import { createGirisModel, derivedLabel, relativeWhen } from '../../../src/ui/giris/giris-model.js';
+import { absoluteWhen, createGirisModel, derivedLabel, emptyRecentText, relativeWhen, turLabel } from '../../../src/ui/giris/giris-model.js';
 
 const types = [
   { id: 'beden', title: 'Beden projeksiyonu', desc: '', key: '1', signal: 'pose', defaults: ['seg', 'silFx'] },
@@ -84,5 +84,24 @@ describe('relativeWhen', () => {
     const ago = (d) => now - d * 86_400_000;
     expect([0, 1, 3, 8, 45].map((d) => relativeWhen(ago(d), now))).toEqual(['bugün', 'dün', '3 gün', '1 hafta', '1 ay']);
     expect(relativeWhen('x', now)).toBe('');
+  });
+});
+
+describe('Projeler bölümü yardımcıları', () => {
+  it('turLabel: bilinen türün adı, bilinmeyen/boş için "Proje"', () => {
+    const types = [{ id: 'beden', title: 'Beden projeksiyonu' }];
+    expect(turLabel(types, 'beden')).toBe('Beden projeksiyonu');
+    expect(turLabel(types, 'yok')).toBe('Proje');
+    expect(turLabel(types, undefined)).toBe('Proje');
+    expect(turLabel(undefined, 'beden')).toBe('Proje');
+  });
+  it('emptyRecentText: tarayıcı ve masaüstü metinleri farklı', () => {
+    expect(emptyRecentText('browser')).toContain('Tarayıcı sürümünde');
+    expect(emptyRecentText('electron')).toContain('Henüz kaydedilmiş proje yok');
+    expect(emptyRecentText(undefined)).toContain('Henüz kaydedilmiş proje yok');
+  });
+  it('absoluteWhen: geçerli tarih dolu, geçersiz boş', () => {
+    expect(absoluteWhen(Date.UTC(2026, 11, 8, 12))).toMatch(/2026/);
+    expect(absoluteWhen('x')).toBe('');
   });
 });

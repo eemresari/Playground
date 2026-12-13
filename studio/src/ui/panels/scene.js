@@ -1,7 +1,7 @@
 // scene.js: sütunun üst paneli (dock kimliği `sahne`), çalışma alanı v3 (F14b B3b, ADR-0035; F14c2 C4a). Segment yok: gövdeyi Vision görünümü
 // seçer (`visionModel.view() === 'mask'` → Vision katman listesi, başlık "Katmanlar"; aksi halde Sahne/Outliner, başlık "Sahne").
 // Kütüphane F14c2 C3a'dan beri "Ekle ⌘K" katmanında (ui/ekle-layer.js); "Ekle ⌘K" düğmesi (`deps.openAdd`) onu açar. Outliner `object` düğümlerini üstteki önce listeler; seç, yeniden
-// adlandır (node.rename), sürükle-bırak sırala (node.move), Delete ile sil (node.remove). Tüm yazımlar graph komutu
+// adlandır (node.rename), sürükle-bırak sırala (node.move), Delete ile sil (node.remove; genel kısayol dinleyicisi). Tüm yazımlar graph komutu
 // (ADR-0017; geri al'a girer); seçim arayüz durumudur (graph'ta değil). Canlı güncelleme T2'nin UI saatinden (ui.tick).
 // Stil T1'in: yalnız sınıf + ARIA. Saf mantık: ../outliner-model.js.
 //
@@ -342,12 +342,7 @@ export function createScenePanel({ store, registry, selection, config, platform,
       if (next) selection.set(next);
     } else if (e.key === 'F2') {
       beginRename(cur);
-    } else if (e.key === 'Delete' || e.key === 'Backspace') {
-      if (cur && store.state.nodes[cur]) {
-        const r = store.dispatch({ type: 'node.remove', id: cur });
-        if (!r.ok) notify('warn', `Silinemedi: ${r.error.message}`);
-      }
-    } else return;
+    } else return; // Delete/Backspace: genel dinleyici (shortcuts.js deleteSelection) siler ve "Silindi · Geri al" iletisini verir (F15a T6)
     // Liste odaktayken işlenen tuş: genel kısayol dinleyicisi (shortcuts.js) tekrar işlemesin
     e.preventDefault();
     e.stopPropagation();

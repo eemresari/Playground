@@ -171,3 +171,10 @@ export async function closeControlWindow(el) {
     new Promise((_, rej) => setTimeout(() => rej(new Error(`kontrol penceresi kapanınca süreç ${e2e.electron.close.exitTimeoutMs} ms içinde çıkmadı`)), e2e.electron.close.exitTimeoutMs)),
   ]);
 }
+
+/**
+ * Otomatik dosya kaydını (ADR-0036; ayar `playground.autosave.toFile`) açar/kapatır: renderer localStorage'ı (platform.settings).
+ * Ana oturum her yazımda ayarı okur, yeniden başlatma gerekmez. E67/E119 gibi "kaydet → değiştir → kapat" beklentisi olan
+ * testler `false` yazar: yoksa değişiklik 2 sn sonra dosyaya yazılır ve eski beklenti (dosya değişmez/kirli kalır) bozulur.
+ */
+export const setFileAutosave = (page, on) => page.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), ['playground.autosave.toFile', on]);

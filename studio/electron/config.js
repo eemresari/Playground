@@ -65,6 +65,8 @@ export const shell = {
       projectReset: 'studio:project-reset', // invoke: yeni proje, son kaydedilen yol unutulur
       projectRecent: 'studio:project-recent', // invoke → [{ path, name, tur, at }] (son projeler, var olanlar)
       projectOpenRecent: 'studio:project-open-recent', // invoke(path) → { name, text, token } (yalnız listedeki yol; ADR-0034 §6)
+      projectLink: 'studio:project-link', // invoke → { name, text } | null (otomatik kayıt bağı; yol renderer'a gitmez, F15a)
+      projectAutoWrite: 'studio:project-auto-write', // invoke(text) → { status: 'written'|'nofile'|'lost' } (diyalog açmaz)
       confirmUnsaved: 'studio:confirm-unsaved', // invoke(name) → 'save'|'discard'|'cancel' (yerel diyalog; yalnız Yeni/Aç'ta)
       documentEdited: 'studio:document-edited', // invoke(bool): macOS pencere "değişti" noktası
       notify: 'studio:notify', // invoke(level, message)
@@ -111,6 +113,8 @@ export const shell = {
     filterName: 'Stüdyo projesi',
     defaultName: appConfig.project.defaultName, // 'Adsız'
     nameMaxLength: appConfig.project.nameMaxLength,
+    linkName: 'otomatik-kayit.bag.json', // userData/<dir>/<linkName>: { version, path } otomatik kayıt ↔ proje dosyası bağı (ADR-0036)
+    linkMaxBytes: 64 * 1024, // bağ dosyası küçük; şişkin dosya bozuk sayılır (link.js)
     recentName: 'son-projeler.json', // userData/<recentName> (ADR-0034 §6)
     recentMax: 8,
     recentTurler: ['beden', 'etkilesim', 'ses', 'bos'], // meta.tur izinli değerleri; yoksa 'bos'
@@ -138,8 +142,8 @@ export const shell = {
   // en çok bu kadar bekler (R8).
   // confirm: kirli projede kapanışta Kaydet/Kaydetme/Vazgeç sorulur (F9 T39).
   // dirtyCheckTimeoutMs: kapanışta renderer'a eşzamanlı kirli denetimi (tracker gecikmesi yüzünden yansıyan bayrak eski olabilir);
-  // renderer bu sürede yanıtlamazsa kirli sayılır (onay sorulur; Kaydet sonrası yanıtsızsa pencere açık kalır, iş kaybolmaz).
-  close: { flushCommand: 'flush', flushTimeoutMs: 1500, confirm: true, dirtyCheckTimeoutMs: 400 },
+  // bekleyen dosya yazımı (flush) bu sürede biter (F15a); renderer bu sürede yanıtlamazsa kirli sayılır (onay sorulur; Kaydet sonrası yanıtsızsa pencere açık kalır, iş kaybolmaz).
+  close: { flushCommand: 'flush', flushTimeoutMs: 1500, confirm: true, dirtyCheckTimeoutMs: 800 },
 
   // Test: STUDIO_E2E=1 iken bu değişkendeki JSON ekran listesi gerçek ekranların yerine geçer
   // ([{ id, bounds: { x, y, width, height }, label?, primary? }]; hiçbiri primary değilse ilki ana ekran).

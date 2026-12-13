@@ -19,9 +19,10 @@
 // F2 ve Esc menüye bağlanmaz (Delete metin alanını çalardı; F6-plan T6): her iki platformda sayfa dinler.
 // Odak düzenlenebilir alandaysa EDIT_SHORTCUTS çalışmaz (metin alanının kendi geri alı/silmesi kalır). Bir panel olayı
 // kendisi işlediyse (`defaultPrevented`, ör. Outliner listesi Delete/F2, bağlama menüsü Esc) kısayol atlanır.
-// Silme kapsamı (tek kural): Delete/Backspace yalnız odak gövdede ya da Önizleme canvas'ındayken (Outliner listesi
-// tuşu kendi işler) seçili nesneyi siler; kaydırıcı, Kütüphane, düğme, onay kutusu, bağla diyaloğu vb. odaktayken
-// silmez. Açık diyalog varken seçim kısayolları çalışmaz (diyalog Esc'i kendi işler).
+// Silme kapsamı (F15a T6): Delete/Backspace odak metin alanı/select/contenteditable değilse HER yerde (düğme, kaydırıcı,
+// Outliner listesi, canvas, gövde) seçili nesneyi siler; Canlı modda (sahne modu) ve açık diyalog varken silmez. Outliner
+// listesi Delete'i ayrıca işlemez, bu dinleyiciye düşer (tek ileti: `deletedMessage`). Tetikle/Sıfırla (Space/R) eski kapsamda
+// kalır: yalnız gövde/canvas odağı (düğmede Space tıklamadır).
 import { config } from '../config.js';
 
 /** Önizleme/Vision kısayolları (F8b1): görünüm `1`-`5` (config.ui.preview.views sırası), ayna `M`, katman Shift+`1`-`7` (7 = Sahne). */
@@ -160,9 +161,24 @@ export function inDeleteScope(el) {
   return !el || DELETE_SCOPE_TAGS.includes(el.tagName);
 }
 
+/** Silme sonrası durum iletisi (F15a T6): "Silindi: <ad> · Geri al ⌘Z" (Mac dışı Ctrl+Z). */
+export function deletedMessage(name, isMac = detectMac()) {
+  return `Silindi: ${name} · Geri al ${isMac ? '⌘Z' : 'Ctrl+Z'}`;
+}
+
 /** Açık diyalog var mı: açık <dialog> ya da role=dialog taşıyan dialog dışı öğe. */
 export function hasOpenDialog(doc = globalThis.document) {
   return Boolean(doc?.querySelector?.('dialog[open], [role="dialog"]:not(dialog):not([hidden])')); // kapalı <dialog> ve gizli kart (projektör çipi) sayılmaz
+}
+
+/** Açık menü/popover var mı: görünür `role=menu` ya da genişletilmiş `aria-haspopup` tetikleyicisi (düzen/ses menüsü, bağlama menüsü). */
+export function hasOpenMenu(doc = globalThis.document) {
+  return Boolean(doc?.querySelector?.('[role="menu"]:not([hidden]), [aria-haspopup][aria-expanded="true"]'));
+}
+
+/** Odak değer kaydırıcıda mı (`role=slider`, ör. alan-kaydırıcı): Backspace değeri siler, nesneyi değil. */
+export function isSliderFocus(el) {
+  return el?.getAttribute?.('role') === 'slider';
 }
 
 /** Mac mi (Cmd mi Ctrl mi). */
@@ -174,7 +190,9 @@ export function detectMac(nav = globalThis.navigator) {
 /**
  * Kısayolları pencereye bağlar.
  * @param {{ target: EventTarget, commands: Record<string, () => unknown>, isMac?: boolean, skip?: readonly string[],
- *   activeElement?: () => Element | null, dialogOpen?: () => boolean, sceneMode?: () => boolean }} o  `sceneMode`: sahne modu açık mı (Tab çıkışı)  `skip`: bu sayfada bağlanmayacak adlar
+ *   activeElement?: () => Element | null, dialogOpen?: () => boolean, sceneMode?: () => boolean, menuOpen?: () => boolean,
+ *   maskView?: () => boolean }} o  `sceneMode`: sahne modu açık mı (Tab çıkışı)  `menuOpen`: açık menü/popover (Delete silmez)
+ *   `maskView`: Vision Maske görünümü (sol sütun "Katmanlar"; Delete sahne düğümünü silmez)  `skip`: bu sayfada bağlanmayacak adlar
  *   (Electron: MENU_SHORTCUTS)
  * @returns {() => void} bağı kaldırır
  */
@@ -186,6 +204,8 @@ export function bindShortcuts({
   activeElement = () => globalThis.document?.activeElement,
   dialogOpen = () => hasOpenDialog(),
   sceneMode = () => false,
+  menuOpen = () => hasOpenMenu(),
+  maskView = () => false,
 }) {
   const onKey = (e) => {
     if (e.defaultPrevented || e.isComposing) return;
@@ -197,7 +217,12 @@ export function bindShortcuts({
     if (name === 'openShortcuts' && isEditable(activeElement())) return; // `?` yazılırken kart açılmaz (Cmd/Ctrl+K metin alanında da çalışır)
     // Tab: giriş yalnız gövde/canvas odağında (aksi halde normal gezinti); çıkış düzenlenebilir alan dışında her yerden
     if (FOCUS_FREE_SHORTCUTS.includes(name) && (e.repeat || dialogOpen() || (!sceneMode() && !inDeleteScope(activeElement())))) return;
-    if ((name === 'deleteSelection' || ACTION_SHORTCUTS.includes(name)) && !inDeleteScope(activeElement())) return;
+    if (name === 'deleteSelection' && sceneMode()) return; // F15a T6: Canlı'da silme yok (gösteri güvenliği); metin alanı/diyalog yukarıda elendi
+    if (name === 'deleteSelection') {
+      if (e.key === 'Backspace' && isSliderFocus(activeElement())) return; // alan-kaydırıcıda Backspace değeri siler; Delete nesneyi siler
+      if (menuOpen() || maskView()) return; // açık menü/popover ya da Maske görünümü (Katmanlar sütunu): sahne düğümü silinmez
+    }
+    if (ACTION_SHORTCUTS.includes(name) && !inDeleteScope(activeElement())) return;
     const fn = commands[name];
     if (typeof fn !== 'function') return;
     e.preventDefault();
