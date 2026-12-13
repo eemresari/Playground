@@ -3,7 +3,7 @@
 //
 // state = { version, meta: { name, created, tur? }, nodes: { [id]: Node }, order: [id...], connections: { [id]: Connection },
 //           assets: { [id]: Asset } }
-// Node = { id, type, kind, name, enabled, params }
+// Node = { id, type, kind, name, enabled, params, targets?: string[] }   (`targets` yalnız fx: yok = tüm çıktı, [] = atıl; ADR-0042)
 // Connection = { id, kind: 'signal'|'palette', from: { node, output }, to: { node, param }, map?: { range, smooth, curve, invert, gain?, colors? } }
 //   (`palette` bağında `map` yok: palet düğümünün cN rengine doğrudan başvuru; ADR-0037)
 // Asset = { kind, name, mime, bytes }   (anahtar: sha256 kimliği; ADR-0020 §7). Başvurulmayan girdi durumda kalabilir
@@ -76,7 +76,8 @@ function canonicalNode(node, model) {
   const params = entry
     ? Object.fromEntries(entry.keys.filter((k) => Object.hasOwn(node.params, k)).map((k) => [k, node.params[k]]))
     : Object.fromEntries(Object.entries(node.params));
-  return { id: node.id, type: node.type, kind: node.kind, name: node.name, enabled: node.enabled, params };
+  // `targets` yalnız tanımlıysa yazılır (ADR-0042 §1; alanı olmayan eski dosya bayt bayt aynı, sürüm artmaz).
+  return { id: node.id, type: node.type, kind: node.kind, name: node.name, enabled: node.enabled, params, ...(node.targets !== undefined ? { targets: [...node.targets] } : {}) };
 }
 
 function canonicalConnection(c) {

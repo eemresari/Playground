@@ -70,6 +70,7 @@
  * @property {('body'|'camera'|'audio'|'hand'|'pose'|'lyrics')[]} [needs]   F7/F8
  * @property {FxDeclaration} [fx]   yalnız `kind: 'fx'` (zorunlu): siyah sınıfı ve geri besleme; `fx` için `needs`, `edit`, `maskSource` yasak (ADR-0030)
  * @property {boolean} [single]   sahnede en çok bir örnek (ADR-0037 §1): ikinci `node.add` ve dosyadaki ikinci örnek reddedilir/ayıklanır (ör. `palet`)
+ * @property {boolean} [bodyLight]   nesne beden ışığı verir (`instance.light`; tek gövde quad'ında toplanır, ADR-0021): fx hedefi OLAMAZ (ADR-0042 §6; `fromLegacyEffect` işaretler)
  * @property {MaskSource} [maskSource]   bu nesne beden maskesi kaynağı olabilir (F9b-4; `edit` şart)
  * @property {OperatorEdit} [edit]   Düzenle görünümünde sürükle/boyutlandır beyanı (ADR-0029); yoksa nesne yalnız Inspector'dan düzenlenir
  * @property {(ctx: OperatorContext) => (OperatorInstance | Promise<OperatorInstance>)} create   `fx` için bağlam `{ assets }`

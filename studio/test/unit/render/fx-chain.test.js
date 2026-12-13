@@ -5,6 +5,7 @@ import * as THREE from 'three/webgpu';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createFx, fxProtectRef, fxMixValue, fxEligible, fxTargetType } from '../../../src/core/render/fx.js';
+import { createFxLayers, createFxPingpong } from '../../../src/core/render/fxLayers.js';
 import { config } from '../../../src/config.js';
 import { studioRoot } from '../support/scan.js';
 
@@ -338,5 +339,146 @@ describe('K193 statik', () => {
   });
   it('postfx/safety/output içe aktarılmaz (bağımsız)', () => {
     expect(src).not.toMatch(/from ['"]\.\/(postfx|safety|output|bridge|index)/);
+  });
+});
+
+// K16 (F19b1 E3): paylaşımlı ara hedef çifti ve hedefli fx katmanları (GPU'suz; sahte renderer).
+describe('K16 paylaşımlı pingpong ve fxLayers', () => {
+  const mockRenderer = () => {
+    const calls = [];
+    const r = {
+      autoClear: true,
+      setRenderTarget: vi.fn((rt) => calls.push(['rt', rt])),
+      clear: vi.fn(),
+      render: vi.fn((o) => calls.push(['render', o?.isScene ? 'scene' : 'quad', r.autoClear])),
+    };
+    return { r, calls };
+  };
+
+  it('createFx({ pingpong }): çifti kullanır, yaratmaz ve bırakmaz (zincir boşalınca/dispose)', () => {
+    const pair = [new THREE.RenderTarget(4, 4), new THREE.RenderTarget(4, 4)];
+    const spies = pair.map((rt) => vi.spyOn(rt, 'dispose'));
+    const program = { target: new THREE.RenderTarget(4, 4), width: 4, height: 4 };
+    const fx = createFx({ config, program, pingpong: pair, now: () => 0 });
+    const { r, calls } = mockRenderer();
+    fx.setChain([item('A', fakeFx('a')), item('B', fakeFx('b'))]);
+    fx.render(r);
+    expect(calls.filter((c) => c[0] === 'rt').map((c) => c[1])).toEqual([pair[0], program.target, null]);
+    fx.setChain([]);
+    fx.dispose();
+    spies.forEach((sp) => expect(sp).not.toHaveBeenCalled());
+  });
+
+  it('hedefli fx yokken hiçbir hedef/geçiş yaratılmaz: pingpong tembel, setLayers([]) nesne üretmez', () => {
+    const program = { target: new THREE.RenderTarget(4, 4), width: 4, height: 4 };
+    const pool = createFxPingpong({ config, program });
+    const getter = vi.spyOn(pool, 'pair', 'get');
+    const layers = createFxLayers({ config, program, pingpong: pool });
+    layers.setLayers([]);
+    const { r } = mockRenderer();
+    layers.render(r, {});
+    expect(getter).not.toHaveBeenCalled();
+    expect(r.setRenderTarget).not.toHaveBeenCalled();
+    expect(layers.length).toBe(0);
+    expect(layers.stats()).toEqual({ active: 0, rings: 0 });
+    expect(layers.sceneOf('x')).toBeNull();
+  });
+
+  it('katman: sahne → katman hedefi → halkalar → bileşim (autoClear yalnız bileşimde kapalı, sonra geri); anahtar korunur, düşen bırakılır', () => {
+    const program = { target: new THREE.RenderTarget(4, 4), width: 4, height: 4 };
+    const pool = createFxPingpong({ config, program });
+    const layers = createFxLayers({ config, program, pingpong: pool, now: () => 0 });
+    const a = fakeFx('a');
+    layers.setLayers([{ key: 'k1', items: [item('A', a)] }]);
+    const scene1 = layers.sceneOf('k1');
+    expect(scene1).toBeTruthy();
+    expect(layers.stats()).toEqual({ active: 1, rings: 1 });
+    expect(pool.pair).toHaveLength(2);
+    const { r, calls } = mockRenderer();
+    const cam = { isCamera: true };
+    layers.render(r, cam);
+    expect(r.render.mock.calls[0][0]).toBe(scene1);
+    expect(r.render.mock.calls[0][1]).toBe(cam);
+    const clearsDuring = calls.filter((c) => c[0] === 'render').map((c) => c[2]);
+    expect(clearsDuring.at(-1)).toBe(false); // bileşim quad'ı autoClear kapalı
+    expect(clearsDuring.slice(0, -1).every(Boolean)).toBe(true);
+    expect(r.autoClear).toBe(true);
+    expect(calls.filter((c) => c[0] === 'rt').map((c) => c[1]).at(-2)).toBe(program.target);
+    // aynı anahtar: yeniden kurulmaz
+    layers.setLayers([{ key: 'k1', items: [item('A', a)] }, { key: 'k2', items: [item('B', fakeFx('b'))] }]);
+    expect(layers.sceneOf('k1')).toBe(scene1);
+    expect(layers.stats()).toEqual({ active: 2, rings: 2 });
+    layers.setLayers([{ key: 'k2', items: [item('B', fakeFx('b'))] }]);
+    expect(layers.sceneOf('k1')).toBeNull();
+    layers.dispose();
+  });
+
+  it('katman başına yalıtım: çizim hatası render hedefini sıfırlar, kalan katmanlar sürer, bir kez uyarılır; halkasız katman atlanır', () => {
+    const program = { target: new THREE.RenderTarget(4, 4), width: 4, height: 4 };
+    const layers = createFxLayers({ config, program, pingpong: createFxPingpong({ config, program }), now: () => 0 });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const bad = fakeFx('bad');
+    bad.build = vi.fn(() => {
+      throw new Error('x');
+    });
+    layers.setLayers([{ key: 'bad', items: [item('B', bad)] }, { key: 'k1', items: [item('A', fakeFx('a'))] }, { key: 'k2', items: [item('C', fakeFx('c'))] }]);
+    warn.mockClear();
+    expect(layers.sceneOf('bad')).toBeNull();
+    const s1 = layers.sceneOf('k1');
+    const s2 = layers.sceneOf('k2');
+    const { r } = mockRenderer();
+    const drawn = [];
+    r.render.mockImplementation((o) => {
+      if (o === s1) {
+        drawn.push('k1');
+        throw new Error('boom');
+      }
+      if (o === s2) drawn.push('k2');
+    });
+    layers.render(r, {});
+    layers.render(r, {});
+    expect(drawn).toEqual(['k1', 'k2', 'k1', 'k2']); // halkasız 'bad' hiç çizilmez; k1 hatası k2'yi durdurmaz
+    expect(r.autoClear).toBe(true);
+    expect(r.setRenderTarget.mock.calls.at(-1)[0]).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('paylaşımlı çift: zincir boşalıp havuz bırakılınca ara hedef sayısı 0; yeniden kurulunca yeni çift alınır', () => {
+    const program = { target: new THREE.RenderTarget(4, 4), width: 4, height: 4 };
+    const pool = createFxPingpong({ config, program });
+    const fx = createFx({ config, program, pingpong: () => pool.pair, now: () => 0 });
+    const { r, calls } = mockRenderer();
+    expect(pool.count).toBe(0);
+    fx.setChain([item('A', fakeFx('a')), item('B', fakeFx('b'))]);
+    expect(pool.count).toBe(2);
+    const first = pool.pair[0];
+    fx.setChain([]);
+    pool.dispose();
+    expect(pool.count).toBe(0);
+    fx.setChain([item('A', fakeFx('a')), item('B', fakeFx('b'))]);
+    expect(pool.count).toBe(2);
+    expect(pool.pair[0]).not.toBe(first);
+    fx.render(r);
+    expect(calls.filter((c) => c[0] === 'rt').map((c) => c[1])[0]).toBe(pool.pair[0]);
+    fx.dispose();
+    expect(pool.count).toBe(2); // fx çifti bırakmaz; sahibi (havuz) bırakır
+    pool.dispose();
+    expect(pool.count).toBe(0);
+  });
+
+  // K17: siyah girdi sınıfı korumaları hedefli kipte de (katman programı getter'lı + paylaşımlı çift) kurulur ve bozulmaz
+  it('K17 siyah girdi, her sınıf: katman kipinde kurulur/çizilir, korumalı çıktı sıfırdan sapmaz', () => {
+    for (const black of ['zero', 'halo', 'lifts']) {
+      const program = { target: new THREE.RenderTarget(4, 4), width: 4, height: 4 };
+      const layers = createFxLayers({ config, program, pingpong: createFxPingpong({ config, program }), now: () => 0 });
+      layers.setLayers([{ key: 'k', items: [item('A', fakeFx('a'), { black })] }]);
+      expect(layers.stats(), black).toEqual({ active: 1, rings: 1 });
+      const { r } = mockRenderer();
+      layers.render(r, {});
+      let prev = [0, 0, 0];
+      for (let i = 0; i < 60; i++) prev = fxProtectRef(black, [0, 0, 0], prev.map((v) => v * 0.9), config.fx);
+      expect(prev, black).toEqual([0, 0, 0]);
+      layers.dispose();
+    }
   });
 });

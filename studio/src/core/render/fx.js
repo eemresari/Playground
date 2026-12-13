@@ -82,9 +82,13 @@ function quadOf(name, fragmentNode) {
  * @param {object} o.config platform config (`fx`)
  * @param {{ target: THREE.RenderTarget, width: number, height: number }} o.program program hedefi (girdi ve çıktı)
  * @param {object} [o.renderer] (ayrılmış; çizim `render(renderer)` ile verilir)
+ * @param {THREE.RenderTarget[] | (() => THREE.RenderTarget[])} [o.pingpong] dışarıdan paylaşılan ara hedef çifti (F19b1: hedefli fx
+ *   katmanları ve tüm-çıktı zinciri aynı çifti sırayla kullanır). Verilirse bu örnek onu yaratmaz, bırakmaz, yalnız boyutunu program
+ *   boyutuna izler; sahibi çiftin ömründen sorumludur. İşlev verilirse çift her (yeniden) derlemede ondan alınır (sahibi boştayken çifti
+ *   bırakıp sonra yenisini verebilir; zincir boşalınca bu örnek eski çifti tutmaz)
  * @param {() => number} [o.now] saniye saati (varsayılan performance.now); `env.time` bundan beslenir
  */
-export function createFx({ config, program, now = () => performance.now() / 1000 }) {
+export function createFx({ config, program, pingpong: shared = null, now = () => performance.now() / 1000 }) {
   const fx = config.fx;
   const mixDefault = config.fxParams?.mix?.default ?? 1;
   const rtOpts = { type: fxTargetType(fx.targetType), depthBuffer: false };
@@ -104,7 +108,7 @@ export function createFx({ config, program, now = () => performance.now() / 1000
   let items = [];
   let key = '';
   let chain = []; // { id, instance, input, material, quad, fbRT, copy }
-  let pingpong = null; // [rt0, rt1]
+  let pingpong = null; // [rt0, rt1] (dışarıdan verildiyse paylaşımlı: derlemede alınır; bu örnek yaratmaz/bırakmaz)
   let blit = null; // tek halkada rt[0] → program hedefi
   let builds = 0;
   let skipped = 0;
@@ -144,7 +148,7 @@ export function createFx({ config, program, now = () => performance.now() / 1000
 
   function releasePingpong() {
     if (!pingpong) return;
-    for (const rt of pingpong) rt.dispose();
+    if (!shared) for (const rt of pingpong) rt.dispose();
     pingpong = null;
   }
 
@@ -183,7 +187,8 @@ export function createFx({ config, program, now = () => performance.now() / 1000
       releasePingpong();
       return;
     }
-    pingpong ??= [new THREE.RenderTarget(w, h, rtOpts), new THREE.RenderTarget(w, h, rtOpts)];
+    if (shared) pingpong = typeof shared === 'function' ? shared() : shared;
+    else pingpong ??= [new THREE.RenderTarget(w, h, rtOpts), new THREE.RenderTarget(w, h, rtOpts)];
     const sharedEnv = { time: U.time, aspect: U.aspect, size: U.size };
     const built = [];
     for (const item of picked) {

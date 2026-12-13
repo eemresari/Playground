@@ -64,16 +64,16 @@ Koddaki durum (v0.32.0):
    **Bırakma örtüşürse katılır:** nesne zaten bir katmandaysa yeni fx o katmanın kümesini alır (arayüz iletisi: "Katmana eklendi: N nesne").
 3. **Render sırası** (ADR-0030 §3'ün genişlemesi):
    program tabanı (hedefsiz nesneler + gövde quad'ı) → `program.target` · her katman: katman sahnesi → katman hedefi → **katmanın fx zinciri**
-   (`createFx`, `program` yerine katman hedefi; ara hedef çifti tüm katmanlarca paylaşılır) → **toplamsal bileşim** `program.target += katman`,
-   `clamp(0,1)` · (beden) postfx · **tüm-çıktı fx zinciri** (hedefsiz fx'ler; bugünkü) · kalibrasyon deseni · **güvenlik bileşimi** (yüz koruma, karartma).
+   (`createFx`, `program` yerine katman hedefi; ara hedef çifti tüm katmanlarca paylaşılır) → **ışık bileşimi (screen)** `program.target = katman + taban·(1 − katman)`
+   (E1: HalfFloat'ta `One,One` blend kıskaçlanmaz ve 1'i aşar; screen yalnız ışık ekler, hiç karartmaz, 1'de yumuşak doyar; `renderer.autoClear=false` şart) · (beden) postfx · **tüm-çıktı fx zinciri** (hedefsiz fx'ler; bugünkü) · kalibrasyon deseni · **güvenlik bileşimi** (yüz koruma, karartma).
    - Hedefli nesnenin `Group`'u katman sahnesine taşınır (bridge; yeniden ebeveynleme), katman bozulur/atlanırsa taban sahneye geri döner
      (nesne kaybolmaz). Katmanlar tabanın üstündedir, katmanlar kendi aralarında ilk fx'lerinin `state.order` sırasıyla bileşilir.
    - **Sıralama sınırı (kabul):** bileşim toplamsaldır (projeksiyon ışık modeli, nesneler zaten siyah üstüne ışık yazar). Hedefli bir nesne ile hedefsiz
      bir nesne üst üste biniyorsa normal "üstte olan örter" yerine ışıklar toplanır; `state.order` sırası taban/katman arasında geçerli değildir
      (yalnız katman içinde ve taban içinde). Doğrulama E2'de ölçülür.
    - Hedefli fx yoksa katman, hedef ve geçiş **kurulmaz**; çıktı bayt bayt aynıdır (ADR-0030 K184 emsali).
-4. **Siyah zemin ve yüz koruma.** Katman hedefi saf siyaha temizlenir; her halka ADR-0030 §4 koruması ve `[0,1]` kıskacından geçer; bileşim toplamsaldır
-   ve kıskaçlıdır; tümüyle siyah girdide katman çıktısı `(0,0,0)` kalır. `safety.js`, `output.js`, `postfx.js` dokunulmaz; yüz elipsi ve karartma
+4. **Siyah zemin ve yüz koruma.** Katman hedefi saf siyaha temizlenir; her halka ADR-0030 §4 koruması ve `[0,1]` kıskacından geçer; bileşim screen'dir
+   (katman ve taban ∈ [0,1] → sonuç ∈ [0,1]); tümüyle siyah girdide katman çıktısı `(0,0,0)` kalır. `safety.js`, `output.js`, `postfx.js` dokunulmaz; yüz elipsi ve karartma
    hedefli çıktıyı da kısar. fx yüz korumayı kapatamaz (değişmez).
 5. **Maliyet ve tavan.** Hedefli her katman: +1 HalfFloat hedef + katman sahnesi geçişi (nesne çizimi tabandan taşındığı için net 0) + halka sayısı kadar
    geçiş + 1 bileşim quad'ı. Geri besleme halkası +1 hedef. Config (`config.fx`): `maxLayers: 3` (aynı anda uygulanan katman; fazlası atlanır, nesneleri
@@ -112,3 +112,4 @@ Koddaki durum (v0.32.0):
   (c) `Group`'u sahneler arası taşımanın operatörleri (GPU compute, `onBeforeRender`, instanced) bozmaması (sürü, sıvı, reaksiyonDifüzyon, model); (d) bellek ve kare süresi
   (1080p + 4K, 3 katman × 2 halka) ve `maxLayers` değeri; (e) `bodyLight` işaretinin `fromLegacyEffect` ile beş beden efektinin tamamına düşmesi.
 - Sonra (kapsam dışı): hedef nesnenin Sahne listesinde fx rozeti, katman bileşiminde "üstte olan örter" kipi, çoklu seçimle toplu hedefleme, hedefli `postfx`.
+- **E1 sonucu (2026-12-14, `studio/lab/fx/SONUC-F19.md`):** (a)-(c) olumlu; bileşim toplamsal+kıskaç yerine screen (anlam aynı: ışık ekler). (d) Mac headless 1080p: taban 2,1 ms, 3 katman × 2 halka 11,4 ms, + tüm-çıktı 6 halka 19,0 ms; halka ≈1,5 ms (1080p) / ≈8 ms (4K). `maxLayers 3`, `maxLayerRings 6` kalır. RTX 5070 ölçülmedi.

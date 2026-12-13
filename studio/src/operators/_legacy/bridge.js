@@ -215,6 +215,8 @@ export function fromLegacyEffect(effectManifest, portConfig = {}) {
     order: portConfig.order ?? e.order,
     thumbnail: e.thumbnail,
     needs: ['body'],
+    // Beden ışığı verir (tek gövde quad'ı): fx hedefi olamaz (ADR-0042 §6)
+    bodyLight: true,
     params,
     create(ctx) {
       const legacyCtx = buildLegacyContext(ctx);

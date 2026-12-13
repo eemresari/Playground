@@ -10,6 +10,9 @@
 // node.add'de operatör kimliği `operator` alanındadır (`type` komut adıdır). Ekleme komutlarına isteğe bağlı `id`
 // verilebilir (komut günlüğünü / uzaktan komutları yeniden oynatmak için); verilmezse sistem üretir.
 //
+// fx hedefleri (ADR-0042): `node.add` `targets` kabul eder; `node.setTargets { id, targets | null }` (null alanı kaldırır = tüm çıktı);
+// `node.remove` silinen nesneyi tüm fx'lerin `targets`'ından aynı adımda çıkarır (boşalan [] kalır, tüm çıktıya DÖNMEZ).
+//
 // Varlıklar (ADR-0020 §7): `asset.register { id, kind, name, mime, bytes }` tabloya ekler; aynı kimlik varsa boş işlem
 // (yama yok → geçmişe girmez, ad değişmez). İçe aktarma `asset.register` + `node.setParam`/`node.add`'i aynı
 // `coalesceKey` ile gönderir → tek geri al adımı. `asset` parametresine yazımda kural 9 (rules.js checkAssetParams).
@@ -19,6 +22,7 @@
 import * as v from 'valibot';
 import { GraphError } from './model.js';
 import { nodeSchema, runSchema, PARSE_CONFIG, issuesToErrors, isPlainObject } from './schema.js';
+import { checkFxTargets } from './fxTargets.js';
 import { own, checkConnection, checkSingleInstance, checkAssetParams, checkNodeParams, createsCycle, signalEdges } from './rules.js';
 
 export const COMMAND_TYPES = Object.freeze([
@@ -28,6 +32,7 @@ export const COMMAND_TYPES = Object.freeze([
   'node.setParam',
   'node.setParams',
   'node.setEnabled',
+  'node.setTargets',
   'node.move',
   'connection.add',
   'connection.remove',
@@ -65,12 +70,13 @@ export function commandSchema(base) {
   schema = v.variant(
     'type',
     [
-      cmd('node.add', { operator: operatorId, id: v.optional(id), name: v.optional(name), params: v.optional(values), index: v.optional(index) }),
+      cmd('node.add', { operator: operatorId, id: v.optional(id), name: v.optional(name), params: v.optional(values), index: v.optional(index), targets: v.optional(base.targets) }),
       cmd('node.remove', { id }),
       cmd('node.rename', { id, name }),
       cmd('node.setParam', { id, key, value }),
       cmd('node.setParams', { id, values }),
       cmd('node.setEnabled', { id, enabled: v.boolean('enabled true/false olmalı') }),
+      cmd('node.setTargets', { id, targets: v.nullable(base.targets) }),
       cmd('node.move', { id, index }),
       cmd('connection.add', {
         id: v.optional(id),
@@ -153,6 +159,17 @@ function checkNodeRefs(state, model, entry, nodeId, params) {
   if (e) throw new GraphError(e.code, e.message, `nodes.${nodeId}.params.${e.key}`);
 }
 
+/** fx hedefleri (ADR-0042): var olan hedeflenebilir nesne + örtüşme kuralı. Hata yolu `nodes.<id>.targets`. */
+function checkTargets(state, model, node) {
+  const others = [];
+  for (const nid of state.order) {
+    const n = state.nodes[nid];
+    if (nid !== node.id && n.kind === 'fx' && n.targets !== undefined) others.push(n);
+  }
+  const e = checkFxTargets(node, { nodeOf: (id) => own(state.nodes, id), entryOf: model.registry.entry, others });
+  if (e) throw new GraphError(e.code, e.message, `nodes.${node.id}.targets.${e.index}`);
+}
+
 function checkIndex(i, max, path) {
   if (i < 0 || i > max) throw new GraphError('out-of-range', `sıra 0..${max} aralığında olmalı`, path);
 }
@@ -212,7 +229,9 @@ const prepare = {
     const params = entry.defaults();
     if (cmd.params) writeParams(entry, params, cmd.params, 'params');
     const node = { id, type: entry.type, kind: entry.kind, name: cmd.name ?? defaultName(state, entry), enabled: true, params };
+    if (cmd.targets !== undefined) node.targets = [...cmd.targets];
     validateEntity(nodeSchema(model.base, entry), node, `nodes.${id}`);
+    if (node.targets) checkTargets(state, model, node);
     checkAssets(state, entry, id, params);
     checkNodeRefs(state, model, entry, id, params);
     const len = state.order.length;
@@ -244,8 +263,15 @@ const prepare = {
       if (!nodeParams) continue;
       for (const key of Object.keys(nodeParams)) if (own(other.params, key) === id) refs.push([nid, key]);
     }
+    // ADR-0042 §7: silinen nesne fx hedeflerinden çıkar; boşalan liste [] kalır (tüm çıktıya dönmez)
+    const fxRefs = [];
+    for (const nid of state.order) {
+      const other = state.nodes[nid];
+      if (nid !== id && other.kind === 'fx' && other.targets?.includes(id)) fxRefs.push([nid, other.targets.filter((t) => t !== id)]);
+    }
     return {
       recipe(draft) {
+        for (const [nid, next] of fxRefs) draft.nodes[nid].targets = next;
         for (const [nid, key] of refs) draft.nodes[nid].params[key] = '';
         for (const cid of linked) delete draft.connections[cid];
         delete draft.nodes[id];
@@ -289,6 +315,20 @@ const prepare = {
   'node.setEnabled'(state, cmd) {
     const node = needNode(state, cmd.id);
     return { recipe: (draft) => void (draft.nodes[node.id].enabled = cmd.enabled) };
+  },
+
+  'node.setTargets'(state, cmd, model) {
+    const node = needNode(state, cmd.id);
+    const entry = needEntry(model, node);
+    if (cmd.targets === null) {
+      if (node.targets === undefined) return { recipe: () => {} };
+      return { recipe: (draft) => void delete draft.nodes[node.id].targets };
+    }
+    const next = { ...node, targets: [...cmd.targets] };
+    validateEntity(nodeSchema(model.base, entry), next, `nodes.${node.id}`); // fx dışı türde "bilinmeyen alan"
+    checkTargets(state, model, next);
+    if (node.targets && node.targets.length === next.targets.length && node.targets.every((t, i) => t === next.targets[i])) return { recipe: () => {} };
+    return { recipe: (draft) => void (draft.nodes[node.id].targets = next.targets) };
   },
 
   'node.move'(state, cmd) {

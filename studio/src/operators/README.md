@@ -76,6 +76,9 @@ env = { time, aspect, size, previous? }   // TSL düğümleri; previous yalnız 
 - Tek istisna (ADR-0037 §6): `palet/lut.js` → `core/signals/color.js` ve `palet/config.js` → `src/config.js` (saf modüller; `structure.test.js`
   `PALET_SHARED`). Başka operatör kendi klasörü ve `operators/types.js` dışından içe aktarmaz.
 - Proje dosyası: düğümün `kind`'ı `fx` olur; sürüm artmaz (fx'siz eski dosyalar aynen açılır).
+- **Hedefli kip (ADR-0042, F19b):** fx düğümü isteğe bağlı `targets` taşır (yok = tüm çıktı, nesne id dizisi = yalnız o nesneler, `[]` = atıl).
+  Platform hedefli nesneleri ayrı katmana çizer ve aynı fx'i o katmana uygular; operatör kodu değişmez (aynı `build`/`env`). Gövde ışığı veren
+  nesneler manifestte `bodyLight: true` taşır (eski efekt köprüsü basar) ve hedeflenemez. Geri besleme fx'leri katman başına kendi önceki-kare hedefiyle çalışır.
 
 ## Örnek (`create` dönüşü)
 

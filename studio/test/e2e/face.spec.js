@@ -68,5 +68,17 @@ test.describe('E39 yüz koruma', () => {
     const keys = await s.page.evaluate(() => Object.keys(window.studio.test));
     expect(keys.filter((k) => /dim.*(off|disable)|disable|safety|bypass/i.test(k)), 'test kancasında kısmayı kapatan anahtar olmamalı').toEqual([]);
     expect(await s.page.evaluate(() => Object.keys(window.studio))).not.toContain('safety');
+
+    // F19b1 K21: hedefli fx katmanı varken de elips içi kısılır (güvenlik bileşimin sonunda)
+    const st = await s.api.state();
+    const whiteId = Object.keys(st.nodes).find((id) => st.nodes[id].type === e2e.scenes.fullWhite.operator);
+    await s.api.dispatchOk({ type: 'node.add', operator: 'rgbKaydirFx', params: { amount: 0.02, angle: 0 }, targets: [whiteId] });
+    const lay = await pollOut(s, (i) => measure(i).ratio <= F.ratioMax && measure(i).outside.luma >= F.outsideLumaMin, { maxFrames: 8 });
+    const ml = measure(lay.img);
+    console.log(`[e2e] K21 hedefli katman: katman ${JSON.stringify(await s.page.evaluate(() => window.studio.test.fxLayers()))}, oran ${ml.ratio.toFixed(4)}, dışarı luma ${ml.outside.luma.toFixed(1)}`);
+    expect((await s.page.evaluate(() => window.studio.test.fxLayers())).active, 'K21 hedefli katman etkin').toBe(1);
+    expect(ml.outside.luma, 'K21 pozitif kontrol: elips dışı yanıyor').toBeGreaterThanOrEqual(F.outsideLumaMin);
+    expect(ml.ratio, 'K21 hedefli katmanla çekirdek/dışarı oranı').toBeLessThanOrEqual(F.ratioMax);
+    await s.shot('yuz-hedefli-fx', 'projector');
   });
 });

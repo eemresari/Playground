@@ -99,6 +99,78 @@ test.describe('F10a1 çıktı efektleri', () => {
     await settle(s);
     expect(maxDiff(before, await readOut(s)), 'K17 c2 değişince çıktı değişir').toBeGreaterThan(3);
     expect((await fxStats(s)).builds, 'K17 renk değişimi derleme sayacını artırmaz').toBe(builds0);
+
+    // F19b1 K18/K19/K20: nesneye özel fx katmanı (ADR-0042)
+    for (const nid of Object.keys((await s.api.state()).nodes)) await s.api.removeNode(nid);
+    const box = (wx, wy, w, img) => ({ x0: 0.5 + (wx - w) * 0.5 / (img.w / img.h), x1: 0.5 + (wx + w) * 0.5 / (img.w / img.h), y0: 0.5 - (wy + w) * 0.5, y1: 0.5 - (wy - w) * 0.5 }); // dünya birimi = yarım kare yüksekliği
+    const band = (img, x0, x1) => {
+      const out = [];
+      for (let y = 0; y < img.h; y++) for (let x = Math.floor(x0 * img.w); x < Math.ceil(x1 * img.w); x++) { const i = (y * img.w + x) * 4; out.push(img.data[i], img.data[i + 1], img.data[i + 2]); }
+      return out;
+    };
+    const bandDiff = (a, b, x0, x1) => { const A = band(a, x0, x1); const B = band(b, x0, x1); let m = 0; for (let i = 0; i < A.length; i++) m = Math.max(m, Math.abs(A[i] - B[i])); return m; };
+    const shapeA = await s.api.addNode('shape', { form: 'rect', x: -0.6, y: 0, width: 0.4, height: 0.4, color: '#ffffff' });
+    const shapeB = await s.api.addNode('shape', { form: 'rect', x: 0.6, y: 0, width: 0.4, height: 0.4, color: '#ffffff' });
+    await settle(s);
+    const ref = await readOut(s);
+    const aspect = ref.w / ref.h;
+    const aMax = 0.5 - 0.1 / aspect; // A bölgesi sol, B sağ (dünya x ±0,6 → ekranda ≈ ±0,17 kare genişliği)
+    const tfx = await s.api.dispatchOk({ type: 'node.add', operator: 'rgbKaydirFx', params: { amount: 0.05, angle: 0 }, targets: [shapeA] });
+    await settle(s);
+    const hit = await readOut(s);
+    const dA = bandDiff(ref, hit, 0, aMax);
+    const dB = bandDiff(ref, hit, 0.5 + 0.1 / aspect, 1);
+    const lay = await s.page.evaluate(() => window.studio.test.fxLayers());
+    const sceneA = await s.page.evaluate((id) => window.studio.test.nodeScene(id), shapeA);
+    const sceneB = await s.page.evaluate((id) => window.studio.test.nodeScene(id), shapeB);
+    console.log(`[e2e] K18 A bölgesi farkı ${dA}, B bölgesi farkı ${dB}, katman ${JSON.stringify(lay)}, sahneler A=${sceneA} B=${sceneB}`);
+    await s.shot('fx-hedefli', 'projector');
+    expect(dB, 'K18 hedefsiz nesne (B) bölgesi fx\'siz referansla aynı').toBe(0);
+    expect(dA, 'K18 hedefli nesne (A) bölgesi farklı').toBeGreaterThan(F.orderDiffMin);
+    expect(sceneA, 'K18 A fx katmanında').toBe('layer');
+    expect(sceneB, 'K18 B tabanda').toBe('program');
+    expect(lay.active, 'K18 tek etkin katman').toBe(1);
+    // K19: hedef kaldırılınca B de değişir; tek geri al ile geri döner
+    await s.api.dispatchOk({ type: 'node.setTargets', id: tfx, targets: null });
+    await settle(s);
+    const all = await readOut(s);
+    expect(bandDiff(ref, all, 0.5 + 0.1 / aspect, 1), 'K19 hedef kalkınca B de değişir').toBeGreaterThan(F.orderDiffMin);
+    await s.api.storeUndo();
+    await settle(s);
+    const back = await readOut(s);
+    expect(bandDiff(hit, back, 0, 1), 'K19 tek geri al hedefli çıktıyı geri getirir').toBe(0);
+    // K20: 4 farklı hedef kümesi → en çok 3 katman, atlanan katmanın nesnesi çizilmeye devam eder
+    await s.api.removeNode(tfx);
+    await s.api.removeNode(shapeA);
+    await s.api.removeNode(shapeB);
+    const xs = [-0.6, -0.2, 0.2, 0.6];
+    const shapes = [];
+    for (const x of xs) shapes.push(await s.api.addNode('shape', { form: 'rect', x, y: 0, width: 0.12, height: 0.12, color: '#ffffff' }));
+    for (const id of shapes) await s.api.dispatchOk({ type: 'node.add', operator: 'rgbKaydirFx', params: { amount: 0.02, angle: 0 }, targets: [id] });
+    await settle(s);
+    const lay4 = await s.page.evaluate(() => window.studio.test.fxLayers());
+    const scenes = await s.page.evaluate((ids) => ids.map((id) => window.studio.test.nodeScene(id)), shapes);
+    const img4 = await readOut(s);
+    await s.shot('fx-k20', 'projector');
+    console.log(`[e2e] K20 katman ${JSON.stringify(lay4)}, sahneler ${scenes.join(',')}`);
+    expect(lay4.active, 'K20 etkin katman ≤ 3').toBeLessThanOrEqual(3);
+    expect(lay4.skipped, 'K20 atlanan ≥ 1').toBeGreaterThanOrEqual(1);
+    shapes.forEach((id, k) => {
+      const b = box(xs[k], 0, 0.05, img4);
+      expect(stats(img4, b).max, `K20 nesne ${k} (${scenes[k]}) çizilir`).toBeGreaterThan(200);
+    });
+    // Ölçüm: 3 katman × 2 halka, rAF fps
+    for (let k = 0; k < 3; k++) await s.api.dispatchOk({ type: 'node.add', operator: 'bloomFx', params: { strength: 1, radius: 0.5, threshold: 0.2 }, targets: [shapes[k]] });
+    await settle(s);
+    const perf = await s.page.evaluate(() => new Promise((res) => {
+      const t = window.studio.test; const f0 = t.fxLayerFrames; let n = 0; const t0 = performance.now(); const times = [];
+      let last = t0;
+      const tick = (now) => { times.push(now - last); last = now; n++; if (now - t0 < 3000) requestAnimationFrame(tick); else res({ fps: n / ((now - t0) / 1000), layers: t.fxLayers(), layerFrames: t.fxLayerFrames - f0, maxMs: Math.max(...times.slice(2)), avgMs: (now - t0) / n }); };
+      requestAnimationFrame(tick);
+    }));
+    console.log(`[e2e] hedefli ölçüm ${JSON.stringify(perf)}`);
+    recordMetric('chromium.fx.targetedLayers', { fps: round(perf.fps, 1), avgMs: round(perf.avgMs, 2), maxMs: round(perf.maxMs, 1), layers: perf.layers });
+    expect(perf.fps, 'hedefli 3 katman × 2 halka fps').toBeGreaterThanOrEqual(F.perf.fpsMin);
   });
 
   test('E160 tüm fx (manifestten): boş sahne uç parametre her piksel (0,0,0); tek parlak nesne + her fx: halo ve köşeler (K188, K189)', async ({ studio }) => {

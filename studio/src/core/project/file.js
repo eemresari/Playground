@@ -12,6 +12,7 @@ import { config as defaultConfig } from '../../config.js';
 import { getModel, toFileObject, fromFileObject, referencedAssetIds } from '../graph/model.js';
 import { specDefault } from '../graph/spec.js';
 import { checkNodeParams } from '../graph/rules.js';
+import { checkFxTargets } from '../graph/fxTargets.js';
 import { graphSizeError, isPlainObject, runSchema } from '../graph/schema.js';
 import { migrate, migrations as defaultMigrations } from './migrate.js';
 
@@ -68,6 +69,45 @@ function dropExtraSingles(file, model, warnings) {
   }
 }
 
+/**
+ * fx hedefleri (ADR-0042) dosya yüklemesinde onarılır (proje reddedilmez; `dangling-ref` emsali): olmayan / hedeflenemez
+ * (nesne olmayan, bodyLight, kendisi) hedef kimlikleri düşer, boşalan liste `[]` kalır (atıl; tüm çıktıya DÖNMEZ); önceki bir fx
+ * ile kısmen örtüşen küme `[]`'a çekilir. Komutta (dispatch) red davranışı aynıdır (rules.js).
+ */
+function repairFxTargets(file, model, warnings) {
+  const byId = new Map();
+  for (const n of file.nodes) if (isPlainObject(n) && typeof n.id === 'string' && !byId.has(n.id)) byId.set(n.id, n);
+  const nodeOf = (id) => byId.get(id);
+  const entryOf = model.registry.entry;
+  const seen = [];
+  file.nodes = file.nodes.map((node, i) => {
+    if (!isPlainObject(node) || node.kind !== 'fx' || !Array.isArray(node.targets)) return node;
+    const ok = (t) => typeof t === 'string' && checkFxTargets({ id: node.id, targets: [t] }, { nodeOf, entryOf, others: [] }) === null;
+    let targets = node.targets;
+    const kept = targets.filter(ok);
+    if (kept.length !== targets.length) {
+      warnings.push({
+        code: 'dangling-ref',
+        message: `"${node.name}" efektinin ${targets.length - kept.length} hedefi geçersiz (yok / nesne değil / beden efekti); hedef listesinden atıldı`,
+        path: `nodes.${i}.targets`,
+      });
+      targets = kept;
+    }
+    if (targets.length && checkFxTargets({ id: node.id, targets }, { nodeOf, entryOf, others: seen })) {
+      warnings.push({
+        code: 'dangling-ref',
+        message: `"${node.name}" efektinin hedefleri başka bir efekt katmanıyla örtüşüyor; hedef listesi boşaltıldı (atıl)`,
+        path: `nodes.${i}.targets`,
+      });
+      targets = [];
+    }
+    const next = targets === node.targets ? node : { ...node, targets };
+    byId.set(next.id, next);
+    seen.push(next);
+    return next;
+  });
+}
+
 /** Eksik parametreyi varsayılanla doldurur, desene uyan bilinmeyen parametreyi atar (uyarı), -0 → 0. */
 function normalize(file, model, warnings) {
   const keyRe = new RegExp(model.config.project.paramKeyPattern);
@@ -109,6 +149,7 @@ function normalize(file, model, warnings) {
       return { ...node, params };
     });
   }
+  if (Array.isArray(file.nodes)) repairFxTargets(file, model, warnings);
   if (Array.isArray(file.connections)) {
     for (const c of file.connections) {
       const map = isPlainObject(c) ? c.map : undefined;

@@ -132,6 +132,12 @@ export const config = deepFreeze({
     // Aynı anda uygulanan en çok fx (sıradaki `enabled` ve `mix > 0` halkalar sayılır); fazlası atlanır, `stats().skipped` artar
     // ve Inspector'da tek satır ipucu çıkar. K199 4 fx ister; kare süresi ölçümüne göre T95'te ayarlanır.
     maxActive: 6,
+    // Nesneye özel (hedefli) fx katmanları (ADR-0042 §5; core/graph/fxTargets.js planFxLayers): aynı anda uygulanan en çok katman,
+    // tüm katmanlardaki toplam halka (tüm-çıktı `maxActive` ayrı sayılır) ve bir fx'in en çok hedef nesnesi. Aşım atlanır, nesneler tabanda kalır.
+    // Sayılar E1 lab ölçümüyle (1080p/4K kare süresi + bellek) kesinleşir.
+    maxLayers: 3,
+    maxLayerRings: 6,
+    maxTargets: 16,
     // `halo` sınıfı (ışık yayanlar): efektin EKLEDİĞİ ışıktan çıkarılır, `out = in + max(out - in - blackFloor, 0)`
     // (lineer; postfx.blackFloor emsali, bloom kuyruğu köşede ~0,002). Ölçümle T88/T95'te kesinleşir.
     blackFloor: 0.006,
