@@ -45,14 +45,15 @@ export function isMixed(tur, itemIds) {
 /**
  * Şablonlu başlangıç durumu. Canlı store'a dokunmaz (geçici store: geçmiş/dinleyici etkilenmez); sonuç donmuş durumdur,
  * çağıran `store.load(state)` ile yükler.
- * @param {{ store: { registry, config }, tur: string, items?: string[], now?: () => Date }} o
+ * @param {{ store: { registry, config }, tur: string, items?: string[], name?: string, now?: () => Date }} o
+ *   name verilirse proje adı (meta.name) olur; yoksa config.project.defaultName (F16, ADR-0039: dosya adı = meta.name).
  *   items verilmezse türün varsayılanları. Bilinmeyen öğe kimliği ya da kayıtta olmayan operatör atlanır.
  * @returns {{ ok: true, state: object } | { ok: false, error: object }}
  */
-export function buildStarterState({ store, tur, items, now }) {
+export function buildStarterState({ store, tur, items, name, now }) {
   const kind = typeOf(tur).id;
   const scratch = createStore({ registry: store.registry, config: store.config, now });
-  const loaded = scratch.load(scratch.emptyState({ tur: kind }));
+  const loaded = scratch.load(scratch.emptyState({ tur: kind, ...(typeof name === 'string' && name ? { name } : {}) }));
   if (!loaded.ok) return loaded;
   for (const id of items ?? defaultItemsFor(kind)) {
     const item = itemOf(id);

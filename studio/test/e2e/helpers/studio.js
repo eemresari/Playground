@@ -80,7 +80,7 @@ export const test = base.extend({
           if (displays) env.STUDIO_FAKE_DISPLAYS = JSON.stringify(displays);
           if (mode === 'devAuto') env.STUDIO_URL = `${origin}${url}`;
           if (mode === 'production') env.STUDIO_URL = ''; // geçersiz → kabuk studio://app/index.html'e düşer
-          el = await launchElectron({ env, userData: eo.userData, autosaveText: autosave, switches: eo.switches });
+          el = await launchElectron({ env, userData: eo.userData, documentsDir: eo.documentsDir, autosaveText: autosave, switches: eo.switches });
           electrons.push(el);
           context = el.app.context();
           if (eo.dialogs !== false) await mockDialogs(el.app); // gerçek Belgeler klasörüne yazılmasın

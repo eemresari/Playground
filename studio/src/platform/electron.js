@@ -162,7 +162,7 @@ export function createElectronPlatform(
         unwrap(await host.projectSave(text, { as, suggestedName })),
       /**
        * Son projeler (ADR-0034 §6): var olan dosyalar, en yeni başta.
-       * @returns {Promise<Array<{ path: string, name: string, tur: string, at: number }>>}
+       * @returns {Promise<Array<{ path: string, name: string, tur: string, at: number, current?: boolean }>>}
        */
       recent: async () => {
         if (typeof host.projectRecent !== 'function') return [];
@@ -178,8 +178,8 @@ export function createElectronPlatform(
       openRecent: async (path) => unwrap(await host.projectOpenRecent(path)),
       /**
        * Açılışta otomatik kayıt bağı (ADR-0036): bağlı proje dosyası duruyorsa o dosya mevcut proje olur ve
-       * `{ name, text, newer }` döner (yol dönmez; newer: dosya yuvadan yeni); bağ yok/dosya silinmiş → null. Eski preload'da işlev yoksa null.
-       * @returns {Promise<{ name: string, text: string, newer: boolean } | null>}
+       * `{ name, text, newer }` döner (yol dönmez; newer: dosya yuvadan yeni); bağ yok → null; bağ vardı ama dosya yok/okunamaz → `{ lost: true }` (yol yok). Eski preload'da işlev yoksa null.
+       * @returns {Promise<{ name: string, text: string, newer: boolean } | { lost: true } | null>}
        */
       link: async () => {
         if (typeof host.projectLink !== 'function') return null;
@@ -192,6 +192,37 @@ export function createElectronPlatform(
        * @returns {Promise<{ status: 'written'|'nofile'|'lost', skipped?: boolean, lost?: boolean }>}
        */
       autoWrite: async (text) => unwrap(await host.projectAutoWrite(text)),
+      /**
+       * Proje kütüphanesi (ADR-0039): kütüphanede çakışmayan en küçük boş "<base> N" adı. Yanıt `{ name }`; hata → Error.
+       * Eski preload'da işlev yoksa `{ name: base }`.
+       * @param {string} base
+       * @returns {Promise<{ name: string }>}
+       */
+      nextName: async (base) => {
+        if (typeof host.projectNextName !== 'function') return { name: String(base ?? '') };
+        return unwrap(await host.projectNextName(base));
+      },
+      /**
+       * Kütüphanede yeni proje dosyası yaratır ve mevcut proje yapar (ad çakışırsa sıra eki; yol dönmez). Hata → Error.
+       * Eski preload'da işlev yoksa null.
+       * @param {string} text
+       * @param {{ suggestedName?: string }} [opts]
+       * @returns {Promise<{ name: string } | null>}
+       */
+      create: async (text, { suggestedName = '' } = {}) => {
+        if (typeof host.projectCreate !== 'function') return null;
+        return unwrap(await host.projectCreate(text, { suggestedName }));
+      },
+      /**
+       * Mevcut proje dosyası kütüphane klasöründeyse dosya adını `name`'e çevirir (çakışmada sıra eki). Klasör dışı
+       * dosya ya da mevcut proje yoksa `{ renamed: false }`. Hata → Error.
+       * @param {string} name
+       * @returns {Promise<{ renamed: boolean, name?: string }>}
+       */
+      rename: async (name) => {
+        if (typeof host.projectRename !== 'function') return { renamed: false };
+        return unwrap(await host.projectRename(name));
+      },
       /** Yeni proje: ana süreç son kaydedilen yolu unutur (sonraki Kaydet diyalog açar). */
       reset: async () => {
         unwrap(await host.projectReset());

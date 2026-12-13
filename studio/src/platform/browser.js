@@ -155,6 +155,18 @@ export function createBrowserPlatform({
     async openRecent() {
       throw new Error('Tarayıcıda son projeler açılamaz.');
     },
+    /** Proje kütüphanesi yalnız masaüstünde (ADR-0039): tarayıcıda ad aynen döner (sıra eki yok). */
+    async nextName(base) {
+      return { name: String(base ?? '') };
+    },
+    /** Tarayıcıda proje dosyası yaratılmaz. */
+    async create() {
+      return null;
+    },
+    /** Tarayıcıda yeniden adlandırılacak dosya yok. */
+    async rename() {
+      return { renamed: false };
+    },
     /** Yeni proje: tarayıcıda tutulan dosya yolu yok. */
     async reset() {},
     /** Açılan proje yüklendi: tarayıcıda tutulan dosya yolu yok. */

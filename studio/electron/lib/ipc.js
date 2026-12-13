@@ -9,8 +9,9 @@
 import { join } from 'node:path';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { readRecent, recordRecent, parseMeta, pathKey } from './recent.js';
-import { keepCorruptSync, readText, readTextSync, writeAtomic, writeAtomicSync } from './files.js';
+import { readRecent, recordRecent, renameRecentFile, parseMeta, pathKey } from './recent.js';
+import { existingNamesIn, inLibrary, uniqueName } from './library.js';
+import { keepCorruptSync, readText, readTextSync, renameSyncRetry, writeAtomic, writeAtomicSync } from './files.js';
 import { readLink, writeLink, deleteLink } from './link.js';
 import { assetDecl, assetErrorResponse, assetIds, checkText, confirmChoice, confirmOptions, displayChoice, displayList, displayName, notifyArgs, openedToken, sanitizeFileName, saveOptions, savePath, senderAllowed } from './ipcRules.js';
 
@@ -19,8 +20,8 @@ import { assetDecl, assetErrorResponse, assetIds, checkText, confirmChoice, conf
  * @param {import('electron').IpcMain} deps.ipcMain
  * @param {import('electron').Dialog} deps.dialog
  * @param {object} deps.shell electron/config.js
- * @param {{ projectsDir: string, documentsDir: string, recentFile?: string }} deps.paths recentFile verilmezse
- *   <projectsDir>/../son-projeler.json (userData)
+ * @param {{ projectsDir: string, documentsDir: string, libraryDir?: string, recentFile?: string }} deps.paths recentFile verilmezse
+ *   <projectsDir>/../son-projeler.json (userData); libraryDir verilmezse <documentsDir>/<files.projectsFolder> (ADR-0039)
  * @param {() => import('electron').BrowserWindow|null} deps.getControlWindow
  * @param {object} deps.originRules isAppOrigin kuralları
  * @param {(msg: string) => void} deps.log
@@ -37,6 +38,7 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
   const { extension: ext, renameRetry: retry } = shell.files;
   const autosaveFile = join(paths.projectsDir, shell.files.autosaveName);
   const linkFile = join(paths.projectsDir, shell.files.linkName);
+  const libraryDir = paths.libraryDir ?? join(paths.documentsDir, shell.files.projectsFolder);
   const recentFile = paths.recentFile ?? join(paths.projectsDir, '..', shell.files.recentName);
   const recentOpts = { turler: shell.files.recentTurler, max: shell.files.recentMax, retry, log };
   const filters = [{ name: shell.files.filterName, extensions: [ext] }];
@@ -58,6 +60,18 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
     tail.then(() => { if (writeQueues.get(key) === tail) writeQueues.delete(key); });
     return run;
   }
+
+  // Pencere başına tek işlem zinciri (ADR-0039): create/rename/autoWrite/save yazımı sıralı; rename uçuştayken gelen autoWrite
+  // yeni yolu görür ('lost' dönmez). Önceki hata sonrakini engellemez.
+  const chains = new Map(); // webContents.id → son işlemin kuyruğu
+  function serial(id, fn) {
+    const run = (chains.get(id) ?? Promise.resolve()).then(fn);
+    const tail = run.catch(() => {});
+    chains.set(id, tail);
+    tail.then(() => { if (chains.get(id) === tail) chains.delete(id); });
+    return run;
+  }
+  const nameRules = { defaultName: shell.files.defaultName, maxLength: shell.files.nameMaxLength };
 
   const ensureDir = () => mkdirSync(paths.projectsDir, { recursive: true });
 
@@ -185,7 +199,12 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
   });
 
   // Son projeler (ADR-0034 §6): var olan dosyalar, en yeni başta. Açma yalnız listedeki yolu kabul eder.
-  handle(C.projectRecent, () => ok(readRecent(recentFile, recentOpts)));
+  // current: gönderenin açık projesi (yol renderer'a yeni bir yerden çıkmaz; yalnız bayrak).
+  handle(C.projectRecent, (event) => {
+    const cur = lastPath.get(event.sender.id);
+    const curKey = cur ? pathKey(cur) : null;
+    return ok(readRecent(recentFile, recentOpts).map((e) => ({ ...e, current: curKey !== null && pathKey(e.path) === curKey })));
+  });
   handle(C.projectOpenRecent, async (event, path) => {
     if (typeof path !== 'string' || path === '') return err('Geçersiz proje yolu.');
     const entry = readRecent(recentFile, recentOpts).find((e) => pathKey(e.path) === pathKey(path));
@@ -194,25 +213,33 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
   });
 
   // Renderer açılan metni ayrıştırıp yükledi: yol artık mevcut proje (Kaydet diyalogsuz buraya yazar).
+  // lastPath değişimi pencere zincirinden geçer (uçuştaki create/rename sonradan eski yolu geri koymasın).
   handle(C.projectOpened, (event, token) => {
-    const p = pendingOpen.get(event.sender.id);
-    pendingOpen.delete(event.sender.id);
-    const file = openedToken(p, token);
-    if (file) {
-      lastPath.set(event.sender.id, file);
-      remember(file, p.text);
-      syncLink(file, p.text);
-    }
-    return ok(Boolean(file));
+    const id = event.sender.id;
+    const p = pendingOpen.get(id);
+    pendingOpen.delete(id);
+    return serial(id, () => {
+      const file = openedToken(p, token);
+      if (file) {
+        lastPath.set(id, file);
+        remember(file, p.text);
+        syncLink(file, p.text);
+      }
+      return ok(Boolean(file));
+    });
   });
 
   handle(C.projectSave, async (event, text, opts) => {
     const bad = checkText(text, maxBytes);
     if (bad) return err(bad);
     const { as, suggestedName } = saveOptions(opts);
-    let file = lastPath.get(event.sender.id);
-    if (as || !file) {
-      const name = sanitizeFileName(suggestedName, { defaultName: shell.files.defaultName, maxLength: shell.files.nameMaxLength });
+    const id = event.sender.id;
+    let chosen = null; // diyalogdan seçilen yol (diyalog zincirin dışında: uzun sürebilir)
+    // "mevcut proje var mı" kararı zincirde taze okunur (uçuştaki create/rename/reset sonrası); diyalog zincirin dışında.
+    const cur = as ? lastPath.get(id) : await serial(id, () => lastPath.get(id));
+    if (as || !cur) {
+      const file = cur;
+      const name = sanitizeFileName(suggestedName, nameRules);
       const dir = file ? join(file, '..') : paths.documentsDir;
       const res = await withWindow('showSaveDialog', {
         title: as ? 'Farklı kaydet' : 'Kaydet',
@@ -223,62 +250,140 @@ export function registerIpc({ ipcMain, dialog, shell, paths, getControlWindow, o
       if (res.canceled || !res.filePath) return ok(null);
       const p = savePath(res.filePath, ext, existsSync);
       if (p.error) return err(p.error);
-      file = p.file;
+      chosen = p.file;
     }
-    await queuedWrite(file, text);
-    lastPath.set(event.sender.id, file);
-    remember(file, text);
-    syncLink(file, text);
-    return ok({ name: displayName(file, ext) });
+    return serial(id, async () => {
+      const file = chosen ?? lastPath.get(id); // diyalogsuz yolda zincir içinde taze okunur (rename sonrası yeni yol)
+      if (!file) return err('Kaydedilecek proje dosyası yok.');
+      await queuedWrite(file, text);
+      lastPath.set(id, file);
+      remember(file, text);
+      syncLink(file, text);
+      return ok({ name: displayName(file, ext) });
+    });
   });
 
   // Açılışta otomatik kayıt bağı (ADR-0036): bağdaki dosya duruyorsa mevcut proje olur ve yalnız { name, text } döner
-  // (yol renderer'a gitmez). Yol yok/okunamaz/dosya silinmiş → bağ silinir, null.
-  handle(C.projectLink, async (event) => {
-    const file = readLinkFile();
-    if (!file) return ok(null);
-    const r = await readText(file, maxBytes);
-    if (!r.ok) {
-      deleteLink(linkFile);
-      lastPath.delete(event.sender.id);
-      return ok(null);
-    }
-    lastPath.set(event.sender.id, file);
-    // newer: diskteki dosya kurtarma yuvasından yeni mi (dışarıdan değişti; yuva yoksa false). Yol gitmez.
-    let newer = false;
-    try {
-      newer = existsSync(autosaveFile) && statSync(file).mtimeMs > statSync(autosaveFile).mtimeMs;
-    } catch { /* stat başarısız → false */ }
-    return ok({ name: displayName(file, ext), text: r.text, newer });
+  // (yol renderer'a gitmez). Bağ hiç yok → null. Bağ vardı ama dosya yok/okunamaz → bağ silinir, { lost: true }
+  // (renderer yuvayı dosyaya yeniden yaratmaz; ADR-0036).
+  handle(C.projectLink, (event) => {
+    const id = event.sender.id;
+    return serial(id, async () => {
+      const file = readLinkFile();
+      if (!file) return ok(null);
+      const r = await readText(file, maxBytes);
+      if (!r.ok) {
+        deleteLink(linkFile);
+        lastPath.delete(id);
+        return ok({ lost: true });
+      }
+      lastPath.set(id, file);
+      // newer: diskteki dosya kurtarma yuvasından yeni mi (dışarıdan değişti; yuva yoksa false). Yol gitmez.
+      let newer = false;
+      try {
+        newer = existsSync(autosaveFile) && statSync(file).mtimeMs > statSync(autosaveFile).mtimeMs;
+      } catch { /* stat başarısız → false */ }
+      return ok({ name: displayName(file, ext), text: r.text, newer });
+    });
   });
 
   // Dosyaya otomatik yazım: diyalog ASLA açılmaz. Mevcut proje yoksa 'nofile'; dosya diskte yoksa bağ düşer ('lost',
   // dosya yeniden yaratılmaz); aksi halde atomik yazar ('written').
-  handle(C.projectAutoWrite, async (event, text) => {
+  handle(C.projectAutoWrite, (event, text) => {
     const bad = checkText(text, maxBytes);
     if (bad) return err(bad);
-    const file = lastPath.get(event.sender.id);
-    if (!file) return ok({ status: 'nofile', skipped: true });
-    if (!existsSync(file)) {
-      lastPath.delete(event.sender.id);
-      deleteLink(linkFile);
-      return ok({ status: 'lost', lost: true });
-    }
-    try {
-      await queuedWrite(file, text);
-    } catch (e) {
-      log(`dosyaya otomatik yazım başarısız: ${e.message}`); // ayrıntı (yol içerebilir) yalnız ana süreç günlüğünde
-      return err('Proje dosyasına yazılamadı.');
-    }
-    remember(file, text);
-    return ok({ status: 'written' });
+    const id = event.sender.id;
+    return serial(id, async () => {
+      const file = lastPath.get(id);
+      if (!file) return ok({ status: 'nofile', skipped: true });
+      if (!existsSync(file)) {
+        lastPath.delete(id);
+        deleteLink(linkFile);
+        return ok({ status: 'lost', lost: true });
+      }
+      try {
+        await queuedWrite(file, text);
+      } catch (e) {
+        log(`dosyaya otomatik yazım başarısız: ${e.message}`); // ayrıntı (yol içerebilir) yalnız ana süreç günlüğünde
+        return err('Proje dosyasına yazılamadı.');
+      }
+      remember(file, text);
+      return ok({ status: 'written' });
+    });
+  });
+
+  // --- Proje kütüphanesi (ADR-0039): Belgeler/<projectsFolder>. Yanıtlarda yol yok, yalnız ad.
+  // nextName: salt okunur; "<base> N" (en küçük boş N).
+  handle(C.projectNextName, (_e, base) => {
+    const names = existingNamesIn(libraryDir, ext);
+    return ok({ name: uniqueName((n) => names.has(n), typeof base === 'string' ? base : '', { numbered: true, ...nameRules }) });
+  });
+
+  // create: kütüphanede yeni dosya (ad çakışırsa sıra eki) + mevcut proje + son projeler + bağ/yuva.
+  handle(C.projectCreate, (event, text, opts) => {
+    const bad = checkText(text, maxBytes);
+    if (bad) return err(bad);
+    const { suggestedName } = saveOptions(opts);
+    const id = event.sender.id;
+    return serial(id, async () => {
+      try {
+        mkdirSync(libraryDir, { recursive: true });
+        const names = existingNamesIn(libraryDir, ext);
+        const name = uniqueName((n) => names.has(n), suggestedName, { numbered: false, ...nameRules });
+        const file = join(libraryDir, `${name}.${ext}`);
+        await queuedWrite(file, text);
+        lastPath.set(id, file);
+        remember(file, text);
+        syncLink(file, text);
+        return ok({ name });
+      } catch (e) {
+        log(`proje dosyası yaratılamadı: ${e.message}`);
+        return err('Proje dosyası yaratılamadı.');
+      }
+    });
+  });
+
+  // rename: yalnız kütüphane klasöründeki mevcut proje dosyası (kullanıcının başka yerdeki dosyasına dokunulmaz).
+  // Çakışmada sıra eki (kendi adı çakışma sayılmaz); yalnız harf farkı doğrudan rename.
+  handle(C.projectRename, (event, name) => {
+    const id = event.sender.id;
+    return serial(id, async () => {
+      const cur = lastPath.get(id);
+      if (!cur || !inLibrary(cur, libraryDir) || !existsSync(cur)) return ok({ renamed: false });
+      const curName = displayName(cur, ext);
+      const wanted = sanitizeFileName(typeof name === 'string' ? name : '', nameRules);
+      if (wanted === curName) return ok({ renamed: false, name: curName });
+      const names = existingNamesIn(libraryDir, ext);
+      const key = (n) => n.normalize('NFC').toLowerCase();
+      names.delete(key(curName)); // kendi adı çakışma değil
+      const target = key(wanted) === key(curName) ? wanted : uniqueName((n) => names.has(n), wanted, { numbered: false, ...nameRules });
+      const next = join(libraryDir, `${target}.${ext}`);
+      try {
+        renameSyncRetry(cur, next, { retry });
+      } catch (e) {
+        log(`proje dosyası yeniden adlandırılamadı: ${e.message}`);
+        return err('Proje dosyası yeniden adlandırılamadı.');
+      }
+      lastPath.set(id, next);
+      try {
+        writeLink(linkFile, next, { retry });
+      } catch (e) {
+        log(`otomatik kayıt bağı yazılamadı: ${e.message}`);
+      }
+      const shown = (typeof name === 'string' ? name.trim() : '').slice(0, shell.files.nameMaxLength) || target; // son projelerde ad = meta.name
+      renameRecentFile(recentFile, cur, next, shown, recentOpts);
+      return ok({ renamed: true, name: target });
+    });
   });
 
   handle(C.projectReset, (event) => {
-    lastPath.delete(event.sender.id);
-    pendingOpen.delete(event.sender.id);
-    deleteLink(linkFile);
-    return ok();
+    const id = event.sender.id;
+    pendingOpen.delete(id);
+    return serial(id, () => {
+      lastPath.delete(id);
+      deleteLink(linkFile);
+      return ok();
+    });
   });
 
   // Kaydedilmemiş değişiklik: yerel diyalog (Kaydet / Kaydetme / Vazgeç). Çağrı anında dialog'dan okunur (e2e taklidi).

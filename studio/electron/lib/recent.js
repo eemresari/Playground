@@ -36,6 +36,24 @@ export function addRecent(list, entry, max, platform = process.platform) {
   return [entry, ...rest].slice(0, max);
 }
 
+/**
+ * Yeniden adlandırma: eski yolun girdisi çıkar, aynı `at`/`tur` ile yeni yol + ad en üste değil AYNI sıraya konur.
+ * Eski yol listede yoksa liste aynen döner. Girdi değişmez.
+ */
+export function renameRecent(list, oldPath, newPath, name, platform = process.platform) {
+  const oldKey = pathKey(oldPath, platform);
+  const newKey = pathKey(newPath, platform);
+  const old = list.find((e) => pathKey(e.path, platform) === oldKey);
+  if (!old) return list;
+  const out = [];
+  for (const e of list) {
+    const k = pathKey(e.path, platform);
+    if (k === oldKey) out.push({ ...e, path: newPath, name });
+    else if (k !== newKey) out.push(e); // yeni yolda önceden girdi varsa tekrar olmasın
+  }
+  return out;
+}
+
 /** Var olmayan dosyaları düşürür (`exists(path) → boolean`). */
 export const pruneRecent = (list, exists) => list.filter((e) => exists(e.path));
 
@@ -87,6 +105,19 @@ export function readRecent(file, { turler, max, fs = nodeFs, log = () => {} }) {
 /** Kaydı ekleyip yazar (atomik). Başarısızlık projeyi bozmaz: hata log'a düşer, dönüş yeni liste. */
 export function recordRecent(file, entry, { turler, max, retry, fs = nodeFs, log = () => {} }) {
   const list = addRecent(readRecent(file, { turler, max, fs, log }), entry, max);
+  try {
+    fs.mkdirSync(dirname(file), { recursive: true });
+    writeAtomicSync(file, JSON.stringify(list), { retry, fs });
+  } catch (e) {
+    log(`uyarı: son projeler yazılamadı: ${e.message}`);
+  }
+  return list;
+}
+
+/** Listedeki `oldPath` girdisini yeni yol + adla değiştirip yazar (atomik; hata projeyi bozmaz). Dönüş: yeni liste. */
+export function renameRecentFile(file, oldPath, newPath, name, { turler, max, retry, fs = nodeFs, log = () => {} }) {
+  // Eski yol çağrı sırasında diskte olmayabilir (dosya zaten yeniden adlandırıldı): budamadan oku.
+  const list = renameRecent(readRecent(file, { turler, max, fs: { ...fs, existsSync: () => true }, log }), oldPath, newPath, name);
   try {
     fs.mkdirSync(dirname(file), { recursive: true });
     writeAtomicSync(file, JSON.stringify(list), { retry, fs });

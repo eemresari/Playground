@@ -123,11 +123,11 @@ describe('son projeler (ADR-0034 §6)', () => {
 
   it('addRecent: en üste ekler, tekrarlı yol taşınır, sınır uygulanır', () => {
     let l = [];
-    for (let i = 0; i < 10; i++) l = addRecent(l, e(`/p${i}`), max, 'darwin');
-    expect(l).toHaveLength(8);
-    expect(l[0].path).toBe('/p9');
+    for (let i = 0; i < max + 2; i++) l = addRecent(l, e(`/p${i}`), max, 'darwin');
+    expect(l).toHaveLength(max);
+    expect(l[0].path).toBe(`/p${max + 1}`);
     l = addRecent(l, e('/p5', 99), max, 'darwin');
-    expect(l.map((x) => x.path).slice(0, 2)).toEqual(['/p5', '/p9']);
+    expect(l.map((x) => x.path).slice(0, 2)).toEqual(['/p5', `/p${max + 1}`]);
     expect(l.filter((x) => x.path === '/p5')).toHaveLength(1);
     expect(addRecent([e('C:\\A.studyo')], e('c:\\a.studyo'), max, 'win32')).toHaveLength(1);
   });
@@ -140,20 +140,20 @@ describe('son projeler (ADR-0034 §6)', () => {
     expect(r.list).toEqual([{ path: '/a', name: 'A', tur: 'bos', at: 5 }]);
   });
 
-  it('readRecent/recordRecent: eksik dosya düşer, bozuk dosya uyarı loglar, 8 sınırı', () => {
+  it('readRecent/recordRecent: eksik dosya düşer, bozuk dosya uyarı loglar, max sınırı', () => {
     const file = join(dir, 'son-projeler.json');
     const logs = [];
     const o = { turler, max, retry: shell.files.renameRetry, log: (m) => logs.push(m) };
     const files = [];
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < max + 2; i++) {
       const f = join(dir, `p${i}.studyo`);
       realFs.writeFileSync(f, '{}');
       files.push(f);
       recordRecent(file, e(f, i), o);
     }
     expect(readRecent(file, o).map((x) => x.path)).toEqual(files.slice(2).reverse());
-    rmSync(files[9]);
-    expect(readRecent(file, o)[0].path).toBe(files[8]);
+    rmSync(files[max + 1]);
+    expect(readRecent(file, o)[0].path).toBe(files[max]);
     realFs.writeFileSync(file, '{bozuk');
     expect(readRecent(file, o)).toEqual([]);
     expect(logs.some((m) => m.includes('bozuk'))).toBe(true);

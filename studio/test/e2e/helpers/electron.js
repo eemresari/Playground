@@ -17,11 +17,13 @@ export const electronPath = () => require('electron');
  * Uygulamayı başlatır. Varsayılan: kendi geçici userData klasörü (localStorage/dosya sızıntısı yok); close() siler.
  * `userData` verilirse o klasör kullanılır ve close() SİLMEZ (kapat → aynı userData ile aç, E41).
  * ELECTRON_RUN_AS_NODE silinir (Playwright #44272). Chromium anahtarları STUDIO_E2E_SWITCHES ile kabuğa gider.
- * @param {{env?: Record<string,string>, args?: string[], userData?: string, switches?: string[], autosaveText?: string}} [opts]
- * @returns {Promise<{app: import('@playwright/test').ElectronApplication, mainErrors: string[], mainLogs: string[], userData: string, exited: Promise<number|null>, close: () => Promise<void>}>}
+ * @param {{env?: Record<string,string>, args?: string[], userData?: string, documentsDir?: string, switches?: string[], autosaveText?: string}} [opts]
+ * @returns {Promise<{app: import('@playwright/test').ElectronApplication, mainErrors: string[], mainLogs: string[], userData: string, documentsDir: string, exited: Promise<number|null>, close: () => Promise<void>}>}
  */
-export async function launchElectron({ env = {}, args = [], userData: given, switches = [], autosaveText } = {}) {
+export async function launchElectron({ env = {}, args = [], userData: given, documentsDir: givenDocs, switches = [], autosaveText } = {}) {
   const owned = !given;
+  const ownedDocs = !givenDocs;
+  const documentsDir = givenDocs ?? mkdtempSync(join(tmpdir(), 'studio-e2e-docs-'));
   const userData = given ?? mkdtempSync(join(tmpdir(), 'studio-e2e-'));
   if (autosaveText !== undefined) {
     // Önceden yazılmış otomatik kayıt (bozuk dosya senaryosu, hazır proje): userData/projeler/<autosaveName>
@@ -42,6 +44,7 @@ export async function launchElectron({ env = {}, args = [], userData: given, swi
       STUDIO_E2E: '1',
       STUDIO_URL: 'about:blank',
       STUDIO_USER_DATA: userData,
+      STUDIO_DOCUMENTS_DIR: documentsDir, // gerçek ~/Documents'a asla yazılmaz (ADR-0039)
       // sRGB anahtarı AÇIKÇA: Playwright'ın kendi --force-color-profile'ı Electron'a geçmez
       STUDIO_E2E_SWITCHES: JSON.stringify([...e2e.electron.args, ...switches]),
       ...env,
@@ -70,8 +73,9 @@ export async function launchElectron({ env = {}, args = [], userData: given, swi
       proc.kill();
     }
     if (owned) rmSync(userData, { recursive: true, force: true, maxRetries: 3 });
+    if (ownedDocs) rmSync(documentsDir, { recursive: true, force: true, maxRetries: 3 });
   };
-  return { app, mainErrors, mainLogs, userData, exited, close };
+  return { app, mainErrors, mainLogs, userData, documentsDir, exited, close };
 }
 
 /** Kontrol penceresinin içerik boyutunu ayarlar (Chromium projesinin viewport'uyla aynı: 1280×720). */

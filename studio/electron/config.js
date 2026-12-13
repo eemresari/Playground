@@ -65,10 +65,13 @@ export const shell = {
       projectOpened: 'studio:project-opened', // invoke(token): renderer yüklemeyi onayladı → açılan yol mevcut proje olur
       projectSave: 'studio:project-save', // invoke(text, { as, suggestedName }) → { name } | null
       projectReset: 'studio:project-reset', // invoke: yeni proje, son kaydedilen yol unutulur
-      projectRecent: 'studio:project-recent', // invoke → [{ path, name, tur, at }] (son projeler, var olanlar)
+      projectRecent: 'studio:project-recent', // invoke → [{ path, name, tur, at, current }] (son projeler, var olanlar; current: gönderenin açık projesi)
       projectOpenRecent: 'studio:project-open-recent', // invoke(path) → { name, text, token } (yalnız listedeki yol; ADR-0034 §6)
       projectLink: 'studio:project-link', // invoke → { name, text } | null (otomatik kayıt bağı; yol renderer'a gitmez, F15a)
       projectAutoWrite: 'studio:project-auto-write', // invoke(text) → { status: 'written'|'nofile'|'lost' } (diyalog açmaz)
+      projectNextName: 'studio:project-next-name', // invoke(taban) → { name } (kütüphanede en küçük boş "<taban> N"; salt okunur; ADR-0039)
+      projectCreate: 'studio:project-create', // invoke(text, { suggestedName }) → { name } (kütüphanede yeni dosya + mevcut proje; çakışmada sıra eki; yol yok; ADR-0039)
+      projectRename: 'studio:project-rename', // invoke(name) → { renamed, name? } (yalnız kütüphanedeki mevcut proje dosyası; yol yok; ADR-0039)
       confirmUnsaved: 'studio:confirm-unsaved', // invoke(name) → 'save'|'discard'|'cancel' (yerel diyalog; yalnız Yeni/Aç'ta)
       documentEdited: 'studio:document-edited', // invoke(bool): macOS pencere "değişti" noktası
       notify: 'studio:notify', // invoke(level, message)
@@ -118,7 +121,9 @@ export const shell = {
     linkName: 'otomatik-kayit.bag.json', // userData/<dir>/<linkName>: { version, path } otomatik kayıt ↔ proje dosyası bağı (ADR-0036)
     linkMaxBytes: 64 * 1024, // bağ dosyası küçük; şişkin dosya bozuk sayılır (link.js)
     recentName: 'son-projeler.json', // userData/<recentName> (ADR-0034 §6)
-    recentMax: 8,
+    recentMax: 24, // ADR-0039: kütüphane gezgini son projeleri de gösterir
+    projectsFolder: 'Stüdyo Projeleri', // <Belgeler>/<projectsFolder>: proje kütüphanesi (ADR-0039)
+    newBlankName: 'Boş proje', // Yeni boş proje dosya adı tabanı: 'Boş proje 1', 'Boş proje 2'…
     recentTurler: ['beden', 'etkilesim', 'ses', 'bos'], // meta.tur izinli değerleri; yoksa 'bos'
     // Windows: rename üstüne yazarken antivirüs/indeksleyici EPERM/EBUSY verebilir → sınırlı yeniden deneme
     renameRetry: { attempts: 3, delayMs: 50, codes: ['EPERM', 'EACCES', 'EBUSY'] },
@@ -153,7 +158,7 @@ export const shell = {
 
   // Yalnız geliştirme/test (app.isPackaged değilken) dikkate alınan ortam değişkenleri. Paketli sürümde hepsi yok
   // sayılır; tek geçerli başlangıç origin'i studio://app.
-  devEnv: ['STUDIO_URL', 'STUDIO_E2E', 'STUDIO_E2E_SWITCHES', 'STUDIO_USER_DATA', 'STUDIO_FAKE_DISPLAYS'],
+  devEnv: ['STUDIO_URL', 'STUDIO_E2E', 'STUDIO_E2E_SWITCHES', 'STUDIO_USER_DATA', 'STUDIO_DOCUMENTS_DIR', 'STUDIO_FAKE_DISPLAYS'],
 
   // Üretim modu: dist/ özel protokolle sunulur. Origin sabit (studio://app) → localStorage açılışlar arasında kalır.
   protocol: {

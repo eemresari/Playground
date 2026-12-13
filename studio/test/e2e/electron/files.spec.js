@@ -9,7 +9,10 @@ import { test, expect } from '../helpers/studio.js';
 import { queueSave, queueOpen, queueMessage, dialogCalls, closeControlWindow, setFileAutosave } from '../helpers/electron.js';
 import { config } from '../../../src/config.js';
 import { e2e } from '../e2e.config.js';
+import { shell } from '../../../electron/config.js';
+import { PROJECT_TYPES } from '../../../src/core/project/templates.js';
 
+const opacityIn = (f, id) => JSON.parse(readFileSync(f, 'utf8')).nodes.find((n) => n.id === id)?.params.opacity;
 const tmp = () => mkdtempSync(join(tmpdir(), 'studio-e2e-files-'));
 // Türkçe karakter ve boşluk içeren klasör (Windows/OneDrive yollarının vekili)
 const trDir = (base) => join(base, 'Proje Çalışması şğüıöç');
@@ -269,6 +272,98 @@ test.describe('E41 Electron dosya', () => {
         rmSync(userData2, { recursive: true, force: true, maxRetries: 3 });
         rmSync(dir, { recursive: true, force: true });
       }
+      });
+
+      // F16a (ADR-0039): proje kütüphanesi K1-K5. Yeni test eklenmez (ADR-0031): bu test genişledi; geçici STUDIO_DOCUMENTS_DIR.
+      await test.step('F16a proje kütüphanesi K1-K5', async () => {
+        const F = config.autosave;
+        const turTitle = PROJECT_TYPES.find((t) => t.id === 'beden').title;
+        const ud = tmp();
+        const fname = (f) => { const j = JSON.parse(readFileSync(f, 'utf8')); return j.meta?.name ?? j.name; };
+        try {
+          const a = await studio.open({ electron: { userData: ud } });
+          const app = a.electron.app;
+          const lib = join(a.electron.documentsDir, shell.files.projectsFolder);
+          const files = () => (existsSync(lib) ? readdirSync(lib).filter((f) => f.endsWith('.studyo')).sort() : []);
+          const dirty = () => a.api.call('commands.checkDirty');
+          const msgs = async () => (await dialogCalls(app)).filter((c) => c.type !== 'save' && c.type !== 'open').length;
+          const startTur = (tur) => a.api.call('commands.newProject', { tur });
+          const nameOf = async () => (await a.api.state()).meta.name;
+          const recent = () => a.page.evaluate(async () => { const r = await window.studioHost.projectRecent(); return r?.value ?? r?.data ?? r; });
+          expect(files(), 'başlangıçta klasörde dosya yok').toEqual([]);
+
+          // K1: tür → dosya hemen, ad = tür başlığı + sıra; ikincisi "… 2"; 1 silinince yeniden 1
+          expect((await startTur('beden')).ok).toBe(true);
+          expect(files(), 'K1: ilk dosya').toEqual([`${turTitle} 1.studyo`]);
+          expect(await nameOf(), 'K1: meta.name').toBe(`${turTitle} 1`);
+          const first = join(lib, `${turTitle} 1.studyo`);
+          expect(fname(first), 'K1: dosyadaki ad').toBe(`${turTitle} 1`);
+          expect((await recent()).some((r) => r.path === first && r.current), 'K1: son projelerde ve current').toBe(true);
+          expect(await dirty(), 'K1: yaratılınca temiz').toBe(false);
+          const seed = readFileSync(first, 'utf8');
+          expect((await startTur('beden')).ok).toBe(true);
+          expect(files(), 'K1: ikinci dosya').toEqual([`${turTitle} 1.studyo`, `${turTitle} 2.studyo`]);
+          rmSync(first);
+          expect((await startTur('beden')).ok).toBe(true);
+          expect(files(), 'K1: en küçük boş sıra yeniden 1').toEqual([`${turTitle} 1.studyo`, `${turTitle} 2.studyo`]);
+
+          // K2: dosyalı proje düzenlendi → hemen newProject → onay kutusu yok, eski dosya düzenlemeyi içerir
+          expect((await startTur('beden')).ok).toBe(true); // → "… 3"
+          const cur = join(lib, `${turTitle} 3.studyo`);
+          expect(existsSync(cur), 'K2: ön koşul dosya').toBe(true);
+          const nodeId = await a.api.addNode('shape');
+          await a.api.setParam(nodeId, 'opacity', 0.37);
+          const m0 = await msgs();
+          expect((await startTur('bos')).ok, 'K2: Yeni sorusuz').toBe(true);
+          expect(await msgs(), 'K2: showMessageBox çağrısı 0').toBe(m0);
+          expect(opacityIn(cur, nodeId), 'K2: eski dosya düzenlemeyi içerir').toBe(0.37);
+
+          // K3: bos türü → yeni dosya yok, temiz; ilk düzenlemeden sonra ≤ fileDelayMs+1,5 s dosya
+          const before = files();
+          expect(await dirty(), 'K3: boş proje temiz').toBe(false);
+          expect(files(), 'K3: boş proje dosya yaratmaz').toEqual(before);
+          const t3 = Date.now();
+          await a.api.addNode('shape');
+          await expect.poll(() => files().length, { timeout: F.fileDelayMs + 1500, message: 'K3: ilk düzenleme dosya yaratır' }).toBe(before.length + 1);
+          console.log(`[e2e] E41 F16a K3: ilk düzenlemeden dosyaya ${Date.now() - t3} ms (sınır ${F.fileDelayMs + 1500})`);
+          expect((await recent()).filter((r) => r.current), 'K3: son projelerde tek current').toHaveLength(1);
+
+          // K5: project.rename → eski yok, yeni var, ⌘S diyalog açmaz, son projelerde tek girdi
+          const oldName = await nameOf();
+          const oldFile = join(lib, `${oldName}.studyo`);
+          expect(existsSync(oldFile), 'K5: ön koşul dosya').toBe(true);
+          await expect.poll(() => dirty(), { timeout: F.fileDelayMs + 1500 }).toBe(false);
+          const tr = Date.now();
+          await a.api.dispatchOk({ type: 'project.rename', name: 'Yeniden Adlı Çalışma ğüş' });
+          const newFile = join(lib, 'Yeniden Adlı Çalışma ğüş.studyo');
+          await expect.poll(() => existsSync(newFile), { timeout: F.renameDelayMs + 1000, message: 'K5: yeni ad dosyası' }).toBe(true);
+          console.log(`[e2e] E41 F16a K5: ad değişiminden dosya adına ${Date.now() - tr} ms (sınır ${F.renameDelayMs + 1000})`);
+          expect(existsSync(oldFile), 'K5: eski dosya yok').toBe(false);
+          const rec = await recent();
+          expect(rec.filter((r) => r.path === newFile), 'K5: yeni yol tek girdi').toHaveLength(1);
+          expect(rec.some((r) => r.path === oldFile), 'K5: eski yol son projelerde yok').toBe(false);
+          const sv = (await dialogCalls(app)).filter((c) => c.type === 'save').length;
+          expect((await a.api.saveProject()).ok, 'K5: ⌘S').toBe(true);
+          expect((await dialogCalls(app)).filter((c) => c.type === 'save').length, 'K5: ⌘S save diyaloğu açmaz').toBe(sv);
+          expect(fname(newFile), 'K5: dosya içeriği yeni ad').toBe('Yeniden Adlı Çalışma ğüş');
+
+          // K4: dosyasız dolu kurtarma yuvası (v0.27) → açılışta kütüphanede dosya, son projelerde current, temiz, bağ yazıldı
+          expect(await closeControlWindow(a.electron), 'çıkış kodu').toBe(0);
+          const ud4 = tmp();
+          try {
+            const k = await studio.open({ electron: { userData: ud4 }, autosave: seed });
+            const lib4 = join(k.electron.documentsDir, shell.files.projectsFolder);
+            await expect.poll(() => (existsSync(lib4) ? readdirSync(lib4).filter((f) => f.endsWith('.studyo')) : []), { timeout: 5000, message: 'K4: yuva kütüphanede dosyaya döndü' }).toEqual([`${turTitle} 1.studyo`]);
+            const r4 = await k.page.evaluate(async () => { const r = await window.studioHost.projectRecent(); return r?.value ?? r?.data ?? r; });
+            expect(r4.some((r) => r.current && r.path.endsWith(`${turTitle} 1.studyo`)), 'K4: son projelerde current').toBe(true);
+            expect(await k.api.call('commands.checkDirty'), 'K4: temiz').toBe(false);
+            expect(existsSync(join(ud4, shell.files.dir, shell.files.linkName)), 'K4: bağ yazıldı').toBe(true);
+          } finally {
+            rmSync(ud4, { recursive: true, force: true, maxRetries: 3 });
+          }
+        } finally {
+          rmSync(ud, { recursive: true, force: true, maxRetries: 3 });
+        }
       });
     } finally {
       rmSync(userData, { recursive: true, force: true, maxRetries: 3 });

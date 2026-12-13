@@ -741,13 +741,15 @@ if (gotLock) app.whenReady().then(async () => {
   installPermissionHandlers(ses);
   await installAssets(ses);
   studioShell.projectsDir = join(app.getPath('userData'), shell.files.dir);
+  const documentsDir = env.STUDIO_DOCUMENTS_DIR || app.getPath('documents'); // e2e/dev: gerçek Belgeler'e yazmamak için (paketlide yok sayılır)
   ipc = registerIpc({
     ipcMain,
     dialog,
     shell,
     paths: {
       projectsDir: studioShell.projectsDir,
-      documentsDir: app.getPath('documents'),
+      documentsDir,
+      libraryDir: join(documentsDir, shell.files.projectsFolder),
       recentFile: join(app.getPath('userData'), shell.files.recentName),
     },
     getControlWindow: () => studioShell.controlWindow,
