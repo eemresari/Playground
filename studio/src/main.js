@@ -367,13 +367,16 @@ async function boot() {
       console.warn('[studio] son projeler okunamadı:', err);
     }
     const s = store.state;
+    // Açık proje listede yoksa (henüz dosyası yok) ve boş değilse yolsuz sanal "açık" satır; tembel boş projede satır yok
+    if (!recent.some((r) => r?.current) && s.order.length > 0) {
+      recent = [{ name: s.meta.name, tur: s.meta.tur ?? 'bos', current: true, at: Date.now() }, ...recent];
+    }
     giris.open({
       recent,
       kind: platform.kind,
-      autosave: s.order.length > 0 ? { name: s.meta.name, tur: s.meta.tur ?? 'bos' } : null,
       version,
       onStart: ({ tur, items }) => void commands.newProject({ tur, items }),
-      onContinue: () => {},
+      onClose: () => {},
       onOpen: () => commands.openProject(),
       onOpenRecent: (path) => commands.openRecent(path),
     });

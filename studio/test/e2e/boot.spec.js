@@ -49,6 +49,53 @@ test.describe('E36 açılış', () => {
     expect(out.w, 'çıktı okundu').toBeGreaterThan(0);
     for (const c of cornerPatches()) expect(stats(out, c).max, `${c.name} köşe yaması saf siyah`).toBe(0);
     await g.shot('giris-ses', 'control');
+    // F16b K6: "Kaldığın yerden devam" ve ⌘↵ kalktı; açık proje satırı current, tıklayınca giriş kapanır, durum aynı; Esc kapatır
+    await g.api.call('commands.showStart');
+    await expect(dlg).toBeVisible();
+    await expect(g.page.getByTestId('giris-devam'), 'K6: giris-devam yok').toHaveCount(0);
+    await g.page.keyboard.press('ControlOrMeta+Enter');
+    await expect(dlg, 'K6: ⌘/Ctrl+Enter girişi kapatmaz').toBeVisible();
+    await g.page.keyboard.press('Escape');
+    await expect(dlg, 'K6: Esc kapatır').toBeHidden();
+    await g.api.addNode('shape', { ...e2e.scenes.shape.params });
+    const nNodes = Object.keys((await g.api.state()).nodes).length;
+    await g.api.call('commands.showStart');
+    await expect(dlg, 'K6: showStart girişi açar').toBeVisible();
+    const cur = g.page.getByTestId('giris-son-0');
+    await expect(cur, 'K6: açık proje satırı').toHaveAttribute('data-current', 'true');
+    await cur.click();
+    await expect(dlg, 'K6: açık satıra tıklayınca giriş kapanır').toBeHidden();
+    expect(Object.keys((await g.api.state()).nodes).length, 'K6: nesne sayısı aynı').toBe(nNodes);
+    await g.api.call('commands.showStart');
+    await expect(dlg).toBeVisible();
+    // F16b K7: düzen 1280×720 / 900 / 480
+    const fit2 = await dlg.evaluate((e) => ({ sh: e.scrollHeight, ch: e.clientHeight, sw: e.scrollWidth, cw: e.clientWidth }));
+    expect(fit2.sh, `K7: 1280×720 dikey taşmaz (${JSON.stringify(fit2)})`).toBeLessThanOrEqual(fit2.ch);
+    expect(fit2.sw, 'K7: 1280×720 yatay taşmaz').toBeLessThanOrEqual(fit2.cw);
+    const gd = g.page.locator('.gr-dialog');
+    for (const [w, h] of [[900, 720], [480, 800]]) {
+      await g.page.setViewportSize({ width: w, height: h });
+      const pr = await g.page.getByTestId('giris-projeler').boundingBox();
+      const yn = await g.page.getByTestId('giris-yeni').boundingBox();
+      if (w === 900) expect(pr.y, `K7: 900 px'te projeler yeni'nin üstünde (${pr.y} < ${yn.y})`).toBeLessThan(yn.y);
+      const f = await gd.evaluate((e) => ({ sw: e.scrollWidth, cw: e.clientWidth }));
+      expect(f.sw, `K7: ${w} px yatay taşma yok (${JSON.stringify(f)})`).toBeLessThanOrEqual(f.cw);
+    }
+    await g.page.setViewportSize({ width: 1280, height: 720 });
+    await g.page.keyboard.press('Escape');
+    await expect(dlg).toBeHidden();
+    // F16b T11: üst çubukta proje adı çift tık → düzenle, Enter yeniden adlandırır, Esc vazgeçer
+    const pn = g.page.getByTestId('project-name');
+    await pn.dblclick();
+    const inp = g.page.getByTestId('project-name-input');
+    await expect(inp, 'T11: çift tık input açar').toBeVisible();
+    await inp.fill('Yeni Ad E2E');
+    await inp.press('Enter');
+    await expect(g.page.getByTestId('project-name'), 'T11: Enter adı uygular').toContainText('Yeni Ad E2E');
+    await g.page.getByTestId('project-name').dblclick();
+    await g.page.getByTestId('project-name-input').fill('Vazgec');
+    await g.page.getByTestId('project-name-input').press('Escape');
+    await expect(g.page.getByTestId('project-name'), 'T11: Esc vazgeçer').toContainText('Yeni Ad E2E');
   });
 
 });
