@@ -2,7 +2,7 @@
 // Komutlar dokundukları varlığı BU şemalarla doğrular; dosya yüklemesi aynı şemaları dizi içinde kullanır.
 // Bütünlük (yinelenen kimlik, uçlar, kural 4–6) `rawCheck` içinde rules.js ile. Saf: three/DOM/platform yok.
 import * as v from 'valibot';
-import { KINDS } from './spec.js';
+import { KINDS, COLOR_PATTERN } from './spec.js';
 import { checkGraph } from './rules.js';
 
 /** Kod noktası sayısı: ad uzunluğu `core/assets` `sanitizeName` ile aynı ölçüyle (vekil çift tek karakter). */
@@ -152,12 +152,15 @@ export function createBaseSchemas(config, connection) {
   const missingNode = v.strictObject({ id, type: operatorId, kind, name, enabled: v.boolean('enabled true/false olmalı'), params: looseParams });
 
   const num = v.pipe(v.number('sayı olmalı'), v.finite('sonlu bir sayı olmalı'));
+  const hexColor = v.pipe(v.string('renk metni olmalı'), v.regex(COLOR_PATTERN, 'renk #rrggbb biçiminde olmalı'));
   const s = connection.smooth;
   const map = v.strictObject({
     range: v.tuple([num, num], 'aralık [a, b] olmalı'),
     smooth: v.pipe(v.number('sayı olmalı'), v.finite('sonlu bir sayı olmalı'), v.minValue(s.min, `en az ${s.min} olmalı`), v.maxValue(s.max, `en çok ${s.max} olmalı`)),
     curve: v.picklist(connection.curves, `eğri şunlardan biri olmalı: ${connection.curves.join(', ')}`),
     invert: v.boolean('invert true/false olmalı'),
+    // Renk hedefte uçlar (ADR-0037 §2); isteğe bağlı alan, sayı hedefte yok.
+    colors: v.optional(v.tuple([hexColor, hexColor], 'colors [hexA, hexB] olmalı')),
   });
   const connectionSchema = v.strictObject({
     id,

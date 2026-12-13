@@ -5,6 +5,7 @@
 // döngü (signalEdges + createsCycle). Böylece menüde görünen her seçenek `connection.add` ile kabul edilir.
 import { own, checkConnection, signalEdges, createsCycle } from '../../core/graph/rules.js';
 import { parseRangeInput, formatValue } from '../params.js';
+import { lerpHex } from '../../core/signals/color.js';
 
 /** Eğri adları (config.connection.curves) → Türkçe etiket. Küme config ile aynı olmalı (birim testi zorlar). */
 export const CURVE_LABELS = Object.freeze({
@@ -17,8 +18,33 @@ export const CURVE_LABELS = Object.freeze({
 /** Menüde aday sayılırken kullanılan geçici bağlantı kimliği (durumda olamaz: kimlik deseni harfle başlar). */
 const CANDIDATE_ID = '-aday';
 
-/** Parametre sinyale bağlanabilir mi (kural 4 ile aynı: sayı ve bindable false değil). */
-export const isBindable = (spec) => spec?.type === 'number' && spec.bindable !== false;
+/** Parametre sinyale bağlanabilir mi (kural 4 ile aynı: sayı ya da renk ve bindable false değil; ADR-0037 §2). */
+export const isBindable = (spec) => (spec?.type === 'number' || spec?.type === 'color') && spec.bindable !== false;
+
+/**
+ * Eşleme aralığının dayandığı sayı belirtimi: sayıda parametrenin kendisi, renkte paletin [0, 1] dilimi (ADR-0037 §2).
+ * Aralık formu, özeti ve çizgisi hep bunun üzerinden çalışır (sayıyla aynı kod yolu).
+ */
+export const mapSpec = (spec) => (spec?.type === 'color' ? { type: 'number', min: 0, max: 1 } : spec);
+
+/**
+ * Renk bağının önizleme şeridi: A→B OKLab gradyanının aralık dilimi (range uçları; ters ise ters sırada) `stops` durakla
+ * `linear-gradient(...)` metni. `stops` < 2 → 2'ye yükseltilir.
+ * @param {{ colors: [string, string], range: [number, number], invert?: boolean }} map
+ * @param {number} stops
+ */
+export function colorStripCss(map, stops) {
+  const n = Math.max(2, Math.round(stops));
+  const [a, b] = map.colors;
+  const [lo, hi] = map.range;
+  const parts = [];
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1);
+    const t = lo + (map.invert ? 1 - u : u) * (hi - lo);
+    parts.push(`${lerpHex(a, b, t)} ${(u * 100).toFixed(1)}%`);
+  }
+  return `linear-gradient(90deg, ${parts.join(', ')})`;
+}
 
 /** Düğümün `param` parametresine bağlı bağlantı ya da null. */
 export function connectionFor(state, nodeId, param) {
@@ -57,6 +83,7 @@ export const signalLabel = (source, output) => `${source}, ${String(output).toLo
  * @returns {{ from: number, to: number }}
  */
 export function rangeSpan(map, spec) {
+  spec = mapSpec(spec);
   const [a, b] = map?.range ?? [];
   const span = spec.max - spec.min;
   if (!Number.isFinite(a) || !Number.isFinite(b) || !(span > 0)) return { from: 0, to: 100 };
@@ -135,6 +162,7 @@ export function signalOperators(registry) {
  * @param {{ connection: { curves: string[], smooth: { default: number } } }} config
  */
 export function defaultMap(spec, config) {
+  spec = mapSpec(spec);
   return { range: [spec.min, spec.max], smooth: config.connection.smooth.default, curve: config.connection.curves[0], invert: false };
 }
 
@@ -163,6 +191,7 @@ export const curveOptions = (config) =>
  *   | { ok: false, field: 'lo'|'hi'|'ms'|'curve', message: string }}
  */
 export function readMapForm(form, spec, config) {
+  spec = mapSpec(spec);
   const lo = parseRangeInput(form.lo);
   if (lo === null) return { ok: false, field: 'lo', message: 'Aralığın alt ucu sayı olmalı.' };
   const hi = parseRangeInput(form.hi);
@@ -194,6 +223,7 @@ export function readMapForm(form, spec, config) {
  * @param {object} settings uiSettings(config)
  */
 export function describeMap(map, spec, config, settings) {
+  spec = mapSpec(spec);
   const parts = [];
   const [a, b] = map.range;
   if (a !== spec.min || b !== spec.max) {

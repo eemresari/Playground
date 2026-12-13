@@ -36,13 +36,23 @@ export function checkConnection(conn, ctx) {
   if (toEntry) {
     const spec = own(toEntry.specs, conn.to.param);
     if (!spec) return ruleError('unknown-param', `${to.type} türünde "${conn.to.param}" parametresi yok`, 'to.param');
-    if (spec.type !== 'number' || spec.bindable === false) {
+    // ADR-0037 §2: yalnız `number` ve `color` bağlanır (bool/enum/text/node/asset hâlâ değil).
+    const isColor = spec.type === 'color';
+    if ((spec.type !== 'number' && !isColor) || spec.bindable === false) {
       return ruleError('not-bindable', `"${conn.to.param}" parametresi bağlanamaz`, 'to.param');
     }
     if (conn.map) {
       const [a, b] = conn.map.range;
-      if (a < spec.min || a > spec.max || b < spec.min || b > spec.max) {
-        return ruleError('out-of-range', `aralık [${spec.min}, ${spec.max}] içinde olmalı`, 'map.range');
+      // Renk hedefte aralık paletin dilimidir: [0,1] içinde; uçlar `map.colors` zorunlu.
+      const [lo, hi] = isColor ? [0, 1] : [spec.min, spec.max];
+      if (a < lo || a > hi || b < lo || b > hi) {
+        return ruleError('out-of-range', `aralık [${lo}, ${hi}] içinde olmalı`, 'map.range');
+      }
+      if (isColor && !conn.map.colors) {
+        return ruleError('colors-required', 'renk hedefte map.colors [hexA, hexB] zorunlu', 'map.colors');
+      }
+      if (!isColor && conn.map.colors) {
+        return ruleError('colors-unexpected', 'map.colors yalnız renk hedefte olabilir', 'map.colors');
       }
     }
   }

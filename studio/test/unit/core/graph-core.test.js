@@ -1,6 +1,7 @@
 // graph-core.test.js: core/graph (T3 kendi doğrulaması; T8 genişletir). K5–K11.
 import { describe, it, expect } from 'vitest';
 import { createStore } from '../../../src/core/graph/index.js';
+import { serialize, parse } from '../../../src/core/project/file.js';
 import { registry, config, rng, fixedNow, randomCommand } from './fixtures.js';
 
 const make = (opts = {}) => createStore({ registry, config, random: rng(7), now: fixedNow, ...opts });
@@ -145,6 +146,72 @@ describe('U-GRAPH-RULES (K8)', () => {
     expect(store.dispatch(add(lfo, 'phase', lfo3, 'depth')).ok).toBe(true);
   });
 
+});
+
+describe('U-GRAPH-COLOR (ADR-0037 K1) sinyal → renk', () => {
+  const add = (from, to, param, extra = {}) => ({ type: 'connection.add', from: { node: from, output: 'value' }, to: { node: to, param }, ...extra });
+
+  it('color hedef kabul; varsayılan colors [taban renk, defaultBlend], range [0,1]', () => {
+    const { store, box, lfo } = seeded();
+    store.dispatch({ type: 'node.setParam', id: box, key: 'color', value: '#ff0000' });
+    const r = store.dispatch(add(lfo, box, 'color'));
+    expect(r.ok).toBe(true);
+    expect(store.state.connections[r.id].map).toEqual({
+      range: [0, 1], smooth: 0, curve: 'linear', invert: false, colors: ['#ff0000', config.palette.defaultBlend],
+    });
+  });
+
+  it('beyaz taban → B alt renk (A=B olmasın); başka taban → B beyaz', () => {
+    const { store, box, lfo, lfo2 } = seeded();
+    const white = store.dispatch(add(lfo, box, 'color'));
+    expect(store.state.connections[white.id].map.colors).toEqual(['#ffffff', config.palette.defaultBlendAlt]);
+    store.dispatch({ type: 'connection.remove', id: white.id });
+    store.dispatch({ type: 'node.setParam', id: box, key: 'color', value: '#FFFFFF' });
+    const upper = store.dispatch(add(lfo2, box, 'color'));
+    expect(store.state.connections[upper.id].map.colors).toEqual(['#FFFFFF', config.palette.defaultBlendAlt]);
+    store.dispatch({ type: 'connection.remove', id: upper.id });
+    store.dispatch({ type: 'node.setParam', id: box, key: 'color', value: '#123456' });
+    const other = store.dispatch(add(lfo, box, 'color'));
+    expect(store.state.connections[other.id].map.colors).toEqual(['#123456', config.palette.defaultBlend]);
+  });
+
+  it('sayı hedefte map.colors reddedilir (add ve setMap)', () => {
+    const { store, box, lfo, conn } = seeded();
+    expectRejected(store, add(lfo, box, 'y', { map: { colors: ['#000000', '#ffffff'] } }), 'colors-unexpected');
+    expectRejected(store, { type: 'connection.setMap', id: conn, map: { colors: ['#000000', '#ffffff'] } }, 'colors-unexpected');
+  });
+
+  it('açık colors/range dilimi kabul; colors yamalanır; yanlış biçim/aralık reddedilir', () => {
+    const { store, box, lfo } = seeded();
+    const r = store.dispatch(add(lfo, box, 'color', { map: { range: [0.25, 0.75], colors: ['#000000', '#00ff00'] } }));
+    expect(r.ok).toBe(true);
+    expect(store.state.connections[r.id].map).toMatchObject({ range: [0.25, 0.75], colors: ['#000000', '#00ff00'] });
+    expect(store.dispatch({ type: 'connection.setMap', id: r.id, map: { colors: ['#112233', '#445566'] } }).ok).toBe(true);
+    expect(store.state.connections[r.id].map.colors).toEqual(['#112233', '#445566']);
+    expectRejected(store, { type: 'connection.setMap', id: r.id, map: { colors: ['kırmızı', '#445566'] } }, 'invalid-value');
+    expectRejected(store, { type: 'connection.setMap', id: r.id, map: { range: [0, 2] } }, 'out-of-range');
+    expect(store.state.connections[r.id].map.colors).toEqual(['#112233', '#445566']);
+  });
+
+  it('range [0,1] dışı ret; çift bağlama ret; bool/enum/text hâlâ not-bindable', () => {
+    const { store, box, lfo, lfo2 } = seeded();
+    expectRejected(store, add(lfo, box, 'color', { map: { range: [-1, 1] } }), 'out-of-range');
+    expect(store.dispatch(add(lfo, box, 'color')).ok).toBe(true);
+    expectRejected(store, add(lfo2, box, 'color'), 'double-binding');
+    for (const param of ['visible', 'form', 'label']) expectRejected(store, add(lfo, box, param), 'not-bindable');
+  });
+
+  it('renk bağlı proje serialize/parse gidiş-dönüşü; colors yalnız renk bağında', () => {
+    const { store, box, lfo } = seeded();
+    store.dispatch(add(lfo, box, 'color', { map: { colors: ['#102030', '#a0b0c0'] } }));
+    const text = serialize(store.state, { registry });
+    const back = parse(text, { registry });
+    expect(back.state).toStrictEqual(store.state);
+    expect(serialize(back.state, { registry })).toBe(text);
+    const conns = JSON.parse(text).connections;
+    expect(conns.filter((c) => c.map.colors)).toHaveLength(1);
+    expect(conns.filter((c) => !c.map.colors)).toHaveLength(1);
+  });
 });
 
 describe('U-HIST (K9)', () => {

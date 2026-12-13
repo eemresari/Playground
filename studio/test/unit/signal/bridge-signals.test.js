@@ -4,6 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { Scene } from 'three';
 import { createStore } from '../../../src/core/graph/index.js';
 import { createBridge } from '../../../src/core/render/bridge.js';
+import { lerpHex } from '../../../src/core/signals/color.js';
 import { config, rng, fixedNow } from '../core/fixtures.js';
 
 const DT = 1 / 60;
@@ -210,3 +211,100 @@ describe('U-SIG köprü: store dokunulmaz, taban, undo/redo, kaydet→aç', () =
 
 });
 
+
+// ADR-0037 "Sinyal → renk": renk hedefte eşleme t üretir, map.colors ile OKLab karışır.
+describe('U-SIG renk bağı (ADR-0037)', () => {
+  const made = [];
+  const colorOp = () => ({
+    made,
+    manifest: {
+      id: 'col',
+      kind: 'object',
+      name: 'col',
+      description: 'test',
+      params: { tint: { type: 'color', default: '#112233', label: 'Renk' }, x: { type: 'number', min: -3, max: 3, default: 0, label: 'X' } },
+      create: () => {
+        const inst = { objects: [], setParams: vi.fn(), update: vi.fn(), dispose: vi.fn() };
+        made.push(inst);
+        return inst;
+      },
+    },
+  });
+  function csetup() {
+    const s = setup();
+    const col = colorOp();
+    s.registry.set('col', col.manifest);
+    const ids = {};
+    ids.sig = s.add('sig');
+    ids.col = s.add('col');
+    const inst = () => s.bridge.resolved(ids.col);
+    return { ...s, ids, inst };
+  }
+  const A = '#ff0000';
+  const B = '#0000ff';
+
+  it('t=0 ve t=1 uçları birebir; ara değer lerpHex', () => {
+    const { sig, link, step, ids, inst } = csetup();
+    link(ids.sig, ids.col, 'tint', { colors: [A, B] });
+    sig.control.value = 0;
+    step();
+    expect(inst().tint).toBe(A);
+    sig.control.value = 10;
+    step();
+    expect(inst().tint).toBe(B);
+    sig.control.value = 5;
+    step();
+    expect(inst().tint).toBe(lerpHex(A, B, 0.5));
+  });
+
+  it('büyük harfli taban ile aynı renk: değişmiş sayılmaz (setParams çağrılmaz)', () => {
+    const { sig, link, step, ids, s: _unused, ...rest } = csetup();
+    rest.store.dispatch({ type: 'node.setParam', id: ids.col, key: 'tint', value: '#FF00AA' });
+    link(ids.sig, ids.col, 'tint', { colors: ['#ff00aa', B] });
+    sig.control.value = 0;
+    step();
+    const inst = made.at(-1);
+    const calls = inst.setParams.mock.calls.length;
+    step();
+    step();
+    expect(inst.setParams.mock.calls.length).toBe(calls);
+  });
+
+  it('invert, range dilimi ve eğri sayı yoluyla tutarlı', () => {
+    const { sig, link, step, ids, inst } = csetup();
+    link(ids.sig, ids.col, 'tint', { colors: [A, B], invert: true, range: [0.25, 0.75], curve: 'ease-in' });
+    sig.control.value = 5; // t=0,5 → ease-in 0,25 → ters 0,75 → 0,25+0,5·0,75
+    step();
+    expect(inst().tint).toBe(lerpHex(A, B, 0.25 + 0.5 * 0.75));
+    sig.control.value = 0; // 0 → ters 1 → 0,75
+    step();
+    expect(inst().tint).toBe(lerpHex(A, B, 0.75));
+  });
+
+  it('sinyal yok → taban renk; yumuşatma sıfırlanır', () => {
+    const { sig, link, step, ids, inst } = csetup();
+    link(ids.sig, ids.col, 'tint', { colors: [A, B], smooth: 0.5 });
+    sig.control.value = 10;
+    step();
+    expect(inst().tint).toBe(B);
+    sig.control.value = null;
+    step();
+    expect(inst().tint).toBe('#112233');
+    sig.control.value = 0; // yumuşatma sıfırlandı: ilk örnek doğrudan
+    step();
+    expect(inst().tint).toBe(A);
+  });
+
+  it('aynı çözülmüş metin → setParams çağrılmaz', () => {
+    const { sig, link, step, ids } = csetup();
+    link(ids.sig, ids.col, 'tint', { colors: [A, B] });
+    sig.control.value = 5;
+    step();
+    const fn = made[made.length - 1].setParams;
+    const calls = fn.mock.calls.length;
+    expect(calls).toBeGreaterThan(0);
+    step();
+    step();
+    expect(fn.mock.calls.length).toBe(calls);
+  });
+});

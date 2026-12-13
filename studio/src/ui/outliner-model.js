@@ -4,6 +4,7 @@
 // Türkçe etiketler var.
 
 import { CATEGORIES } from '../operators/validate.js';
+import { isBindable } from './bind/model.js';
 
 const has = Object.hasOwn;
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -276,7 +277,7 @@ export function flattenGroups(groups) {
 /** Ayrıntı kartı sayıları: { params, bindable } (belirtimden; sayı + `bindable !== false`, kural modülüyle aynı). */
 export function operatorStats(specs) {
   const list = Object.values(specs ?? {});
-  return { params: list.length, bindable: list.filter((s) => s.type === 'number' && s.bindable !== false).length };
+  return { params: list.length, bindable: list.filter(isBindable).length };
 }
 
 export function statsText({ params, bindable }) {

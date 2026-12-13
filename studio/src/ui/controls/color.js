@@ -11,13 +11,15 @@ import { createEditSession, parseParamInput } from '../params.js';
  * @param {string} o.label
  * @param {string} o.value '#rrggbb'
  * @param {(value: string, coalesceKey?: string) => void} o.onCommit
+ * @param {boolean} [o.compact] true: hex metni yok (bağlı kutudaki A/B uç seçicileri; 260 px sütuna sığar)
  */
-export function createColor({ nodeId, key, spec, label, value, onCommit }) {
+export function createColor({ nodeId, key, spec, label, value, onCommit, compact = false }) {
   const session = createEditSession(nodeId, key);
   let current = String(value).toLowerCase();
   const input = el('input', { type: 'color', className: 'st-color', 'aria-label': label, value: current });
   const hex = el('span', { className: 'val', textContent: current });
-  const element = el('span', { className: 'st-color-field' }, input, hex);
+  const element = el('span', { className: `st-color-field${compact ? ' is-compact' : ''}` }, input);
+  if (!compact) element.append(hex);
 
   const emit = (end) => {
     const p = parseParamInput(spec, input.value);
@@ -41,6 +43,12 @@ export function createColor({ nodeId, key, spec, label, value, onCommit }) {
       input.value = s;
       hex.textContent = s;
     },
+    /** Bağlı satır (renk bağı, ADR-0037): taban renk seçici devre dışı, taban gösterilir. */
+    setBound(token) {
+      input.disabled = Boolean(token);
+    },
+    /** Çözülmüş renk gösterilmez (taban gösterilir); sinyal sözleşmesi için no-op. */
+    setLive() {},
     dispose() {},
   };
 }

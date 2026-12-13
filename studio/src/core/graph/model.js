@@ -4,7 +4,7 @@
 // state = { version, meta: { name, created, tur? }, nodes: { [id]: Node }, order: [id...], connections: { [id]: Connection },
 //           assets: { [id]: Asset } }
 // Node = { id, type, kind, name, enabled, params }
-// Connection = { id, kind: 'signal', from: { node, output }, to: { node, param }, map: { range, smooth, curve, invert } }
+// Connection = { id, kind: 'signal', from: { node, output }, to: { node, param }, map: { range, smooth, curve, invert, colors? } }
 // Asset = { kind, name, mime, bytes }   (anahtar: sha256 kimliği; ADR-0020 §7). Başvurulmayan girdi durumda kalabilir
 //   (sil → geri al künyeyi korusun); kanonik yazıcı yalnız başvurulanları yazar (§8).
 import { freeze } from 'immer';
@@ -84,7 +84,14 @@ function canonicalConnection(c) {
     kind: c.kind,
     from: { node: c.from.node, output: c.from.output },
     to: { node: c.to.node, param: c.to.param },
-    map: { range: [c.map.range[0], c.map.range[1]], smooth: c.map.smooth, curve: c.map.curve, invert: c.map.invert },
+    map: {
+      range: [c.map.range[0], c.map.range[1]],
+      smooth: c.map.smooth,
+      curve: c.map.curve,
+      invert: c.map.invert,
+      // `colors` yalnız renk bağlarında var; yoksa anahtar yazılmaz (eski dosya bayt bayt aynı).
+      ...(c.map.colors ? { colors: [c.map.colors[0], c.map.colors[1]] } : {}),
+    },
   };
 }
 

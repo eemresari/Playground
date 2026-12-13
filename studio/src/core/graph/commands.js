@@ -58,6 +58,7 @@ export function commandSchema(base) {
     smooth: v.optional(num),
     curve: v.optional(v.string('eğri metin olmalı')),
     invert: v.optional(v.boolean('invert true/false olmalı')),
+    colors: v.optional(v.tuple([v.string('renk metni olmalı'), v.string('renk metni olmalı')], 'colors [hexA, hexB] olmalı')),
   });
   const cmd = (type, entries) => v.strictObject({ type: v.literal(type), ...entries });
   schema = v.variant(
@@ -163,7 +164,10 @@ function defaultName(state, entry) {
   }
 }
 
+/** Renk bağı varsayılan uçları: [taban, defaultBlend]; taban zaten defaultBlend ise B = defaultBlendAlt (A=B görünmez bağ olmasın). */
+const defaultColors = (base, pal) => [base, String(base).toLowerCase() === pal.defaultBlend.toLowerCase() ? pal.defaultBlendAlt : pal.defaultBlend];
 const sameRange = (a, b) => a[0] === b[0] && a[1] === b[1];
+const sameColors = (a, b) => (a === undefined || b === undefined ? a === b : a[0] === b[0] && a[1] === b[1]);
 
 function runtimeRuleCtx(state, model) {
   return {
@@ -304,7 +308,12 @@ const prepare = {
     checkConnectionRules(state, model, conn); // uçlar, kural 4, kendine bağlantı, çift bağlama
     const spec = model.registry.entry(toNode.type).specs[cmd.to.param];
     const c = model.connection;
-    conn.map = { range: [spec.min, spec.max], smooth: c.smooth.default, curve: c.curves[0], invert: false, ...defined(cmd.map) };
+    if (spec.type === 'color') {
+      // ADR-0037 §2: aralık varsayılanı [0,1]; uçlar varsayılanı [hedefin mevcut taban rengi, palette.defaultBlend].
+      conn.map = { range: [0, 1], smooth: c.smooth.default, curve: c.curves[0], invert: false, colors: defaultColors(toNode.params[cmd.to.param], model.config.palette), ...defined(cmd.map) };
+    } else {
+      conn.map = { range: [spec.min, spec.max], smooth: c.smooth.default, curve: c.curves[0], invert: false, ...defined(cmd.map) };
+    }
     conn.map.range = conn.map.range.map(norm);
     validateEntity(model.base.connection, conn, `connections.${id}`);
     checkConnectionRules(state, model, conn); // eşleme aralığı
@@ -328,10 +337,11 @@ const prepare = {
     const patch = defined(cmd.map);
     const map = { ...conn.map, ...patch };
     if (patch.range) map.range = patch.range.map(norm);
+    if (patch.colors) map.colors = [...patch.colors];
     const next = { ...conn, map };
     validateEntity(model.base.connection, next, `connections.${conn.id}`);
     checkConnectionRules(state, model, next);
-    const keys = Object.keys(patch).filter((k) => (k === 'range' ? !sameRange(map.range, conn.map.range) : map[k] !== conn.map[k]));
+    const keys = Object.keys(patch).filter((k) => (k === 'range' ? !sameRange(map.range, conn.map.range) : k === 'colors' ? !sameColors(map.colors, conn.map.colors) : map[k] !== conn.map[k]));
     return {
       recipe(draft) {
         const target = draft.connections[conn.id].map;
