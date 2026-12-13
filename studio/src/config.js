@@ -71,6 +71,7 @@ export const config = deepFreeze({
     // F15a (ADR-0036): dosyası olan projeyi dosyaya otomatik yazma (kurtarma yuvası delayMs'ten bağımsız, daha seyrek)
     fileDelayMs: 2000,
     toFileKey: 'playground.autosave.toFile', // ayar anahtarı; yok ya da true = açık, false = kapalı
+    renameDelayMs: 700, // F16 (ADR-0039): proje adı değişince dosya adını yeniden adlandırmadan önceki debounce
   },
 
   project: {
@@ -89,6 +90,7 @@ export const config = deepFreeze({
     // Proje türleri ve başlangıç öğeleri (ADR-0034; core/project/templates.js). `signal`: arayüzde renk tokenı (--sig-<signal>).
     // `libraryOrder`: kütüphane panelinde kategori sırası (ilgili olanlar önde; tam liste). `defaults`: starterItems kimlikleri.
     templates: {
+      blankName: 'Boş proje', // 'bos' türü yeni proje adı tabanı ('Boş proje 1'); tür başlığı 'Boş / karma' dosya adına uygun değil
       types: [
         { id: 'beden', title: 'Beden projeksiyonu', desc: 'Kamera bedeni ayırır, efekt silüete düşer.', key: '1', signal: 'pose', defaults: ['silhouetteGlow'],
           libraryOrder: ['Beden', 'Işık', 'Retro/Glitch', 'Stilize', 'Geri besleme', 'Renk', 'Geometri', 'Visualizer', 'Simülasyon', 'Sinyal'] },

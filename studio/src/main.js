@@ -43,6 +43,7 @@ import { operators } from './operators/registry.js';
 import { createStore, getModel, referencedAssetIds } from './core/graph/index.js';
 import { assetError } from './core/assets/index.js';
 import { createAutosave } from './core/project/autosave.js';
+import { needsLazyCreate, shouldAdopt, newProjectName, needsRename } from './core/project/library-flow.js';
 import { buildStarterState, PROJECT_TYPES, STARTER_ITEMS, derivedInputs, isMixed } from './core/project/templates.js';
 import { createGiris } from './ui/giris/giris.js';
 import { serialize, parse } from './core/project/file.js';
@@ -107,12 +108,15 @@ async function boot() {
   // Otomatik kayıt bağı (ADR-0036): yalnız kurtarma yuvası geri yüklendiyse bağlı proje dosyası mevcut proje olur;
   // dosyanın durumu izleyicinin temeli olur (yuva = dosya ise açılışta temiz). Tarayıcıda `link` yok, eski davranış.
   let linkBaseline = null;
+  // Tembel yaratma (F16, ADR-0039 karar 4): dosyasız boş proje ilk değişiklikte kütüphanede dosya yaratır (fileAutosave.write).
+  let lazyCreate = false;
   let externalNotice = null; // dosya dışarıda değişmişse açılışta gösterilecek ileti (app kurulunca status'a da yazılır)
   if (platform.project?.link) {
     try {
       if (restoredInfo?.restored) {
         const link = await platform.project.link();
-        if (link) {
+        const lost = link?.lost === true; // bağ vardı ama dosya yok: yeniden yaratma yok (ADR-0036)
+        if (link && !lost) {
           const p = parse(link.text, fileOpts);
           if (p.ok) {
             linkBaseline = p.state;
@@ -131,9 +135,23 @@ async function boot() {
             await platform.project.reset?.(); // dosya ayrıştırılamıyor: bağ düşer (bugünkü davranış)
             platform.notify('warn', 'Bağlı proje dosyası okunamadı; otomatik dosya kaydı kapalı. Kaydet ile yeni yer seç.');
           }
+        } else if (shouldAdopt({ restored: true, linked: false, lost, orderLength: store.state.order.length })) {
+          // Geçiş (F16 T5): v0.27'den kalan dosyasız iş kütüphanede dosyaya bağlanır; yuva = dosya olduğundan temiz başlar.
+          try {
+            const created = await platform.project.create?.(serialize(store.state, fileOpts), { suggestedName: store.state.meta.name });
+            if (created) linkBaseline = store.state;
+          } catch (err) {
+            console.warn('[studio] dosyasız proje kütüphaneye alınamadı:', err);
+            platform.notify('warn', 'Proje kütüphane klasörüne kaydedilemedi; çalışma yalnız kurtarma yuvasında. Kaydet ile yeni yer seç.');
+          }
+        } else if (lost) {
+          platform.notify('warn', 'Proje dosyası bulunamadı; proje dosyasız açıldı. Kaydet ile yeni yer seç.');
+        } else if (store.state.order.length === 0) {
+          lazyCreate = true; // boş yuva: dosya ilk değişiklikte yaratılır
         }
       } else {
         await platform.project.reset?.(); // yuva yok: eski bağ yok sayılır
+        lazyCreate = true;
       }
     } catch (err) {
       console.warn('[studio] otomatik kayıt bağı kurulamadı:', err);
@@ -145,6 +163,18 @@ async function boot() {
   let app = null; // arayüz çerçevesi (mountApp; hazır olunca)
   let tracker = null; // kaydedilmemiş değişiklik takibi (hazır olunca)
   let fileAutosave = null; // dosyası olan projeye otomatik yazım (yalnız Electron; tracker sonrası)
+  // Ad değişimi → dosya yeniden adlandırma (F16 T3, ADR-0039 karar 8): `syncedName` dosya adıyla uyumlu bilinen ad;
+  // `projectGen` proje değişince artar (bekleyen/uçuştaki yeniden adlandırma yeni projenin dosyasına işlenmesin).
+  let syncedName = store.state.meta.name;
+  let renameTimer = null;
+  let projectGen = 0;
+  /** Proje yüklendi/kuruldu (store.load sonrası, eşzamanlı çağrılır): yükleme kaynaklı ad değişimi rename tetiklemez. */
+  const noteProjectLoaded = () => {
+    projectGen++;
+    if (renameTimer !== null) clearTimeout(renameTimer);
+    renameTimer = null;
+    syncedName = store.state.meta.name;
+  };
   const projectorView = () => r?.projector ?? null;
   const status = (msg, level) => app?.status(msg, level);
 
@@ -244,6 +274,8 @@ async function boot() {
     const loaded = store.load(p.state);
     if (!loaded.ok) return notifyError('Proje açılamadı', loaded.error);
     releaseAllAssets();
+    noteProjectLoaded();
+    lazyCreate = false; // açılan proje dosyalı (ya da bırakılan: dosyasız ama yeni dosya yaratılmaz)
     tracker?.markClean();
     // Yalnız yükleme başarılıysa dosya "mevcut proje" olur; yoksa sonraki Kaydet önceki dosyaya/diyaloğa gider.
     if (!unlink) {
@@ -375,14 +407,41 @@ async function boot() {
       if (!(await confirmDiscard())) return { ok: false, canceled: true };
       try {
         const tur = typeof opts?.tur === 'string' ? opts.tur : 'bos';
-        const built = buildStarterState({ store, tur, items: Array.isArray(opts?.items) ? opts.items : undefined });
+        // Ad = tür başlığı + en küçük boş sıra (kütüphane klasörüne göre; tarayıcıda taban ad). Dosya adı = meta.name (ADR-0039).
+        const base = newProjectName(tur, PROJECT_TYPES, config.project.templates.blankName);
+        let name = base;
+        try {
+          name = (await platform.project.nextName?.(base))?.name || base;
+        } catch (err) {
+          console.warn('[studio] yeni proje adı alınamadı:', err);
+        }
+        const built = buildStarterState({ store, tur, items: Array.isArray(opts?.items) ? opts.items : undefined, name });
         if (!built.ok) return notifyError('Yeni proje açılamadı', built.error);
         fileAutosave?.cancel(); // eski projenin yazımı yeni projenin temelini bozmasın
         const loaded = store.load(built.state);
         if (!loaded.ok) return notifyError('Yeni proje açılamadı', loaded.error);
+        noteProjectLoaded();
+        lazyCreate = false;
         await platform.project.reset?.(); // yükleme başarılıysa son kayıt yolu unutulur (başarısızsa eski proje + yolu kalır)
         releaseAllAssets(); // eski düğümler load'da eşzamanlı bırakıldı; yeni URL istekleri sonraki mikro görevde
-        tracker?.markClean();
+        const state = store.state;
+        if (state.order.length === 0) {
+          lazyCreate = true; // boş proje: dosya ilk değişiklikte yaratılır
+          tracker?.markClean(state);
+        } else {
+          let failed = false;
+          try {
+            await platform.project.create?.(serialize(state, fileOpts), { suggestedName: state.meta.name });
+          } catch (err) {
+            failed = true;
+            console.warn('[studio] yeni proje dosyası yaratılamadı:', err);
+            const msg = 'Yeni proje dosyası yaratılamadı; çalışma yalnız kurtarma yuvasında. Kaydet ile yeni yer seç.';
+            status(msg, 'warn');
+            platform.notify('warn', msg);
+          }
+          if (!failed) tracker?.markClean(state); // tarayıcıda create null döner: eski davranış (temiz)
+          // create hatasında temiz işaretlenmez: dosyasız proje kirli sayılır ("Kaydet?" sorulur)
+        }
         if (giris?.isOpen) giris.close(); // menü/kısayolla yeni proje kurulduysa giriş ekranı arkada kalmasın
         status('Yeni proje');
         return { ok: true };
@@ -434,6 +493,7 @@ async function boot() {
       const text = serialize(state, fileOpts);
       const res = await platform.project.save(text, { as, suggestedName: state.meta.name });
       if (!res) return { ok: false, canceled: true };
+      lazyCreate = false; // Kaydet dosyayı mevcut proje yaptı
       tracker?.markClean(state);
       status(`Kaydedildi: ${res.name}`);
       return { ok: true, name: res.name };
@@ -800,7 +860,20 @@ async function boot() {
       write: async (text) => {
         const r = await platform.project.autoWrite(text);
         if (r?.status === 'written') return { ok: true };
-        if (r?.status === 'lost') return { lost: true };
+        if (r?.status === 'lost') {
+          lazyCreate = false; // silinen dosya sessizce yeniden yaratılmaz (ADR-0036)
+          return { lost: true };
+        }
+        // Dosyasız (nofile): tembel proje ilk değişiklikte kütüphanede yaratılır (ADR-0039 karar 4)
+        if (needsLazyCreate({ lazy: lazyCreate, linked: false, dirty: tracker.check() })) {
+          const sentName = store.state.meta.name; // create'e giden ad (await sırasında değişen ad sonra rename tetikler)
+          const created = await platform.project.create?.(text, { suggestedName: sentName });
+          if (created) {
+            lazyCreate = false;
+            syncedName = sentName;
+            return { ok: true };
+          }
+        }
         return { skipped: true };
       },
       delayMs: config.autosave.fileDelayMs,
@@ -815,6 +888,37 @@ async function boot() {
         platform.notify('warn', msg);
       },
     });
+    // Ad değişince kütüphane dosyasının adı da değişir (T3): debounce → bekleyen yazım → rename. Yükleme kaynaklı ad
+    // değişimi noteProjectLoaded ile bastırılır; tembel (dosyasız) projede çağrılmaz.
+    if (platform.project?.rename) {
+      let renameFailed = false;
+      store.subscribe(() => {
+        const name = store.state.meta.name;
+        if (renameTimer !== null) clearTimeout(renameTimer);
+        renameTimer = null;
+        if (!needsRename({ name, synced: syncedName })) return;
+        const gen = projectGen;
+        renameTimer = setTimeout(async () => {
+          renameTimer = null;
+          try {
+            await fileAutosave?.flush(); // bekleyen içerik eski yola yazılsın; sonra ad değişsin
+            if (gen !== projectGen || lazyCreate) return; // proje değişti ya da dosya yok
+            const wanted = store.state.meta.name;
+            if (!needsRename({ name: wanted, synced: syncedName })) return;
+            await platform.project.rename(wanted);
+            if (gen === projectGen) syncedName = wanted;
+            renameFailed = false;
+          } catch (err) {
+            console.warn('[studio] proje dosyası yeniden adlandırılamadı:', err);
+            if (!renameFailed) status('Proje dosyası yeniden adlandırılamadı (içerik kayıtlı).', 'warn'); // ardışık hatada tek uyarı
+            renameFailed = true;
+          }
+        }, config.autosave.renameDelayMs);
+      });
+      window.addEventListener('pagehide', () => {
+        if (renameTimer !== null) clearTimeout(renameTimer);
+      });
+    }
     // Canlı'dan çıkışta bekleyen yazım hemen yapılır.
     let wasLive = !!app.workspace.sceneMode;
     app.workspace.subscribe(() => {

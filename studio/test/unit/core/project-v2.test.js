@@ -191,6 +191,11 @@ describe('proje türleri ve şablonlar (ADR-0034, F12d)', () => {
     expect(r.state.meta.tur).toBe('ses');
   });
 
+  it('name verilirse meta.name olur; verilmezse varsayılan ad', () => {
+    expect(buildStarterState({ store: realStore(), tur: 'ses', name: 'Ses reaktif 2' }).state.meta.name).toBe('Ses reaktif 2');
+    expect(buildStarterState({ store: realStore(), tur: 'ses' }).state.meta.name).toBe(config.project.defaultName);
+  });
+
   it('meta.tur kaydet → yükle gidiş-dönüşü; tur\'suz eski dosya yüklenir ve tur alanı yazılmaz', () => {
     const store = realStore();
     const { state } = buildStarterState({ store, tur: 'etkilesim' });

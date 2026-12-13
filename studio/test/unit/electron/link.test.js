@@ -143,7 +143,7 @@ describe('registerIpc: projectLink / projectAutoWrite', () => {
     const { handlers, ev, linkFile, projectsDir } = setup();
     await import('node:fs').then((fs) => fs.mkdirSync(projectsDir, { recursive: true }));
     writeLink(linkFile, join(dir, 'yok.studyo'));
-    expect((await handlers[C.projectLink](ev)).value).toBeNull();
+    expect((await handlers[C.projectLink](ev)).value).toEqual({ lost: true }); // bağ vardı, dosya yok
     expect(existsSync(linkFile)).toBe(false);
   });
 

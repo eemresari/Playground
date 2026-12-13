@@ -55,3 +55,4 @@ Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
 | [0036](0036-otomatik-kayit-proje-dosyasina.md) | Otomatik kayıt proje dosyasına + dosya bağı (ADR-0017 §5 son cümlenin yerini alır) | Kabul | 2026-12-13 |
 | [0037](0037-renk-baglama-ve-palet.md) | Renk bağlama ve Palet (sinyal → palet boyunca renk, tek palet fx düğümü, çıktıyı palete eşle) | Kabul | 2026-12-13 |
 | [0038](0038-kutuphane-yan-paneli.md) | Kütüphane yan paneli (ADR-0035 §5 Kütüphane kısmının yerini alır) | Kabul | 2026-12-13 |
+| [0039](0039-her-proje-dosyali-proje-kutuphanesi.md) | Her proje dosyalı (proje klasörü) + giriş ekranında Projeler önde | Kabul | 2026-12-13 |

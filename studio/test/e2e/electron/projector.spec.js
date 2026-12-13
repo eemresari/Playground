@@ -14,7 +14,7 @@ const D = e2e.electron.fakeDisplays;
 // F8b2 K47 (T25b) üç anahtar ekledi: displaysList, projectorDisplaySet (projektör ekranı seç), onDisplaysChanged (ekran listesi değişti aboneliği).
 // F12d (ADR-0034 §6): giriş ekranı son projeleri için bilinçli iki yeni IPC anahtarı (projectRecent, projectOpenRecent).
 // F15a: projectAutoWrite + projectLink (ADR-0036) bilinçli yeni kanallar
-const STUDIO_HOST_KEYS = ['assetHas', 'assetImportAbort', 'assetImportBegin', 'assetImportChunk', 'assetImportEnd', 'autosaveFlush', 'autosaveKeepCorrupt', 'autosaveRead', 'autosaveWrite', 'confirmUnsaved', 'displaysList', 'notify', 'onCommand', 'onDisplaysChanged', 'projectOpen', 'projectAutoWrite', 'projectLink', 'projectOpenRecent', 'projectOpened', 'projectRecent', 'projectReset', 'projectorDisplaySet', 'projectSave', 'setDocumentEdited'].sort();
+const STUDIO_HOST_KEYS = ['assetHas', 'assetImportAbort', 'assetImportBegin', 'assetImportChunk', 'assetImportEnd', 'autosaveFlush', 'autosaveKeepCorrupt', 'autosaveRead', 'autosaveWrite', 'confirmUnsaved', 'displaysList', 'notify', 'onCommand', 'onDisplaysChanged', 'projectOpen', 'projectAutoWrite', 'projectCreate', 'projectLink', 'projectNextName', 'projectRename', 'projectOpenRecent', 'projectOpened', 'projectRecent', 'projectReset', 'projectorDisplaySet', 'projectSave', 'setDocumentEdited'].sort();
 
 test.describe('E42 Electron projektör', () => {
   test('E42 iki ekran: ekran 2\'de çerçevesiz, ≤ 2 s bağlı, çıktı siyah', async ({ studio }) => {
