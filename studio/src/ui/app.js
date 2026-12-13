@@ -28,8 +28,8 @@ import { createAudioMenu } from './audio-menu.js';
 import { deviceTextView, fpsText as formatFps, topbarModeView, sceneExitView } from './topbar-model.js';
 import { createSettingsDialog } from './settings-dialog.js';
 import { createWorkspaceModel } from './workspace-model.js';
-import { addOperator } from './panels/library.js';
-import { createPalette, createShortcutCard, paletteItems } from './palette.js';
+import { createShortcutCard, paletteItems } from './palette.js';
+import { createEkleLayer } from './ekle-layer.js';
 import { SHORTCUT_HELP, detectMac } from './shortcuts.js';
 
 // dockview-core 8.11.0'da CSS yalnız UMD girişinde (JS ile <style> enjekte eder; T0 spike A). UMD, ESM içe
@@ -134,6 +134,7 @@ export function audioLight(status) {
  * @param {{ resolved(id: string): object|null, outputs(id: string): object|null }} [o.signals] köprünün salt okunur görünümü
  * @param {HTMLCanvasElement} o.canvas önizleme canvas'ı (renderer'a verilmiş olan)
  * @param {{ readonly frames: number }} [o.render] renderer (kare sayacı)
+ * @param {object} [o.importer] createImportController sonucu ("Ekle ⌘K" katmanındaki Kütüphane bırakma alanı)
  * @param {object | (() => object|null)} [o.projector] window.studio.projector yüzü (open, close, connected, message, size?)
  * @param {{ get(): boolean, toggle(): boolean, subscribe(fn: (on: boolean) => void): () => void }} [o.blackout] F9 T37: render çekirdeğinin
  *   karartma yüzü (Projektör kartı `deps.blackout`; önizleme üstünde KARARTMA rozeti, önizleme kendisi karartılmaz)
@@ -167,6 +168,7 @@ export function mountApp({
   visionModel = null,
   overlay = null,
   visionStats = null,
+  importer = null,
   setupWizard = null,
   audioDevices = null,
   camera = null,
@@ -224,15 +226,13 @@ export function mountApp({
     settingsBtn,
   );
   // Çalışma alanı modeli (F14b: açık bölüm, şerit, panel düzeni durumu; kullanıcı ayarı `playground.workspace`).
-  const workspace = createWorkspaceModel(L, platform?.settings ?? null, visionModel ? null : ['scene', 'library']);
+  const workspace = createWorkspaceModel(L, platform?.settings ?? null); // F14c2: bölüm kavramı yok (Kütüphane katmanda, Vision Maske görünümünde); eski kayıttaki `section` yok sayılır
   // Sahne moduna girişte durum donar (`setPanel` mod içinde false): bekleyen sash genişliği girişten ÖNCE modele yazılır.
   const enterScene = workspace.enterSceneMode;
   workspace.enterSceneMode = () => {
     captureColumnWidth();
     return enterScene();
   };
-  const sectionDefs = [['scene', 'Sahne'], ['library', 'Kütüphane'], ...(visionModel ? [['vision', 'Vision']] : [])];
-
   // Sahne modu (F12b T7, ADR-0032 §3): paneller/üst çubuk gizlenir, önizleme tüm alanı alır. İpucu önizleme kutusunda durur.
   const sceneHint = el('div', { className: 'scene-hint', role: 'status', hidden: true, textContent: 'Tab: çık' });
   // Canlı'dan fareyle çıkış (F14b2 B6): yalnız bu (kontrol) pencerenin DOM'unda; Tab akışına girmez, klavye çıkışı sürer.
@@ -278,36 +278,25 @@ export function mountApp({
   root.classList.add('app');
   root.style.display = 'flex';
   root.style.flexDirection = 'column';
-  // Komut paleti + kısayol kartı (F12c T7, ADR-0032 §6): öğeler her açılışta kayıttan okunur (operatör kümesi değişebilir).
+  // "Ekle ⌘K" katmanı + kısayol kartı (F14c2 C3a, ADR-0035 §5; F12c T7): katman başlangıçta kurulur (gizli); komutlar her açılışta okunur.
   const shortcutCard = createShortcutCard(SHORTCUT_HELP, { isMac: detectMac() });
   const runPaletteItem = (item) => {
-    // Sahne modunda paneller gizli: panel/ekle önce modu kapatır (aksi halde sessizce işe yaramaz)
-    if ((item.kind === 'add' || item.kind === 'panel') && workspace.sceneMode) workspace.exitSceneMode();
-    if (item.kind === 'add') {
-      // Kütüphane "Sahneye ekle" yolunun aynısı (library.js addOperator); sonra Sahne açık kalır/açılır.
-      if (addOperator({ store, selection, platform }, item.target) && config.ui.library?.returnToScene) workspace.setSection('scene');
-    } else if (item.kind === 'panel') {
-      workspace.setSection(item.target); // açıksa açık kalır
-    } else if (item.target === 'settings') settingsDialog?.open(settingsBtn);
+    if (item.target === 'settings') settingsDialog?.open(settingsBtn);
     else if (item.target === 'setup') setupWizard?.open(setupBtn);
     else if (item.target === 'shortcuts') shortcutCard.open();
     else if (item.target === 'sceneMode') workspace.toggleSceneMode();
   };
-  const palette = createPalette({
-    getItems: () => {
-      const known = new Set(workspace.sectionIds());
-      const items = paletteItems({
-        manifests: store.registry.list(),
-        sections: sectionDefs.filter(([id]) => known.has(id)).map(([id, name]) => ({ id, label: name })),
-      });
-      return items.filter((it) => !(it.target === 'settings' && !settingsDialog) && !(it.target === 'setup' && !setupWizard));
-    },
+  const layer = createEkleLayer({
+    libraryDeps: { store, registry: store.registry, selection, platform, importer },
+    config,
+    getCommands: () => paletteItems().filter((it) => !(it.target === 'settings' && !settingsDialog) && !(it.target === 'setup' && !setupWizard)),
     onRun: runPaletteItem,
   });
-  root.replaceChildren(...[bar, main, settingsDialog?.element, setupWizard?.element, palette.element, shortcutCard.element, sceneExit].filter(Boolean));
+  root.replaceChildren(...[bar, main, settingsDialog?.element, setupWizard?.element, layer.element, shortcutCard.element, sceneExit].filter(Boolean));
   if (settingsDialog) disposers.push(() => settingsDialog.dispose());
   if (setupWizard) disposers.push(() => setupWizard.dispose());
-  disposers.push(() => palette.dispose(), () => shortcutCard.dispose());
+  disposers.push(() => layer.dispose(), () => shortcutCard.dispose());
+  disposers.push(workspace.subscribe(() => { if (workspace.sceneMode) layer.close(); })); // Canlı'ya geçişte katman kalmaz
 
   let dirty = false;
   function syncTitle(state = store.state) {
@@ -407,6 +396,7 @@ export function mountApp({
     onLayoutAction: (action) => handleLayoutAction(action), // F14b: önizleme "Düzen ▾" menüsü olayları → applyPanelState
     setupWizard,
     workspace,
+    openAdd: (from) => layer.toggle(from), // Sahne panelinin "Ekle ⌘K" düğmesi
   });
   // Projektör kartı içeriği (F12b T3): dock'ta değil; durum/karartma abonelikleri çalışsın diye kurulur, T6 elemanını çipin kartına bağlar.
   let projectorCard = null;
@@ -721,15 +711,15 @@ export function mountApp({
     measureDock();
   }
   /**
-   * Karar 2: Kütüphane/Vision açıkken Sahne grubu sütun yüksekliğinin `sectionGrowRatio` oranına (kullanıcının pininden küçükse pin) büyür,
-   * Sahne'ye dönünce pine iner. Geçicidir: pin (`lastBox`) ve kayıt değişmez. Büyütülmüşken sınırı elle sürüklemek pini değiştirmez
+   * Karar 2: Maske görünümünde (Vision katman listesi) Sahne grubu sütun yüksekliğinin `sectionGrowRatio` oranına (kullanıcının pininden küçükse pin) büyür,
+   * Sahne görünümüne dönünce pine iner. Geçicidir: pin (`lastBox`) ve kayıt değişmez. Büyütülmüşken sınırı elle sürüklemek pini değiştirmez
    * (sürükleme o oturum için görünür kalır, bir sonraki senkronda büyütme hedefi yeniden uygulanır).
    */
   function syncGrow() {
     const sg = dock.getPanel('sahne')?.group;
     const ig = dock.getPanel('inspector')?.group;
     if (!sg || !ig) return;
-    const want = !workspace.sceneMode && !workspace.panel().hidden && workspace.section() !== 'scene';
+    const want = !workspace.sceneMode && !workspace.panel().hidden && visionModel?.view() === 'mask';
     if (!want) {
       if (!grown) return;
       grown = false;
@@ -779,6 +769,16 @@ export function mountApp({
       pushLayoutState();
     }),
   );
+  // Maske görünümüne girip çıkınca (sağ sütunda katman listesi) Sahne grubu büyür/pine iner. Yalnız görünüm değişince.
+  if (visionModel) {
+    let lastView = visionModel.view();
+    disposers.push(visionModel.subscribe(() => {
+      const v = visionModel.view();
+      if (v === lastView) return;
+      lastView = v;
+      if (!workspace.sceneMode && !restoring) syncGrow();
+    }));
+  }
   disposers.push(() => clearTimeout(hintTimer));
   disposers.push(() => {
     clearTimeout(exitTimer);
@@ -890,7 +890,7 @@ export function mountApp({
         hideHeaders();
         syncColumn();
         syncStrip(); // kayıtlı hazır düzen: şerit görünürlüğü
-        syncGrow(); // kayıtlı bölüm Kütüphane/Vision ise Sahne grubu büyük açılır
+        syncGrow(); // açılışta Maske görünümündeyse Sahne grubu büyük açılır
         pushLayoutState();
       }
     } else resetLayout({ persist: false });
@@ -958,10 +958,11 @@ export function mountApp({
     get dirty() {
       return dirty;
     },
-    /** Çalışma alanı modeli (bölüm, şerit, panel düzeni, sahne modu; ui/workspace-model.js). */
+    /** Çalışma alanı modeli (şerit, panel düzeni, sahne modu; ui/workspace-model.js). */
     workspace,
-    /** Komut paleti / kısayol kartı açıcıları (main.js `openPalette` / `openShortcuts` kısayollarına bağlar). */
-    openPalette: () => palette.open(),
+    /** "Ekle ⌘K" katmanı / kısayol kartı açıcıları (main.js `openPalette` / `openShortcuts` kısayollarına bağlar) ve katman yüzü. */
+    openPalette: () => { if (!workspace.sceneMode) layer.open(); }, // Canlı'da ekleme yok (eski palet de önce çıkardı)
+    layer,
     openShortcuts: () => shortcutCard.open(),
     /** Projektör kartı içeriği (dock dışı; T6 çipin kartına bağlar) ya da null. */
     projectorCard,

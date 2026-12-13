@@ -1,13 +1,14 @@
 // workspace-model.js: çalışma alanı durumu v3 (F14b, ADR-0035). Saf, DOM'suz, dockview'suz (Vitest ile sınanır).
-// Sütundaki açık bölüm (tek: Sahne / Kütüphane / Vision), sinyal şeridi açık/kapalı, panel düzeni durumu
+// Sinyal şeridi açık/kapalı, panel düzeni durumu
 // (ui/panel-layout-model.js: taraf, genişlik, gizli, hazır düzen, şerit görünürlüğü) ve sahne modu burada tutulur;
 // app.js (B3b) bunu dock boyutlarına ve düğmelerin `aria-pressed` durumuna çevirir.
 //
 // Kalıcılık: kullanıcı ayarı `config.ui.layout.workspaceKey` (`playground.workspace`),
-// `{ version: 2, section, stripOpen, panel, inspectorOpen? }` (panel: serializePanelState; inspectorOpen: açık Inspector
+// `{ version: 2, stripOpen, panel, inspectorOpen? }` (panel: serializePanelState; inspectorOpen: açık Inspector
 // grupları, eksik = ['temel']); dockview JSON'una girmez. v1 kayıt (açık bölüm kümesi) SESSİZ varsayılandır.
+// F14c2: "bölüm" kavramı kalktı (sütun gövdesi Vision görünümünden gelir). Eski kayıttaki `section` alanı sessiz yok sayılır.
 // Sahne modu KALICI DEĞİLDİR: açılışta her zaman kapalı, modda iken kayıt askıdadır.
-// Sahne modunda durum donar: giriş bölümü, şeridi ve panel durumunu saklar, çıkış aynen geri verir (mod içi değişiklikler yok sayılır).
+// Sahne modunda durum donar: şerit ve panel durumunu saklar, çıkış aynen geri verir (mod içi değişiklikler yok sayılır).
 //
 // Config (`config.ui.layout`): stripClosed, stripOpen, workspaceKey (+ panel: panel-layout-model.js).
 
@@ -16,12 +17,9 @@ import { defaultPanelState, parsePanelState, serializePanelState } from './panel
 /** Kayıt biçimi sürümü (yalnız bu modülün kaydı; dock düzeni sürümünden bağımsız). */
 export const WORKSPACE_VERSION = 2;
 
-/** Sütun bölümleri (Sahne panelinin başlığındaki segment sırası). Aynı anda tek bölüm açık. */
-export const SECTION_IDS = Object.freeze(['scene', 'library', 'vision']);
-
-/** Varsayılan durum: Sahne bölümü, şerit açık, Dengeli panel. */
+/** Varsayılan durum: şerit açık, Dengeli panel. */
 export function defaultWorkspace() {
-  return { section: 'scene', stripOpen: true, panel: defaultPanelState() };
+  return { stripOpen: true, panel: defaultPanelState() };
 }
 
 /** Inspector parametre grupları (validate.js `group` alanı) ve varsayılan açık küme (F12c T4). */
@@ -44,9 +42,10 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /**
  * Kayıtlı değeri (nesne ya da JSON metni) durum nesnesine çevirir. Bozuk/eksik/bilinmeyen sürüm (v1 dahil) → varsayılan.
+ * Eski `section` alanı (scene/library/vision, her değer) sessiz yok sayılır.
  * `panel` alanı alan alan düzeltilir (parsePanelState); eksikse varsayılan panel.
  * @param {unknown} raw
- * @returns {{ section: string, stripOpen: boolean, panel: object, inspectorOpen?: string[] }}
+ * @returns {{ stripOpen: boolean, panel: object, inspectorOpen?: string[] }}
  */
 export function parseWorkspace(raw) {
   let v = raw;
@@ -57,8 +56,8 @@ export function parseWorkspace(raw) {
       return defaultWorkspace();
     }
   }
-  if (!isObj(v) || v.version !== WORKSPACE_VERSION || !SECTION_IDS.includes(v.section) || typeof v.stripOpen !== 'boolean') return defaultWorkspace();
-  const out = { section: v.section, stripOpen: v.stripOpen, panel: parsePanelState(v.panel) };
+  if (!isObj(v) || v.version !== WORKSPACE_VERSION || typeof v.stripOpen !== 'boolean') return defaultWorkspace();
+  const out = { stripOpen: v.stripOpen, panel: parsePanelState(v.panel) };
   // Inspector katlama (F12c): isteğe bağlı alan; eksik/bozuksa yazılmaz (= varsayılan).
   if (Array.isArray(v.inspectorOpen) && v.inspectorOpen.every((g) => INSPECTOR_GROUPS.includes(g))) out.inspectorOpen = [...new Set(v.inspectorOpen)];
   return out;
@@ -69,11 +68,8 @@ export function parseWorkspace(raw) {
  * @param {{ stripClosed: number, stripOpen: number, workspaceKey: string }} cfg config.ui.layout
  * @param {{ get(key: string): unknown, set(key: string, value: unknown): unknown, remove?(key: string): unknown } | null} [storage]
  *   platform.settings (enjekte edilir; yoksa kalıcılık kapalı)
- * @param {string[] | null} [available] oturumda bulunan bölüm kimlikleri (null = hepsi)
  */
-export function createWorkspaceModel(cfg, storage = null, available = null) {
-  // `available`: bu oturumda gerçekten bulunan bölümler (ör. Vision modeli yoksa 'vision' yok); kayıttaki olmayan bölüm 'scene'e düşer.
-  const ids = SECTION_IDS.filter((id) => !available || available.includes(id));
+export function createWorkspaceModel(cfg, storage = null) {
   let state = parseWorkspace(storage?.get(cfg.workspaceKey) ?? null);
   let before = null; // sahne moduna girerken saklanan durum (null = mod kapalı)
   const subs = new Set();
@@ -83,14 +79,14 @@ export function createWorkspaceModel(cfg, storage = null, available = null) {
   };
   const persist = () => {
     if (before || !storage) return false; // sahne modu kalıcı değil
-    const rec = { version: WORKSPACE_VERSION, section: state.section, stripOpen: state.stripOpen, panel: serializePanelState(state.panel) };
+    const rec = { version: WORKSPACE_VERSION, stripOpen: state.stripOpen, panel: serializePanelState(state.panel) };
     if (state.inspectorOpen) rec.inspectorOpen = [...state.inspectorOpen];
     return storage.set(cfg.workspaceKey, rec) !== false;
   };
   const samePanel = (a, b) => a.side === b.side && a.width === b.width && a.hidden === b.hidden && a.strip === b.strip;
   const change = (next) => {
     if (before) return false; // mod içinde durum donar
-    const same = next.stripOpen === state.stripOpen && next.section === state.section && samePanel(next.panel, state.panel);
+    const same = next.stripOpen === state.stripOpen && samePanel(next.panel, state.panel);
     if (same) return false;
     state = next;
     persist();
@@ -99,13 +95,6 @@ export function createWorkspaceModel(cfg, storage = null, available = null) {
   };
 
   const api = {
-    /** Kayıtlı bölümler (segment sırası). */
-    sectionIds: () => [...ids],
-    /** Açık bölüm (tek). Sahne modunda da son kullanıcı durumunu verir; oturumda olmayan bölüm 'scene' görünür. */
-    section: () => (ids.includes(state.section) ? state.section : 'scene'),
-    /** Bölümü açar (öncekini kapatır). Bilinmeyen/oturumda olmayan bölüm ya da zaten açıksa false. */
-    setSection: (id) => ids.includes(id) && change({ ...state, section: id }),
-
     /** Panel düzeni durumu (taraf, genişlik, gizli, hazır düzen, şerit görünürlüğü; panel-layout-model.js). Sahne modunda da son durum. */
     panel: () => state.panel,
     /** Panel durumunu yazar (çağıran panel-layout-model fonksiyonlarıyla üretir) ve kaydeder. Sahne modunda ya da değişmediyse false. */
@@ -131,10 +120,10 @@ export function createWorkspaceModel(cfg, storage = null, available = null) {
     get sceneMode() {
       return before !== null;
     },
-    /** Sahne moduna gir: bölüm, şerit ve panel durumu saklanır. Zaten modda ise false. */
+    /** Sahne moduna gir: şerit ve panel durumu saklanır. Zaten modda ise false. */
     enterSceneMode() {
       if (before) return false;
-      before = { section: state.section, stripOpen: state.stripOpen, panel: state.panel };
+      before = { stripOpen: state.stripOpen, panel: state.panel };
       emit();
       return true;
     },

@@ -43,11 +43,11 @@
 .vz-row:has(.vz-eye[aria-pressed="false"]) .vz-op { color: var(--muted); }
 
 /* Yüz koruma: kilitli satır. Anahtar ve göz yok; kilit simgesi her zaman görünür (`title`="Kapatılamaz"). Renk `--c`. */
-.vz-row[data-locked] { cursor: default; }
+.vz-row[data-locked="true"] { cursor: default; }
 .vz-lock { grid-column: 4; grid-row: 1 / span 2; justify-self: end; display: inline-flex; align-items: center; color: var(--c); cursor: help; }
 .vz-lock svg { width: 16px; height: 16px; }
-.vz-row[data-locked]::before { content: ""; grid-column: 1; grid-row: 1 / span 2; }
-.vz-row[data-locked] > .vz-swatch { grid-column: 2; }
+.vz-row[data-locked="true"]::before { content: ""; grid-column: 1; grid-row: 1 / span 2; }
+.vz-row[data-locked="true"] > .vz-swatch { grid-column: 2; }
 
 /* --- Önizleme kapsamı (Hepsi / Seçili / Çıktı üstünde): Grafit segment (koyu yol, seçili --selected) ----------------- */
 .vz-scope { display: flex; flex-wrap: wrap; padding: 2px; gap: 2px; margin: 0 var(--space-2); background: var(--segment); border: 0; border-radius: var(--radius-segment); }
@@ -108,3 +108,24 @@ div.vz-dialog { position: fixed; z-index: 50; inset: 50% auto auto 50%; transfor
 @media (prefers-reduced-motion: reduce) {
   .vz-row, .vz-eye, .vz-layout-card, .vz-scope button { transition: none; }
 }
+
+/* --- Sütun içi yerleşim (F14c2 C4b): üst başlık .sol-title ("Katmanlar") zaten var; iç "Vision" başlığı alt başlık düzeyine iner (DOM kalır) ---- */
+.vz-panel { display: flex; flex-direction: column; min-width: 0; }
+.vz-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-1); min-width: 0; padding: var(--space-1) var(--space-2) 0; }
+.vz-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 12px/16px var(--font-ui); color: var(--muted); }
+.vz-keys { flex: none; font: var(--type-meta-num); color: var(--muted); font-variant-numeric: tabular-nums; }
+.vz-foot { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2); border-top: 1px solid var(--line); }
+.vz-foot .vz-scope { margin: 0; }
+.vz-scope-label { font: 500 12px/16px var(--font-ui); color: var(--muted); }
+.vz-note { font: var(--type-meta); color: var(--muted); }
+
+/* Satır: ad (tek satır, kırpılır) + alt metin (kırpılır); göz/opaklık/kilit sabit genişlik, 260 px sütunda taşma yok */
+.vz-row { overflow: hidden; }
+.vz-name:has(.vz-sub) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vz-name .vz-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vz-op { min-width: 3ch; text-align: right; }
+/* Yüz koruma (kilitli): oluk zemini + --c rengi kilit; seçili/hover Grafit satırlarıyla aynı değil, kilit simgesi ve sabit oluk ayırt eder */
+.vz-row[data-locked="true"] { background: var(--segment); box-shadow: inset 0 0 0 1px var(--line); }
+.vz-row[data-locked="true"]:hover { background: var(--segment); }
+.vz-row[data-locked="true"][aria-selected="true"] { background: var(--row-selected); box-shadow: inset 0 0 0 1px var(--kbd-line); }
+.vz-row[data-locked="true"] .vz-name { color: var(--strong); }

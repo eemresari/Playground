@@ -71,18 +71,42 @@ test.describe('E124 Kütüphane → önizleme (K87, K88)', () => {
       return got;
     }, D.operatorMime);
     expect(mime, 'dragstart MIME = data-operator').toBe(opId);
+    // F14c2 C6d (e): sürüklerken katman saydamlaşır (data-dragging); dragend/başarılı bırakma sonrası katman kapalı
+    await expect(s.page.locator('dialog.ekle-layer'), 'sürüklerken data-dragging').toHaveAttribute('data-dragging', /.*/);
 
     const n0 = await nodeCount(s);
     const h0 = await ui.history();
     await dropOn(s, stage(s), op(opId));
     await settle(s);
     expect(await nodeCount(s), '+1 düğüm').toBe(n0 + 1);
+    await expect(s.page.locator('dialog.ekle-layer'), 'bırakınca data-dragging kalktı').not.toHaveAttribute('data-dragging', /.*/);
     const id = (await s.api.state()).order.at(-1);
     expect(await selected(s), 'yeni düğüm seçili').toBe(id);
     expect((await ui.history()).undo - h0.undo, 'tek geri alma adımı').toBe(1);
+    await s.page.keyboard.press('Escape'); // sentetik bırakma katmanı kapatmaz (dropEffect yok); açık katmanda ⌘Z çalışmaz
     await ui.undo();
     await settle(s);
     expect(await nodeCount(s), 'tek undo geri alır').toBe(n0);
+    // C6d (e): gerçek fare sürüklemesi (dropEffect gerçek): bırakma +1 düğüm ekler ve katmanı kapatır
+    await ui.openLibrary();
+    {
+      const a = await s.page.locator('dialog.ekle-layer .library-item[draggable="true"]').first().boundingBox();
+      const b = await stage(s).boundingBox();
+      await s.page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+      await s.page.mouse.down();
+      await s.page.mouse.move(a.x + a.width / 2 + 10, a.y + a.height / 2 + 10, { steps: 4 });
+      await expect(s.page.locator('dialog.ekle-layer'), 'sürüklerken data-dragging').toHaveAttribute('data-dragging', '1');
+      await s.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+      await s.page.mouse.up();
+    }
+    await settle(s);
+    expect(await nodeCount(s), 'gerçek sürükle-bırak +1').toBe(n0 + 1);
+    await expect(s.page.locator('dialog.ekle-layer'), 'bırakmadan sonra katman kapalı').toBeHidden();
+    await expect(s.page.locator('dialog.ekle-layer')).not.toHaveAttribute('data-dragging', /.*/);
+    await s.page.evaluate(() => document.activeElement?.blur?.());
+    await ui.undo();
+    await settle(s);
+    expect(await nodeCount(s), 'gerçek bırakmanın undo\'su').toBe(n0);
 
     const w = warns(s.page);
     await dropOn(s, stage(s), op('yok-boyle-bir-operator'));

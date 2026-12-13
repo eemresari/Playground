@@ -118,8 +118,7 @@ button.app-dev:hover { background: var(--field); color: var(--strong); }
 /* Sütun üst paneli (scene.js): başlıkta segment `Sahne | Kütüphane | Vision` (geçici erişim, F14b), altında tek açık bölüm.
    Başlık yüksekliği --head-h; segment .st-seg (components.css) dilinde, sütun genişliğine yayılır. */
 .sol-head { flex: none; display: flex; align-items: center; height: var(--head-h); padding: 0 var(--space-2); border-bottom: 1px solid var(--line); }
-.sol-seg { flex: 1 1 auto; min-width: 0; }
-.sol-seg button { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 var(--space-1); position: relative; }
+.sol-title { flex: 1 1 auto; min-width: 0; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* C4b: designer cilası */
 .sol-sections { display: flex; flex: 1 1 auto; min-height: 0; min-width: 0; overflow: hidden; }
 .sol-section { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
 .sol-section[hidden] { display: none; }

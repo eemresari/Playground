@@ -696,6 +696,7 @@ async function boot() {
     visionModel,
     overlay,
     visionStats: () => vision.stats(),
+    importer, // "Ekle ⌘K" katmanındaki Kütüphane bırakma alanı
     setupWizard,
     audioDevices, // F14a: üst çubuk "Ses: ..." metni ve cihaz menüsü
     camera, // F14a: üst çubuk "Kamera: ..." metni

@@ -15,7 +15,7 @@ export const openPreview = (studio, opts = {}) => openUi(studio, opts);
 export const viewOf = (s) => s.page.evaluate(() => window.studio.test.preview.view());
 export const overlayStats = (s) => s.page.evaluate(() => window.studio.test.overlay.stats());
 export const layersOf = (s) => s.page.evaluate(() => window.studio.test.vision.layers());
-export const visionTab = (s) => s.page.locator('.sol-seg').getByRole('button', { name: 'Vision' });
+export const visionTab = (s) => s.page.locator('.vp-view[data-view="mask"]'); // F14c2: Vision sekmesi yok; Maske görünümü
 export const viewBtn = (s, v) => s.page.locator(`.vp-view[data-view="${v}"]`);
 export const pressedViews = (s) => s.page.locator('.vp-view').evaluateAll((els) => els.filter((e) => e.getAttribute('aria-pressed') === 'true').map((e) => e.dataset.view));
 /** Odağı düzenlenebilir olmayan bir yere taşır (gövde). */

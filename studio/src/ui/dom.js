@@ -3,7 +3,7 @@
 // Çatısız vanilla ESM (ADR-0015): durum → DOM eşlemesi elle; gereksiz yazımı önlemek için `setText`/`setAttr`.
 
 /**
- * Öğe kurar. `props`: `null`/`undefined` değer atlanır; `dataset` nesnesi dataset'e, `on<olay>` işlevi dinleyiciye,
+ * Öğe kurar. `props`: `null`/`undefined` değer atlanır; `dataset` nesnesi dataset'e (içindeki null/undefined da atlanır), `on<olay>` işlevi dinleyiciye,
  * `aria-*`, `role` ve `data-*` öznitelik olarak; öğenin özelliği olan anahtar özelliğe, kalanı öznitelik olarak yazılır.
  * `null`/`undefined`/`false` çocuklar atlanır. (T3b'nin controls/el.js'iyle birleştirildi, F6 T6.)
  * @param {string} tag
@@ -15,7 +15,7 @@ export function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
     if (v === undefined || v === null) continue;
-    if (k === 'dataset') Object.assign(node.dataset, v);
+    if (k === 'dataset') { for (const [dk, dv] of Object.entries(v)) if (dv != null) node.dataset[dk] = dv; }
     else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
     else if (k.startsWith('aria-') || k === 'role' || k.startsWith('data-')) node.setAttribute(k, String(v));
     else if (k in node) node[k] = v;

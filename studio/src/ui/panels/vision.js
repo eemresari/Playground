@@ -38,7 +38,7 @@ export function createVisionPanel({ visionModel: model, visionStats = null, sele
   let disposed = false;
   const shortcutHint = `Shift+1–${model.layers().filter((l) => !l.locked).length}`;
 
-  const head = el('div', { className: 'vz-head' }, el('span', { className: 'vz-title', textContent: 'Katmanlar' }), el('span', { className: 'vz-keys', textContent: shortcutHint }));
+  const head = el('div', { className: 'vz-head' }, el('span', { className: 'vz-title', textContent: 'Vision' }), el('span', { className: 'vz-keys', textContent: shortcutHint }));
   const list = el('ul', { className: 'vz-list', role: 'listbox', 'aria-label': 'Vision katmanları' });
 
   /** id → { row, eye, sub, op } */

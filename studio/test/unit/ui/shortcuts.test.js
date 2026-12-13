@@ -186,6 +186,7 @@ describe('U-UI-5 bindShortcuts (sahte hedef)', () => {
     expect(s.commands.openPalette).toHaveBeenCalledTimes(1);
     const covered = new Set(SHORTCUT_HELP.flatMap((h) => h.actions));
     for (const a of [...EDIT_SHORTCUTS, ...MENU_SHORTCUTS, 'openPalette', 'openShortcuts']) expect(covered.has(a), a).toBe(true);
+    expect(SHORTCUT_HELP.find((h) => h.actions.includes('openPalette'))).toMatchObject({ label: 'Ekle ve komutlar', keys: ['Mod', 'K'] }); // C3a
     expect(SHORTCUT_HELP.every((h) => h.label && h.group && h.keys.length > 0)).toBe(true);
   });
 });

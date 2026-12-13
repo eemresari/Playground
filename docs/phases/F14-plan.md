@@ -1,6 +1,6 @@
 # F14 · Arayüz v3 (Grafit + esnek düzen)
 
-**Durum:** F14a (v0.17.0), F14b1 (v0.18.0), F14b2 (v0.19.0), F14c1 (v0.20.0) tamam. Sıradaki **F14c2** (v0.21.0) Ekle ⌘K + Maske sütunu; plan aşağıda, F14c bölümü. Her kapı sonunda DUR + onay; kapı raporundan önce `npm run paketle`.
+**Durum:** F14a (v0.17.0), F14b1 (v0.18.0), F14b2 (v0.19.0), F14c1 (v0.20.0), F14c2 (v0.21.0) tamam; F14 bitti. Her kapı sonunda DUR + onay; kapı raporundan önce `npm run paketle`.
 Dal: `faz/14-arayuz-v3`. Otomasyon bu fazı başlatmaz (2026-12-12 kararı).
 
 Dayanak: ADR-0035 (Kabul), ADR-0011, ADR-0015 (vanilla + dockview-core 8.11.0), ADR-0031 (test bütçesi), ADR-0032 (§1, §3-5, §7-8 geçerli),
@@ -216,6 +216,8 @@ Sıra: **C1a ∥ C5a** → (C1b ∥ C2a) → C2b → C6a → C6b → R1. C6a, C5
 | R2 | Diff incelemesi + kapı raporu: `npm run paketle`, sürüm 0.21.0, ekran görüntüleri (katman açık, Maske sütunu, 260 px sütun, sürükleme anı) Masaüstü'ne | — | reviewer | C6d |
 
 Sıra: C3.0 → C3a → C4a → (C3b ∥ C4b) → C6c → C6d → R2. C6c C4a'dan hemen sonra başlayabilir (CSS'e bağlı değil).
+
+**C3.0 sonucu (2026-12-13):** Headless Chromium'da (Playwright, `page.mouse.down/move/up` ile gerçek native drag ve `locator.dragTo`) non-modal `<dialog>` (`show()`) içindeki `draggable` öğe için `dragstart`'ta dialog'a `opacity:0; pointer-events:none` verildi; üç yol denendi: senkron, `setTimeout 0`, `requestAnimationFrame`. Üçünde de sürükleme iptal olmadı, alttaki hedef `dragenter`/`dragover`/`drop` aldı ve kaynakta `dragend` (`dropEffect=copy`) geldi. Kontrol: dialog'un altındaki bir noktaya bırakmada, stil değişmezse hedef olay almıyor (`dragend:none`); gizleme ile aynı nokta `drop` alıyor, yani `pointer-events:none` işe yarıyor. Senkron ile ertelenmiş arasında bu testte fark çıkmadı (öğe DOM'da kaldığı için drag kaynağı kopmuyor); yine de güvenli seçenek `setTimeout 0` ya da rAF içinde uygulamak, `display:none` kullanılmaz. Öneri: C3b'de `data-dragging` ile `opacity:0; pointer-events:none`, `dragend`'de geri al. Electron 45 farkı bu spike'ta ölçülmedi, kullanıcı kontrolüne kalır (S1 gibi elle sürükleme).
 
 ### Kütüphane adayları (ADR-0012)
 Yeni kütüphane yok. Alan-kaydırıcı, bağlı gösterim, katman, proje drop vanilla (`dom.js`, yerel `<dialog>`, `DataTransfer`/`File.text()`); `electron/` ve `package.json` değişmez. `lib-scout` ve `lab/` denemesi gerekmez (alan-kaydırıcı için küçük kütüphaneler 100 satırlık mevcut denetleyiciden daha az sözleşme sağlar: aria/geri al/yazma zaten var).

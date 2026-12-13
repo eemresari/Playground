@@ -55,8 +55,11 @@
 .outliner-section-count { font: var(--type-meta-num); color: var(--muted); font-variant-numeric: tabular-nums; }
 .outliner-rename { flex: 1; min-width: 0; height: var(--control-h-sm); padding: 0 var(--space-1); border-radius: var(--radius-ctl); border: 1px solid var(--accent);
   background: var(--field); color: var(--strong); font: inherit; outline: none; }
-.outliner-add { margin-top: 8px; width: 100%; color: var(--text); }
-.outliner-add:hover { border-color: var(--accent); color: var(--accent); }
+/* "Ekle ⌘K": Grafit kesikli düğme; ad sol, kbd ipucu sağda ve soluk (muted, çerçevesi --line) */
+.outliner-add { margin-top: 8px; width: 100%; justify-content: space-between; color: var(--text-2); }
+.outliner-add .st-kbd { border-color: var(--line); color: var(--muted); }
+.outliner-add:hover:not(:disabled) { background: var(--field); border-style: solid; border-color: var(--kbd-line); color: var(--strong); }
+.outliner-add:hover:not(:disabled) .st-kbd { border-color: var(--kbd-line); }
 
 /* --- Kütüphane (T3a) ------------------------------------------------------------------------------------------ */
 .library-panel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }

@@ -357,18 +357,17 @@ export function createUi(s) {
     // --- Kütüphane -----------------------------------------------------------------------------------------------
     // Sol panelin iç sekmeleri (Sahne/Kütüphane) `sahne` panel kutusu içinde aranır: dockview'un dock sekmesi de
     // role=tab "Sahne"dır (panel kutusunun dışında, `.dv-tab`), sayfa genelinde aramak iki eşleşme verir (F6 T6).
+    /** F14c2: Ekle katmanını (dialog.ekle-layer) .outliner-add düğmesiyle açar (açıksa dokunmaz); searchbox'u döner. */
     async openLibrary() {
-      await ui.openSection(SEL.libraryTab);
+      const dlg = page.locator('dialog.ekle-layer');
+      if (!(await dlg.evaluate((d) => d.open))) await page.locator('.outliner-add').click();
+      await dlg.waitFor({ state: 'visible' });
       return byRole(page, SEL.librarySearch);
     },
+    /** F14c2: Kütüphane bölümü yok; katman açıksa Esc ile kapatır. */
     async openScene() {
-      await ui.openSection(SEL.sceneTab);
-    },
-    /** F14b1: sahne paneli başlığındaki segment (.sol-seg) düğmesi kapalıysa tıklayıp bölümü açar (açıksa dokunmaz); `aria-pressed=true` beklenir. */
-    async openSection(spec) {
-      const btn = byRole(page.locator('.sol-seg'), spec);
-      if ((await btn.getAttribute('aria-pressed')) !== 'true') await btn.click();
-      await page.waitForFunction((el) => el.getAttribute('aria-pressed') === 'true', await btn.elementHandle());
+      const dlg = page.locator('dialog.ekle-layer');
+      if (await dlg.evaluate((d) => d.open)) await page.keyboard.press('Escape');
     },
     /**
      * Kütüphane'den nesne ekler: sekmeyi aç → ara → öğeyi seç → "Sahneye ekle". `nameOrOperator`: görünen ad ('Şekil') ya
