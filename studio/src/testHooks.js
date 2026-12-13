@@ -166,6 +166,12 @@ export function installTestHooks({ store, renderer, bridge, audio, lyrics, ui, v
       return renderer.fxFrames ?? 0;
     },
     fxStats: () => renderer.fx?.stats?.() ?? null,
+    /** Operatör örneğinin teşhisi (F18b K22): `stats()` ([{label,value}]) ve `bounds()` kopyaları; örnek yoksa null. */
+    instanceInfo: (id) => {
+      const i = bridge.get(id)?.instance;
+      if (!i) return null;
+      return { stats: i.stats ? i.stats().map((r) => ({ ...r })) : null, bounds: i.bounds ? { ...i.bounds() } : null };
+    },
     /** Düğümün çözülmüş (bağlama uygulanmış, donmuş) parametreleri ya da null; taban için `state`. */
     resolved: (id) => bridge.resolved(id),
     /** Sinyal düğümünün bu kareki çıkışları ya da null. */

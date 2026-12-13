@@ -28,6 +28,32 @@ export const textConfig = {
     rotation: 0, // derece
     color: '#ffffff',
     align: 'center',
+    // Düzenleme parametreleri (F18b, hepsi `gelismis`); varsayılanlar eski davranıştır.
+    maxChars: 0, // 0 = kapalı
+    maxWords: 0, // 0 = kapalı
+    wrapWidth: 0, // dünya birimi, 0 = kapalı
+    lineHeight: 1, // çarpan (atlasın satır yüksekliği x bu)
+    letterSpacing: 0, // em (yazı tipi boyu x bu)
+    case: 'asis',
+  },
+
+  /** Büyük/küçük harf yerel ayarı: 'auto' = metin Türkçe'ye özgü harf içeriyorsa 'tr' (i→İ, ı→I), yoksa genel kural. */
+  locale: 'auto',
+  turkishLetters: 'ğĞüÜşŞöÖçÇıİ',
+
+  cases: [
+    { value: 'asis', label: 'Olduğu gibi' },
+    { value: 'upper', label: 'BÜYÜK HARF' },
+    { value: 'lower', label: 'küçük harf' },
+  ],
+
+  /** 0 = kapalı; açıkken min..max. `off` kapalı değeri. `quantPx`: sarma genişliğinin atlas birimine yuvarlama adımı
+   *  (size sinyale bağlıyken yeniden kurulumu seyreltir). */
+  wrap: {
+    maxChars: { off: 0, min: 8, max: 80, step: 1 },
+    maxWords: { off: 0, min: 1, max: 12, step: 1 },
+    wrapWidth: { min: 0, max: 6, step: 0.01 }, // dünya birimi; x aralığının tamamı (2 x 3)
+    quantPx: 8,
   },
 
   ranges: {
@@ -35,6 +61,8 @@ export const textConfig = {
     x: { min: -3, max: 3, step: 0.01 }, // yarı genişlik outAspect: 21:9 = 2,33, 32:9 = 3,56
     y: { min: -1.5, max: 1.5, step: 0.01 },
     rotation: { min: -180, max: 180, step: 1 },
+    lineHeight: { min: 0.6, max: 2, step: 0.01 },
+    letterSpacing: { min: -0.1, max: 0.5, step: 0.01 },
   },
 
   /** Düzenle sınırı (`bounds()`): taban ve boş metin kutusu. */
