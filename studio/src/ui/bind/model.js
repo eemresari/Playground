@@ -46,6 +46,25 @@ export function sourceLabel(state, registry, nodeId) {
 /** Çip metni: "LFO · Değer". */
 export const chipLabel = (source, output) => `${source} · ${output}`;
 
+/** Bağlı kutu etiketi: "Ses, bas" (`<kaynak>, <çıkış küçük harf>`; Türkçe küçültme). */
+export const signalLabel = (source, output) => `${source}, ${String(output).toLocaleLowerCase('tr')}`;
+
+/**
+ * Eşleme aralığının parametre aralığındaki yeri, yüzde (0-100, kırpılı): aralık çizgisinin `from%`/`to%`'si.
+ * Ters (alt > üst) aralık sıralanır; sonlu olmayan değer ya da dejenere parametre aralığı → tam çizgi (0-100).
+ * @param {{ range: [number, number] }} map
+ * @param {{ min: number, max: number }} spec
+ * @returns {{ from: number, to: number }}
+ */
+export function rangeSpan(map, spec) {
+  const [a, b] = map?.range ?? [];
+  const span = spec.max - spec.min;
+  if (!Number.isFinite(a) || !Number.isFinite(b) || !(span > 0)) return { from: 0, to: 100 };
+  const pct = (v) => Math.min(100, Math.max(0, ((v - spec.min) / span) * 100));
+  const [pa, pb] = [pct(a), pct(b)];
+  return pa <= pb ? { from: pa, to: pb } : { from: pb, to: pa };
+}
+
 /** Operatör türünün sinyal renk tokenı (config ui.signalColors: `audio → sig-audio`) ya da null. */
 export const signalColorOf = (type, settings) =>
   settings?.signalColors && Object.hasOwn(settings.signalColors, type) ? settings.signalColors[type] : null;

@@ -4,6 +4,12 @@
 //     Dockview sekmesi, Outliner `text/plain` sıralama vb. 'none': hiçbir hedef bunları kabul etmez.
 //   readOperatorId(raw) → string | null          MIME verisinden temiz operatör id'si
 //   resolveOperator(registry, raw) → string | null   kayıtta varsa id, yoksa null (bilinmeyen id düğüm üretmez)
+//   isProjectName(name, ext) → boolean            dosya adı `.<ext>` ile bitiyor mu (büyük/küçük harf duyarsız; yalnız uzantı, ad boş olamaz)
+//   splitDropFiles(files, ext) → { project, rest }  bırakılan dosyalar: ilk proje dosyası (yoksa null) ve kalanlar (F14c C5a)
+// Spike (C5a): `dragover` korumalı modda `DataTransfer.files` boş, `items[i].getAsFile()` null döner; yalnız `types: ['Files']` ve
+//   items kind/type okunur (HTML DnD spec "protected mode"; Chromium'da böyle). Dosya adı/uzantısı yalnız `drop`'ta görünür; bu yüzden
+//   `classifyDragTypes` değişmez ('project' sınıfı yok) ve ayrım drop'ta `File.name` ile yapılır. (Spec bilgisidir; sentetik olay
+//   gerçek korumalı modu üretmediği için bu ortamda ayrıca ölçülmedi.)
 import { config } from '../config.js';
 
 /** @param {Iterable<string>|ArrayLike<string>|null|undefined} types @param {string} operatorMime */
@@ -26,4 +32,24 @@ export function resolveOperator(registry, raw) {
   const id = readOperatorId(raw);
   if (!id || typeof registry?.entry !== 'function') return null;
   return registry.entry(id) ? id : null;
+}
+
+/** @param {unknown} name @param {string} ext uzantı, noktasız (config.project.extension) */
+export function isProjectName(name, ext) {
+  if (typeof name !== 'string' || typeof ext !== 'string' || ext.length === 0) return false;
+  const tail = `.${ext}`.toLowerCase();
+  const n = name.toLowerCase();
+  return n.length > tail.length && n.endsWith(tail);
+}
+
+/** @param {ArrayLike<{ name?: string }>|null|undefined} files @param {string} ext */
+export function splitDropFiles(files, ext) {
+  const list = files ? Array.from(files) : [];
+  let project = null;
+  const rest = [];
+  for (const f of list) {
+    if (!project && isProjectName(f?.name, ext)) project = f;
+    else rest.push(f);
+  }
+  return { project, rest };
 }

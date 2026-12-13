@@ -206,7 +206,7 @@ export const e2e = {
     // K4: sürükleme 30 pointermove → tek geçmiş adımı
     drag: { moves: 30 },
     // K7: LFO 2 Hz → çözülmüş x serisi 2,00 ± 0,10 Hz; bağlı satır dolgusu --sig-lfo
-    bind: { hz: 2, hzTol: 0.1, lfoColor: 'rgb(127, 182, 200)', smoothMs: 200, smoothExpect: 0.2, unbindFrames: 1, sourceLabel: 'LFO' },
+    bind: { hz: 2, hzTol: 0.1, lfoColor: 'rgb(45, 71, 80)', smoothMs: 200, smoothExpect: 0.2, unbindFrames: 1, sourceLabel: 'LFO' },
     // K9: şerit çubuğu ±%5; ses dosyasıyla Bas 5 s'de ≥ 8 kez %50'yi geçer
     strip: { barTol: 0.05, bassPeaksMin: 8, bassThreshold: 0.5, windowMs: 5_000, liveHzMax: 30 },
     // K10: düzen

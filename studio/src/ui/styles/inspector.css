@@ -58,7 +58,6 @@ button.st-chip:focus-visible { outline: var(--focus-ring); outline-offset: 2px; 
 .st-output .val { font: var(--type-value); color: var(--strong); font-variant-numeric: tabular-nums; }
 .st-output .st-meter { grid-column: 1 / -1; max-width: none; height: 6px; border-radius: var(--radius-pill); background: var(--line); }
 .st-output .st-meter i { width: 0; }
-.st-bindline .st-meter i { width: 0; }
 
 /* Bağlama menüsü (role=dialog) */
 .st-bindmenu { margin: var(--space-2); background: var(--field); border: 1px solid var(--kbd-line); border-radius: var(--radius-group); padding: 14px;
@@ -89,3 +88,14 @@ button.st-chip:focus-visible { outline: var(--focus-ring); outline-offset: 2px; 
 .st-chip.st-chip-btn[aria-pressed="true"] { background: var(--c); border-color: var(--c); color: var(--sig-ink); }
 .st-hint-fx { color: var(--warn); }
 .st-hint-fx[hidden] { display: none; }
+
+/* Bağlı kutu (F14c1 C2b; kutunun kendisi components.css `.st-param[data-bound]`): .st-bindbox > .st-bindbox-head(.st-bindbox-chip) + .st-bindrange > .st-bindrange-span > i + .st-bind-desc.
+   Çip pil görünümünü bırakır: yalın --signal-text etiket (sınıf st-chip e2e kancası olarak kalır). Açıklama da --signal-text (--muted --signal-bg üzerinde 4,5:1 altında). */
+.st-bindbox { display: flex; flex-direction: column; gap: 2px; flex: 1 1 100%; min-width: 0; }
+.st-bindbox .st-bindbox-chip { --c: var(--signal-text); align-self: flex-start; height: var(--control-h-sm); padding: 0 var(--space-1); border: 0; border-radius: var(--radius-ctl);
+  background: transparent; color: var(--signal-text); font: var(--type-meta); cursor: pointer; }
+.st-bindbox button.st-bindbox-chip:hover { background: transparent; text-decoration: underline; }
+.st-bindrange { position: relative; display: block; height: 2px; margin: 0 var(--space-1); }
+.st-bindrange-span { position: absolute; top: 0; bottom: 0; min-width: 2px; border-radius: 1px; background: color-mix(in srgb, var(--signal) 60%, transparent); }
+.st-bindrange-span i { display: block; height: 100%; width: 0; border-radius: 1px; background: var(--signal); }
+.st-bindbox .st-bind-desc { padding: 2px var(--space-1) 0; color: var(--signal-text); }

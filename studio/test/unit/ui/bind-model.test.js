@@ -2,7 +2,7 @@
 // Aday listesi graph kural modülüyle aynı sonucu vermeli: menüde görünen her seçenek connection.add ile kabul
 // edilir, görünmeyen her sinyal çıkışı reddedilir.
 import { describe, it, expect } from 'vitest';
-import { candidateSources, msToSmooth, needsAudio, readMapForm, signalOperators, smoothToMs } from '../../../src/ui/bind/model.js';
+import { candidateSources, msToSmooth, needsAudio, rangeSpan, readMapForm, signalLabel, signalOperators, smoothToMs } from '../../../src/ui/bind/model.js';
 import { uiSettings } from '../../../src/ui/params.js';
 import { createStore } from '../../../src/core/graph/index.js';
 import { config, registry } from '../core/fixtures.js';
@@ -88,5 +88,26 @@ describe('K100 needsAudio: Inspector ses Kaynak seçicisi koşulu (manifest need
     expect(needsAudio(operators.get('shape'))).toBe(false);
     expect(needsAudio({ id: 'x', needs: ['hand'] })).toBe(false);
     for (const bad of [{ id: 'x' }, { needs: 'audio' }, { needs: null }, null, undefined]) expect(needsAudio(bad), String(bad)).toBe(false);
+  });
+});
+
+describe('bağlı gösterim: signalLabel, rangeSpan (F14c C2a)', () => {
+  const spec = { min: 0, max: 2 };
+  it('signalLabel: "<kaynak>, <çıkış küçük harf>" (Türkçe küçültme)', () => {
+    expect(signalLabel('Ses', 'Bas')).toBe('Ses, bas');
+    expect(signalLabel('LFO 2', 'Işık')).toBe('LFO 2, ışık');
+  });
+  it('rangeSpan: aralık parametre aralığındaki yüzde', () => {
+    expect(rangeSpan({ range: [0.5, 1.5] }, spec)).toEqual({ from: 25, to: 75 });
+    expect(rangeSpan({ range: [0, 2] }, spec)).toEqual({ from: 0, to: 100 });
+  });
+  it('rangeSpan: ters aralık sıralanır, taşan değer 0-100 kırpılır', () => {
+    expect(rangeSpan({ range: [1.5, 0.5] }, spec)).toEqual({ from: 25, to: 75 });
+    expect(rangeSpan({ range: [-4, 9] }, spec)).toEqual({ from: 0, to: 100 });
+  });
+  it('rangeSpan: dar/dejenere ve sonlu olmayan girdi güvenli', () => {
+    expect(rangeSpan({ range: [1, 1] }, spec)).toEqual({ from: 50, to: 50 });
+    expect(rangeSpan({ range: [NaN, 1] }, spec)).toEqual({ from: 0, to: 100 });
+    expect(rangeSpan({ range: [0, 1] }, { min: 1, max: 1 })).toEqual({ from: 0, to: 100 });
   });
 });

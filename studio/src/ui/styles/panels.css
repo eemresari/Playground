@@ -184,7 +184,6 @@
 .blackout-badge[hidden] { display: none; }
 
 /* --- Param ek durumları (T3b) --------------------------------------------------------------------------------- */
-.st-param[data-bound] .lab { color: var(--text); }
 .st-param.is-dragging .st-track .knob { box-shadow: 0 0 0 3px var(--panel), 0 0 0 6px var(--c); }
 .st-param.is-dragging .val { color: var(--c); }
 .st-param-input { width: 72px; height: var(--control-h-sm); padding: 0 var(--space-1); text-align: right; border-radius: var(--radius-ctl); border: 1px solid var(--accent);

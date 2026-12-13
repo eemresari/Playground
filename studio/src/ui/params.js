@@ -120,6 +120,19 @@ export function posToValue(spec, pos, slider) {
 }
 
 /**
+ * Göreli sürükleme: değer = başlangıç + dxFrac × (max − min); ızgaraya oturtulur ve kırpılır. `dxFrac` pointerdown
+ * anından beri yatay kayma / satır genişliği (negatif sola). Sonlu olmayan girdi → başlangıç değeri.
+ * @param {object} spec sayı belirtimi
+ * @param {number} startValue pointerdown anındaki taban değer
+ * @param {number} dxFrac yatay kayma, satır genişliğinin oranı
+ * @param {{ defaultSteps: number, maxDecimals: number }} slider
+ */
+export function dragToValue(spec, startValue, dxFrac, slider) {
+  if (!Number.isFinite(startValue) || !Number.isFinite(dxFrac)) return startValue;
+  return snapValue(spec, startValue + dxFrac * (spec.max - spec.min), slider);
+}
+
+/**
  * Klavye adımı: `dir` (+1/−1) × adım (Shift ile × shiftMultiplier); ızgaraya oturtulur ve kırpılır.
  * @param {object} spec sayı belirtimi
  * @param {number} value şimdiki (taban) değer

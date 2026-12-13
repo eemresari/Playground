@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, existsSync, rmSync, readdirSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect } from '../helpers/studio.js';
-import { queueSave, queueOpen, dialogCalls, closeControlWindow } from '../helpers/electron.js';
+import { queueSave, queueOpen, queueMessage, dialogCalls, closeControlWindow } from '../helpers/electron.js';
 import { config } from '../../../src/config.js';
 import { e2e } from '../e2e.config.js';
 
@@ -81,6 +81,34 @@ test.describe('E41 Electron dosya', () => {
       const n0 = (await dialogCalls(app)).length;
       expect(await s.api.saveProject(), 'iptal edilen diyalog').toMatchObject({ ok: false, canceled: true });
       expect((await dialogCalls(app)).length, 'Yeni sonrası Kaydet diyalog açar').toBe(n0 + 1);
+
+      // F14c C5: .studyo bırakma → açılır; bırakılan dosya "mevcut proje" olmaz: Kaydet diyalog açar, önceki dosyaların baytları değişmez
+      await test.step('proje bırakma: kirli + Kaydetme → açılır; Kaydet diyalog açar; önceki dosyalar dokunulmamış', async () => {
+        await queueOpen(app, file1);
+        expect(await s.api.openProject(), 'file1 açıldı (mevcut proje = file1)').toMatchObject({ ok: true, name: 'birinci' });
+        const bytes2 = readFileSync(file2);
+        const dropState = JSON.parse(bytes2.toString('utf8'));
+        expect(dropState.format).toBe(config.project.format);
+        await s.api.setParam(nodeB, 'opacity', 0.9); // kirli
+        await queueMessage(app, 1); // onay: Kaydetme (discard)
+        const b64 = bytes2.toString('base64');
+        await s.page.evaluate(async (b) => {
+          const bytes = Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
+          const dt = new DataTransfer();
+          dt.items.add(new File([bytes], 'ikinci.studyo', { type: '' }));
+          const target = document.querySelector('.vp-stage');
+          for (const t of ['dragenter', 'dragover', 'drop']) target.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt }));
+        }, b64);
+        await expect.poll(async () => (await s.api.state()).nodes[nodeB]?.params.opacity, { message: 'bırakılan proje açıldı (opacity 0,5)' }).toBe(0.5);
+        const d0 = (await dialogCalls(app)).length;
+        const r = await s.api.saveProject();
+        expect(r, 'bırakılan proje için Kaydet (iptal edilen diyalog)').toMatchObject({ ok: false, canceled: true });
+        const calls = await dialogCalls(app);
+        expect(calls.length, 'Kaydet diyalog açar').toBe(d0 + 1);
+        expect(calls.at(-1).type).toBe('save');
+        expect(readFileSync(file1).equals(bytes1), 'birinci dosya dokunulmamış').toBe(true);
+        expect(readFileSync(file2).equals(bytes2), 'ikinci dosya dokunulmamış').toBe(true);
+      });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
