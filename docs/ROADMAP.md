@@ -339,14 +339,14 @@ yok, mevcut Grafit diliyle genişletilir.
     (png, `.studyo`, operatör) çalışır, sürüklerken panel görünür kalır; Electron pencere genişliği 1440 + panel
     (ekrana sığdırılır). Birim ≥774, Chromium 45/45, Electron 13/13. Electron e2e koşar (`electron/` değişir).
   - Plan: `docs/phases/F15b2-plan.md` (T1-T7, tek kapı; T2 bölünebilir; Esc paneli kapatmaz önerisi).
-- [ ] **F15c Renk bağlama + Palet** · dal `faz/15c-renk-palet` · ADR (Önerildi → Emre kabul eder, kod ondan sonra)
+- [ ] **F15c Renk bağlama + Palet** · dal `faz/15c-renk-palet` · ADR-0037 (Kabul 2026-12-13)
   - Renk parametresi sinyale bağlanabilir: sinyal 0→1 paletin renkleri boyunca (palet yoksa bağlantının A→B renkleri).
   - Renk parametresi palet rengine bağlanabilir ("Palet 1..N").
   - Palet nesnesi (tek, sahne düzeyi): renkler + ön ayarlar; eklenince nesnelerin renkleri palete çekilir; isteğe
     bağlı "çıktıyı palete eşle" (gradyan harita gibi son işlem, yüz koruması sonrası değil öncesi, siyah siyah kalır).
   - **Kabul:** bağlı renk sesle değişir (piksel); palet değişince bağlı nesneler değişir; çıktı eşleme açıkken boş
     sahne saf siyah, yüz koruması sürer.
-  - Plan: `docs/phases/F15c-plan.md` + **ADR-0037 (Önerildi, Emre kabul eder)**: palet = tek `fx` düğümü `palet`, renk bağı `map.colors` + `kind:'palette'` bağlantı, OKLab, palete çekme tek geri al adımında.
+  - Plan: `docs/phases/F15c-plan.md` + **ADR-0037 (Kabul)**: palet = tek `fx` düğümü `palet`, renk bağı `map.colors` + `kind:'palette'` bağlantı, OKLab, palete çekme tek geri al adımında.
     Üç alt kapı: **F15c1** renk bağlama (A→B, T0-T8) · **F15c2** Palet düğümü + palete bağ + gezinme + Inspector (T9-T16) · **F15c3** çıktıyı palete eşle (LUT fx, T17-T20). Birim ≈ 774 → 820, e2e yeni test yok (45), Electron koşmaz.
 
 ## Sonraki fazlar
