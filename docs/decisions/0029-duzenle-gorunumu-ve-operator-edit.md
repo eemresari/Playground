@@ -61,3 +61,6 @@ kimliği/sınırı yoktur. `core/render` `ui`'yı, `operators/**` `ui`'yı içe 
 - **Doğrulanacaklar:** metin (MSDF) ve model için `bounds()` kaynağı (`three-msdf-text-utils` düzen genişliği, model kutusu); Düzenle'de
   canvas'ın `padPx` kadar küçülmesinin `syncPreviewSize` ve 2B overlay hizasıyla uyumu; Inspector'ın sürükleme sırasında canlı yenilenmesi.
 - Sonra (bu ADR kapsamı dışı): ızgaraya yapışma, ok tuşuyla itme, Esc ile sürükleme iptali, çoklu seçim, döndürme tutamacı, dosya bırakmada konum.
+- **Ek (F19a, 2026-12-14):** döndürme tutamacı uygulandı: seçili kutunun üst kenarından `ui.edit.rotateHandleOffsetPx` dışarıda,
+  açı operatörün `(x, y)` pivotundan ölçülür, Shift ile `ui.edit.rotateSnapDeg` (15°) adım, çift tık 0°, tek geri al adımı; bağlı `rotation`'da gizli.
+  `edit` taşıyan tüm nesnelerde `edit.rotation` dolu (`rotation`, derece, -180..180, varsayılan 0, bağlanabilir). Yeni ADR gerekmedi.

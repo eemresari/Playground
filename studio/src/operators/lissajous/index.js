@@ -8,6 +8,8 @@ import { lissajousConfig as C } from './config.js';
 import { lissajousIndices, lissajousVertexCount, fillLissajous } from './layout.js';
 import thumbnail from './thumb.svg?raw';
 
+const DEG = Math.PI / 180;
+
 export default {
   id: 'lissajous',
   kind: 'object',
@@ -26,11 +28,12 @@ export default {
     renk: { type: 'color', default: C.defaults.renk, label: 'Renk', group: 'temel' },
     kazanc: { type: 'number', ...C.ranges.kazanc, default: C.defaults.kazanc, label: 'Kazanç', group: 'temel', bindable: true },
     gecikme: { type: 'number', ...C.ranges.gecikme, default: C.defaults.gecikme, unit: 'örnek', label: 'Gecikme', group: 'temel', bindable: true },
+    rotation: { type: 'number', ...C.ranges.rotation, default: C.defaults.rotation, unit: '°', label: 'Döndürme', group: 'temel', bindable: true },
     kalinlik: { type: 'number', ...C.ranges.kalinlik, default: C.defaults.kalinlik, label: 'Kalınlık', group: 'gelismis', bindable: true },
     nokta: { type: 'number', ...C.ranges.nokta, default: C.defaults.nokta, label: 'Nokta', group: 'gelismis', bindable: true },
   },
 
-  edit: { pos: ['x', 'y'], rotation: null, size: { s: 'boyut' } },
+  edit: { pos: ['x', 'y'], rotation: 'rotation', size: { s: 'boyut' } },
 
   /** @param {import('../types.js').OperatorContext} ctx */
   create(ctx) {
@@ -65,6 +68,7 @@ export default {
         const has = (key) => !changed || (changed.has ? changed.has(key) : changed.includes(key));
         for (const k of Object.keys(C.defaults)) if (has(k) && params[k] !== undefined) p[k] = params[k];
         if (has('x') || has('y')) mesh.position.set(p.x, p.y, 0);
+        if (has('rotation')) mesh.rotation.z = p.rotation * DEG;
         if (has('renk')) material.color.set(p.renk);
       },
 

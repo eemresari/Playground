@@ -80,6 +80,7 @@ export const sesBulutuConfig = {
   defaults: {
     x: 0,
     y: 0,
+    rotation: 0, // derece (nesne kökü, konum pivotu etrafında)
     boyut: 0.36, // halka taban yarıçapı (dünya birimi)
     genlik: 0.3, // spektrum → yarıçap sapması (dünya birimi)
     tepki: 1, // ses kazancı (otomatik kazançtan sonra)
@@ -98,6 +99,7 @@ export const sesBulutuConfig = {
   ranges: {
     x: { min: -3, max: 3, step: 0.01 },
     y: { min: -1.5, max: 1.5, step: 0.01 },
+    rotation: { min: -180, max: 180, step: 1 },
     boyut: { min: 0.05, max: 1.6, step: 0.01 },
     genlik: { min: 0, max: 1.5, step: 0.01 },
     tepki: { min: 0, max: 4, step: 0.05 },

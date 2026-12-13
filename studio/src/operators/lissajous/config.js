@@ -16,6 +16,7 @@ export const lissajousConfig = {
     kalinlik: 0.01,
     renk: '#7dffb0',
     kazanc: 1,
+    rotation: 0, // derece
   },
 
   ranges: {
@@ -26,5 +27,6 @@ export const lissajousConfig = {
     nokta: { min: 16, max: 512, step: 1 }, // max = maxPoints
     kalinlik: { min: 0.002, max: 0.2, step: 0.001 },
     kazanc: { min: 0, max: 8, step: 0.05 },
+    rotation: { min: -180, max: 180, step: 1 },
   },
 };

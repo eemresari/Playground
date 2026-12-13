@@ -394,24 +394,28 @@ Plan: `docs/phases/F18-plan.md` (≈ 4 saat, iki alt kapı). **F18a** veri hatt�
 - Kütüphane: yeni bağımlılık yok (LRC ayrıştırma, hece sayımı, osascript sıfırdan; gerekçe plan "Kütüphane adayları"). Sonra: Windows SMTC, kelime zamanlı LRC, çeviri, sıradaki şarkıyı önden yükleme.
 - **Durum (2026-12-13):** F18a (v0.31.0) ve F18b (v0.32.0) kapıları yeşil, paketlendi, dal `faz/18-lirik`'te commit; Emre teyit etti (2026-12-13), main'e birleştirildi.
 
-## F19: Nesne düzenleme: döndürme, nesneye özel efekt, çoğaltma (Emre isteği, 2026-12-13) · plan yok, sıraya alındı
+## F19: Nesne düzenleme: döndürme, nesneye özel efekt, çoğaltma (Emre isteği, 2026-12-13) · planlandı, ADR onayı bekliyor
 
-Emre "ekleyelim, sonra bakarız" dedi: başlamadı, `/faz` ile planlanacak. ADR-0026 sınıfı: Çekirdek değil (gösteri
-bunlarsız da yapılır), Emre'nin açık isteği olarak sırada. Planlamadan önce Emre'ye sorulacaklar her maddenin altında.
+Emre "ekleyelim, sonra bakarız" dedi; 2026-12-13'te sorular cevaplandı ve faz planlandı: `docs/phases/F19-plan.md` (≈ 8,5 saat, dört alt kapı, sıra a → b1 → b2 → c).
+ADR-0026 sınıfı: Çekirdek değil (gösteri bunlarsız da yapılır), Emre'nin açık isteği olarak sırada. Yeni ADR'ler `Önerildi`: **ADR-0042** (fx hedefi + efekt katmanı, F19b),
+**ADR-0043** (pano + `nodes.paste`, F19c); Emre kabul etmeden o kapılar başlamaz. Dal `faz/19-nesne-duzenleme`.
 
-- [ ] **F19a Serbest döndürme.** Bugün: `rotation` (derece, Inspector) yalnız shape, line, image, video, text, audioViz'de;
-  Düzenle görünümünde döndürme tutamacı yok. model, parçacıkAlanı, sürü, sıvı, reaksiyonDifüzyon, sesBulutu,
-  lissajous, spektrogram hiç dönmüyor. İş: önizlemede döndürme tutamacı (Shift ile 15° adım), eksik nesnelere
-  `rotation`, 3B model için X/Y/Z eksenleri. Muhtemelen yeni ADR gerekmez (ADR-0029 `edit` sözleşmesi genişler).
-  - Sor: "istediğim gibi" 2B düzlemde döndürme mi, 3B modeli her eksende çevirmek mi, ikisi mi?
-- [ ] **F19b Efekti yalnız seçili nesnelere uygulama** (ayna dahil). Bugün fx programın tamamını işler (ADR-0030 §7).
-  İş: fx'e hedef seçimi ("tüm çıktı" / seçili nesneler); hedef nesneler ayrı katmana çizilir, fx o katmana uygulanır,
-  sonra bileştirilir. **Yeni ADR gerekir** (render sırası, maliyet: hedefli her fx bir katman daha; yüz koruma ve
-  siyah zemin yine en sonda). Beden efektleri ve geri besleme fx'leri için ayrı karar.
-  - Sor: bir efekt birden çok nesneye mi, yoksa nesnenin kendi efekt listesi mi (Inspector'da "Efektler")?
-- [ ] **F19c Kopyala / yapıştır / çoğalt.** Bugün yok. İş: ⌘C / ⌘V / ⌘D, sağ tık "Çoğalt", yapıştırınca küçük ofset,
-  tek geri al adımı, projeler arası pano. İsteğe bağlı: dizi çoğaltma (N kopya ızgara/daire, kopyalar arası faz farkı).
-  - Sor: sinyal bağları da kopyalansın mı? Dizi çoğaltma istiyor musun?
+- [x] **F19a Serbest döndürme** (v0.33.0, ADR gerekmez). Emre: İKİSİ DE. Tüm nesnelerde 2B düzlem `rotation` (derece) + önizlemede (Düzenle, ADR-0029 `edit`) döndürme tutamacı, Shift ile 15° adım;
+  eksik 8 nesneye `rotation` (model, parçacıkAlanı, sürü, sıvı, reaksiyonDifüzyon, sesBulutu, lissajous, spektrogram); 3B model X/Y/Z üç eksen.
+  - Görevler A1-A7: saf `rotatePatch`/tutamaç noktası → tutamaç + `startRotate` (tek geri al, Shift) → 4 + 4 operatör (`operator-author`) → birim → e2e adımı (`edit.spec`).
+  - Kabul K1-K9: tek geri al adımı, 15° katı, 14 nesnede `edit.rotation` dolu, varsayılan 0 iken proje dosyası ve baseline bayt aynı. Sim nesnelerinde yalnız çizim döner (plan açık soru 1).
+- [ ] **F19b Efekti yalnız seçili nesnelere uygulama** (ayna dahil; ADR-0042 bloklu). Emre: "efekti sahneye direkt de ekleyebilmeliyim, bir nesnenin üstüne direkt sürükleyerek de".
+  fx düğümüne `targets` (yok = tüm çıktı, dolu = nesneler, `[]` = hedefsiz); hedefli nesneler ayrı katmana çizilir, fx o katmana uygulanır, toplamsal bileşilir; yüz koruma ve saf siyah en sonda.
+  - **F19b1** (v0.34.0) lab E1 (bileşim/havuz/grup taşıma/bellek ölçümü) → graph `targets` + `node.setTargets` → `fxLayers.js` + bridge + render sırası → birim + e2e (K10-K22).
+  - **F19b2** (v0.35.0) kütüphane fx kartını Düzenle önizlemesindeki nesneye ya da Sahne satırına bırakma, boşa bırakınca tüm çıktı; Inspector "Hedef" bölümü; "Hedef yok" uyarısı (K23-K28).
+  - Kararlar (ADR-0042): tavan `maxLayers 3` / `maxLayerRings 6` (E1 ölçer); geri besleme fx'leri desteklenir (katman başına kendi önceki-kare hedefi), **beden ışığı veren nesneler hedeflenemez** (`bodyLight`);
+    hedef silinince fx kalır, atıl olur, tüm çıktıya DÖNMEZ; kopyada hedef aynı kalır.
+- [ ] **F19c Kopyala / yapıştır / çoğalt** (v0.36.0; ADR-0043 bloklu). ⌘C / ⌘V / ⌘D, sağ tık "Çoğalt" (ilk bağlam menüsü), yapıştırınca küçük ofset, tek geri al adımı (yeni atomik `nodes.paste`),
+  projeler arası bellek panosu; **sinyal bağları kopyalanır** (kopya aynı sinyal kaynağına bağlı gelir, `map` aynen); fx kopyası aynı hedeflerle. Dizi çoğaltma YOK (Sonra); çoklu seçim YOK (Sonra).
+  Electron menüsü Kopyala/Yapıştır özel öğe + Çoğalt ⌘D (Electron e2e +1 adım). Görevler C1-C8, kabul K29-K41.
+- Test bütçesi (ADR-0031): birim ≈ mevcut (+≈ 80 vaka, 3 yeni saf modül dosyası), Chromium e2e ≤ 45 (yeni spec yok), Electron yalnız F19c.
+- Kütüphane: yeni bağımlılık yok (ADR-0012 gerekçesi plan "Kütüphane adayları"nda).
+- Açık sorular (Emre): plan sonu "Açık sorular" (sim döndürme, sağ tık menüsü tasarımı, toplamsal bileşim, katmana katılma, çoklu seçim).
 
 ## Sonraki fazlar
 
@@ -439,6 +443,7 @@ Eski prototipin ölçümleri: `docs/archive/PLAN-v1.md` §10 ve faz notları.
 - _F15b (2026-12-13, v0.23.0):_ T0 Electron yoklaması: gerçek fare (Playwright `page.mouse`) ile ⌘K → önizleme, sentetik png/webm/glb bırakma, giriş ekranına `.studyo` çalışıyordu. Düzeltilen: boş Outliner hedefi (`.outliner-empty` hedef), Ekle katmanı gövdesi dosya+operatör hedefi, katmandaki bırakma alanı `dropRouter` üzerinden (`.studyo` açar), hedef dışı dosyaya tek uyarı (`strayDropVerdict`), Canlı'da operatör/dosya bırakma yok sayılır + uyarı (`createDropRouter` `isLive`), iç hedef `defaultPrevented` ise dış hedef yalnız vurguyu temizler. İpuçları: `vp-empty-hint`, Outliner boş metni, `ekle-hint`, `giris-drop-hint`. Birim 774/774; e2e Chromium 45/45 (6,6 dk), Electron 13/13 (1,2 dk); sayılar artmadı (adım eklendi: dnd E124, Electron E80, E41). 1 düzeltme turu (katman vurgusu takılı kalıyordu, Canlı'da yanlış ileti, onAdded türü). Açık: içe aktarma sürerken Canlı'ya geçilirse düğüm eklenir (önceden vardı); gerçek Finder sürüklemesini Emre dener.
 - _F15b2 (2026-12-13, v0.24.0):_ ADR-0038: ⌘K katmanı (`ekle-layer.js`) silindi, `ui/library-dock.js` yan paneli (280 px + 20 px ray, dockview kardeşi, Sahne'nin karşı kenarı, `libraryOpen` workspace kaydında, eksik → açık, sürüm 2). ⌘K: kapalı → aç + arama; açık + odak dışarıda → aramaya odak; odak panelde → kapat. Esc kapatmaz, ekleme/bırakma sonrası açık kalır, Canlı'da gizli. Electron pencere 1740 (`fitWindowSize`, workArea'da ortalanır); macOS Stage Manager açıkken OS 1579'a daraltıyor (workArea'ya yansımıyor; E67 istenen boyutu `studioShell.windowRequest` ile sınar). Ölçüm: ⌘K açılış medyanı 24,6 ms; 1440'ta önizleme panel açık 780 / kapalı 1060. Birim 791/791; Chromium 45/45 (6,7 dk); Electron 12/13 + E43 smoke paketli uygulama açıkken tek-örnek kilidine takıldı (ortam). 1 düzeltme turu (ad/ölü parametre/JSDoc, pencere konumu, ⌘K odak). Eşikler: Dengeli önizleme 1068→1048, ⌘\ 1430→1410 (ray 20 px).
 - _F15c1 (2026-12-13, v0.25.0):_ ADR-0037 §2/§5: bağlantı `color` hedefe (`map.colors [A,B]` renk hedefte zorunlu, sayıda `colors-unexpected`, `range ⊂ [0,1]`; varsayılan `[taban, defaultBlend]`, taban beyazsa `defaultBlendAlt #00c8ff`). Evaluator: t → OKLab `lerpOklab` (bağlantı başına Lab önbelleği), sinyal yok → taban, aynı metin → setParams yok. `core/signals/color.js` el yazması (T0: culori 4.0.2 ile 5000 karışımda fark 0/255, 1,07 KB vs 16,4 KB, 100 karışım p95 0,034 ms vs 0,158 ms; three 0.181'de OKLab yok). 23 renkli operatörün hiçbiri renkte yeniden kurulum yapmıyor (T4 gereksiz; gommage parçacık rengi yalnız yeni parçacığa). UI: renk "Bağla", bağlı kutu (A/B seçici, 10 duraklı OKLab şerit, aralık; eğri şeride yansımaz). Ölçüm: sessiz piksel #ff0000, bas tepesi ≈(68,66,218) (fikstür bas ≈0,85-0,9). Birim 814/814; Chromium tam 45/45 (6,8 dk, düzeltme öncesi), düzeltme sonrası signals+ui 7/7. 1 düzeltme turu. Eski dosya bayt bayt aynı, sürüm artmadı.
+- _F19a (2026-12-14, v0.33.0):_ Döndürme tutamacı (Düzenle, `ui.edit.rotateHandleOffsetPx` 24, Shift 15°, çift tık 0°, tek geri al, açı `(x,y)` pivotundan), 8 nesneye `rotation` (lissajous, spektrogram, sesBulutu, model, parcacikAlani, suru, sivi, reaksiyonDifuzyon; 14 `edit` nesnesinin hepsi), model X/Y/Z. Sim'lerde yalnız çizim döner (Emre kabul). Shape 90°: 288×108 → 108×288, spektrogram 432×86 → 86×432. Birim 1065/1065; e2e Chromium tam 47/49 (7,7 dk; K8 ölçüm yöntemi düzeltildi, E159 Bloom kararsız/F19a dışı, tek başına yeşil), sonra yeni testler E140/E144'e `test.step` olarak taşındı (sayı 45), edit.spec 2/2. 1 düzeltme turu (inceleme: hizalı metinde pivot, parcacikAlani yüz kontrolü dönmemiş konum). Electron yok.
 - _F2 (2026-12-01):_ M-serisi Mac, headless Chromium 159 (`channel: 'chromium'`), Metal WebGPU. Birim 88/88
   (~0,3 s), e2e 13/13 (~1,1 dk, 3 ardışık koşu yeşil). FPS 60 (16,67 ms), `ready` ~0,8 s. Yüz/gövde oranı (lineer)
   0,148 (bloom açık 0,090). Boş sahne tüm pikseller 0, efektli sahne 4 köşe 0. Gommage gövde RGB 204,196,200.

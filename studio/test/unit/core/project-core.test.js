@@ -182,3 +182,27 @@ describe('U-FILE-GAIN (ADR-0040 K4)', () => {
     expect(parse(out, { registry }).state).toStrictEqual(r.state);
   });
 });
+
+describe('U-FILE-ROT (F19a K6)', () => {
+  it('rotation alanı olmayan eski dosya yükle-kaydet bayt bayt aynı, version artmaz', () => {
+    const { text } = validText();
+    expect(text).not.toContain('"rotation"');
+    const r = parse(text, { registry });
+    expect(r.ok).toBe(true);
+    expect(r.warnings).toEqual([]);
+    const out = serialize(r.state, { registry });
+    expect(out).toBe(text);
+    expect(JSON.parse(out).version).toBe(JSON.parse(text).version);
+  });
+
+  it('rotation param\'ı sonradan eklenen operatörde eski dosya uyarısız açılır (varsayılan 0), version aynı', () => {
+    const { text } = validText();
+    const withRot = { ...registry.get('box'), params: { ...registry.get('box').params, rotation: { type: 'number', min: -180, max: 180, default: 0, label: 'R' } } };
+    const reg2 = new Map([...registry, ['box', withRot]]);
+    const r = parse(text, { registry: reg2 });
+    expect(r.ok).toBe(true);
+    expect(r.warnings).toEqual([]);
+    expect(r.state.nodes[r.state.order[0]].params.rotation).toBe(0);
+    expect(JSON.parse(serialize(r.state, { registry: reg2 })).version).toBe(JSON.parse(text).version);
+  });
+});

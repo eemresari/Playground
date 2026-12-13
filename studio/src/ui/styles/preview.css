@@ -86,6 +86,12 @@
 .vp-edit-handle-box { rx: 2px; pointer-events: none;
   fill: var(--field); stroke: var(--accent); stroke-width: 1.5px; vector-effect: non-scaling-stroke; transition: fill var(--dur); }
 .vp-edit-handle:hover .vp-edit-handle-box, .vp-edit-handle:active .vp-edit-handle-box { fill: var(--accent); }
+/* Döndürme tutamacı (F19a): kutunun üst kenar ortasından dışarıda daire + ince bağ çizgisi; konum ve ölçü JS'te (config.ui.edit.rotateHandle*). */
+.vp-edit-rotate-link { stroke: var(--accent); stroke-width: 1px; stroke-opacity: .75; vector-effect: non-scaling-stroke; pointer-events: none; }
+.vp-edit .vp-edit-handle.vp-edit-rotate[data-handle] { cursor: grab; }
+.vp-edit .vp-edit-handle.vp-edit-rotate[data-handle]:active { cursor: grabbing; }
+.vp-edit-rotate-dot { pointer-events: none; fill: var(--field); stroke: var(--accent); stroke-width: 1.5px; vector-effect: non-scaling-stroke; transition: fill var(--dur); }
+.vp-edit-rotate:hover .vp-edit-rotate-dot, .vp-edit-rotate:active .vp-edit-rotate-dot { fill: var(--accent); }
 /* Kilit: tutamaklar görünür kalır ama imleç yasak; sürükleme başlamaz (edit-controller). */
 .vp-edit[data-edit-lock="true"] .vp-edit-handle, .vp-stage[data-edit-lock="true"] .vp-edit-handle { cursor: not-allowed; }
 .vp-edit[data-edit-lock="true"] .vp-edit-handle:hover .vp-edit-handle-box,

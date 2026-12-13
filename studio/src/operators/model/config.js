@@ -14,6 +14,7 @@ export const modelConfig = {
     size: 1, // sınırlayıcı kutu yüksekliği, dünya birimi (2 = ekran yüksekliğinin tamamı)
     rotX: 0, // derece
     rotY: 0, // derece
+    rotation: 0, // derece; ekran düzlemi (Z) dönüşü, konum pivotu etrafında (root.rotation.z)
     spin: 0, // derece/saniye; rotY'ye eklenen birikim
     light: 1.5, // ışık şiddeti çarpanı
   },
@@ -24,6 +25,7 @@ export const modelConfig = {
     size: { min: 0.05, max: 2, step: 0.01 },
     rotX: { min: -180, max: 180, step: 1 },
     rotY: { min: -180, max: 180, step: 1 },
+    rotation: { min: -180, max: 180, step: 1 },
     spin: { min: -180, max: 180, step: 1 },
     light: { min: 0, max: 4, step: 0.05 },
   },

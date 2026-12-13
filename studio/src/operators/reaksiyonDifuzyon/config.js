@@ -72,6 +72,7 @@ export const reaksiyonDifuzyonConfig = {
   defaults: {
     x: 0,
     y: 0,
+    rotation: 0, // derece; yalnız çizim döner (beden/el ızgarası ekran eksenli kalır)
     boyut: 1, // dikdörtgenin yarı yüksekliği (dünya birimi); yarı genişlik = boyut × outAspect
     desen: 'mercan',
     besleme: 0.0545, // yalnız desen: 'ozel'
@@ -91,6 +92,7 @@ export const reaksiyonDifuzyonConfig = {
   ranges: {
     x: { min: -3, max: 3, step: 0.01 },
     y: { min: -1.5, max: 1.5, step: 0.01 },
+    rotation: { min: -180, max: 180, step: 1 },
     boyut: { min: 0.1, max: 2, step: 0.01 },
     besleme: { min: 0.01, max: 0.08, step: 0.0005 },
     oldurme: { min: 0.04, max: 0.075, step: 0.0005 },

@@ -527,6 +527,9 @@ export const config = deepFreeze({
       hitSlopPx: 6, // nesne kutusu isabet payı
       handlePx: 10, // köşe tutamacı çizim boyu
       handleHitPx: 18, // köşe tutamacı isabet boyu
+      rotateHandlePx: 10, // döndürme tutamacı çizim çapı (F19a)
+      rotateHandleOffsetPx: 24, // tutamaç, kutunun üst kenar ortasından (döndürülmüş yukarı eksende) bu kadar dışarıda
+      rotateSnapDeg: 15, // Shift ile döndürmede adım (derece)
       minDragPx: 3, // sürükleme eşiği (altı tıklama)
       coalescePrefix: 'edit', // geri al birleştirme anahtarı öneki
     },

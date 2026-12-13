@@ -10,6 +10,8 @@ import { spektrogramConfig as C } from './config.js';
 import { advanceColumns, writeColumn, buildPalette } from './layout.js';
 import thumbnail from './thumb.svg?raw';
 
+const DEG = Math.PI / 180;
+
 export default {
   id: 'spektrogram',
   kind: 'object',
@@ -26,13 +28,14 @@ export default {
     y: { type: 'number', ...C.ranges.y, default: C.defaults.y, label: 'Konum Y', group: 'temel', bindable: true },
     width: { type: 'number', ...C.ranges.width, default: C.defaults.width, label: 'Genişlik', group: 'temel', bindable: true },
     height: { type: 'number', ...C.ranges.height, default: C.defaults.height, label: 'Yükseklik', group: 'temel', bindable: true },
+    rotation: { type: 'number', ...C.ranges.rotation, default: C.defaults.rotation, unit: '°', label: 'Döndürme', group: 'temel', bindable: true },
     sure: { type: 'number', ...C.ranges.sure, default: C.defaults.sure, unit: 'sn', label: 'Süre', group: 'temel', bindable: true },
     gain: { type: 'number', ...C.ranges.gain, default: C.defaults.gain, label: 'Kazanç', group: 'temel', bindable: true },
     palet: { type: 'enum', options: C.palette, default: C.defaults.palet, label: 'Palet', group: 'temel' },
     yon: { type: 'enum', options: C.dir, default: C.defaults.yon, label: 'Yön', group: 'gelismis' },
   },
 
-  edit: { pos: ['x', 'y'], rotation: null, size: { w: 'width', h: 'height' } },
+  edit: { pos: ['x', 'y'], rotation: 'rotation', size: { w: 'width', h: 'height' } },
 
   /** @param {import('../types.js').OperatorContext} ctx */
   create(ctx) {
@@ -110,6 +113,7 @@ export default {
         for (const k of Object.keys(C.defaults)) if (has(k) && params[k] !== undefined) p[k] = params[k];
         if (has('x') || has('y')) mesh.position.set(p.x, p.y, 0);
         if (has('width') || has('height')) mesh.scale.set(Math.max(p.width, 1e-6), Math.max(p.height, 1e-6), 1);
+        if (has('rotation')) mesh.rotation.z = p.rotation * DEG;
         if (has('gain')) uGain.value = Number.isFinite(p.gain) ? Math.max(p.gain, 0) : C.defaults.gain;
         if (has('palet')) setPalette(p.palet);
         if (has('yon')) {

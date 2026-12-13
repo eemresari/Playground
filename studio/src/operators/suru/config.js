@@ -48,6 +48,7 @@ export const suruConfig = {
   defaults: {
     x: 0,
     y: 0,
+    rotation: 0, // derece; yalnız çizim döner (beden/el ızgarası ekran eksenli kalır)
     boyut: 1, // dikdörtgenin yarı yüksekliği (dünya birimi); yarı genişlik = boyut × outAspect
     renk: '#7fe3ff',
     sayi: 1024,
@@ -64,6 +65,7 @@ export const suruConfig = {
   ranges: {
     x: { min: -3, max: 3, step: 0.01 },
     y: { min: -1.5, max: 1.5, step: 0.01 },
+    rotation: { min: -180, max: 180, step: 1 },
     boyut: { min: 0.1, max: 2, step: 0.01 },
     sayi: { min: 64, max: 4096, step: 64 }, // max = maxCount
     hiz: { min: 0.05, max: 1.5, step: 0.01 },

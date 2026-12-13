@@ -32,7 +32,7 @@ import { bindShortcuts, LAYER_SHORTCUTS, VIEW_SHORTCUTS } from '../shortcuts.js'
 import { attachDropTarget } from '../dnd.js';
 import { createEditLayer } from '../edit/edit-layer.js';
 import { screenToWorld } from '../edit/edit-geometry.js';
-import { createEditController, selectionCorners } from '../edit/edit-controller.js';
+import { createEditController, selectionCorners, selectionRotate } from '../edit/edit-controller.js';
 import { createLayoutMenu } from '../layout-menu.js';
 import { addShortcutLabel } from '../palette.js';
 import { detectMac } from '../shortcuts.js';
@@ -213,7 +213,8 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
     }
     function refresh() {
       const corners = selectionCorners({ state: store.state, selection, registry: store.registry, bridge });
-      layer.update({ box, outAspect: outAspect(), selection: corners ? { corners } : null });
+      const rotate = corners ? selectionRotate({ state: store.state, selection, registry: store.registry, bridge }) : null;
+      layer.update({ box, outAspect: outAspect(), selection: corners ? { corners, rotate } : null });
     }
     function schedule() {
       if (rafHandle !== null) return;

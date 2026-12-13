@@ -131,6 +131,61 @@ export function lockedKeys(state, nodeId) {
   return out;
 }
 
+// ── F19a: serbest döndürme (ADR-0029 §2) ──
+
+/** Açıyı [-180, 180] aralığına sarar (181 → -179); aralıktaki değer (±180 dahil) olduğu gibi kalır. */
+export function wrapDeg(d) {
+  if (d >= -180 && d <= 180) return d;
+  return ((((d + 180) % 360) + 360) % 360) - 180;
+}
+
+/**
+ * Döndürme yaması (saf): oturum başı imleç açısı ile şimdiki açı farkı (merkez etrafında, atan2) başlangıç derecesine eklenir (zıplama yok).
+ * Konvansiyon: pozitif derece = saat yönünün tersi (dünya y yukarı; shape `mesh.rotation.z = rotation·DEG`). Sonuç [-180,180]'e sarılır,
+ * Shift → `rotateSnapDeg` (ya da `opts.snapDeg`) katına yuvarlanır, sonra spec min/max'a kıskaçlanır. Parametre bağlıysa (`locked` Set'inde ya da `true`),
+ * `edit.rotation` yoksa ya da girdi geçersizse `null` (yama yok).
+ * @param {{ manifest?: { edit?: { rotation?: string|null } } }} entry
+ * @param {{ center: {x:number,y:number}, startPoint: {x:number,y:number}, deg: number }} start oturum başı: kutu merkezi, imleç dünya noktası, başlangıç derecesi
+ * @param {{x:number,y:number}} pointWorld
+ * @param {{ shift?: boolean, locked?: Set<string>|boolean, spec?: { min?: number, max?: number }, snapDeg?: number }} [opts]
+ * @returns {Record<string, number>|null}
+ */
+export function rotatePatch(entry, start, pointWorld, opts = {}) {
+  const key = entry?.manifest?.edit?.rotation;
+  if (typeof key !== 'string') return null;
+  if (opts.locked === true || (opts.locked && typeof opts.locked.has === 'function' && opts.locked.has(key))) return null;
+  const c = start?.center;
+  const p0 = start?.startPoint;
+  if (!c || !p0 || !finite(c.x) || !finite(c.y) || !finite(p0.x) || !finite(p0.y) || !finite(pointWorld?.x) || !finite(pointWorld?.y)) return null;
+  const deg0 = finite(start.deg) ? start.deg : 0;
+  const ax = p0.x - c.x;
+  const ay = p0.y - c.y;
+  const bx = pointWorld.x - c.x;
+  const by = pointWorld.y - c.y;
+  if (Math.hypot(ax, ay) < MIN_EXTENT || Math.hypot(bx, by) < MIN_EXTENT) return null; // merkezde açı belirsiz
+  const deltaDeg = ((Math.atan2(by, bx) - Math.atan2(ay, ax)) * 180) / Math.PI;
+  let d = deg0 + deltaDeg;
+  if (opts.shift) {
+    const step = posNum(opts.snapDeg) ? opts.snapDeg : config.ui.edit.rotateSnapDeg;
+    if (posNum(step)) d = Math.round(d / step) * step;
+  }
+  d = wrapDeg(d);
+  return { [key]: clampSpec(d === 0 ? 0 : d, opts.spec) }; // -0 → 0
+}
+
+/**
+ * Döndürme tutamacının dünya noktası: döndürülmüş kutunun üst kenar ortasından, döndürülmüş "yukarı" ekseninde offsetWorld kadar dışarıda.
+ * @param {{x:number,y:number}} center
+ * @param {{w:number,h:number}} bounds
+ * @param {number} rotRad saat yönünün tersi
+ * @param {number} offsetWorld
+ * @returns {{x:number,y:number}}
+ */
+export function rotateHandlePoint(center, bounds, rotRad = 0, offsetWorld = 0) {
+  const ly = bounds.h / 2 + offsetWorld;
+  return { x: center.x - ly * Math.sin(rotRad), y: center.y + ly * Math.cos(rotRad) };
+}
+
 // ── F9b-3b (T70): köşe tutamacıyla boyutlandırma ve bırakma noktası ──
 
 /** Tutamacın yerel işareti (y yukarı): sürüklenen köşe = merkez + (sx·w/2, sy·h/2); karşı köşe sabit. */

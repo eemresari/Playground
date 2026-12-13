@@ -16,6 +16,7 @@ import { createAnalysis } from './analysis.js';
 import thumbnail from './thumb.svg?raw';
 
 const TAU = Math.PI * 2;
+const DEG = Math.PI / 180;
 
 /** Tohumlu sözde rastgele (mulberry32): her açılışta aynı bulut. */
 function rng(seed) {
@@ -65,6 +66,7 @@ export default {
   params: {
     x: { type: 'number', ...C.ranges.x, default: C.defaults.x, label: 'Konum X', group: 'temel', bindable: true },
     y: { type: 'number', ...C.ranges.y, default: C.defaults.y, label: 'Konum Y', group: 'temel', bindable: true },
+    rotation: { type: 'number', ...C.ranges.rotation, default: C.defaults.rotation, unit: '°', label: 'Döndürme', group: 'temel', bindable: true },
     boyut: { type: 'number', ...C.ranges.boyut, default: C.defaults.boyut, label: 'Boyut', group: 'temel', bindable: true },
     genlik: { type: 'number', ...C.ranges.genlik, default: C.defaults.genlik, label: 'Spektrum genliği', group: 'temel', bindable: true },
     tepki: { type: 'number', ...C.ranges.tepki, default: C.defaults.tepki, label: 'Ses tepkisi', group: 'temel', bindable: true },
@@ -80,7 +82,7 @@ export default {
     yumusatma: { type: 'number', ...C.ranges.yumusatma, default: C.defaults.yumusatma, label: 'Yumuşatma', group: 'gelismis', bindable: true },
   },
 
-  edit: { pos: ['x', 'y'], rotation: null, size: { s: 'boyut' } },
+  edit: { pos: ['x', 'y'], rotation: 'rotation', size: { s: 'boyut' } },
 
   /** @param {import('../types.js').OperatorContext} ctx */
   create(ctx) {
@@ -236,6 +238,7 @@ export default {
         const has = (key) => !changed || (changed.has ? changed.has(key) : changed.includes(key));
         for (const key of Object.keys(C.defaults)) if (has(key) && params[key] !== undefined) p[key] = params[key];
         if (has('x') || has('y')) sprite.position.set(p.x, p.y, 0);
+        if (has('rotation')) sprite.rotation.z = p.rotation * DEG;
         if (has('boyut')) uBase.value = p.boyut;
         if (has('genlik')) uAmp.value = p.genlik;
         if (has('patlama')) uPatlama.value = p.patlama;
