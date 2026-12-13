@@ -162,13 +162,16 @@ export function createBaseSchemas(config, connection) {
     // Renk hedefte uçlar (ADR-0037 §2); isteğe bağlı alan, sayı hedefte yok.
     colors: v.optional(v.tuple([hexColor, hexColor], 'colors [hexA, hexB] olmalı')),
   });
-  const connectionSchema = v.strictObject({
-    id,
-    kind: v.literal('signal', 'bağlantı türü "signal" olmalı'),
-    from: v.strictObject({ node: id, output: key }),
-    to: v.strictObject({ node: id, param: key }),
-    map,
-  });
+  const ends = { from: v.strictObject({ node: id, output: key }), to: v.strictObject({ node: id, param: key }) };
+  // İki tür (ADR-0037 §2-3): `signal` eşlemeli, `palette` eşlemesiz (palet rengine doğrudan başvuru).
+  const connectionSchema = v.variant(
+    'kind',
+    [
+      v.strictObject({ id, kind: v.literal('signal'), ...ends, map }),
+      v.strictObject({ id, kind: v.literal('palette'), ...ends }),
+    ],
+    'bağlantı türü "signal" ya da "palette" olmalı',
+  );
   const meta = v.strictObject({
     name,
     created: v.pipe(v.string('tarih metin olmalı'), v.isoTimestamp('created ISO tarih-saat olmalı')),
@@ -265,7 +268,7 @@ export function createFileSchema(model) {
     }),
     v.rawCheck(({ dataset, addIssue }) => {
       if (!dataset.typed) return;
-      for (const e of checkGraph(dataset.value, model.registry.entry)) {
+      for (const e of checkGraph(dataset.value, model.registry.entry, config.palette)) {
         addIssue({ message: e.message, expected: e.code, path: pathItems(dataset.value, e.path) });
       }
     }),

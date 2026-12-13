@@ -16,9 +16,11 @@
 // Graph'a yalnız store.dispatch ile yazar (geri al): kaydırıcı sürüklemesi ve metin düzenleme oturumu tek adım
 // (coalesceKey `param:<id>:<anahtar>:<oturum>`). Stil T1'de (src/ui/styles); burada yalnız sınıf adı + ARIA.
 import { el } from '../dom.js';
-import { createColor, createControl, createSegmented, createToggle } from '../controls/index.js';
+import { createColor, createControl, createSegmented, createSelect, createToggle } from '../controls/index.js';
 import { createBindMenu } from '../bind/menu.js';
-import { colorStripCss, connectionFor, describeMap, isBindable, mapSpec, needsAudio, outputLevel, rangeSpan, signalColorOf, signalLabel, sourceLabel } from '../bind/model.js';
+import { createPaletteMenu } from '../bind/palette-menu.js';
+import { colorStripCss, connectionFor, describeMap, isBindable, isPaletteConn, mapSpec, needsAudio, outputLevel, paletteBinding, paletteCandidates, rangeSpan, signalColorOf, signalLabel, sourceLabel } from '../bind/model.js';
+import { activeColors, CUSTOM_PRESET, matchPreset, presetCommand, presetOptions, slotVisible } from '../palet-model.js';
 import { formatValue, uiSettings } from '../params.js';
 import { foldOpen, setFold } from '../workspace-model.js';
 import { groupParamKeys, nodeRefModel } from '../controls/noderef.js';
@@ -175,7 +177,15 @@ export function createInspectorPanel({ store, selection, signals = null, config,
   /** Bağ satırı imzası: değişmedikçe satır yeniden kurulmaz. */
   function bindSignature(state, node, row) {
     const c = connectionFor(state, node.id, row.key);
-    if (!c) return { sig: '', conn: null };
+    if (!c) {
+      // Renk satırı: "Palete bağla" listesi palet yuvalarına bağlı (palet eklenir/silinir, count değişir → düğme yenilenir)
+      const slots = row.spec.type === 'color' ? paletteCandidates(state, registry, node.id, row.key, config) : [];
+      return { sig: slots.length ? `free:${slots.length}` : '', conn: null, slots };
+    }
+    if (isPaletteConn(c)) {
+      const pb = paletteBinding(state, c, config);
+      return { sig: JSON.stringify(['palette', c.id, c.from, pb.color, pb.missing]), conn: c, pal: pb };
+    }
     const src = state.nodes[c.from.node];
     // Renkte eşleme imzada yok: A/B seçici sürüklenirken kutu yeniden kurulmaz (yerinde güncellenir, updateColorBox)
     return { sig: JSON.stringify([c.id, c.from, row.spec.type === 'color' ? null : c.map, src?.type, sourceLabel(state, registry, c.from.node)]), conn: c };
@@ -183,7 +193,7 @@ export function createInspectorPanel({ store, selection, signals = null, config,
 
   function renderBindline(state, node, row) {
     if (!row.bindline || !isBindable(row.spec)) return;
-    const { sig, conn } = bindSignature(state, node, row);
+    const { sig, conn, pal, slots } = bindSignature(state, node, row);
     if (sig === row.bindSig) {
       if (conn && row.colorBox) updateColorBox(row, conn);
       return;
@@ -195,14 +205,15 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     row.meterW = '';
     row.colorBox = null;
     if (row.spec.type === 'color') {
-      if (conn) row.element.dataset.bound = 'signal';
+      if (conn) row.element.dataset.bound = pal ? 'palette' : 'signal';
       else delete row.element.dataset.bound;
     }
     if (!conn) {
       row.control.setBound(null);
       row.control.setLive(null);
+      // replaceChildren null'u atlamaz ("null" metni yazar): yalnız var olan düğmeler
       row.bindline.replaceChildren(
-        el('button', {
+        ...[el('button', {
           type: 'button',
           className: 'st-bind',
           textContent: 'Bağla',
@@ -210,7 +221,36 @@ export function createInspectorPanel({ store, selection, signals = null, config,
           'aria-haspopup': 'dialog',
           onclick: () => openMenu(row.key),
         }),
+        slots?.length
+          ? el('button', {
+              type: 'button',
+              className: 'st-bind st-bind-palette',
+              textContent: 'Palet ▾',
+              title: 'Palete bağla',
+              'aria-label': `${row.label} için palete bağla`,
+              'aria-haspopup': 'menu',
+              onclick: () => openPaletteMenu(row.key),
+            })
+          : null].filter(Boolean),
       );
+    } else if (pal) {
+      // Palet bağı (ADR-0037 §3): eşleme yok; kaynak çipi "Palet N" + renk karesi, bağı kaldır; taban seçici devre dışı
+      row.control.setBound('palette');
+      const text = pal.missing ? 'Palet yok' : pal.label;
+      const chip = el(
+        'span',
+        { className: 'st-palchip', title: pal.missing ? 'Palet düğümü yok' : `${text} yuvasına bağlı` },
+        el('i', { className: 'st-palswatch', 'aria-hidden': 'true', style: pal.color ? `background:${pal.color}` : null }),
+        el('span', { textContent: text }),
+      );
+      const remove = el('button', {
+        type: 'button',
+        className: 'st-btn sm st-palunbind',
+        textContent: 'Bağı kaldır',
+        'aria-label': `${row.label} palet bağını kaldır`,
+        onclick: () => dispatch({ type: 'connection.remove', id: conn.id }, 'Bağ kaldırılamadı'),
+      });
+      row.bindline.replaceChildren(el('div', { className: 'st-bindbox st-palbox', dataset: { source: 'palet' } }, el('div', { className: 'st-bindbox-head' }, chip, remove)));
     } else {
       const src = state.nodes[conn.from.node];
       const out = registry.entry(src?.type)?.outputs?.[conn.from.output];
@@ -434,7 +474,7 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     );
     const body = el('div', { className: 'st-inspector-body' }, enabledRow);
     const rows = new Map();
-    const parts = { outputs: null, audio: null };
+    const parts = { outputs: null, audio: null, palet: null };
     const actions = buildActions(node);
     if (actions) body.append(actions.element);
 
@@ -457,8 +497,14 @@ export function createInspectorPanel({ store, selection, signals = null, config,
           if (row) rows.set(k, row);
           return row?.element ?? null;
         });
-      if (basic.length) body.append(buildGroup('temel', 'Temel', section(basic).filter(Boolean)));
-      if (advanced.length) body.append(buildGroup('gelismis', 'Gelişmiş', section(advanced).filter(Boolean)));
+      if (node.type === config.palette?.type) {
+        // Palet düğümü (ADR-0037 §1): renk şeridi, sayı, ön ayar, count kadar renk satırı, eşleme anahtarı (kendi düzeni)
+        parts.palet = buildPaletSection(node, basic.filter((k) => k !== 'onAyar'), section);
+        body.append(parts.palet.strip, parts.palet.group);
+      } else {
+        if (basic.length) body.append(buildGroup('temel', 'Temel', section(basic).filter(Boolean)));
+        if (advanced.length) body.append(buildGroup('gelismis', 'Gelişmiş', section(advanced).filter(Boolean)));
+      }
     }
     // fx (ADR-0030): `config.fx.maxActive` aşıldıysa tek ipucu satırı (aktif sayısı graph'tan; render'dan bilgi beklenmez)
     const fxHint = node.kind === 'fx' ? el('p', { className: 'st-hint st-hint-fx', hidden: true, dataset: { hint: 'fx-limit' }, role: 'status' }) : null;
@@ -487,7 +533,58 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     }
     syncAssets(state, true);
     syncFxHint(state);
+    syncPalet(node);
     tick();
+  }
+
+  /**
+   * Palet bölümü (palet-model.js): üstte renk şeridi (c1..c<count> hücreleri), grup içinde `mix`, `count`, ön ayar seçici
+   * ("Özel": renkler hiçbir ön ayara uymuyorsa), `c1..c<count>` renk satırları (count dışı gizli, veri silinmez), diğerleri
+   * (`eslestir`). `section(keys)` satırları kurar ve `rows`'a yazar.
+   */
+  function buildPaletSection(node, keys, section) {
+    const colorKeys = keys.filter((k) => /^c\d+$/.test(k));
+    const lead = keys.filter((k) => k === 'mix' || k === 'count');
+    const rest = keys.filter((k) => !colorKeys.includes(k) && !lead.includes(k));
+    const cells = Array.from({ length: config.palette.maxColors }, () => el('i', { className: 'st-palstrip-cell' }));
+    const strip = el('div', { className: 'st-palstrip', role: 'img', 'aria-label': 'Palet renkleri' }, ...cells);
+    const preset = createSelect({
+      label: 'Ön ayar',
+      options: presetOptions(),
+      value: CUSTOM_PRESET,
+      onCommit: (id) => {
+        if (id === CUSTOM_PRESET) return;
+        const cmd = presetCommand(node.id, id);
+        if (cmd) dispatch(cmd, 'Ön ayar uygulanamadı');
+      },
+    });
+    const presetRow = el('div', { className: 'st-param', dataset: { param: 'onAyar', kind: 'preset' } }, el('span', { className: 'lab', textContent: 'Ön ayar' }), el('div', { className: 'st-param-control' }, preset.element));
+    const head = section(lead).filter(Boolean);
+    const colors = section(colorKeys);
+    const tail = section(rest).filter(Boolean);
+    const group = buildGroup('temel', 'Palet', [...head, presetRow, ...colors.filter(Boolean), ...tail]);
+    return { strip, group, cells, preset, colorKeys, colorEls: colors, sig: '', colorSig: '' };
+  }
+
+  /** Palet görünümünü eşitler: şerit hücreleri, ön ayar seçimi, count dışı satırların gizlenmesi (yalnız değişince DOM'a yazar). */
+  function syncPalet(node) {
+    const p = view?.parts.palet;
+    if (!p) return;
+    const colors = activeColors(node.params);
+    const sig = colors.join(',');
+    if (sig !== p.sig) {
+      p.sig = sig;
+      p.cells.forEach((cell, i) => {
+        cell.hidden = i >= colors.length;
+        cell.style.background = colors[i] ?? '';
+      });
+      p.preset.set(matchPreset(node.params));
+    }
+    p.colorEls.forEach((elm, i) => {
+      if (!elm) return;
+      const hide = !slotVisible(node.params, i);
+      if (elm.hidden !== hide) elm.hidden = hide;
+    });
   }
 
   function syncFxHint(state) {
@@ -545,6 +642,7 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     }
     syncAssets(state, true);
     syncFxHint(state);
+    syncPalet(node);
     menu?.refresh(state);
   }
 
@@ -658,6 +756,30 @@ export function createInspectorPanel({ store, selection, signals = null, config,
         if (!quietClose && view?.id === nodeId) focusBindControl(key);
       },
     });
+    menu = m;
+    row.element.after(m.element);
+    m.focus();
+  }
+
+  /** "Palete bağla" listesi (bind/palette-menu.js): satırın altında açılır; menü yuvasını bağlama menüsüyle paylaşır. */
+  function openPaletteMenu(key) {
+    if (!view) return;
+    const row = view.rows.get(key);
+    if (!row) return;
+    closeMenu();
+    const nodeId = view.id;
+    const m = createPaletteMenu({
+      store,
+      nodeId,
+      param: key,
+      label: row.label,
+      config,
+      onClose: () => {
+        if (menu === m) menu = null;
+        if (!quietClose && view?.id === nodeId) focusBindControl(key);
+      },
+    });
+    if (m.empty) return;
     menu = m;
     row.element.after(m.element);
     m.focus();

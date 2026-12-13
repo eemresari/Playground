@@ -1,7 +1,7 @@
 // graph-core.test.js: core/graph (T3 kendi doğrulaması; T8 genişletir). K5–K11.
 import { describe, it, expect } from 'vitest';
 import { createStore } from '../../../src/core/graph/index.js';
-import { serialize, parse } from '../../../src/core/project/file.js';
+import { serialize, parse, validateFile } from '../../../src/core/project/file.js';
 import { registry, config, rng, fixedNow, randomCommand } from './fixtures.js';
 
 const make = (opts = {}) => createStore({ registry, config, random: rng(7), now: fixedNow, ...opts });
@@ -245,3 +245,124 @@ describe('U-HIST (K9)', () => {
 
 });
 
+
+// ADR-0037 §1 ve §3: tek örnek (`single`) ve `palette` bağı. Sahte palet manifesti (gerçeği operators/palet).
+const paletManifest = {
+  id: 'palet',
+  kind: 'fx',
+  name: 'Palet',
+  description: 'test',
+  single: true,
+  fx: { black: 'lifts' },
+  params: {
+    count: { type: 'number', min: 2, max: 8, default: 3, label: 'Sayı', bindable: false },
+    ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`c${i + 1}`, { type: 'color', default: `#0${i + 1}0000`, label: `P${i + 1}`, bindable: false }])),
+  },
+  create: () => ({ setParams() {}, dispose() {} }),
+};
+const palRegistry = new Map([...registry, ['palet', paletManifest]]);
+
+function withPalette() {
+  const store = createStore({ registry: palRegistry, config, random: rng(7), now: fixedNow });
+  const box = store.dispatch({ type: 'node.add', operator: 'box' }).id;
+  const box2 = store.dispatch({ type: 'node.add', operator: 'box' }).id;
+  const pal = store.dispatch({ type: 'node.add', operator: 'palet' }).id;
+  const link = (to, output, param = 'color') => store.dispatch({ type: 'connection.add', kind: 'palette', from: { node: pal, output }, to: { node: to, param } });
+  return { store, box, box2, pal, link };
+}
+
+describe('U-GRAPH-SINGLE (ADR-0037 K8) tek örnek', () => {
+  it('ikinci node.add reddedilir (single-instance), silince yeniden eklenebilir; geçmiş değişmez', () => {
+    const { store, pal } = withPalette();
+    const before = store.state;
+    const hist = store.history;
+    const r = store.dispatch({ type: 'node.add', operator: 'palet' });
+    expect(r.ok).toBe(false);
+    expect(r.error.code).toBe('single-instance');
+    expect(r.error.message).toBe('Sahnede zaten bir palet var.');
+    expect(store.state).toBe(before);
+    expect(store.history).toEqual(hist);
+    // single olmayan tür etkilenmez
+    expect(store.dispatch({ type: 'node.add', operator: 'box' }).ok).toBe(true);
+    expect(store.dispatch({ type: 'node.remove', id: pal }).ok).toBe(true);
+    expect(store.dispatch({ type: 'node.add', operator: 'palet' }).ok).toBe(true);
+  });
+
+  it('yükleme: ikinci örnek bağlantılarıyla atılır ve uyarı verilir; dosya şeması ikinciyi yine reddeder', () => {
+    const { store, box, link } = withPalette();
+    expect(link(box, 'c2').ok).toBe(true);
+    const file = JSON.parse(serialize(store.state, { registry: palRegistry }));
+    const pal = file.nodes.find((n) => n.type === 'palet');
+    const dup = { ...pal, id: 'n_dup00001', name: 'Palet 2' };
+    file.nodes.push(dup);
+    file.connections.push({ id: 'c_dup00001', kind: 'palette', from: { node: 'n_dup00001', output: 'c1' }, to: { node: box, param: 'x' } });
+    expect(validateFile(file, { registry: palRegistry }).ok).toBe(false);
+    const r = parse(JSON.stringify(file), { registry: palRegistry });
+    expect(r.ok, JSON.stringify(r.errors)).toBe(true);
+    expect(r.warnings.filter((w) => w.code === 'single-instance')).toHaveLength(1);
+    expect(r.state.order.filter((id) => r.state.nodes[id].type === 'palet')).toEqual([pal.id]);
+    expect(Object.keys(r.state.connections)).toHaveLength(1);
+  });
+});
+
+describe('U-GRAPH-PALETTE (ADR-0037 K10/K12) palette bağı', () => {
+  it('palette bağı map\'siz kurulur; hedef renk, kaynak palet, çıkış c1..c8, çift bağlama kuralları', () => {
+    const { store, box, pal, link } = withPalette();
+    const r = link(box, 'c3');
+    expect(r.ok).toBe(true);
+    expect(store.state.connections[r.id]).toEqual({ id: r.id, kind: 'palette', from: { node: pal, output: 'c3' }, to: { node: box, param: 'color' } });
+    expectRejected(store, { type: 'connection.add', kind: 'palette', from: { node: pal, output: 'c1' }, to: { node: box, param: 'color' } }, 'double-binding');
+    expectRejected(store, { type: 'connection.add', from: { node: pal, output: 'c1' }, to: { node: box, param: 'color' } }, 'not-signal');
+    expectRejected(store, { type: 'connection.setMap', id: r.id, map: { smooth: 0.5 } }, 'map-unexpected');
+    const { store: s2, box: b2, pal: p2, link: l2 } = withPalette();
+    expectRejected(s2, { type: 'connection.add', kind: 'palette', from: { node: p2, output: 'c9' }, to: { node: b2, param: 'color' } }, 'unknown-output');
+    expectRejected(s2, { type: 'connection.add', kind: 'palette', from: { node: p2, output: 'count' }, to: { node: b2, param: 'color' } }, 'unknown-output');
+    expectRejected(s2, { type: 'connection.add', kind: 'palette', from: { node: p2, output: 'c1' }, to: { node: b2, param: 'x' } }, 'not-bindable');
+    expectRejected(s2, { type: 'connection.add', kind: 'palette', from: { node: p2, output: 'c1' }, to: { node: b2, param: 'color' }, map: { smooth: 0 } }, 'map-unexpected');
+    // palet olmayan kaynak
+    expectRejected(s2, { type: 'connection.add', kind: 'palette', from: { node: b2, output: 'c1' }, to: { node: b2, param: 'color' } }, 'self-connection');
+    expect(l2(b2, 'c1').ok).toBe(true);
+    // sinyal bağı bağlı renge ikinci bağ olamaz
+    const lfo = s2.dispatch({ type: 'node.add', operator: 'lfo' }).id;
+    expectRejected(s2, { type: 'connection.add', from: { node: lfo, output: 'value' }, to: { node: b2, param: 'color' } }, 'double-binding');
+  });
+
+  it('palet silinince palette bağları aynı adımda gider; geri al geri getirir', () => {
+    const { store, box, box2, pal, link } = withPalette();
+    link(box, 'c1');
+    link(box2, 'c2');
+    expect(Object.keys(store.state.connections)).toHaveLength(2);
+    expect(store.dispatch({ type: 'node.remove', id: pal }).ok).toBe(true);
+    expect(store.state.connections).toEqual({});
+    expect(store.undo()).toBe(true);
+    expect(Object.keys(store.state.connections)).toHaveLength(2);
+  });
+
+  it('K12: palet + palette bağları kaydet → yükle kanonik özdeş; eski dosya bayt bayt aynı; map yazılmaz', () => {
+    const { store, box, box2, link } = withPalette();
+    link(box, 'c1');
+    const lfo = store.dispatch({ type: 'node.add', operator: 'lfo' }).id;
+    store.dispatch({ type: 'connection.add', from: { node: lfo, output: 'value' }, to: { node: box2, param: 'color' } });
+    const text = serialize(store.state, { registry: palRegistry });
+    const back = parse(text, { registry: palRegistry });
+    expect(back.ok).toBe(true);
+    expect(back.state).toStrictEqual(store.state);
+    expect(serialize(back.state, { registry: palRegistry })).toBe(text);
+    const conns = JSON.parse(text).connections;
+    expect(conns.find((c) => c.kind === 'palette')).not.toHaveProperty('map');
+    expect(conns.find((c) => c.kind === 'signal').map.colors).toHaveLength(2);
+  });
+
+  it('K12: palet operatörü eksikse düğüm ve bağlar korunur (hata yok)', () => {
+    const { store, box, link } = withPalette();
+    link(box, 'c2');
+    const text = serialize(store.state, { registry: palRegistry });
+    const back = parse(text, { registry });
+    expect(back.ok, JSON.stringify(back.errors)).toBe(true);
+    expect(back.warnings.some((w) => w.code === 'missing-operator')).toBe(true);
+    expect(back.state.order.map((id) => back.state.nodes[id].type)).toContain('palet');
+    expect(Object.values(back.state.connections).map((c) => c.kind)).toEqual(['palette']);
+    // yeniden yazım değişmeden
+    expect(serialize(back.state, { registry })).toBe(text);
+  });
+});

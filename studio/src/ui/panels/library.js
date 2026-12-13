@@ -14,6 +14,8 @@ import { el, setAttr } from '../dom.js';
 import { libraryOrderFor } from '../../core/project/templates.js';
 import { libraryGroups, categoryChips, categoryOf, flattenGroups, operatorStats, statsText, stepSelection } from '../outliner-model.js';
 import { dropAccept, formatsLine } from '../assets-model.js';
+import { dispatchAddWithAdopt } from '../../core/graph/palette.js';
+import { config } from '../../config.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -71,7 +73,7 @@ export function verticalNeighbor(items, current, dir) {
  * @returns {string|null} yeni düğüm kimliği
  */
 export function addOperator({ store, selection, platform }, operatorId) {
-  const r = store.dispatch({ type: 'node.add', operator: operatorId });
+  const r = dispatchAddWithAdopt(store, { type: 'node.add', operator: operatorId }, config.palette.type); // palet: nesne renkleri çekilir, tek geri al (ADR-0037 §4)
   if (!r.ok) {
     platform?.notify?.('warn', `Eklenemedi: ${r.error.message}`);
     return null;
@@ -199,6 +201,7 @@ export function createLibraryPanel({ store, registry, selection, platform, onAdd
   const unsubBusy = importer?.subscribe?.(syncBusy);
   // Proje türü değişince (yeni/aç/yükle) sırayı yeniden kur; çip imzası sırayı da içerir
   const unsubTur = store.subscribe?.(({ state }) => {
+    syncSingles();
     const tur = state?.meta?.tur ?? null;
     if (tur === orderTur) return;
     orderTur = tur;
@@ -300,6 +303,15 @@ export function createLibraryPanel({ store, registry, selection, platform, onAdd
     syncSelection();
   }
 
+  /** `single` operatör (ADR-0037 §1) sahnede varsa kart `aria-disabled`, "Sahneye ekle" düğmesi devre dışı. */
+  function singleTaken(id) {
+    return Boolean(entryOf(id)?.single) && Object.values(store.state?.nodes ?? {}).some((n) => n.type === id);
+  }
+  function syncSingles() {
+    for (const [id, row] of optionEls) setAttr(row, 'aria-disabled', singleTaken(id) ? 'true' : null);
+    addBtn.disabled = !selected || singleTaken(selected);
+  }
+
   function syncSelection() {
     for (const [id, row] of optionEls) {
       const on = id === selected;
@@ -313,7 +325,7 @@ export function createLibraryPanel({ store, registry, selection, platform, onAdd
     } else list.removeAttribute('aria-activedescendant');
     const m = selected ? manifests().find((x) => x.id === selected) : null;
     detail.hidden = !m;
-    addBtn.disabled = !m;
+    syncSingles();
     if (m) {
       detailName.textContent = m.name;
       detailDesc.textContent = m.description ?? '';

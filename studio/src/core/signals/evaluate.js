@@ -8,8 +8,10 @@
 //
 // Taban değer `node.params`'tır (store); çözüm hiçbir yere yazılmaz. Yumuşatma durumu bağlantı başınadır ve bağlantı
 // nesnesinin referansı değişince (connection.add, setMap, undo/redo, load) sıfırlanır.
+// Renk (ADR-0037): `kind: 'signal'` + renk hedef → sahnede etkin palet varsa palet boyunca, yoksa `map.colors` A→B (OKLab);
+// `kind: 'palette'` → palet düğümünün cN rengi (yuva > count → c<count>). Palet yok/`enabled: false`/operatör eksik → taban.
 import { createSmoothState, mapValue, resetSmooth } from './map.js';
-import { hexToOklab, lerpOklab } from './color.js';
+import { hexToOklab, lerpOklab, oklabToHex } from './color.js';
 
 const own = (obj, key) => (obj != null && Object.hasOwn(obj, key) ? obj[key] : undefined);
 
@@ -82,6 +84,8 @@ const COLOR_SPEC = Object.freeze({ type: 'color', min: 0, max: 1 });
  */
 export function createEvaluator({ entryOf, config }) {
   const smoothMaxSec = config.signals.smoothMaxSec;
+  const pal = config.palette;
+  const slotRe = new RegExp(pal.slotPattern);
   let nodes = null;
   let connections = null;
   let signals = [];
@@ -90,9 +94,65 @@ export function createEvaluator({ entryOf, config }) {
   /** @type {Map<string, { conn: object, smooth: { s: number, primed: boolean } }>} */
   const smoothing = new Map();
   let builds = 0;
+  /** Palet düğümü kimliği (tek örnek; yoksa null). nodes referansı değişince yeniden bulunur. */
+  let paletteId = null;
+  /** Palet Lab önbelleği: palet düğümünün `params` referansı değişince yenilenir. */
+  let palCache = null;
+
+  /** Etkin palet (`enabled` ve operatörü kayıtlı) ya da null. */
+  function activePalette() {
+    const node = paletteId === null ? undefined : own(nodes, paletteId);
+    return node && node.enabled && entryOf(node.type) ? node : null;
+  }
+
+  /** Paletin ilk `count` rengi ('#rrggbb' küçük harf); `count` 1..maxColors'a kırpılır. */
+  function stopsOf(node) {
+    const n = Math.min(pal.maxColors, Math.max(1, Math.trunc(Number(node.params.count)) || pal.minColors));
+    const stops = [];
+    for (let i = 1; i <= n; i++) {
+      const c = own(node.params, `c${i}`);
+      if (typeof c === 'string') stops.push(c.toLowerCase());
+    }
+    return stops;
+  }
+
+  /** Palet boyunca örnek ([0,1]); Lab'lar palet `params` referansına önbellekli. Boş palet → null. */
+  function samplePaletteCached(node, t) {
+    if (palCache?.params !== node.params) {
+      const stops = stopsOf(node);
+      palCache = { params: node.params, stops, labs: stops.map(hexToOklab) };
+    }
+    const { stops, labs } = palCache;
+    if (stops.length === 0) return null;
+    if (stops.length === 1) return stops[0];
+    const x = Math.min(1, Math.max(0, t)) * (stops.length - 1);
+    const i = Math.min(stops.length - 2, Math.floor(x));
+    const f = x - i;
+    if (f === 0) return stops[i];
+    if (f === 1) return stops[i + 1];
+    return oklabToHex([labs[i][0] + (labs[i + 1][0] - labs[i][0]) * f, labs[i][1] + (labs[i + 1][1] - labs[i][1]) * f, labs[i][2] + (labs[i + 1][2] - labs[i][2]) * f]);
+  }
+
+  /** `palette` bağının rengi: palet düğümünün cN'i (N > count → c<count>); palet yok/devre dışı/eksik → null (taban). */
+  function paletteSlotColor(c) {
+    const node = own(nodes, c.from.node);
+    if (!node || node.type !== pal.type || !node.enabled || !entryOf(node.type)) return null;
+    const m = slotRe.exec(c.from.output);
+    if (!m) return null;
+    const count = Math.min(pal.maxColors, Math.max(1, Math.trunc(Number(node.params.count)) || pal.minColors));
+    const color = own(node.params, `c${Math.min(Number(m[1]), count)}`);
+    return typeof color === 'string' ? color.toLowerCase() : null;
+  }
 
   function rebuild(s) {
     builds++;
+    paletteId = null;
+    for (const id of s.order) {
+      if (own(s.nodes, id)?.type === pal.type) {
+        paletteId = id;
+        break;
+      }
+    }
     signals = signalOrder(s);
     inbound = new Map();
     for (const c of Object.values(s.connections)) {
@@ -128,6 +188,8 @@ export function createEvaluator({ entryOf, config }) {
     }
     const mapped = mapValue(v, out, c.map, spec, st.smooth, dt, smoothMaxSec);
     if (mapped === null || !isColorTarget(spec)) return mapped;
+    const palette = activePalette();
+    if (palette) return samplePaletteCached(palette, mapped);
     const colors = c.map.colors;
     // Savunma: şema `colors` zorunlu kılar; yoksa taban
     if (!Array.isArray(colors) || colors.length !== 2) return null;
@@ -192,6 +254,14 @@ export function createEvaluator({ entryOf, config }) {
         for (const c of conns) {
           const key = c.to.param;
           const spec = own(entry.specs, key);
+          if (c.kind === 'palette') {
+            if (!isColorTarget(spec) || !Object.hasOwn(base, key)) continue;
+            const pc = paletteSlotColor(c);
+            if (pc === null || pc === String(base[key]).toLowerCase()) continue;
+            copy ??= { ...base };
+            copy[key] = pc;
+            continue;
+          }
           // Savunma: yalnız sınırlı sayı ya da renk hedefi çözülür (şema zaten engeller); değilse taban
           const color = isColorTarget(spec);
           if ((!color && !isNumberTarget(spec)) || !Object.hasOwn(base, key)) continue;

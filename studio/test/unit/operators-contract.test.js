@@ -91,10 +91,15 @@ describe('validateManifest: ihlal örnekleri hata verir', () => {
     ['fx beyanı yok', (m) => ({ ...m, kind: 'fx' }), {}, /fx kind için fx/],
     ['fx.black geçersiz', (m) => ({ ...m, kind: 'fx', fx: { black: 'siyah' } }), {}, /fx\.black/],
     ['fx needs/edit taşır', (m) => ({ ...fx(), needs: ['body'] }), {}, /needs fx için yasak/],
+    ['single bool değil', (m) => ({ ...m, single: 'evet' }), {}, /single true\/false/],
     ['fx mix tanımlar', (m) => { const f = fx(); f.params.mix = f.params.v; return f; }, {}, /platform parametresi/],
   ])('%s', (_n, mutate, opts, re) => {
     const m = mutate(good());
     expect(validateManifest(m, { folder: m.id, reservedKeys: ['opacity'], fxReservedKeys: ['mix'], ...opts }).join()).toMatch(re);
+  });
+  it('single: true geçerli (ADR-0037)', () => {
+    const m = { ...good(), single: true };
+    expect(validateManifest(m, { folder: m.id, reservedKeys: ['opacity'], fxReservedKeys: ['mix'] })).toEqual([]);
   });
 });
 

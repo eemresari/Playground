@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test, expect } from './helpers/studio.js';
 import { e2e } from './e2e.config.js';
 import { stats, worldRect, cornerPatches } from './helpers/pixels.js';
-import { ADD_CLICK_SRC, cellsLit, framesUntilLit, litCentroid, litColumnRuns, litInRegion, ribbonRegion } from './helpers/ui.js';
+import { ADD_CLICK_SRC, pixelAt, cellsLit, framesUntilLit, litCentroid, litColumnRuns, litInRegion, ribbonRegion } from './helpers/ui.js';
 import { openUi, readStable, uiOf } from './helpers/ui-flows.js';
 import { recordMetric } from './helpers/metrics.js';
 import { queueOpen, queueSave } from './helpers/electron.js';
@@ -157,6 +157,89 @@ test.describe('E70 çizgi + metin + bağlantı kaydet → aç', () => {
       expect(litCentroid(await readStable(s, 'projector')).n, 'açılan projede çizim geri geldi').toBeGreaterThan(0);
       // Outliner yalnız nesneleri listeler (sinyal düğümü LFO şeritte): iki satır, üstteki (metin) önce
       expect(await uiOf(s).rowIds(), 'Outliner: nesneler, üstteki önce').toEqual([text, line]);
+
+      // --- F15c2 T15 (ADR-0037): palet operatörü K8 tek örnek, K9 çekme + tek ⌘Z, K10 piksel, Inspector Palet ▾ ---------------
+      if (!studio.isElectron) await test.step('F15c2 palet: K8, K9, K10, Inspector', async () => {
+        const ui = uiOf(s);
+        const SHOT = '/private/tmp/claude-501/-Users-emresari-Documents-GitHub-Playground-studio/518138fa-1bff-4538-8848-e2d255239fcc/scratchpad';
+        const selectFx = (id) => s.page.getByRole("listbox", { name: "Çıktı efektleri" }).locator(`[role=option][data-node-id="${id}"]`).click();
+        const near = (a, b, tol, msg) => { for (let i = 0; i < 3; i++) expect(Math.abs(a[i] - b[i]), `${msg}: kanal ${i} ${JSON.stringify(a)} ≈ ${JSON.stringify(b)} ±${tol}`).toBeLessThanOrEqual(tol); };
+        const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+        const count = async () => { const st = await s.api.state(); return { n: Object.keys(st.nodes).length, c: Object.keys(st.connections).length }; };
+        const pal = async () => Object.entries((await s.api.state()).nodes).find(([, n]) => n.type === 'palet')?.[0];
+        expect((await s.api.newProject()).ok, 'Yeni').toBe(true);
+        const a = await s.api.addNode('shape', { x: -0.5, y: 0, width: 0.4, height: 0.4, color: '#ff0000' });
+        const b = await s.api.addNode('shape', { x: 0, y: 0, width: 0.4, height: 0.4, color: '#ff0000' });
+        const base = await count();
+        // K9: palet ekle → iki bağ (c1, c2), tek ⌘Z geri alır, ⇧⌘Z getirir
+        const pid = await ui.addFromLibrary('palet');
+        let st = await s.api.state();
+        expect(st.nodes[pid].type, 'palet eklendi').toBe('palet');
+        expect(st.nodes[pid].kind, 'kind fx').toBe('fx');
+        expect(st.nodes[pid].params.count, 'count varsayılan 5').toBe(5);
+        const pc = Object.values(st.connections).filter((c) => c.kind === 'palette');
+        expect(pc.length, 'K9 palette bağı = 2').toBe(2);
+        expect(pc.map((c) => `${c.to.node}:${c.to.param}:${c.from.output}`).sort(), 'K9 yuvalar c1, c2').toEqual([`${a}:color:c1`, `${b}:color:c2`].sort());
+        expect(await count(), 'palet + 2 bağ').toEqual({ n: base.n + 1, c: base.c + 2 });
+        await ui.undo();
+        expect(await count(), 'K9 tek ⌘Z: palet + bağlar gitti').toEqual(base);
+        await ui.redo();
+        expect(await count(), 'K9 ⇧⌘Z geri getirdi').toEqual({ n: base.n + 1, c: base.c + 2 });
+        const pid2 = await pal();
+        // sonradan eklenen nesne bağlanmaz
+        const c3 = await s.api.addNode('shape', { x: 0.5, y: 0, width: 0.4, height: 0.4, color: '#ff0000' });
+        expect(Object.values((await s.api.state()).connections).filter((c) => c.to.node === c3), 'K9 sonradan eklenen bağlanmadı').toHaveLength(0);
+        // K8: ikinci palet reddedilir, kart aria-disabled
+        const n8 = await count();
+        const r2 = await s.api.dispatch({ type: 'node.add', operator: 'palet' });
+        expect(r2.ok, 'K8 ikinci palet reddedildi').toBe(false);
+        expect(JSON.stringify(r2), 'K8 single-instance iletisi').toMatch(/single-instance|Sahnede zaten bir palet var\./);
+        expect(await count(), 'K8 düğüm sayısı değişmedi').toEqual(n8);
+        await (await ui.openLibrary()).fill('palet');
+        await expect(s.page.locator('[role=option][data-operator="palet"]').first(), 'K8 kart aria-disabled').toHaveAttribute('aria-disabled', 'true');
+        await s.page.locator('[role=option][data-operator="palet"]').first().click({ force: true });
+        await expect(s.page.getByRole('button', { name: /Sahneye ekle/ }).first(), 'K8 Sahneye ekle devre dışı').toBeDisabled();
+        await (await ui.openLibrary()).fill('');
+        // K10 piksel: yalnız b (c2) kalsın
+        await s.api.removeNode(a); await s.api.removeNode(c3);
+        const c2 = (await s.api.state()).nodes[pid2].params.c2;
+        const px = async () => pixelAt(await readStable(s, 'preview', 4), 0.5, 0.5);
+        near(await px(), rgb(c2), 3, `K10 merkez = palet c2 ${c2}`);
+        await s.api.setParam(pid2, 'c2', '#12ab34');
+        near(await px(), rgb('#12ab34'), 3, 'K10 c2 değişti → piksel');
+        await s.api.setParam(pid2, 'c2', c2);
+        // Inspector görüntüleri + taşma: palet seçili
+        const overflow = () => s.page.locator('.st-inspector-body').first().evaluate((e) => ({ sw: Math.max(e.scrollWidth, e.closest('.st-inspector').scrollWidth), cw: e.closest('.st-inspector').clientWidth }));
+        await selectFx(pid2);
+        await expect(s.page.locator('.st-palstrip'), 'palet şeridi').toBeVisible();
+        let ov = await overflow();
+        expect(ov.sw, `palet seçili: taşma yok (${ov.sw} ≤ ${ov.cw})`).toBeLessThanOrEqual(ov.cw);
+        await s.page.screenshot({ path: `${SHOT}/f15c2-palet.png` });
+        // bağlı satır
+        await ui.select(b);
+        await expect(ui.param('color').locator('.st-palchip'), 'bağlı satır çipi').toContainText('Palet 2');
+        ov = await overflow();
+        expect(ov.sw, `bağlı satır: taşma yok (${ov.sw} ≤ ${ov.cw})`).toBeLessThanOrEqual(ov.cw);
+        await s.page.screenshot({ path: `${SHOT}/f15c2-bagli.png` });
+        // UI: bağsız renk satırı (c3 eklenmişti ama silindi) → yeni shape'i Palet ▾ ile Palet 3'e bağla
+        const d = await s.api.addNode('shape', { x: 0.5, y: 0, width: 0.4, height: 0.4, color: '#ff0000' });
+        await ui.select(d);
+        const row = ui.param('color');
+        await row.hover();
+        await row.getByRole('button', { name: /için palete bağla/ }).click();
+        await s.page.getByRole('menuitem').filter({ hasText: 'Palet 3' }).click();
+        await expect(row.locator('.st-palchip'), 'Palet 3 çipi').toContainText('Palet 3');
+        await expect(row.locator('input[type="color"]').first(), 'bağlıyken taban devre dışı').toBeDisabled();
+        await row.hover();
+        await row.getByRole('button', { name: /palet bağını kaldır/ }).click();
+        await expect(row.locator('input[type="color"]').first(), 'Bağı kaldır: taban seçici geri').toBeEnabled();
+        // paleti sil → b taban rengine (#ff0000) döner
+        await selectFx(pid2);
+        await ui.removeSelected();
+        await expect.poll(async () => await pal(), { message: 'palet silindi' }).toBeUndefined();
+        expect(Object.values((await s.api.state()).connections).filter((c) => c.kind === 'palette'), 'palet bağları gitti').toHaveLength(0);
+        near(await px(), [255, 0, 0], 3, 'K10 palet silindi → taban kırmızı');
+      });
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
     }

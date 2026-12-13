@@ -2,7 +2,10 @@
 // Aday listesi graph kural modülüyle aynı sonucu vermeli: menüde görünen her seçenek connection.add ile kabul
 // edilir, görünmeyen her sinyal çıkışı reddedilir.
 import { describe, it, expect } from 'vitest';
-import { candidateSources, colorStripCss, defaultMap, describeMap, isBindable, msToSmooth, needsAudio, rangeSpan, readMapForm, signalLabel, signalOperators, smoothToMs } from '../../../src/ui/bind/model.js';
+import { candidateSources, colorStripCss, connectionFor, defaultMap, describeMap, isBindable, isPaletteConn, msToSmooth, needsAudio, paletteBinding, paletteCandidates, paletteSlotLabel, rangeSpan, readMapForm, signalLabel, signalOperators, smoothToMs } from '../../../src/ui/bind/model.js';
+import { activeColors, CUSTOM_PRESET, matchPreset, presetCommand, presetOptions, presetValues, slotVisible } from '../../../src/ui/palet-model.js';
+import { paletConfig } from '../../../src/operators/palet/config.js';
+import palet from '../../../src/operators/palet/index.js';
 import { uiSettings } from '../../../src/ui/params.js';
 import { createStore } from '../../../src/core/graph/index.js';
 import { config, registry } from '../core/fixtures.js';
@@ -137,5 +140,98 @@ describe('renk bağlama (ADR-0037, F15c1 T5)', () => {
     expect(css.match(/#[0-9a-f]{6}/g)).toHaveLength(10);
     expect(colorStripCss({ ...map, invert: true }, 2)).toBe('linear-gradient(90deg, #ffffff 0.0%, #000000 100.0%)');
     expect(colorStripCss(map, 0).match(/#[0-9a-f]{6}/g)).toHaveLength(2);
+  });
+});
+
+describe('palet arayüzü (ADR-0037, F15c2 T13)', () => {
+  const reg = new Map([...registry, ['palet', palet]]);
+  const scene = () => {
+    const store = createStore({ registry: reg, config });
+    const box = add(store, 'box');
+    return { store, box };
+  };
+  const bindSlot = (store, pal, output, box, param = 'color') =>
+    store.dispatch({ type: 'connection.add', kind: 'palette', from: { node: pal, output }, to: { node: box, param } });
+
+  it('Palete bağla adayları: palet yoksa yok; varsa count kadar "Palet N"; count değişince izler', () => {
+    const { store, box } = scene();
+    expect(paletteCandidates(store.state, store.registry, box, 'color', config)).toEqual([]);
+    const pal = add(store, 'palet');
+    const slots = paletteCandidates(store.state, store.registry, box, 'color', config);
+    expect(slots.map((s) => s.label)).toEqual(['Palet 1', 'Palet 2', 'Palet 3', 'Palet 4', 'Palet 5']);
+    expect(slots[0]).toMatchObject({ node: pal, output: 'c1', color: store.state.nodes[pal].params.c1 });
+    store.dispatch({ type: 'node.setParam', id: pal, key: 'count', value: 3 });
+    expect(paletteCandidates(store.state, store.registry, box, 'color', config)).toHaveLength(3);
+  });
+
+  it('adaylar: renk olmayan / bağlanamaz hedef, palet düğümünün kendisi ve zaten bağlı parametre boş', () => {
+    const { store, box } = scene();
+    const pal = add(store, 'palet');
+    expect(paletteCandidates(store.state, store.registry, box, 'x', config)).toEqual([]);
+    expect(paletteCandidates(store.state, store.registry, pal, 'c1', config)).toEqual([]);
+    expect(bindSlot(store, pal, 'c2', box).ok).toBe(true);
+    expect(paletteCandidates(store.state, store.registry, box, 'color', config)).toEqual([]);
+  });
+
+  it('palet bağı: connectionFor kind palette, map yok; paletteBinding etiket + güncel renk; sinyal bağı null', () => {
+    const { store, box } = scene();
+    const pal = add(store, 'palet');
+    expect(bindSlot(store, pal, 'c3', box).ok).toBe(true);
+    const c = connectionFor(store.state, box, 'color');
+    expect(isPaletteConn(c)).toBe(true);
+    expect(c.map).toBeUndefined();
+    expect(paletteBinding(store.state, c, config)).toMatchObject({ label: 'Palet 3', output: 'c3', missing: false, color: store.state.nodes[pal].params.c3 });
+    store.dispatch({ type: 'node.setParam', id: pal, key: 'c3', value: '#123456' });
+    expect(paletteBinding(store.state, connectionFor(store.state, box, 'color'), config).color).toBe('#123456');
+    // count yuvanın altına inince evaluator gibi c<count>'a kırpılır (sahnede çizilen gösterilir)
+    store.dispatch({ type: 'node.setParam', id: pal, key: 'count', value: 2 });
+    expect(paletteBinding(store.state, connectionFor(store.state, box, 'color'), config)).toMatchObject({ label: 'Palet 2', output: 'c2', color: store.state.nodes[pal].params.c2 });
+    store.dispatch({ type: 'node.setParam', id: pal, key: 'count', value: 5 });
+    // sinyal bağı palet bağı değildir
+    const l = add(store, 'lfo');
+    store.dispatch({ type: 'connection.remove', id: c.id });
+    expect(store.dispatch({ type: 'connection.add', from: { node: l, output: 'value' }, to: { node: box, param: 'color' } }).ok).toBe(true);
+    expect(paletteBinding(store.state, connectionFor(store.state, box, 'color'), config)).toBeNull();
+  });
+
+  it('paletteSlotLabel', () => {
+    expect(paletteSlotLabel('c8', config.palette)).toBe('Palet 8');
+    expect(paletteSlotLabel('x', config.palette)).toBe('x');
+  });
+
+  it('ön ayar: komut tek node.setParams; count ön ayar uzunluğu, c1..cN hex, onAyar kimliği', () => {
+    const cmd = presetCommand('n1', 'buz');
+    expect(cmd.type).toBe('node.setParams');
+    expect(cmd.values).toMatchObject({ count: 5, onAyar: 'buz', c1: '#0a1f44', c5: '#f2fbff' });
+    expect(Object.keys(cmd.values)).toHaveLength(7);
+    expect(presetCommand('n1', 'yok')).toBeNull();
+    // uzun ön ayar count üst sınırına kırpılır
+    const long = presetValues({ id: 'u', colors: Array.from({ length: 12 }, (_, i) => i) });
+    expect(long.count).toBe(8);
+    expect(long.c9).toBeUndefined();
+  });
+
+  it('ön ayar uygulama: gerçek store\'da tek geri al adımı; matchPreset Özel ↔ ön ayar; count dışı yuva gizli', () => {
+    const { store } = scene();
+    const pal = add(store, 'palet');
+    const before = { ...store.state.nodes[pal].params };
+    expect(matchPreset(before)).toBe(paletConfig.presets[0].id);
+    store.dispatch({ type: 'node.setParam', id: pal, key: 'count', value: 3 });
+    expect(matchPreset(store.state.nodes[pal].params)).toBe(CUSTOM_PRESET);
+    expect(slotVisible(store.state.nodes[pal].params, 2)).toBe(true);
+    expect(slotVisible(store.state.nodes[pal].params, 3)).toBe(false);
+    expect(activeColors(store.state.nodes[pal].params)).toHaveLength(3);
+    expect(store.dispatch(presetCommand(pal, 'orman')).ok).toBe(true);
+    expect(store.state.nodes[pal].params).toMatchObject({ count: 5, c1: '#0b2b1a', onAyar: 'orman' });
+    expect(matchPreset(store.state.nodes[pal].params)).toBe('orman');
+    store.undo();
+    expect(store.state.nodes[pal].params.count).toBe(3);
+    expect(store.state.nodes[pal].params.c1).toBe(before.c1);
+  });
+
+  it('presetOptions: Özel + ön ayarlar', () => {
+    const o = presetOptions();
+    expect(o[0].value).toBe(CUSTOM_PRESET);
+    expect(o.slice(1).map((x) => x.value)).toEqual(paletConfig.presets.map((p) => p.id));
   });
 });

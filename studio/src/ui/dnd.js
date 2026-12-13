@@ -16,6 +16,7 @@
 //     Vurgu: config.ui.dnd.overClass + data-drop-over="true". dragover yalnız sınıf/öznitelik yazar (düzen okuması yok).
 // `three`/`core/render` içe aktarılmaz; renk yok (stil CSS'te).
 import { config } from '../config.js';
+import { dispatchAddWithAdopt } from '../core/graph/palette.js';
 import { classifyDragTypes, resolveOperator, splitDropFiles } from './dnd-model.js';
 
 export const LIVE_DROP_MESSAGE = 'Canlı modda nesne eklenmez: önce Sahne moduna dön.';
@@ -50,7 +51,7 @@ export function createDropRouter({ store, importer = null, selection = null, not
         const params = at && placeParams ? placeParams(id, at) : null;
         const cmd = { type: 'node.add', operator: id };
         if (params && Object.keys(params).length > 0) cmd.params = params;
-        const r = store.dispatch(cmd);
+        const r = dispatchAddWithAdopt(store, cmd, config.palette.type); // palet: nesne renkleri çekilir, tek geri al (ADR-0037 §4)
         if (!r.ok) {
           notify('warn', `Eklenemedi: ${r.error?.message ?? ''}`);
           return { kind, added: [] };

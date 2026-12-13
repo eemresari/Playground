@@ -19,7 +19,7 @@
 import * as v from 'valibot';
 import { GraphError } from './model.js';
 import { nodeSchema, runSchema, PARSE_CONFIG, issuesToErrors, isPlainObject } from './schema.js';
-import { own, checkConnection, checkAssetParams, checkNodeParams, createsCycle, signalEdges } from './rules.js';
+import { own, checkConnection, checkSingleInstance, checkAssetParams, checkNodeParams, createsCycle, signalEdges } from './rules.js';
 
 export const COMMAND_TYPES = Object.freeze([
   'node.add',
@@ -73,6 +73,7 @@ export function commandSchema(base) {
       cmd('node.move', { id, index }),
       cmd('connection.add', {
         id: v.optional(id),
+        kind: v.optional(v.picklist(['signal', 'palette'], 'bağlantı türü "signal" ya da "palette" olmalı')),
         from: v.strictObject({ node: id, output: key }),
         to: v.strictObject({ node: id, param: key }),
         map: v.optional(mapPatch),
@@ -173,6 +174,7 @@ function runtimeRuleCtx(state, model) {
   return {
     nodeOf: (id) => own(state.nodes, id),
     entryOf: model.registry.entry,
+    palette: model.config.palette,
     isBound: (node, param, exceptId) => {
       for (const cid of Object.keys(state.connections)) {
         const c = state.connections[cid];
@@ -197,6 +199,12 @@ const prepare = {
     if (!entry) throw new GraphError('unknown-operator', `operatör bulunamadı: ${cmd.operator}`, 'operator');
     const { maxNodes } = model.config.project;
     if (state.order.length >= maxNodes) throw new GraphError('too-many', `en çok ${maxNodes} düğüm olabilir`, 'nodes');
+    if (entry.single) {
+      // Kural `single-instance` (ADR-0037 §1)
+      const existing = state.order.filter((nid) => state.nodes[nid].type === entry.type).length;
+      const err = checkSingleInstance(entry, existing);
+      if (err) throw new GraphError(err.code, err.message, 'operator');
+    }
     let id = cmd.id;
     if (id === undefined) id = ids.next(model.ids.nodePrefix, (x) => Object.hasOwn(state.nodes, x));
     else if (Object.hasOwn(state.nodes, id)) throw new GraphError('duplicate-id', `yinelenen düğüm kimliği: ${id}`, 'id');
@@ -304,7 +312,15 @@ const prepare = {
     const toNode = own(state.nodes, cmd.to.node);
     if (fromNode) needEntry(model, fromNode);
     if (toNode) needEntry(model, toNode);
-    const conn = { id, kind: 'signal', from: { ...cmd.from }, to: { ...cmd.to } };
+    const kind = cmd.kind ?? 'signal';
+    const conn = { id, kind, from: { ...cmd.from }, to: { ...cmd.to } };
+    if (kind === 'palette') {
+      // ADR-0037 §3: eşleme yok; kaynak palet, hedef renk parametresi
+      if (cmd.map !== undefined) throw new GraphError('map-unexpected', 'palet bağında map olamaz', 'map');
+      validateEntity(model.base.connection, conn, `connections.${id}`);
+      checkConnectionRules(state, model, conn);
+      return { id, recipe: (draft) => void (draft.connections[id] = conn) };
+    }
     checkConnectionRules(state, model, conn); // uçlar, kural 4, kendine bağlantı, çift bağlama
     const spec = model.registry.entry(toNode.type).specs[cmd.to.param];
     const c = model.connection;
@@ -333,6 +349,7 @@ const prepare = {
 
   'connection.setMap'(state, cmd, model) {
     const conn = needConnection(state, cmd.id);
+    if (conn.kind === 'palette') throw new GraphError('map-unexpected', 'palet bağında eşleme yok', 'map');
     needEntry(model, own(state.nodes, conn.to.node));
     const patch = defined(cmd.map);
     const map = { ...conn.map, ...patch };

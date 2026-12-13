@@ -152,7 +152,7 @@ export const config = deepFreeze({
   },
 
   // Renk bağlama ve palet (ADR-0037 §9). gamutClip: OKLab → sRGB kutu dışı kanalın kırpılması.
-  palette: { maxColors: 8, minColors: 2, lutSize: 256, defaultBlend: '#ffffff', defaultBlendAlt: '#00c8ff', gamutClip: 'clamp' },
+  palette: { type: 'palet', slotPattern: '^c([1-9][0-9]*)$', maxColors: 8, minColors: 2, lutSize: 256, defaultBlend: '#ffffff', defaultBlendAlt: '#00c8ff', gamutClip: 'clamp' },
 
   // Bağlama motoru (ADR-0019 §1; core/signals, core/render/bridge.js)
   signals: {

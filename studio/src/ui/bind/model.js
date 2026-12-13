@@ -96,6 +96,81 @@ export function rangeSpan(map, spec) {
 export const signalColorOf = (type, settings) =>
   settings?.signalColors && Object.hasOwn(settings.signalColors, type) ? settings.signalColors[type] : null;
 
+/** `checkConnection` bağlamı (graph durumundan); `palette`: `palette` bağları için config.palette (ADR-0037 §3). */
+function ruleCtx(state, registry, palette) {
+  return {
+    nodeOf: (id) => own(state.nodes, id),
+    entryOf: (type) => registry.entry(type),
+    palette,
+    isBound: (node, p, exceptId) => {
+      for (const cid of Object.keys(state.connections)) {
+        const c = state.connections[cid];
+        if (cid !== exceptId && c.to.node === node && c.to.param === p) return true;
+      }
+      return false;
+    },
+  };
+}
+
+/** Bağlantı palet bağı mı (`kind: 'palette'`; eşleme yok, ADR-0037 §3). */
+export const isPaletteConn = (c) => c?.kind === 'palette';
+
+/** Palet çıkış adı → etiket: `c3` → "Palet 3" (desen `config.palette.slotPattern`); desen tutmazsa ad olduğu gibi. */
+export function paletteSlotLabel(output, paletteCfg) {
+  const m = new RegExp(paletteCfg.slotPattern).exec(String(output));
+  return m ? `Palet ${Number(m[1])}` : String(output);
+}
+
+/** Sahnedeki palet düğümünün kimliği (tek örnek; `state.order` sırası) ya da null. */
+export function paletteNodeId(state, paletteCfg) {
+  for (const id of state.order) if (state.nodes[id]?.type === paletteCfg.type) return id;
+  return null;
+}
+
+/** Paletin etkin renk sayısı: `count` parametresi [minColors, maxColors]'a kırpılır; bozuksa maxColors. */
+export function paletteCount(node, paletteCfg) {
+  const n = node?.params?.count;
+  if (!Number.isInteger(n)) return paletteCfg.maxColors;
+  return Math.min(paletteCfg.maxColors, Math.max(paletteCfg.minColors, n));
+}
+
+/**
+ * "Palete bağla" adayları: sahnedeki palet düğümünün `c1..c<count>` yuvaları (count dışı yuva yok), `checkConnection` ile aynı
+ * denetimden geçenler (renk olmayan / bağlanamaz hedef, zaten bağlı → boş). Palet yoksa boş.
+ * @returns {{ node: string, output: string, label: string, color: string }[]}
+ */
+export function paletteCandidates(state, registry, nodeId, param, config) {
+  const P = config.palette;
+  const target = own(state.nodes, nodeId);
+  const spec = target ? own(registry.entry(target.type)?.specs, param) : undefined;
+  if (!spec || spec.type !== 'color' || spec.bindable === false) return [];
+  const palId = paletteNodeId(state, P);
+  if (!palId || palId === nodeId) return [];
+  const pal = state.nodes[palId];
+  const ctx = ruleCtx(state, registry, P);
+  const slots = [];
+  for (let i = 1; i <= paletteCount(pal, P); i++) {
+    const output = `c${i}`;
+    if (checkConnection({ id: CANDIDATE_ID, kind: 'palette', from: { node: palId, output }, to: { node: nodeId, param } }, ctx)) continue;
+    slots.push({ node: palId, output, label: paletteSlotLabel(output, P), color: pal.params[output] });
+  }
+  return slots;
+}
+
+/**
+ * Palet bağının görünümü: etkin yuva etiketi, güncel renk (palet düğümünden), palet düğümü varlığı. Palet bağı değilse null.
+ * Yuva `count`'u aşıyorsa evaluator gibi `c<count>`'a kırpılır: etiket ve renk sahnede çizileni gösterir (ADR-0037 §3).
+ */
+export function paletteBinding(state, conn, config) {
+  if (!isPaletteConn(conn)) return null;
+  const P = config.palette;
+  const pal = own(state.nodes, conn.from.node);
+  const m = /^c(\d+)$/.exec(conn.from.output);
+  const output = pal && m ? `c${Math.min(Number(m[1]), paletteCount(pal, P))}` : conn.from.output;
+  const color = pal && typeof pal.params?.[output] === 'string' ? pal.params[output] : null;
+  return { node: conn.from.node, output, label: paletteSlotLabel(output, P), color, missing: !pal };
+}
+
 /**
  * Aday kaynaklar: sahnedeki sinyal düğümleri (state.order sırası) ve bağlanabilir çıkışları. Kendisi, döngü
  * yaratacak kaynak, bağlanamaz parametre ve (zaten bağlıysa) çift bağlama hariç.
@@ -112,17 +187,7 @@ export function candidateSources(state, registry, nodeId, param, settings) {
   if (!target) return [];
   const targetEntry = registry.entry(target.type);
   if (!targetEntry || !isBindable(own(targetEntry.specs, param))) return [];
-  const ctx = {
-    nodeOf: (id) => own(state.nodes, id),
-    entryOf: (type) => registry.entry(type),
-    isBound: (node, p, exceptId) => {
-      for (const cid of Object.keys(state.connections)) {
-        const c = state.connections[cid];
-        if (cid !== exceptId && c.to.node === node && c.to.param === p) return true;
-      }
-      return false;
-    },
-  };
+  const ctx = ruleCtx(state, registry);
   const adj = target.kind === 'signal' ? signalEdges(Object.values(state.connections), ctx.nodeOf) : null;
   const groups = [];
   for (const id of state.order) {

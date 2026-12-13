@@ -124,6 +124,8 @@ function buildEntry(manifest, config) {
     type: manifest.id,
     kind: manifest.kind,
     name: manifest.name,
+    /** Sahnede en çok bir örnek (ADR-0037 §1; kural `single-instance`). */
+    single: manifest.single === true,
     manifest,
     specs,
     keys,
