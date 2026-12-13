@@ -347,7 +347,7 @@ yok, mevcut Grafit diliyle genişletilir.
   - **Kabul:** bağlı renk sesle değişir (piksel); palet değişince bağlı nesneler değişir; çıktı eşleme açıkken boş
     sahne saf siyah, yüz koruması sürer.
   - Plan: `docs/phases/F15c-plan.md` + **ADR-0037 (Kabul)**: palet = tek `fx` düğümü `palet`, renk bağı `map.colors` + `kind:'palette'` bağlantı, OKLab, palete çekme tek geri al adımında.
-    - [x] F15c1 (v0.25.0) · [ ] F15c2 · [ ] F15c3
+    - [x] F15c1 (v0.25.0) · [x] F15c2 (v0.26.0) · [ ] F15c3
     Üç alt kapı: **F15c1** renk bağlama (A→B, T0-T8) · **F15c2** Palet düğümü + palete bağ + gezinme + Inspector (T9-T16) · **F15c3** çıktıyı palete eşle (LUT fx, T17-T20). Birim ≈ 774 → 820, e2e yeni test yok (45), Electron koşmaz.
 
 ## Sonraki fazlar

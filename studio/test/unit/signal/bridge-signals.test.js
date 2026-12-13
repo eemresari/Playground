@@ -4,6 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { Scene } from 'three';
 import { createStore } from '../../../src/core/graph/index.js';
 import { createBridge } from '../../../src/core/render/bridge.js';
+import { createEvaluator } from '../../../src/core/signals/evaluate.js';
 import { lerpHex } from '../../../src/core/signals/color.js';
 import { config, rng, fixedNow } from '../core/fixtures.js';
 
@@ -306,5 +307,153 @@ describe('U-SIG renk bağı (ADR-0037)', () => {
     step();
     step();
     expect(fn.mock.calls.length).toBe(calls);
+  });
+});
+
+// ADR-0037 §2-3 (K10/K11): palet boyunca gezinme ve palette bağı. Sahte palet manifesti (gerçeği operators/palet).
+describe('U-SIG palet (ADR-0037)', () => {
+  const made = [];
+  const colorManifest = {
+    id: 'col',
+    kind: 'object',
+    name: 'col',
+    description: 'test',
+    params: { tint: { type: 'color', default: '#112233', label: 'Renk' } },
+    create: () => {
+      const inst = { objects: [], setParams: vi.fn(), update: vi.fn(), dispose: vi.fn() };
+      made.push(inst);
+      return inst;
+    },
+  };
+  const paletManifest = {
+    id: 'palet',
+    kind: 'fx',
+    name: 'Palet',
+    description: 'test',
+    single: true,
+    fx: { black: 'lifts' },
+    params: {
+      count: { type: 'number', min: 2, max: 8, default: 3, label: 'Sayı', bindable: false },
+      ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`c${i + 1}`, { type: 'color', default: '#000000', label: `P${i + 1}`, bindable: false }])),
+    },
+    create: () => ({ build: (x) => x, setParams() {}, dispose() {} }),
+  };
+  const R = '#ff0000';
+  const G = '#00ff00';
+  const B = '#0000ff';
+  const Y = '#ffff00';
+
+  function psetup() {
+    const s = setup();
+    s.registry.set('col', colorManifest);
+    s.registry.set('palet', paletManifest);
+    const ids = { sig: s.add('sig'), col: s.add('col'), pal: s.add('palet') };
+    s.store.dispatch({ type: 'node.setParams', id: ids.pal, values: { count: 3, c1: R, c2: G, c3: B, c4: Y } });
+    const inst = () => s.bridge.resolved(ids.col);
+    const sigLink = (map) => s.link(ids.sig, ids.col, 'tint', { colors: ['#000000', '#ffffff'], ...map });
+    const palLink = (output) => {
+      const r = s.store.dispatch({ type: 'connection.add', kind: 'palette', from: { node: ids.pal, output }, to: { node: ids.col, param: 'tint' } });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      return r.id;
+    };
+    return { ...s, ids, inst, sigLink, palLink };
+  }
+
+  it('K11: palet varken sinyal → renk palet boyunca gezer (t=0 c1, 0,5 c2, 1 c3)', () => {
+    const { sig, step, ids, inst, sigLink } = psetup();
+    sigLink();
+    for (const [v, want] of [[0, R], [5, G], [10, B]]) {
+      sig.control.value = v;
+      step();
+      expect(inst().tint, `v=${v}`).toBe(want);
+    }
+    sig.control.value = 2.5; // t=0,25 → c1→c2 yarısı
+    step();
+    expect(inst().tint).toBe(lerpHex(R, G, 0.5));
+  });
+
+  it('K11: range dilimi paletin ikinci yarısı (c2 → c3)', () => {
+    const { sig, step, ids, inst, sigLink } = psetup();
+    sigLink({ range: [0.5, 1] });
+    sig.control.value = 0;
+    step();
+    expect(inst().tint).toBe(G);
+    sig.control.value = 10;
+    step();
+    expect(inst().tint).toBe(B);
+  });
+
+  it('K11: palet yok (silinmiş) ya da enabled:false → A→B', () => {
+    const { store, sig, step, ids, inst, sigLink } = psetup();
+    sigLink({ colors: ['#000000', '#ffffff'] });
+    sig.control.value = 5;
+    step();
+    expect(inst().tint).toBe(G);
+    store.dispatch({ type: 'node.setEnabled', id: ids.pal, enabled: false });
+    step();
+    expect(inst().tint).toBe(lerpHex('#000000', '#ffffff', 0.5));
+    store.dispatch({ type: 'node.setEnabled', id: ids.pal, enabled: true });
+    step();
+    expect(inst().tint).toBe(G);
+    store.dispatch({ type: 'node.remove', id: ids.pal });
+    step();
+    expect(inst().tint).toBe(lerpHex('#000000', '#ffffff', 0.5));
+  });
+
+  it('palette bağı: yuvanın rengi; palet rengi değişince izler; enabled:false → taban; bağ kalkınca taban', () => {
+    const { store, step, ids, inst, palLink } = psetup();
+    const cid = palLink('c2');
+    step();
+    expect(inst().tint).toBe(G);
+    store.dispatch({ type: 'node.setParam', id: ids.pal, key: 'c2', value: '#ABCDEF' });
+    step();
+    expect(inst().tint).toBe('#abcdef');
+    store.dispatch({ type: 'node.setEnabled', id: ids.pal, enabled: false });
+    step();
+    expect(inst().tint).toBe('#112233');
+    store.dispatch({ type: 'node.setEnabled', id: ids.pal, enabled: true });
+    step();
+    expect(inst().tint).toBe('#abcdef');
+    store.dispatch({ type: 'connection.remove', id: cid });
+    step();
+    expect(inst().tint).toBe('#112233');
+  });
+
+  it('K10: count küçülünce yuva son geçerli renge kırpılır (veri silinmez); büyüyünce geri', () => {
+    const { store, step, ids, inst, palLink } = psetup();
+    palLink('c4');
+    step();
+    expect(inst().tint).toBe(B); // count 3: c4 yuvası c3'e kırpılır
+    store.dispatch({ type: 'node.setParam', id: ids.pal, key: 'count', value: 4 });
+    step();
+    expect(inst().tint).toBe(Y);
+    store.dispatch({ type: 'node.setParam', id: ids.pal, key: 'count', value: 2 });
+    step();
+    expect(inst().tint).toBe(G); // c2
+    expect(store.state.nodes[ids.pal].params.c4).toBe(Y); // veri silinmedi
+    store.dispatch({ type: 'node.setParam', id: ids.pal, key: 'count', value: 4 });
+    step();
+    expect(inst().tint).toBe(Y);
+  });
+
+  it('K10: palet silinince palette bağları gider, nesne tabana döner', () => {
+    const { store, step, ids, inst, palLink } = psetup();
+    palLink('c1');
+    step();
+    expect(inst().tint).toBe(R);
+    store.dispatch({ type: 'node.remove', id: ids.pal });
+    expect(Object.keys(store.state.connections)).toHaveLength(0);
+    step();
+    expect(inst().tint).toBe('#112233');
+  });
+
+  it('K12: palet operatörü kayıtlı değilse palette bağı tabana döner, hata yok', () => {
+    const p = psetup();
+    p.palLink('c1');
+    const ev = createEvaluator({ entryOf: (t) => (t === 'palet' ? undefined : p.store.registry.entry(t)), config });
+    ev.sync(p.store.state);
+    const node = p.store.state.nodes[p.ids.col];
+    const { params } = ev.resolve(node, () => null, 0);
+    expect(params.tint).toBe('#112233');
   });
 });

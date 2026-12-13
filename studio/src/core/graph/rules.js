@@ -15,12 +15,15 @@ const ruleError = (code, message, field) => ({ code, message, field });
 
 /**
  * Bağlantı kuralları 4, 5 ve "kendine bağlantı" + eşleme aralığı. Döngü ayrıca (`createsCycle`).
- * @param {object} conn  { id, from: { node, output }, to: { node, param }, map? }
+ * `kind: 'palette'` (ADR-0037 §3): kaynak `ctx.palette.type` türünde düğüm, çıkış `c1..c<maxColors>`, hedef `color`, `map` yok.
+ * @param {object} conn  { id, kind?: 'signal'|'palette', from: { node, output }, to: { node, param }, map? }
  * @param {{ nodeOf(id: string): object|undefined, entryOf(type: string): object|undefined,
- *           isBound(node: string, param: string, exceptId: string): boolean }} ctx
+ *           isBound(node: string, param: string, exceptId: string): boolean,
+ *           palette?: { type: string, slotPattern: string, maxColors: number } }} ctx  `palette`: yalnız `palette` bağlarında gerekir
  * @returns {{ code, message, field } | null}
  */
 export function checkConnection(conn, ctx) {
+  if (conn.kind === 'palette') return checkPaletteConnection(conn, ctx);
   const from = ctx.nodeOf(conn.from.node);
   if (!from) return ruleError('missing-node', `var olmayan düğüm: ${conn.from.node}`, 'from.node');
   const to = ctx.nodeOf(conn.to.node);
@@ -59,6 +62,49 @@ export function checkConnection(conn, ctx) {
   if (ctx.isBound(conn.to.node, conn.to.param, conn.id)) {
     return ruleError('double-binding', `"${conn.to.node}.${conn.to.param}" zaten bir sinyale bağlı`, 'to');
   }
+  return null;
+}
+
+/** `palette` bağı (ADR-0037 §3). Operatör kayıtlı değilse (eksik) tür denetimleri atlanır: başvuru korunur. */
+function checkPaletteConnection(conn, ctx) {
+  const P = ctx.palette;
+  const from = ctx.nodeOf(conn.from.node);
+  if (!from) return ruleError('missing-node', `var olmayan düğüm: ${conn.from.node}`, 'from.node');
+  const to = ctx.nodeOf(conn.to.node);
+  if (!to) return ruleError('missing-node', `var olmayan düğüm: ${conn.to.node}`, 'to.node');
+  if (conn.from.node === conn.to.node) return ruleError('self-connection', 'düğüm kendine bağlanamaz', 'to.node');
+  if (!P || from.type !== P.type) return ruleError('not-palette', `${conn.from.node} bir palet düğümü değil`, 'from.node');
+  if (conn.map !== undefined) return ruleError('map-unexpected', 'palet bağında map olamaz', 'map');
+  const slot = new RegExp(P.slotPattern).exec(conn.from.output);
+  if (!slot || Number(slot[1]) > P.maxColors) {
+    return ruleError('unknown-output', `palet çıkışı c1..c${P.maxColors} olmalı: "${conn.from.output}"`, 'from.output');
+  }
+  const fromEntry = ctx.entryOf(from.type);
+  if (fromEntry && own(fromEntry.specs, conn.from.output)?.type !== 'color') {
+    return ruleError('unknown-output', `${from.type} türünde "${conn.from.output}" renk yuvası yok`, 'from.output');
+  }
+  const toEntry = ctx.entryOf(to.type);
+  if (toEntry) {
+    const spec = own(toEntry.specs, conn.to.param);
+    if (!spec) return ruleError('unknown-param', `${to.type} türünde "${conn.to.param}" parametresi yok`, 'to.param');
+    if (spec.type !== 'color' || spec.bindable === false) {
+      return ruleError('not-bindable', `"${conn.to.param}" palete bağlanamaz (yalnız renk parametresi)`, 'to.param');
+    }
+  }
+  if (ctx.isBound(conn.to.node, conn.to.param, conn.id)) {
+    return ruleError('double-binding', `"${conn.to.node}.${conn.to.param}" zaten bağlı`, 'to');
+  }
+  return null;
+}
+
+/**
+ * Kural `single-instance` (ADR-0037 §1): manifest `single: true` olan türden sahnede en çok bir düğüm.
+ * @param {object|undefined} entry  eklenen türün kayıt girdisi
+ * @param {number} existing  sahnedeki aynı türden düğüm sayısı
+ * @returns {{ code, message } | null}
+ */
+export function checkSingleInstance(entry, existing) {
+  if (entry?.single && existing > 0) return { code: 'single-instance', message: `Sahnede zaten bir ${entry.name.toLowerCase()} var.` };
   return null;
 }
 
@@ -234,14 +280,21 @@ export function stronglyConnected(adj) {
  * (artımlı denetimde döngüyü kapatan bağlantı). Komutlardaki artımlı denetim `createsCycle` ile kalır.
  * @param {{ nodes: object[], connections: object[], assets?: object[] }} file
  * @param {(type: string) => object|undefined} entryOf
+ * @param {{ type: string, slotPattern: string, maxColors: number }} [palette]  config.palette (`palette` bağları için)
  * @returns {{ code, message, path: (string|number)[] }[]}
  */
-export function checkGraph(file, entryOf) {
+export function checkGraph(file, entryOf, palette) {
   const errors = [];
   const nodes = new Map();
   file.nodes.forEach((n, i) => {
     if (nodes.has(n.id)) errors.push({ code: 'duplicate-id', message: `yinelenen düğüm kimliği: ${n.id}`, path: ['nodes', i, 'id'] });
     else nodes.set(n.id, n);
+  });
+  const singles = new Set();
+  file.nodes.forEach((n, i) => {
+    if (!entryOf(n.type)?.single) return;
+    if (singles.has(n.type)) errors.push({ code: 'single-instance', message: `"${n.type}" sahnede en çok bir kez olabilir`, path: ['nodes', i, 'type'] });
+    else singles.add(n.type);
   });
   const assets = new Map();
   (file.assets ?? []).forEach((a, i) => {
@@ -268,7 +321,7 @@ export function checkGraph(file, entryOf) {
   const bound = new Set();
   const adj = new Map();
   const signalLinks = []; // [index, from, to]
-  const ctx = { nodeOf, entryOf, isBound: (node, param) => bound.has(`${node}\u0000${param}`) };
+  const ctx = { nodeOf, entryOf, palette, isBound: (node, param) => bound.has(`${node}\u0000${param}`) };
   file.connections.forEach((c, i) => {
     if (seen.has(c.id)) {
       errors.push({ code: 'duplicate-id', message: `yinelenen bağlantı kimliği: ${c.id}`, path: ['connections', i, 'id'] });
@@ -280,7 +333,7 @@ export function checkGraph(file, entryOf) {
       errors.push({ code: err.code, message: err.message, path: ['connections', i, ...err.field.split('.')] });
       return;
     }
-    if (nodeOf(c.to.node).kind === 'signal') {
+    if (nodeOf(c.to.node).kind === 'signal' && c.kind !== 'palette') {
       addEdge(adj, c.from.node, c.to.node);
       signalLinks.push([i, c.from.node, c.to.node]);
     }

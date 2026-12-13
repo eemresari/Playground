@@ -46,9 +46,32 @@ function utf8Length(text) {
   return new TextEncoder().encode(text).length;
 }
 
+/**
+ * `single` türünün (ADR-0037 §1) dosyadaki ikinci ve sonraki örnekleri atılır, bağlantıları ile birlikte; uyarı verilir
+ * (dosyanın tümü reddedilmez: `dropped-param` emsali). Şema/`checkGraph` aynı kuralı yine denetler (savunma).
+ */
+function dropExtraSingles(file, model, warnings) {
+  const seen = new Set();
+  const dropped = new Set();
+  file.nodes = file.nodes.filter((node, i) => {
+    if (!isPlainObject(node) || typeof node.id !== 'string' || !model.registry.entry(node.type)?.single) return true;
+    if (!seen.has(node.type)) {
+      seen.add(node.type);
+      return true;
+    }
+    dropped.add(node.id);
+    warnings.push({ code: 'single-instance', message: `"${node.type}" sahnede en çok bir kez olabilir: "${node.name}" düğümü atıldı`, path: `nodes.${i}` });
+    return false;
+  });
+  if (dropped.size && Array.isArray(file.connections)) {
+    file.connections = file.connections.filter((c) => !(isPlainObject(c) && isPlainObject(c.from) && isPlainObject(c.to) && (dropped.has(c.from.node) || dropped.has(c.to.node))));
+  }
+}
+
 /** Eksik parametreyi varsayılanla doldurur, desene uyan bilinmeyen parametreyi atar (uyarı), -0 → 0. */
 function normalize(file, model, warnings) {
   const keyRe = new RegExp(model.config.project.paramKeyPattern);
+  if (Array.isArray(file.nodes)) dropExtraSingles(file, model, warnings);
   if (Array.isArray(file.nodes)) {
     const byId = new Map();
     for (const n of file.nodes) if (isPlainObject(n) && typeof n.id === 'string' && !byId.has(n.id)) byId.set(n.id, n);

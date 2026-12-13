@@ -4,7 +4,8 @@
 // state = { version, meta: { name, created, tur? }, nodes: { [id]: Node }, order: [id...], connections: { [id]: Connection },
 //           assets: { [id]: Asset } }
 // Node = { id, type, kind, name, enabled, params }
-// Connection = { id, kind: 'signal', from: { node, output }, to: { node, param }, map: { range, smooth, curve, invert, colors? } }
+// Connection = { id, kind: 'signal'|'palette', from: { node, output }, to: { node, param }, map?: { range, smooth, curve, invert, colors? } }
+//   (`palette` bağında `map` yok: palet düğümünün cN rengine doğrudan başvuru; ADR-0037)
 // Asset = { kind, name, mime, bytes }   (anahtar: sha256 kimliği; ADR-0020 §7). Başvurulmayan girdi durumda kalabilir
 //   (sil → geri al künyeyi korusun); kanonik yazıcı yalnız başvurulanları yazar (§8).
 import { freeze } from 'immer';
@@ -79,6 +80,10 @@ function canonicalNode(node, model) {
 }
 
 function canonicalConnection(c) {
+  if (c.kind === 'palette') {
+    // Palet bağı: eşleme yok (ADR-0037 §3)
+    return { id: c.id, kind: c.kind, from: { node: c.from.node, output: c.from.output }, to: { node: c.to.node, param: c.to.param } };
+  }
   return {
     id: c.id,
     kind: c.kind,

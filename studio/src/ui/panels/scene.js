@@ -28,6 +28,7 @@ const ICON_PATHS = {
   line: ['M1 9c2-5 3-5 5 0s3 5 5 0 3-5 4-2'],
   text: ['M3 3h10', 'M8 3v10', 'M6 13h4'],
   fx: ['M2 5h12', 'M2 8h12', 'M2 11h12', 'M5 3v4', 'M10 6v4', 'M7 9v4'], // çıktı efekti: üç kaydırıcı (karışım)
+  palet: ['M2 3h3.2v10H2z', 'M6.4 3h3.2v10H6.4z', 'M10.8 3H14v10h-3.2z'], // palet: üç renk dilimi (ADR-0037)
   _: ['M3 3h10v10H3z', 'M6 6h4v4H6z'],
 };
 
@@ -249,7 +250,7 @@ export function createScenePanel({ store, registry, selection, config, platform,
       list.forEach((r, i) => {
         let item = rows.get(r.id);
         if (!item) {
-          item = createRow(r, iconKey);
+          item = createRow(r, typeof iconKey === 'function' ? iconKey(r) : iconKey);
           rows.set(r.id, item);
           created.add(r.id);
         }
@@ -260,7 +261,7 @@ export function createScenePanel({ store, registry, selection, config, platform,
         if (at !== item.row) box.insertBefore(item.row, at);
       });
     place(listbox, models);
-    place(fxListbox, fxModels, 'fx');
+    place(fxListbox, fxModels, (r) => (r.type === config.palette?.type ? 'palet' : 'fx')); // palet kendi ikonunu taşır, diğer fx üç kaydırıcı
     for (const [id, item] of rows) {
       if (seen.has(id)) continue;
       if (renamingId === id) renamingId = null;

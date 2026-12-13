@@ -104,3 +104,18 @@ button.st-chip:focus-visible { outline: var(--focus-ring); outline-offset: 2px; 
 .st-bindcolors { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
 .st-bindcolors .st-color-field.is-compact .st-color { width: 36px; }
 .st-bindstrip { flex: 1 1 0; min-width: 24px; height: var(--control-h-sm); border-radius: var(--radius-ctl); border: 1px solid var(--kbd-line); box-sizing: border-box; }
+
+/* Palet (ADR-0037): üstte renk şeridi (c1..c<count> hücreleri), "Palete bağla" listesi, palet bağlı renk satırı. 260 px sütunda taşmaz. */
+.st-param[hidden] { display: none; }
+.st-palstrip { display: flex; height: var(--control-h); margin: var(--space-2) var(--space-3) var(--space-1); border-radius: var(--radius-ctl); border: 1px solid var(--kbd-line); overflow: hidden; box-sizing: border-box; }
+.st-palstrip-cell { flex: 1 1 0; min-width: 0; }
+.st-palstrip-cell[hidden] { display: none; }
+.st-palswatch { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--kbd-line); box-sizing: border-box; }
+.st-palchip { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; font: var(--type-meta); color: var(--signal-text); }
+.st-palchip > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-palbox .st-bindbox-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; }
+.st-palunbind { flex: none; }
+.st-palmenu { margin: var(--space-1) var(--space-3); background: var(--field); border: 1px solid var(--kbd-line); border-radius: var(--radius-group); padding: var(--space-1); box-shadow: var(--shadow-pop); }
+.st-palmenu-list { display: flex; flex-direction: column; gap: 2px; }
+.st-palmenu-item { display: flex; align-items: center; gap: var(--space-2); height: var(--control-h-sm); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-ctl); background: transparent; color: var(--text); font: var(--type-label); text-align: left; cursor: pointer; }
+.st-palmenu-item:hover, .st-palmenu-item:focus-visible { background: var(--signal-bg); color: var(--signal-text); }

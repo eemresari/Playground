@@ -211,6 +211,8 @@ export function validateManifest(manifest, opts = {}) {
     for (const k of ['needs', 'edit', 'maskSource']) if (manifest[k] !== undefined) errs.push(`${k} fx için yasak (ADR-0030)`);
   } else if (manifest.fx !== undefined) errs.push('fx alanı yalnız kind: fx içindir');
 
+  if (manifest.single !== undefined && typeof manifest.single !== 'boolean') errs.push('single true/false olmalı');
+
   if (manifest.edit !== undefined && !isFx) errs.push(...validateEdit(manifest.edit, manifest.params));
   if (manifest.maskSource !== undefined && !isFx) errs.push(...validateMaskSource(manifest.maskSource, manifest.params, manifest.edit));
 
