@@ -394,7 +394,7 @@ Plan: `docs/phases/F18-plan.md` (≈ 4 saat, iki alt kapı). **F18a** veri hatt�
 - Kütüphane: yeni bağımlılık yok (LRC ayrıştırma, hece sayımı, osascript sıfırdan; gerekçe plan "Kütüphane adayları"). Sonra: Windows SMTC, kelime zamanlı LRC, çeviri, sıradaki şarkıyı önden yükleme.
 - **Durum (2026-12-13):** F18a (v0.31.0) ve F18b (v0.32.0) kapıları yeşil, paketlendi, dal `faz/18-lirik`'te commit; Emre teyit etti (2026-12-13), main'e birleştirildi.
 
-## F19: Nesne düzenleme: döndürme, nesneye özel efekt, çoğaltma (Emre isteği, 2026-12-13) · planlandı, ADR onayı bekliyor
+## F19: Nesne düzenleme: döndürme, nesneye özel efekt, çoğaltma (Emre isteği, 2026-12-13) · bitti (v0.36.0, main 34e0581) · ADR-0042, ADR-0043 Kabul
 
 Emre "ekleyelim, sonra bakarız" dedi; 2026-12-13'te sorular cevaplandı ve faz planlandı: `docs/phases/F19-plan.md` (≈ 8,5 saat, dört alt kapı, sıra a → b1 → b2 → c).
 ADR-0026 sınıfı: Çekirdek değil (gösteri bunlarsız da yapılır), Emre'nin açık isteği olarak sırada. Yeni ADR'ler `Önerildi`: **ADR-0042** (fx hedefi + efekt katmanı, F19b),
