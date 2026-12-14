@@ -21,6 +21,7 @@ const fmt = (n) => (Math.round(n * 1000) / 1000).toString();
  *   rotatePoint(): {x:number,y:number}|null,
  *   handlePoints(): {nw:{x:number,y:number},ne:{x:number,y:number},se:{x:number,y:number},sw:{x:number,y:number}}|null,
  *   append(node: Node): void,
+ *   setDropTarget(worldCorners: {x:number,y:number}[]|null): void,
  * }}
  */
 export function createEditLayer(opts = {}) {
@@ -41,6 +42,7 @@ export function createEditLayer(opts = {}) {
   gridEl.appendChild(minorEl);
   gridEl.appendChild(majorEl);
   const selEl = mk('polygon', 'vp-edit-sel'); // seçim yokken DOM'da yok
+  const dropEl = mk('polygon', 'vp-edit-drop-target'); // fx bırakma hedefi vurgusu (F19b2); yalnız sürükleme sürerken DOM'da
   // Köşe tutamaçları (F9b-3b T71): seçim yokken DOM'da yok; her biri <g data-handle> içinde geniş saydam vuruş alanı + görünür kutu
   const handleCfg = config.ui.edit;
   const handleEls = {};
@@ -178,6 +180,16 @@ export function createEditLayer(opts = {}) {
       attrs.set(name, v);
       if (v === null) el.removeAttribute(name);
       else el.setAttribute(name, v);
+    },
+    /** fx sürüklenirken imleç altındaki nesnenin çerçevesi (dünya köşeleri); null → vurgu kalkar. */
+    setDropTarget(worldCorners) {
+      const pts = frame && worldCorners ? handlePoints(worldCorners, frame, last.aspect) : null;
+      if (!pts) {
+        if (dropEl.parentNode) el.removeChild(dropEl);
+        return;
+      }
+      setIf(dropEl, 'points', `${fmt(pts.nw.x)},${fmt(pts.nw.y)} ${fmt(pts.ne.x)},${fmt(pts.ne.y)} ${fmt(pts.se.x)},${fmt(pts.se.y)} ${fmt(pts.sw.x)},${fmt(pts.sw.y)}`);
+      if (!dropEl.parentNode) el.appendChild(dropEl);
     },
     frame: () => frame,
     handlePoints: () => corners,

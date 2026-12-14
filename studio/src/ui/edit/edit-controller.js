@@ -101,7 +101,7 @@ export function selectionRotate({ state, selection, registry, bridge }) {
  * @param {(fn: Function) => any} [o.raf] test için
  * @param {(h: any) => void} [o.caf] test için
  * @param {(msg: string, err?: unknown) => void} [o.warn]
- * @returns {{ attach(): void, detach(): void, isDragging(): boolean, selectionCorners(): ({x:number,y:number}[]|null), selectionRotate(): (object|null) }}
+ * @returns {{ attach(): void, detach(): void, isDragging(): boolean, hitAtClient(x: number, y: number): ({ id: string, corners: {x:number,y:number}[] }|null), selectionCorners(): ({x:number,y:number}[]|null), selectionRotate(): (object|null) }}
  */
 export function createEditController(o) {
   const { target, getFrame, getOutAspect, getState, dispatch, selection, registry, bridge, layer, config } = o;
@@ -446,6 +446,12 @@ export function createEditController(o) {
       setHover(null);
     },
     isDragging: () => session !== null,
+    /** İstemci noktasındaki nesne (fx sürükle-bırak hedefi, F19b2): `{ id, corners }` (dünya köşeleri) ya da null. */
+    hitAtClient(clientX, clientY) {
+      if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
+      const it = hitAt(screenPoint({ clientX, clientY }));
+      return it ? { id: it.id, corners: nodeCorners(it.center, it.bounds, it.rot) } : null;
+    },
     selectionCorners: () => selectionCorners({ state: getState(), selection, registry, bridge }),
     selectionRotate: () => selectionRotate({ state: getState(), selection, registry, bridge }),
   };

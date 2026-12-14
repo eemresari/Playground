@@ -1,7 +1,7 @@
 // dnd-router.test.js: F9b-1 T48 router + attachDropTarget (K88, K90, K92). Ortam node: sahte element/olay kullanılır.
 import { describe, it, expect, vi } from 'vitest';
 import { config } from '../../../src/config.js';
-import { libraryDockAccepts } from '../../../src/ui/dnd-model.js';
+import { libraryDockAccepts, isFxDragTypes } from '../../../src/ui/dnd-model.js';
 import { createDropRouter, attachDropTarget, withDropHooks, LIVE_DROP_MESSAGE } from '../../../src/ui/dnd.js';
 
 const MIME = config.ui.dnd.operatorMime;
@@ -61,7 +61,7 @@ function fakeEl() {
     addEventListener: (t, f) => (listeners[t] ??= new Set()).add(f),
     removeEventListener: (t, f) => listeners[t]?.delete(f),
     fire(t, e) {
-      const ev = { preventDefault: vi.fn(), ...e };
+      const ev = e?.preventDefault ? e : { preventDefault: vi.fn(), ...e }; // aynı olay nesnesi kabarcıkla dış hedefe geçebilsin
       [...(listeners[t] ?? [])].forEach((f) => f(ev));
       return ev;
     },
@@ -99,7 +99,7 @@ describe('attachDropTarget', () => {
     el.fire('dragenter', { dataTransfer: d });
     el.fire('drop', { dataTransfer: d, clientX: 120, clientY: 45 });
     expect(locate).toHaveBeenCalledWith(120, 45);
-    expect(spy).toHaveBeenCalledWith(d, { at: { x: 0.1, y: 0.2 } });
+    expect(spy).toHaveBeenCalledWith(d, { at: { x: 0.1, y: 0.2 }, hitId: null });
   });
   it('accept süzgeci: reddedilen sınıf vurgu almaz', () => {
     const { router } = setup();
@@ -245,5 +245,144 @@ describe('Ekle katmanı bırakma hedefi (F15b T1)', () => {
     expect(spy).not.toHaveBeenCalled();
     expect(lit(el)).toBe(false);
     expect(el.win.count()).toBe(0);
+  });
+});
+
+// --- fx kartı: ek MIME + hedefli bırakma (F19b2, ADR-0042) -------------------------------------------------------------
+const FX_MIME = config.ui.dnd.fxMime;
+const dtFx = (id) => ({ types: [MIME, FX_MIME], getData: (t) => (t === MIME || t === FX_MIME ? id : '') });
+function fxSetup(extraNodes = {}) {
+  const nodes = {
+    a: { id: 'a', kind: 'object', type: 'shape', name: 'A' },
+    b: { id: 'b', kind: 'object', type: 'shape', name: 'B' },
+    body: { id: 'body', kind: 'object', type: 'bodyfx', name: 'Beden' },
+    ...extraNodes,
+  };
+  const entries = { shape: { manifest: { kind: 'object' } }, bodyfx: { manifest: { kind: 'object' }, bodyLight: true }, glow: { manifest: { kind: 'fx' } } };
+  const store = {
+    state: { nodes, order: Object.keys(nodes) },
+    registry: { entry: (id) => entries[id] },
+    dispatch: vi.fn(() => ({ ok: true, id: 'fx1' })),
+  };
+  const notify = vi.fn();
+  return { store, notify, router: createDropRouter({ store, notify, selection: { set: vi.fn() } }) };
+}
+
+describe('isFxDragTypes', () => {
+  it('yalnız fx MIME varken true', () => {
+    expect(isFxDragTypes([MIME, FX_MIME])).toBe(true);
+    expect(isFxDragTypes([MIME])).toBe(false);
+    expect(isFxDragTypes(null)).toBe(false);
+  });
+});
+
+describe('createDropRouter: fx hedefli bırakma', () => {
+  it('hitId yok: bugünkü gibi tek node.add, targets alanı yok', async () => {
+    const { router, store } = fxSetup();
+    await router.handle(dtFx('glow'));
+    expect(store.dispatch).toHaveBeenCalledWith({ type: 'node.add', operator: 'glow' });
+  });
+  it('nesne üstü: node.add targets: [id]', async () => {
+    const { router, store, notify } = fxSetup();
+    const res = await router.handle(dtFx('glow'), { hitId: 'a' });
+    expect(res.added).toEqual(['fx1']);
+    expect(store.dispatch).toHaveBeenCalledTimes(1);
+    expect(store.dispatch).toHaveBeenCalledWith({ type: 'node.add', operator: 'glow', targets: ['a'] });
+    expect(notify).not.toHaveBeenCalled();
+  });
+  it('nesne zaten bir katmandaysa kümenin tümü + "Katmana eklendi: N nesne"', async () => {
+    const { router, store, notify } = fxSetup({ f0: { id: 'f0', kind: 'fx', type: 'glow', name: 'F', targets: ['a', 'b'] } });
+    store.state.order = ['a', 'b', 'body', 'f0'];
+    await router.handle(dtFx('glow'), { hitId: 'a' });
+    expect(store.dispatch).toHaveBeenCalledWith({ type: 'node.add', operator: 'glow', targets: ['a', 'b'] });
+    expect(notify).toHaveBeenCalledWith('info', 'Katmana eklendi: 2 nesne');
+  });
+  it('beden efekti reddedilir: düğüm yok + neden iletisi', async () => {
+    const { router, store, notify } = fxSetup();
+    const res = await router.handle(dtFx('glow'), { hitId: 'body' });
+    expect(res).toMatchObject({ added: [], rejected: true });
+    expect(store.dispatch).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith('warn', expect.stringContaining('Beden efektine efekt uygulanamaz'));
+  });
+  it('fx olmayan operatör hitId almaz (targets eklenmez)', async () => {
+    const { router, store } = fxSetup();
+    await router.handle(dtOperator('shape'), { hitId: 'a' });
+    expect(store.dispatch).toHaveBeenCalledWith({ type: 'node.add', operator: 'shape' });
+  });
+  it('Canlı modda fx bırakma yok sayılır', async () => {
+    const base = fxSetup();
+    const router = createDropRouter({ store: base.store, notify: base.notify, isLive: () => true });
+    const res = await router.handle(dtFx('glow'), { hitId: 'a' });
+    expect(res.ignored).toBe(true);
+    expect(base.store.dispatch).not.toHaveBeenCalled();
+  });
+});
+
+describe('attachDropTarget: fx hit / onMove / accept(kind, e)', () => {
+  it('drop: hit(clientX, clientY) → { hitId } iletilir', () => {
+    const { router } = fxSetup();
+    const spy = vi.spyOn(router, 'handle');
+    const el = fakeEl();
+    attachDropTarget(el, { router, hit: (x, y) => (x === 10 && y === 20 ? 'a' : null) });
+    const d = dtFx('glow');
+    el.fire('dragenter', { dataTransfer: d });
+    el.fire('drop', { dataTransfer: d, clientX: 10, clientY: 20 });
+    expect(spy).toHaveBeenCalledWith(d, { at: null, hitId: 'a' });
+  });
+  it('accept ikinci argüman olay: yalnız fx sürüklemesi kabul (nesne satırı hedefi)', () => {
+    const { router } = fxSetup();
+    const el = fakeEl();
+    attachDropTarget(el, { router, accept: (kind, e) => kind === 'operator' && isFxDragTypes(e?.dataTransfer?.types) });
+    el.fire('dragenter', { dataTransfer: dt([MIME]) });
+    expect(lit(el)).toBe(false);
+    el.fire('dragenter', { dataTransfer: dt([MIME, FX_MIME]) });
+    expect(lit(el)).toBe(true);
+  });
+  it('onMove her dragover\'da; onOver(false) bırakma/Esc/dragend ile (vurgu takılmaz)', () => {
+    const { router } = fxSetup();
+    const el = fakeEl();
+    const onMove = vi.fn();
+    const onOver = vi.fn();
+    attachDropTarget(el, { router, onMove, onOver });
+    const d = dtFx('glow');
+    el.fire('dragenter', { dataTransfer: d });
+    el.fire('dragover', { dataTransfer: d, clientX: 1, clientY: 2 });
+    expect(onMove).toHaveBeenCalledTimes(1);
+    expect(onOver).toHaveBeenLastCalledWith(true, 'operator');
+    el.win.fire('keydown', { key: 'Escape' });
+    expect(onOver).toHaveBeenLastCalledWith(false, 'none');
+    el.fire('dragover', { dataTransfer: d });
+    el.win.fire('dragend');
+    expect(onOver).toHaveBeenLastCalledWith(false, 'none');
+    el.fire('dragover', { dataTransfer: d });
+    el.fire('drop', { dataTransfer: d });
+    expect(onOver).toHaveBeenLastCalledWith(false, 'none');
+  });
+});
+
+describe('attachDropTarget: iç hedef üstlendiyse dış vurgu yok (F19b2)', () => {
+  it('iç hedef kabul ettiği olay dış hedefi söndürür; yalnız defaultPrevented (dockview) söndürmez', () => {
+    const { router } = fxSetup();
+    const outer = fakeEl();
+    const inner = fakeEl();
+    attachDropTarget(outer, { router });
+    attachDropTarget(inner, { router });
+    const d = dtFx('glow');
+    outer.fire('dragenter', { dataTransfer: d });
+    expect(lit(outer)).toBe(true);
+    // dockview stage dragover'ını önceden preventDefault eder: dış hedef vurgusu sürmeli (F19b2 K26 regresyonu)
+    outer.fire('dragover', { dataTransfer: d, defaultPrevented: true });
+    expect(lit(outer)).toBe(true);
+    // çocuk hedef üstlenir, aynı olay dışa kabarır: dış vurgu söner
+    const ev = inner.fire('dragover', { dataTransfer: d });
+    expect(lit(inner)).toBe(true);
+    outer.fire('dragover', ev);
+    expect(lit(outer)).toBe(false);
+    const en = inner.fire('dragenter', { dataTransfer: d });
+    outer.fire('dragenter', en);
+    expect(lit(outer)).toBe(false);
+    // satırdan boşluğa dönünce dış vurgu geri gelir
+    outer.fire('dragover', { dataTransfer: d });
+    expect(lit(outer)).toBe(true);
   });
 });

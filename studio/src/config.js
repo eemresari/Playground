@@ -567,8 +567,8 @@ export const config = deepFreeze({
       overlay: { ellipseAlpha: 0.9, lineWidthPx: 2, pointRadiusPx: 3, edgeAlpha: 0.55, edgeRgb: [107, 140, 255], drawBudgetMs: 2 },
       mask: { emaMin: 0.05, emaMax: 1, emaStep: 0.01 }, // Inspector: yumuşatma (`mask.emaAlpha`) aralığı ve adımı
     },
-    // Sürükle-bırak (F9b-1; ui/dnd*.js): Kütüphane öğesi MIME'ı, Sahne sekmesi bekleme süresi (spring-load, ms), vurgu sınıfı, operatör id üst sınırı (karakter)
-    dnd: { operatorMime: 'application/x-studio-operator', overClass: 'is-drop-over', maxIdLength: 128 },
+    // Sürükle-bırak (F9b-1; ui/dnd*.js): Kütüphane öğesi MIME'ı (fxMime: fx kartında ek tür, dragover'da hedef nesne vurgusu için; F19b2), Sahne sekmesi bekleme süresi (spring-load, ms), vurgu sınıfı, operatör id üst sınırı (karakter)
+    dnd: { operatorMime: 'application/x-studio-operator', fxMime: 'application/x-studio-fx', overClass: 'is-drop-over', maxIdLength: 128 },
     outliner: { maxDots: 3, dropTiePx: 1 }, // satır başı en çok sinyal noktası; sürükle-bırak eşitlik payı (px)
     // Sinyal düğümü türü → renk token'ı (tokens.css `--<ad>`): şerit çubuğu, bağlı satır dolgusu, nokta
     signalColors: { audio: 'sig-audio', lfo: 'sig-lfo' },

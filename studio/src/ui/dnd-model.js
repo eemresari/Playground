@@ -2,6 +2,7 @@
 //   classifyDragTypes(types, operatorMime) → 'files' | 'operator' | 'none'
 //     `dataTransfer.types` (dragover'da değer okunamaz, yalnız türler) → hedefin kabul edeceği sınıf.
 //     Dockview sekmesi, Outliner `text/plain` sıralama vb. 'none': hiçbir hedef bunları kabul etmez.
+//   isFxDragTypes(types, fxMime?) → boolean   fx kartı sürükleniyor mu (F19b2: nesne üstü vurgusu / hedefli bırakma)
 //   readOperatorId(raw) → string | null          MIME verisinden temiz operatör id'si
 //   resolveOperator(registry, raw) → string | null   kayıtta varsa id, yoksa null (bilinmeyen id düğüm üretmez)
 //   isProjectName(name, ext) → boolean            dosya adı `.<ext>` ile bitiyor mu (büyük/küçük harf duyarsız; yalnız uzantı, ad boş olamaz)
@@ -20,6 +21,11 @@ export function classifyDragTypes(types, operatorMime) {
   if (list.includes('Files')) return 'files';
   if (operatorMime && list.includes(operatorMime)) return 'operator';
   return 'none';
+}
+
+/** fx kartı sürükleniyor mu (dragover'da yalnız türler okunur): ek MIME `config.ui.dnd.fxMime` (F19b2, ADR-0042). */
+export function isFxDragTypes(types, fxMime = config.ui.dnd.fxMime) {
+  return Boolean(fxMime) && (types ? Array.from(types) : []).includes(fxMime);
 }
 
 /** @param {unknown} raw */

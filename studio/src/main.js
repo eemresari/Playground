@@ -704,7 +704,9 @@ async function boot() {
     const e = store.registry.entry(op);
     return e ? dropParams(e, at, r.context.space.outAspect(), e.specs) : {};
   };
-  const dropRouter = createDropRouter({ store, importer, selection, notify, placeParams, onProject: openDroppedProject, isLive: () => Boolean(app?.workspace?.sceneMode) });
+  // Bırakma iletileri (Canlı'da yok sayma, efekt reddi, "Katmana eklendi") durum satırında da görünür; notify yalnız log'a yazar.
+  const dropNotify = (level, msg) => { notify(level, msg); status(msg, level); };
+  const dropRouter = createDropRouter({ store, importer, selection, notify: dropNotify, placeParams, onProject: openDroppedProject, isLive: () => Boolean(app?.workspace?.sceneMode) });
 
   // Bırakma alanı dışına düşen dosya sayfayı dosyaya yönlendirmesin (Electron/tarayıcı varsayılanı); bırakma hedefleri
   // (önizleme, Outliner, Kütüphane; ui/dnd.js) olayı işleyip preventDefault yapar (defaultPrevented → kalkan dokunmaz),

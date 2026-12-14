@@ -8,16 +8,26 @@
 //       kalan dosyalar yok sayılır + uyarı); `onProject` yoksa uyarı. Proje yoksa yukarıdaki importer yolu değişmez.
 //     isLive (F15b T2): `() => boolean`; Canlı'da operatör ve proje olmayan dosya bırakması yok sayılır (`notify('warn', LIVE_DROP_MESSAGE)`,
 //       `{ ignored: true }`). `.studyo` kuralı değişmez (onProject kendi Canlı reddini verir).
+//     fx (F19b2, ADR-0042): bırakılan operatör fx ise `handle(dt, { hitId })` `resolveFxDrop` ile hedef kararını verir: hitId yok → tüm çıktı
+//       (bugünkü gibi); nesne → `node.add { targets }` (aynı tek komut); reddedilen (beden efekti vb.) → düğüm yok + `notify('warn', neden)`;
+//       nesne zaten bir katmandaysa kümenin tümüne katılır + `notify('info', 'Katmana eklendi: N nesne')`.
 //     none / bilinmeyen id / boş taşıma: `notify('warn', …)`, düğüm yok.
-//   attachDropTarget(el, { router, locate?, accept?, onOver? }) → detach()
+//   attachDropTarget(el, { router, locate?, hit?, accept?, onOver?, onMove? }) → detach()
+//     hit(clientX, clientY) → string|null: bırakma noktasındaki nesne kimliği (drop'ta çağrılır, `{ hitId }` olarak iletilir; fx hedefi).
+//     onMove(e, kind): kabul edilen her dragover'da (fx imleç vurgusu); accept(kind, e) ikinci argüman olay.
 //     locate(clientX, clientY) → { x, y } | null: bırakma noktasının dünya karşılığı (yalnız drop anında çağrılır); sonuç `{ at }` olarak iletilir.
 //     accept(kind) → boolean (varsayılan: kind !== 'none'); onOver(over: boolean, kind) vurgu değişiminde.
-//     Bırakma `defaultPrevented` ise (çocuk alan üstlendi) işlenmez, yalnız vurgu temizlenir.
+//     dragenter/dragover bir çocuk `attachDropTarget` hedefince üstlenildiyse (`claimedDrag`; `defaultPrevented` değil: dockview
+//     stage dragover'ını zaten preventDefault eder) dış hedef vurgusu kalkar; bırakma `defaultPrevented` ise (çocuk alan üstlendi) işlenmez, yalnız vurgu temizlenir.
 //     Vurgu: config.ui.dnd.overClass + data-drop-over="true". dragover yalnız sınıf/öznitelik yazar (düzen okuması yok).
 // `three`/`core/render` içe aktarılmaz; renk yok (stil CSS'te).
 import { config } from '../config.js';
 import { dispatchAddWithAdopt } from '../core/graph/palette.js';
 import { classifyDragTypes, resolveOperator, splitDropFiles } from './dnd-model.js';
+import { resolveFxDrop } from './fx-target-model.js';
+
+/** Bir çocuk bırakma hedefinin kabul ettiği dragenter/dragover olayları (dış hedef çift vurgulamasın; F19b2). */
+const claimedDrag = new WeakSet();
 
 export const LIVE_DROP_MESSAGE = 'Canlı modda nesne eklenmez: önce Sahne moduna dön.';
 
@@ -34,7 +44,7 @@ export const LIVE_DROP_MESSAGE = 'Canlı modda nesne eklenmez: önce Sahne modun
 export function createDropRouter({ store, importer = null, selection = null, notify = () => {}, placeParams = null, onProject = null, isLive = null }) {
   const mime = config.ui.dnd.operatorMime;
 
-  async function handle(dt, { at = null } = {}) {
+  async function handle(dt, { at = null, hitId = null } = {}) {
     const kind = classifyDragTypes(dt?.types, mime);
     try {
       if (kind === 'operator') {
@@ -51,12 +61,23 @@ export function createDropRouter({ store, importer = null, selection = null, not
         const params = at && placeParams ? placeParams(id, at) : null;
         const cmd = { type: 'node.add', operator: id };
         if (params && Object.keys(params).length > 0) cmd.params = params;
+        let joinedCount = 0;
+        if (store.registry.entry(id)?.manifest?.kind === 'fx') {
+          const drop = resolveFxDrop(store.state, store.registry, hitId);
+          if (drop.rejected) {
+            notify('warn', `Efekt eklenmedi: ${drop.reason}`);
+            return { kind, added: [], rejected: true };
+          }
+          if (drop.targets) cmd.targets = drop.targets;
+          if (drop.joined) joinedCount = drop.targets.length;
+        }
         const r = dispatchAddWithAdopt(store, cmd, config.palette.type); // palet: nesne renkleri çekilir, tek geri al (ADR-0037 §4)
         if (!r.ok) {
           notify('warn', `Eklenemedi: ${r.error?.message ?? ''}`);
           return { kind, added: [] };
         }
         selection?.set?.(r.id);
+        if (joinedCount > 0) notify('info', `Katmana eklendi: ${joinedCount} nesne`);
         return { kind, added: [r.id] };
       }
       if (kind === 'files') {
@@ -114,10 +135,10 @@ export function withDropHooks(router, { before = null, after = null } = {}) {
 
 /**
  * @param {HTMLElement} el
- * @param {{ router: { handle: Function }, locate?: (clientX: number, clientY: number) => ({ x: number, y: number } | null), accept?: (kind: string) => boolean, onOver?: (over: boolean, kind: string) => void }} o
+ * @param {{ router: { handle: Function }, locate?: (clientX: number, clientY: number) => ({ x: number, y: number } | null), hit?: (clientX: number, clientY: number) => (string | null), accept?: (kind: string, e?: Event) => boolean, onOver?: (over: boolean, kind: string) => void, onMove?: (e: Event, kind: string) => void }} o
  * @returns {() => void}
  */
-export function attachDropTarget(el, { router, locate = null, accept = (k) => k !== 'none', onOver = null }) {
+export function attachDropTarget(el, { router, locate = null, hit = null, accept = (k) => k !== 'none', onOver = null, onMove = null }) {
   const { operatorMime, overClass } = config.ui.dnd;
   const win = el.ownerDocument?.defaultView ?? globalThis.window ?? null;
   let depth = 0;
@@ -126,7 +147,7 @@ export function attachDropTarget(el, { router, locate = null, accept = (k) => k 
   const kindOf = (e) => classifyDragTypes(e.dataTransfer?.types, operatorMime);
   const accepts = (e) => {
     const kind = kindOf(e);
-    return kind !== 'none' && accept(kind) ? kind : null;
+    return kind !== 'none' && accept(kind, e) ? kind : null;
   };
 
   function setOver(on, kind = 'none') {
@@ -153,18 +174,24 @@ export function attachDropTarget(el, { router, locate = null, accept = (k) => k 
     if (e.key === 'Escape') clear();
   }
 
+  // İçerideki çocuk hedef olayı zaten üstlendiyse (claimedDrag) dış hedef vurgulanmaz: çift vurgu olmasın (F19b2)
   function onEnter(e) {
+    if (claimedDrag.has(e)) return clear();
     const kind = accepts(e);
     if (!kind) return;
     e.preventDefault();
+    claimedDrag.add(e);
     depth += 1;
     setOver(true, kind);
   }
   function onDragOver(e) {
+    if (claimedDrag.has(e)) return clear();
     const kind = accepts(e);
     if (!kind) return;
     e.preventDefault();
+    claimedDrag.add(e);
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    onMove?.(e, kind);
     if (!over) {
       // sayaç kaçtıysa (ör. Esc sonrası) vurguyu geri getir; derinlik ≥ 1 ki ilk çocuk dragleave'i vurguyu erken kaldırmasın
       depth = Math.max(depth, 1);
@@ -192,7 +219,13 @@ export function attachDropTarget(el, { router, locate = null, accept = (k) => k 
     } catch {
       at = null;
     }
-    Promise.resolve(router.handle(e.dataTransfer, { at })).catch(() => {});
+    let hitId = null;
+    try {
+      hitId = hit?.(e.clientX, e.clientY) ?? null;
+    } catch {
+      hitId = null;
+    }
+    Promise.resolve(router.handle(e.dataTransfer, { at, hitId })).catch(() => {});
   }
 
   el.addEventListener('dragenter', onEnter);

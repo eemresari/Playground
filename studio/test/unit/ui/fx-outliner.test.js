@@ -80,3 +80,19 @@ describe('K196 Inspector: mix temel grubun ilk satırı', () => {
     expect(groupParamKeys(['amount', 'adv'], rest).basic).toEqual(['amount']);
   });
 });
+
+describe('F19b2 fx satırı hedef alt metni (fxRows.target / targetWarn)', () => {
+  it('hedefsiz: "Tüm çıktı"; hedefli: nesne adı; boş küme: "Hedef yok" + uyarı', () => {
+    const s = newStore();
+    const box = add(s, 'box');
+    const a = add(s, 'sepyaFx');
+    const b = add(s, 'filmFx');
+    const c = add(s, 'izFx');
+    expect(s.dispatch({ type: 'node.setTargets', id: b, targets: [box] }).ok).toBe(true);
+    expect(s.dispatch({ type: 'node.setTargets', id: c, targets: [] }).ok).toBe(true);
+    const rows = fxRows(s.state, deps);
+    expect(rows.map((r) => [r.id, r.target, r.targetWarn])).toEqual([
+      [a, 'Tüm çıktı', false], [b, s.state.nodes[box].name, false], [c, 'Hedef yok', true],
+    ]);
+  });
+});

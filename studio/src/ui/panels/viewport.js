@@ -30,6 +30,7 @@
 import { el, setText } from '../dom.js';
 import { bindShortcuts, LAYER_SHORTCUTS, VIEW_SHORTCUTS } from '../shortcuts.js';
 import { attachDropTarget } from '../dnd.js';
+import { isFxDragTypes } from '../dnd-model.js';
 import { createEditLayer } from '../edit/edit-layer.js';
 import { screenToWorld } from '../edit/edit-geometry.js';
 import { createEditController, selectionCorners, selectionRotate } from '../edit/edit-controller.js';
@@ -187,7 +188,8 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
   const E = config.ui.edit;
   const canEdit = Boolean(visionModel && store && selection && bridge && E);
   /** @type {null | { refresh(): void, poll(): void, frame(): object | null, dispose(): void }} */
-  let edit = null;
+  let dropHitId = null; // fx bırakma vurgusundaki nesne (F19b2)
+  let edit = null; // + hitAt(clientX, clientY) → { id, corners }|null, setDropTarget(corners|null) (fx bırakma hedefi, F19b2)
 
   /** Çıktı en-boy oranı: render'ın projektör uzayı, yoksa projektör/sanal boyut oranı. */
   function outAspect() {
@@ -251,6 +253,8 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
     edit = {
       refresh,
       frame: () => layer.frame(),
+      hitAt: (x, y) => ctl.hitAtClient(x, y),
+      setDropTarget: (corners) => layer.setDropTarget(corners),
       poll: refresh, // UI saati: projektör oranı/köprü durumu (örnek hazır oldu, boyut değişti) değişimini yakalar; update idempotent
       dispose() {
         ctl.detach();
@@ -265,6 +269,7 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
 
   function exitEdit() {
     if (!edit) return;
+    dropHitId = null;
     edit.dispose();
     edit = null;
   }
@@ -312,7 +317,27 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
     const r = stage.getBoundingClientRect();
     return screenToWorld({ x: clientX - r.left, y: clientY - r.top }, frame, outAspect());
   }
-  const detachDrop = dropRouter ? attachDropTarget(stage, { router: dropRouter, locate: locateDrop }) : () => {};
+  // fx kartı sürüklenirken imleç altındaki nesne vurgulanır (`.vp-edit-drop-target`) ve bırakmada hedef olur (F19b2, ADR-0042).
+  // Düzenle görünümü kapalıyken (`edit` yok) hitTest çalışmaz (dünya koordinatı için düzenle çerçevesi gerekir): hedef yok → tüm çıktı.
+  // Vurgu bırakma/iptal/Esc/ayrılmada kalkar: attachDropTarget `onOver(false)` her temizlikte çağrılır.
+  function setDropHit(hit) {
+    const id = hit?.id ?? null;
+    if (id === dropHitId) return;
+    dropHitId = id;
+    edit?.setDropTarget(hit?.corners ?? null);
+  }
+  function hitDrop(clientX, clientY) {
+    return edit?.hitAt(clientX, clientY)?.id ?? null;
+  }
+  const detachDrop = dropRouter
+    ? attachDropTarget(stage, {
+        router: dropRouter,
+        locate: locateDrop,
+        hit: hitDrop,
+        onMove: (e) => setDropHit(edit && isFxDragTypes(e.dataTransfer?.types) ? edit.hitAt(e.clientX, e.clientY) : null),
+        onOver: (over) => { if (!over) setDropHit(null); },
+      })
+    : () => {};
 
   // Kısayollar: yalnız önizleme/vision adları bağlanır (diğerleri main.js'te); metin alanı/diyalog bastırması bindShortcuts'ta
   const unbindKeys = visionModel

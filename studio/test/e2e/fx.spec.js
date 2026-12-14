@@ -171,6 +171,56 @@ test.describe('F10a1 çıktı efektleri', () => {
     console.log(`[e2e] hedefli ölçüm ${JSON.stringify(perf)}`);
     recordMetric('chromium.fx.targetedLayers', { fps: round(perf.fps, 1), avgMs: round(perf.avgMs, 2), maxMs: round(perf.maxMs, 1), layers: perf.layers });
     expect(perf.fps, 'hedefli 3 katman × 2 halka fps').toBeGreaterThanOrEqual(F.perf.fpsMin);
+
+    // F19b2 K28: Inspector Hedef bölümü (ADR-0042 §8)
+    await test.step('K28 Inspector hedef: Seçili nesneler + işaretleme → setTargets, piksel yalnız o nesne; Space; [] uyarı; Tüm çıktıya uygula', async () => {
+      for (const nid of Object.keys((await s.api.state()).nodes)) await s.api.removeNode(nid);
+      const sA = await s.api.addNode('shape', { form: 'rect', x: -0.6, y: 0, width: 0.4, height: 0.4, color: '#ffffff' });
+      const sB = await s.api.addNode('shape', { form: 'rect', x: 0.6, y: 0, width: 0.4, height: 0.4, color: '#ffffff' });
+      const fxId = await s.api.dispatchOk({ type: 'node.add', operator: 'rgbKaydirFx', params: { amount: 0.05, angle: 0 } });
+      await settle(s);
+      const ref = await readOut(s); // fx tüm çıktıda
+      const aspect = ref.w / ref.h;
+      const bandOf = (img, x0, x1) => { const o = []; for (let y = 0; y < img.h; y++) for (let x = Math.floor(x0 * img.w); x < Math.ceil(x1 * img.w); x++) { const i = (y * img.w + x) * 4; o.push(img.data[i], img.data[i + 1], img.data[i + 2]); } return o; };
+      const bd = (a, b, x0, x1) => { const A = bandOf(a, x0, x1); const B = bandOf(b, x0, x1); let m = 0; for (let i = 0; i < A.length; i++) m = Math.max(m, Math.abs(A[i] - B[i])); return m; };
+      const aMax = 0.5 - 0.1 / aspect;
+      const bMin = 0.5 + 0.1 / aspect;
+      await s.page.locator(`.outliner-row[data-node-id="${fxId}"]`).first().click();
+      const grp = s.page.getByTestId('fx-target');
+      await expect(grp, 'Inspector Hedef grubu').toBeVisible();
+      await expect(s.page.getByTestId('fx-target-label'), 'etiket: Tüm çıktı').toHaveText('Tüm çıktı');
+      const h0 = (await s.api.state()).order.length;
+      await s.page.getByTestId('fx-target-mode-sel').click();
+      await settle(s);
+      expect((await s.api.state()).nodes[fxId].targets, 'Seçili nesneler: []').toEqual([]);
+      await expect(s.page.getByTestId('fx-target-warn'), '[] iken uyarı').toBeVisible();
+      const none = await readOut(s);
+      // [] iken fx hiçbir şeye uygulanmaz → çıktı fx'siz; işaretleyince A bölgesi değişir
+      const item = (id) => s.page.locator(`[data-testid="fx-target-item"][data-target="${id}"]`);
+      await item(sA).focus();
+      await s.page.keyboard.press('Space');
+      await settle(s);
+      expect((await s.api.state()).nodes[fxId].targets, 'Space ile işaretlendi').toEqual([sA]);
+      await expect(item(sA)).toBeChecked();
+      await expect(s.page.getByTestId('fx-target-warn')).toBeHidden();
+      const onA = await readOut(s);
+      const dA = bd(none, onA, 0, aMax), dB = bd(none, onA, bMin, 1);
+      console.log(`[e2e] K28 işaretle: A bölgesi farkı ${dA}, B bölgesi farkı ${dB}`);
+      expect(dB, 'K28 B bölgesi değişmez').toBe(0);
+      expect(dA, 'K28 A bölgesi değişir').toBeGreaterThan(F.orderDiffMin);
+      await s.shot('fx-hedef-inspector', 'projector');
+      // işareti kaldır → [] (tek komut), uyarı; Tüm çıktıya uygula
+      await s.page.evaluate(() => document.activeElement?.blur?.());
+      await item(sA).click();
+      await settle(s);
+      expect((await s.api.state()).nodes[fxId].targets, 'işaret kalkınca []').toEqual([]);
+      await expect(s.page.getByTestId('fx-target-warn')).toBeVisible();
+      await s.page.getByTestId('fx-target-all').click();
+      await settle(s);
+      expect((await s.api.state()).nodes[fxId].targets, 'Tüm çıktıya uygula: targets yok').toBeUndefined();
+      expect(bd(ref, await readOut(s), 0, 1), 'tüm çıktı = ilk referans').toBe(0);
+      void sB; void h0;
+    });
   });
 
   test('E160 tüm fx (manifestten): boş sahne uç parametre her piksel (0,0,0); tek parlak nesne + her fx: halo ve köşeler (K188, K189)', async ({ studio }) => {
