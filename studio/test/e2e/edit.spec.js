@@ -150,6 +150,92 @@ async function k8Spek(s) {
   await s.api.frames(2);
 }
 
+const nodeIds = async (s) => Object.keys((await s.api.state()).nodes);
+const pasteOff = config.ui.edit.pasteOffset;
+
+async function k38k40(s) {
+  const ui = uiOf(s);
+  const empty = await s.api.call('store.emptyState');
+  expect((await s.api.call('store.load', empty)).ok).toBe(true);
+  await s.api.frames(2);
+  const src = await shape(s, ET.shapeA.x, ET.shapeA.y);
+  await ui.select(src);
+  // K38: Meta+C / Meta+V
+  await s.page.keyboard.press('Meta+c');
+  expect(await nodeIds(s), 'K38 kopyalama graph değiştirmez').toEqual([src]);
+  await s.page.keyboard.press('Meta+v');
+  await expect.poll(async () => (await nodeIds(s)).length, { message: 'K38 yapıştırma yeni düğüm' }).toBe(2);
+  const cp = (await nodeIds(s)).find((i) => i !== src);
+  const st = (await s.api.state()).nodes;
+  expect(st[cp].name, 'K38 ad').toMatch(/kopya/);
+  expect(st[cp].params.x).toBeCloseTo(st[src].params.x + pasteOff.dx, 3);
+  expect(st[cp].params.y).toBeCloseTo(st[src].params.y + pasteOff.dy, 3);
+  expect(await selectionId(s), 'K38 seçim kopyada').toBe(cp);
+  await s.api.storeUndo();
+  expect(await nodeIds(s), 'K38 tek geri al kopyayı kaldırır').toEqual([src]);
+  // ⌘D panoya yazmaz
+  await ui.select(src);
+  await s.page.keyboard.press('Meta+d');
+  await expect.poll(async () => (await nodeIds(s)).length, { message: 'K38 ⌘D çoğalttı' }).toBe(2);
+  const dup = (await nodeIds(s)).find((i) => i !== src);
+  expect(await selectionId(s), 'K38 ⌘D seçim kopyada').toBe(dup);
+  await s.api.storeUndo();
+  const other = await s.api.addNode('line');
+  await ui.select(other);
+  await s.page.keyboard.press('Meta+c'); // pano = çizgi
+  await ui.select(src);
+  await s.page.keyboard.press('Meta+d'); // çoğalt: panoya yazmaz
+  await expect.poll(async () => (await nodeIds(s)).length, { message: 'K38 ⌘D #2' }).toBe(3);
+  await s.page.keyboard.press('Meta+v');
+  await expect.poll(async () => (await nodeIds(s)).length, { message: 'K38 ⌘V eski pano (çizgi)' }).toBe(4);
+  const ops = Object.values((await s.api.state()).nodes).map((n) => n.type);
+  expect(ops.filter((o) => o === 'line').length, 'K38 ⌘V çizgi yapıştırdı (⌘D panoyu ezmedi)').toBe(2);
+
+  // K39: bağlı kopya + proje değişimi
+  expect((await s.api.call('store.load', empty)).ok).toBe(true);
+  const lfo = await s.api.addNode('lfo');
+  const sh = await shape(s, ET.shapeA.x, ET.shapeA.y);
+  await s.api.dispatchOk({ type: 'connection.add', from: { node: lfo, output: 'value' }, to: { node: sh, param: 'x' } });
+  await ui.select(sh);
+  await s.page.keyboard.press('Meta+c');
+  await s.page.keyboard.press('Meta+v');
+  await expect.poll(async () => Object.keys((await s.api.state()).connections).length, { message: 'K39 kopyada bağ' }).toBe(2);
+  const cp2 = await selectionId(s);
+  expect(cp2).not.toBe(sh);
+  const conns = Object.values((await s.api.state()).connections);
+  expect(conns.filter((c) => c.from.node === lfo && c.to.node === cp2).length, "K39 aynı LFO'dan kopyaya bağ").toBe(1);
+  await s.page.keyboard.press('Meta+c'); // pano = bağlı kopya
+  expect((await s.api.call('store.load', empty)).ok).toBe(true);
+  await s.api.frames(2);
+  await s.page.keyboard.press('Meta+v');
+  await expect.poll(async () => (await nodeIds(s)).length, { message: 'K39 yeni projede nesne geldi' }).toBe(1);
+  expect(Object.keys((await s.api.state()).connections), 'K39 bağ atlandı').toEqual([]);
+  await expect(s.page.locator('.app-message')).toContainText('bağ atlandı');
+
+  // K40: sağ tık menüsü, Esc, metin alanında ⌘C/⌘D
+  expect((await s.api.call('store.load', empty)).ok).toBe(true);
+  const a = await shape(s, ET.shapeA.x, ET.shapeA.y);
+  await s.api.frames(2);
+  await ui.row(a).click({ button: 'right' });
+  await expect(s.page.getByTestId('ctx-menu')).toBeVisible();
+  await s.page.getByTestId('ctx-duplicate').click();
+  await expect.poll(async () => (await nodeIds(s)).length, { message: 'K40 ctx-duplicate kopya' }).toBe(2);
+  await expect(s.page.getByTestId('ctx-menu')).toBeHidden();
+  await ui.row(a).click({ button: 'right' });
+  await expect(s.page.getByTestId('ctx-menu')).toBeVisible();
+  await s.page.keyboard.press('Escape');
+  await expect(s.page.getByTestId('ctx-menu')).toBeHidden();
+  const before = JSON.stringify((await s.api.state()).nodes);
+  await ui.row(a).click();
+  await s.page.keyboard.press('F2');
+  await expect(s.page.locator('input:focus, textarea:focus').first(), 'K40 metin alanı odakta').toBeVisible();
+  await s.page.keyboard.press('Meta+c');
+  await s.page.keyboard.press('Meta+d');
+  await s.api.frames(2);
+  expect(JSON.stringify((await s.api.state()).nodes), 'K40 metin alanında ⌘C/⌘D graph değiştirmez').toBe(before);
+  await s.page.keyboard.press('Escape');
+}
+
 test.describe('E144 zorunlu kontroller', () => {
   test('E144 konsol hatası yok; Düzenle + seçim + sürükleme sonrası saf siyah zemin (önizleme ve projektör)', async ({ studio }) => {
     const s = await openPreview(studio);
@@ -184,8 +270,8 @@ test.describe('E144 zorunlu kontroller', () => {
     expectPureBlack(await readOut(s, 'projector'), 'silindikten sonra projektör');
     await test.step('K8 shape rotation=90', () => k8Shape(s));
     await test.step('K8 spektrogram rotation=90', () => k8Spek(s));
+    await test.step('F19c K38-K40 kopyala/yapıştır/çoğalt (ADR-0043)', () => k38k40(s));
     expect(s.errors, 'konsol hatası/pageerror').toEqual([]);
     expect(s.external, 'dış ağ isteği').toEqual([]);
   });
 });
-

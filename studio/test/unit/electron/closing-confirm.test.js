@@ -120,6 +120,9 @@ describe('registerIpc: kirli bayrak yansıması + kapanış diyaloğu', () => {
 describe('studioQueryScript (kapanışta eşzamanlı kirli denetimi)', () => {
   it('config yolundan dönüş değerini veren betik kurar; geçersiz yol reddedilir', () => {
     expect(shell.studioApi.checkDirty).toBe('commands.checkDirty');
+    expect(shell.studioApi.copySelection).toBe('commands.copySelection');
+    expect(shell.studioApi.pasteClipboard).toBe('commands.pasteClipboard');
+    expect(shell.studioApi.duplicateSelection).toBe('commands.duplicateSelection');
     const src = studioQueryScript(shell.studioApi.checkDirty);
     expect(src).toContain('"checkDirty"');
     expect(src).toContain('return await fn.call(owner)');

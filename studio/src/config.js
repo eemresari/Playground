@@ -64,6 +64,9 @@ export const config = deepFreeze({
 
   history: { limit: 1000 },
 
+  // Kopyala / yapıştır / çoğalt (ADR-0043; core/graph/clipboard.js): pano biçimi sürümü ve tek yapıştırmada en çok düğüm (aşarsa tümüyle ret)
+  clipboard: { version: 1, maxNodes: 64, roundScale: 1e6 }, // roundScale: ofsetli konumun ondalık gürültüsünü yuvarlama çarpanı (1e6 = 6 hane)
+
   autosave: {
     delayMs: 500,
     storageKey: 'studyo.otomatikKayit',
@@ -524,6 +527,7 @@ export const config = deepFreeze({
       mirrorDefault: true, // kamera tabanlı görünümler varsayılan aynalı (Çıktı hiç aynalanmaz)
       hudMs: 500, // önizleme HUD/meta (seg ms vb.) güncelleme aralığı
     },
+    contextMenu: { margin: 4 }, // sağ tık menüsünün pencere kenarına en yakın payı, px (F19c C4; ui/context-menu.js)
     // Düzenle görünümü (F9b-3, ADR-0029; ui/edit/**). Yalnız önizleme çerçevesi/ızgara/seçim; çıktı baytlarına girmez.
     edit: {
       padPx: 24, // canvas, stage'den her kenarda bu kadar küçük (çerçeve/tutamaç nefes payı)
@@ -535,6 +539,7 @@ export const config = deepFreeze({
       handleHitPx: 18, // köşe tutamacı isabet boyu
       rotateHandlePx: 10, // döndürme tutamacı çizim çapı (F19a)
       rotateHandleOffsetPx: 24, // tutamaç, kutunun üst kenar ortasından (döndürülmüş yukarı eksende) bu kadar dışarıda
+      pasteOffset: { dx: 0.06, dy: -0.06 }, // yapıştırma/çoğaltma konum ofseti (dünya birimi; y yukarı, yani sağ-aşağı); aynı panodan n. yapıştırmada n katı (ADR-0043)
       rotateSnapDeg: 15, // Shift ile döndürmede adım (derece)
       minDragPx: 3, // sürükleme eşiği (altı tıklama)
       coalescePrefix: 'edit', // geri al birleştirme anahtarı öneki

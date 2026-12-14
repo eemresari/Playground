@@ -34,6 +34,7 @@ import { isFxDragTypes } from '../dnd-model.js';
 import { createEditLayer } from '../edit/edit-layer.js';
 import { screenToWorld } from '../edit/edit-geometry.js';
 import { createEditController, selectionCorners, selectionRotate } from '../edit/edit-controller.js';
+import { createContextMenu } from '../context-menu.js';
 import { createLayoutMenu } from '../layout-menu.js';
 import { addShortcutLabel } from '../palette.js';
 import { detectMac } from '../shortcuts.js';
@@ -106,7 +107,7 @@ export function viewportMeta(size, rate) {
  *   B4a: "Düzen ▾" menüsü eylemleri (yalnız olay; uygulama B4b)
  * @returns {{ element: HTMLElement, setLayoutState(s: { preset?: string|null, side?: 'left'|'right', columnHidden?: boolean }): void, dispose(): void }}
  */
-export function createViewportPanel({ canvas, render = null, projector = null, config, ui, visionModel = null, overlay = null, visionStats = null, dropRouter = null, store = null, selection = null, bridge = null, onLayoutAction = null }) {
+export function createViewportPanel({ canvas, render = null, projector = null, config, ui, visionModel = null, overlay = null, visionStats = null, dropRouter = null, store = null, selection = null, bridge = null, onLayoutAction = null, commands = null, workspace = null }) {
   const statsMs = config.ui.viewport.statsMs;
   const virtual = { w: config.output.virtualWidth, h: config.output.virtualHeight };
   const getProjector = typeof projector === 'function' ? projector : () => projector;
@@ -200,6 +201,11 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
     return s.w / s.h;
   }
 
+  // Sağ tık menüsü (F19c C4): yalnız Düzenle görünümünde (denetleyici o zaman bağlı); Canlı'da açılmaz.
+  const ctxMenu = commands?.copySelection && selection
+    ? createContextMenu({ config, commands, hasSelection: () => selection.get() != null, isLive: () => Boolean(workspace?.sceneMode) })
+    : null;
+
   function enterEdit() {
     if (edit || !canEdit) return;
     const layer = createEditLayer({ grid: E.grid });
@@ -238,6 +244,7 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
       bridge,
       layer,
       config,
+      onContextMenu: ctxMenu ? ({ clientX, clientY }) => ctxMenu.open({ x: clientX, y: clientY }) : undefined,
     });
     const unsubs = [store.subscribe(schedule), selection.subscribe(schedule)];
     if (typeof ResizeObserver !== 'undefined') {
@@ -268,6 +275,7 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
   }
 
   function exitEdit() {
+    ctxMenu?.close(false);
     if (!edit) return;
     dropHitId = null;
     edit.dispose();
@@ -382,6 +390,7 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
     },
     dispose() {
       layoutMenu.dispose();
+      ctxMenu?.dispose();
       stop();
       unbindKeys();
       unsubscribe();

@@ -52,6 +52,12 @@ export const editableFocusScript = `(() => {
   return t === 'TEXTAREA' || t === 'SELECT' || (t === 'INPUT' && !['button', 'checkbox', 'radio', 'range', 'color', 'file', 'submit', 'reset', 'image'].includes(a.type));
 })()`;
 
+/** Sayfada seçili düz metin var mı (diyalog hata metni, salt-okunur etiket): varsa Düzen › Kopyala yerel kopyalar (ADR-0043). */
+export const textSelectionScript = `(() => {
+  const s = window.getSelection();
+  return Boolean(s) && s.toString().length > 0;
+})()`;
+
 /** Hazır olma yoklaması: dataset.studioReady === '1', studioBackend, studioError (DOM seçicisi yok). */
 export const readyProbeScript = `(() => {
   const d = document.documentElement.dataset;

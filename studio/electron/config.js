@@ -47,6 +47,9 @@ export const shell = {
     saveProjectAs: 'commands.saveProjectAs',
     undo: 'commands.undo',
     redo: 'commands.redo',
+    copySelection: 'commands.copySelection', // Düzen › Kopyala/Yapıştır/Çoğalt (ADR-0043); odak metin alanındaysa yerel işlem
+    pasteClipboard: 'commands.pasteClipboard',
+    duplicateSelection: 'commands.duplicateSelection',
     projectorOpen: 'projector.open',
     projectorClose: 'projector.close',
     resetLayout: 'commands.resetLayout', // Görünüm › Düzeni sıfırla (F6)

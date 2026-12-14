@@ -15,6 +15,8 @@
 // `Cmd/Ctrl+K` komut paleti (F12c T5): metin alanında da çalışır; açık diyalog varken açılmaz. `?` kısayol kartı: yalnız odak metin
 // alanı değilken, açık diyalog yokken, tekrarsız; `e.key === '?'` (Shift ile üretilir, `shortcutFor`'ın Shift reddinden ayrı koşul;
 // Shift+rakam katman kısayolu önce çözülür, bu yüzden `?`'i Shift+rakamla üreten düzenlerde kart paletten açılır).
+// Cmd/Ctrl+C / V / D kopyala, yapıştır, çoğalt (F19c C3, ADR-0043): odak metin alanındayken yerel kopyala/yapıştır çalışır (uygulama
+// kısayolu devreye girmez); açık diyalog, açık menü ve Canlı modda yok sayılır. Electron'da menü sahibidir (MENU_SHORTCUTS).
 // Electron'da menü hızlandırıcıları MENU_SHORTCUTS'u çağırır; sayfa onları bağlamaz (çift tetiklenme olmasın). Delete,
 // F2 ve Esc menüye bağlanmaz (Delete metin alanını çalardı; F6-plan T6): her iki platformda sayfa dinler.
 // Odak düzenlenebilir alandaysa EDIT_SHORTCUTS çalışmaz (metin alanının kendi geri alı/silmesi kalır). Bir panel olayı
@@ -33,8 +35,11 @@ export const PREVIEW_SHORTCUTS = Object.freeze([...VIEW_SHORTCUTS, 'toggleMirror
 /** Seçili düğümün Tetikle/Sıfırla kısayolları (F8b2): `Space`, `R`; değiştirici yok, tekrar yok, odak gövde/canvas. */
 export const ACTION_SHORTCUTS = Object.freeze(['triggerSelection', 'resetSelection']);
 
+/** Kopyala / yapıştır / çoğalt (F19c C3): Cmd/Ctrl+C, V, D. */
+export const CLIPBOARD_SHORTCUTS = Object.freeze(['copySelection', 'pasteClipboard', 'duplicateSelection']);
+
 /** Odak düzenlenebilir alandayken atlanan kısayollar (graph, seçim ve önizleme eylemleri). */
-export const EDIT_SHORTCUTS = Object.freeze(['undo', 'redo', 'deleteSelection', 'renameSelection', 'clearSelection', ...ACTION_SHORTCUTS, ...PREVIEW_SHORTCUTS, 'toggleBlackout', 'toggleSceneMode', 'toggleColumn']);
+export const EDIT_SHORTCUTS = Object.freeze(['undo', 'redo', ...CLIPBOARD_SHORTCUTS, 'deleteSelection', 'renameSelection', 'clearSelection', ...ACTION_SHORTCUTS, ...PREVIEW_SHORTCUTS, 'toggleBlackout', 'toggleSceneMode', 'toggleColumn']);
 
 /** Palet ve kısayol kartı kısayolları (F12c): açık diyalog varken çalışmaz; `openShortcuts` ayrıca metin alanında çalışmaz. */
 export const OVERLAY_SHORTCUTS = Object.freeze(['openPalette', 'openShortcuts']);
@@ -55,6 +60,9 @@ export const SHORTCUT_HELP = Object.freeze([
   { group: 'Dosya', label: 'Farklı kaydet', keys: ['Shift', 'Mod', 'S'], actions: ['saveProjectAs'] },
   { group: 'Düzen', label: 'Geri al', keys: ['Mod', 'Z'], actions: ['undo'] },
   { group: 'Düzen', label: 'Yinele', keys: ['Shift', 'Mod', 'Z'], actions: ['redo'] },
+  { group: 'Düzen', label: 'Kopyala', keys: ['Mod', 'C'], actions: ['copySelection'] },
+  { group: 'Düzen', label: 'Yapıştır', keys: ['Mod', 'V'], actions: ['pasteClipboard'] },
+  { group: 'Düzen', label: 'Çoğalt', keys: ['Mod', 'D'], actions: ['duplicateSelection'] },
   { group: 'Düzen', label: 'Seçili nesneyi sil', keys: ['Delete'], actions: ['deleteSelection'] },
   { group: 'Düzen', label: 'Yeniden adlandır', keys: ['F2'], actions: ['renameSelection'] },
   { group: 'Düzen', label: 'Seçimi kapat', keys: ['Esc'], actions: ['clearSelection'] },
@@ -66,7 +74,7 @@ export const SHORTCUT_HELP = Object.freeze([
 ]);
 
 /** Electron'da menü hızlandırıcısı olan kısayollar (electron/main.js Dosya/Düzen menüleri). */
-export const MENU_SHORTCUTS = Object.freeze(['undo', 'redo', 'newProject', 'openProject', 'saveProject', 'saveProjectAs']);
+export const MENU_SHORTCUTS = Object.freeze(['undo', 'redo', 'newProject', 'openProject', 'saveProject', 'saveProjectAs', ...CLIPBOARD_SHORTCUTS]);
 
 /** Geriye dönük ad (F5): graph'ı değiştiren kısayollar. */
 export const GRAPH_SHORTCUTS = Object.freeze(['undo', 'redo']);
@@ -78,7 +86,7 @@ const REPEATABLE = new Set(['undo', 'redo']);
 const DELETE_SCOPE_TAGS = ['BODY', 'HTML', 'CANVAS'];
 
 /** Seçim kısayollarının diyalog açıkken çalışmadığı ad kümesi. */
-const SELECTION_SHORTCUTS = ['toggleColumn', 'deleteSelection', 'renameSelection', 'clearSelection', ...ACTION_SHORTCUTS, ...PREVIEW_SHORTCUTS,
+const SELECTION_SHORTCUTS = [...CLIPBOARD_SHORTCUTS, 'toggleColumn', 'deleteSelection', 'renameSelection', 'clearSelection', ...ACTION_SHORTCUTS, ...PREVIEW_SHORTCUTS,
   'undo', 'redo', 'saveProject', 'saveProjectAs', 'openProject', 'newProject']; // proje/geri al da arkada çalışmaz; karartma (B) bilerek yok (güvenlik)
 
 /** Yalnız gövde/canvas odağında çalışan, açık diyalogda çalışmayan, tekrarlanmayan kısayollar. */
@@ -111,7 +119,7 @@ export function isBlackoutKey(e) {
  * Klavye olayı → kısayol adı ya da null.
  * @param {{ key?: string, code?: string, metaKey?: boolean, ctrlKey?: boolean, shiftKey?: boolean, altKey?: boolean }} e
  * @param {{ isMac: boolean }} opts
- * @returns {'undo'|'redo'|'newProject'|'saveProject'|'saveProjectAs'|'openProject'|'deleteSelection'|
+ * @returns {'undo'|'redo'|'copySelection'|'pasteClipboard'|'duplicateSelection'|'newProject'|'saveProject'|'saveProjectAs'|'openProject'|'deleteSelection'|
  *   'renameSelection'|'clearSelection'|'toggleSceneMode'|'openPalette'|'openShortcuts'|'triggerSelection'|'resetSelection'|'viewSimulation'|'viewMask'|'viewAlign'|'viewOutput'|'viewEdit'|'toggleMirror'|'toggleLayer1'..'toggleLayer7'|'toggleBlackout'|'toggleColumn'|null}
  */
 export function shortcutFor(e, { isMac }) {
@@ -144,6 +152,9 @@ export function shortcutFor(e, { isMac }) {
   if (k === 'o' && !e.shiftKey) return 'openProject';
   if (k === 'n' && !e.shiftKey) return 'newProject';
   if (k === 'k' && !e.shiftKey) return 'openPalette';
+  if (k === 'c' && !e.shiftKey) return 'copySelection';
+  if (k === 'v' && !e.shiftKey) return 'pasteClipboard';
+  if (k === 'd' && !e.shiftKey) return 'duplicateSelection';
   if ((e.key === '\\' || e.code === 'Backslash') && !e.shiftKey) return 'toggleColumn'; // F14b2: ⌘\ / Ctrl+\ yan sütunu (Sahne + Inspector) gizle/göster
   return null;
 }
@@ -176,6 +187,12 @@ export function hasOpenMenu(doc = globalThis.document) {
   return Boolean(doc?.querySelector?.('[role="menu"]:not([hidden]), [aria-haspopup][aria-expanded="true"]'));
 }
 
+/** Belgede seçili düz metin var mı (diyalog hata metni, salt-okunur etiket): ⌘C yerel kopyaya gider. Düzenlenebilir alanı çağıran ayrıca eler. */
+export function hasTextSelection(doc = globalThis.document) {
+  const sel = typeof doc?.getSelection === 'function' ? doc.getSelection() : globalThis.getSelection?.();
+  return Boolean(sel && !sel.isCollapsed && sel.toString() !== '');
+}
+
 /** Odak değer kaydırıcıda mı (`role=slider`, ör. alan-kaydırıcı): Backspace değeri siler, nesneyi değil. */
 export function isSliderFocus(el) {
   return el?.getAttribute?.('role') === 'slider';
@@ -191,7 +208,7 @@ export function detectMac(nav = globalThis.navigator) {
  * Kısayolları pencereye bağlar.
  * @param {{ target: EventTarget, commands: Record<string, () => unknown>, isMac?: boolean, skip?: readonly string[],
  *   activeElement?: () => Element | null, dialogOpen?: () => boolean, sceneMode?: () => boolean, menuOpen?: () => boolean,
- *   maskView?: () => boolean }} o  `sceneMode`: sahne modu açık mı (Tab çıkışı)  `menuOpen`: açık menü/popover (Delete silmez)
+ *   maskView?: () => boolean, textSelection?: () => boolean }} o  `sceneMode`: sahne modu açık mı (Tab çıkışı)  `menuOpen`: açık menü/popover (Delete silmez)
  *   `maskView`: Vision Maske görünümü (sol sütun "Katmanlar"; Delete sahne düğümünü silmez)  `skip`: bu sayfada bağlanmayacak adlar
  *   (Electron: MENU_SHORTCUTS)
  * @returns {() => void} bağı kaldırır
@@ -206,6 +223,7 @@ export function bindShortcuts({
   sceneMode = () => false,
   menuOpen = () => hasOpenMenu(),
   maskView = () => false,
+  textSelection = () => hasTextSelection(),
 }) {
   const onKey = (e) => {
     if (e.defaultPrevented || e.isComposing) return;
@@ -222,6 +240,8 @@ export function bindShortcuts({
       if (e.key === 'Backspace' && isSliderFocus(activeElement())) return; // alan-kaydırıcıda Backspace değeri siler; Delete nesneyi siler
       if (menuOpen() || maskView()) return; // açık menü/popover ya da Maske görünümü (Katmanlar sütunu): sahne düğümü silinmez
     }
+    if (name === 'copySelection' && textSelection()) return; // seçili düz metin: yerel kopya (preventDefault yok)
+    if (CLIPBOARD_SHORTCUTS.includes(name) && (sceneMode() || menuOpen())) return; // Canlı'da ve açık menüde kopyala/yapıştır/çoğalt yok (Delete kuralıyla aynı kapsam)
     if (ACTION_SHORTCUTS.includes(name) && !inDeleteScope(activeElement())) return;
     const fn = commands[name];
     if (typeof fn !== 'function') return;

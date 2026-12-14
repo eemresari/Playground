@@ -73,7 +73,9 @@ import { createSignalsPanel } from './ui/panels/signals.js';
 import { createInspectorPanel } from './ui/panels/inspector.js';
 import { createSelection } from './ui/selection.js';
 import { createImportController } from './ui/import.js';
-import { bindShortcuts, deletedMessage, MENU_SHORTCUTS } from './ui/shortcuts.js';
+import { bindShortcuts, deletedMessage, hasOpenDialog, hasOpenMenu, hasTextSelection, MENU_SHORTCUTS } from './ui/shortcuts.js';
+import { clipboardSession, clipboardMessage } from './ui/clipboard-session.js';
+import { copyNodes, pasteOffset } from './core/graph/index.js';
 import { createVisionModel } from './ui/vision-model.js';
 import { createOverlay } from './ui/overlay/overlay.js';
 import { createSetupModel } from './ui/setup-model.js';
@@ -384,6 +386,23 @@ async function boot() {
     });
   }
 
+  /** nodes.paste sonucu: seçimi ilk yeni düğüme geçirir, durum iletisini yazar. Boş/başarısız işlemde false. */
+  function finishPaste(res, verb) {
+    if (!res.ok) {
+      status(`${verb === 'Çoğaltıldı' ? 'Çoğaltılamadı' : 'Yapıştırılamadı'}: ${res.error.message}`, 'warn');
+      if (verb === 'Yapıştırıldı') clipboardSession.undoPaste();
+      return false;
+    }
+    if (!res.ids?.length) {
+      status(verb === 'Çoğaltıldı' ? 'Çoğaltılacak nesne kalmadı' : 'Yapıştırılacak nesne kalmadı', 'warn');
+      if (verb === 'Yapıştırıldı') clipboardSession.undoPaste();
+      return false;
+    }
+    selection.set(res.ids[0]);
+    status(clipboardMessage(verb, store.state.nodes[res.ids[0]]?.name ?? '', res));
+    return true;
+  }
+
   // Kullanıcı komutları: menü (Electron), kısayol, panel düğmeleri ve e2e aynı yolu kullanır.
   const commands = {
     /** Karartma aç/kapat (F9 T35; oturum durumu: dirty/undo/proje yok). Eşzamanlı: yeni durumu (boolean) döndürür. */
@@ -405,6 +424,56 @@ async function boot() {
     },
     async redo() {
       return store.redo();
+    },
+    // Kopyala / yapıştır / çoğalt (F19c C3, ADR-0043): kısayol, Electron menüsü (C5), sağ tık menüsü (C4) ve e2e aynı yolu kullanır.
+    // Eşzamanlı; seçim yoksa, Canlı modda ya da diyalog açıkken sessizce hiçbir şey yapmaz. Pano modül düzeyinde (proje yüklemesinden etkilenmez).
+    /** Seçili nesneyi panoya kopyalar (graph değişmez). Kopyalanırsa true. */
+    copySelection() {
+      if (app?.workspace?.sceneMode || hasOpenDialog() || hasOpenMenu()) return false;
+      if (hasTextSelection()) return false; // seçili düz metin yerel kopyalanır (Electron menüsü de buna düşer)
+      const id = selection.get();
+      if (!id || !store.state.nodes[id]) {
+        status('Önce bir nesne seçin', 'warn');
+        return false;
+      }
+      const payload = copyNodes(store.state, [id], store.registry);
+      if (!payload) {
+        status('Bu nesne kopyalanamaz', 'warn');
+        return false;
+      }
+      clipboardSession.set(payload);
+      status(clipboardMessage('Kopyalandı', store.state.nodes[id].name));
+      return true;
+    },
+    /** Panoyu yapıştırır: seçili düğümün hemen sonrasına (seçim yoksa sona), n. yapıştırmada ofset n katı; seçim yeni nesneye geçer. */
+    pasteClipboard() {
+      if (app?.workspace?.sceneMode || hasOpenDialog() || hasOpenMenu()) return false;
+      const payload = clipboardSession.get();
+      if (!payload) {
+        status('Pano boş', 'warn');
+        return false;
+      }
+      const sel = selection.get();
+      const at = sel ? store.state.order.indexOf(sel) : -1;
+      const n = clipboardSession.nextPaste();
+      const res = store.dispatch({ type: 'nodes.paste', items: payload, offset: pasteOffset(config, n), ...(at >= 0 ? { index: at + 1 } : {}) });
+      return finishPaste(res, 'Yapıştırıldı');
+    },
+    /** Seçili nesneyi çoğaltır (panoya yazmaz): kaynağın hemen sonrasına, ofset n=1; seçim kopyaya geçer. */
+    duplicateSelection() {
+      if (app?.workspace?.sceneMode || hasOpenDialog() || hasOpenMenu()) return false;
+      const id = selection.get();
+      if (!id || !store.state.nodes[id]) {
+        status('Önce bir nesne seçin', 'warn');
+        return false;
+      }
+      const payload = copyNodes(store.state, [id], store.registry);
+      if (!payload) {
+        status('Bu nesne çoğaltılamaz', 'warn');
+        return false;
+      }
+      const res = store.dispatch({ type: 'nodes.paste', items: payload, offset: pasteOffset(config, 1), index: store.state.order.indexOf(id) + 1 });
+      return finishPaste(res, 'Çoğaltıldı');
     },
     // opts.tur ('beden'|'etkilesim'|'ses'|'bos') + opts.items (starter öğe kimlikleri; verilmezse türün varsayılanı): şablonlu proje (ADR-0034).
     // Verilmezse boş proje (tur 'bos'). Başarısızlıkta eski proje korunur.

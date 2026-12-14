@@ -141,6 +141,36 @@ test.describe('E67 Electron kaydedilmemiş değişiklik', () => {
         await s.shot('k14-lirik-ayarlar', 'control');
         await s.page.keyboard.press('Escape');
       });
+
+      // F19c K41: Düzen menüsü kopyala/yapıştır/çoğalt (ADR-0043)
+      await test.step('K41 Düzen menüsü: edit-copy/paste/duplicate, CmdOrCtrl+C/V/D; tıklama çoğaltır; metin alanında Çoğalt etkisiz', async () => {
+        const info = await app.evaluate(({ Menu }) => Object.fromEntries(['edit-copy', 'edit-paste', 'edit-duplicate'].map((id) => {
+          const i = Menu.getApplicationMenu()?.getMenuItemById(id);
+          return [id, i ? i.accelerator : null];
+        })));
+        expect(info, 'menü öğeleri ve hızlandırıcılar').toEqual({ 'edit-copy': 'CmdOrCtrl+C', 'edit-paste': 'CmdOrCtrl+V', 'edit-duplicate': 'CmdOrCtrl+D' });
+        const count = async () => Object.keys((await s.api.state()).nodes).length;
+        const id = await s.api.addNode(e2e.scenes.shape.operator);
+        await ui.select(id);
+        const n0 = await count();
+        expect(await clickMenu(app, 'edit-duplicate'), 'edit-duplicate tıklandı').toBe(true);
+        await expect.poll(count, { message: 'Çoğalt menüsü nesneyi çoğalttı' }).toBe(n0 + 1);
+        await ui.select(id);
+        expect(await clickMenu(app, 'edit-copy')).toBe(true);
+        expect(await count(), 'Kopyala graph değiştirmez').toBe(n0 + 1);
+        expect(await clickMenu(app, 'edit-paste')).toBe(true);
+        await expect.poll(count, { message: 'Yapıştır menüsü kopya ekledi' }).toBe(n0 + 2);
+        // metin alanı odakta: Çoğalt graph'ı değiştirmez
+        await ui.select(id);
+        await s.page.keyboard.press('F2');
+        await expect(s.page.locator('input:focus, textarea:focus').first(), 'metin alanı odakta').toBeVisible();
+        const n1 = await count();
+        await clickMenu(app, 'edit-duplicate');
+        await s.api.frames(2);
+        expect(await count(), 'metin alanında Çoğalt etkisiz').toBe(n1);
+        await s.page.keyboard.press('Escape');
+        console.log('[e2e] K41 electron: menü öğeleri + tıklama çoğaltma/yapıştırma tamam');
+      });
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
     }

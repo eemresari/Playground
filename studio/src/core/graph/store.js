@@ -68,7 +68,7 @@ export function createStore({ registry, config = defaultConfig, random, now } = 
       console.warn('[graph] komut uygulanamadı', err);
       return failure('internal', `iç hata: ${err?.message ?? err}`);
     }
-    const result = plan.id !== undefined ? { ok: true, id: plan.id } : { ok: true };
+    const result = { ok: true, ...(plan.id !== undefined ? { id: plan.id } : {}), ...(plan.result ?? {}) }; // plan.result: komuta özel ek alanlar (nodes.paste)
     if (patches.length === 0) return result; // boş işlem: geçmişe girmez, bildirim yok
     const prev = state;
     state = next;

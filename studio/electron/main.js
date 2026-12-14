@@ -22,7 +22,7 @@ import { chooseDisplay, frameFor, needsReopen, onDisplaysChanged } from './lib/d
 import { afterConfirm, decideClose, decideQuit, flushThenClose } from './lib/closing.js';
 import { registerIpc } from './lib/ipc.js';
 import { createLyricsService } from './lib/lyrics.js';
-import { editableFocusScript, readyProbeScript, studioCallScript, studioQueryScript } from './lib/studioApi.js';
+import { editableFocusScript, readyProbeScript, studioCallScript, studioQueryScript, textSelectionScript } from './lib/studioApi.js';
 import { buildReport, createNetCounter, formatReport, probePaths, probeScript } from './lib/smokeProbe.js';
 import { parseSwitches } from './lib/switches.js';
 import { fitWindowSize } from './lib/window-size.js';
@@ -422,6 +422,29 @@ async function undoRedo(kind) {
   else await callStudio(kind);
 }
 
+/**
+ * Düzen › Kopyala/Yapıştır/Çoğalt (ADR-0043, R7 kalıbı): odak düzenlenebilir alandaysa yerel metin işlemi (copy/paste;
+ * Çoğalt için yerel karşılık yok, hiçbir şey yapılmaz), değilse uygulama komutu. Komut her zaman kontrol penceresine gider
+ * (projektör odaktayken de).
+ * @param {'copySelection'|'pasteClipboard'|'duplicateSelection'} name
+ * @param {'copy'|'paste'|null} native
+ */
+async function editCommand(name, native) {
+  const win = studioShell.controlWindow;
+  if (!win || win.isDestroyed()) return;
+  let editable = false;
+  try {
+    editable = await win.webContents.executeJavaScript(editableFocusScript);
+    // Kopyala: odak alan değilse de seçili düz metin varsa yerel kopya (rol kalktığı için kaybolmasın)
+    if (!editable && native === 'copy') editable = await win.webContents.executeJavaScript(textSelectionScript);
+  } catch {
+    /* sayfa yükleniyor */
+  }
+  if (editable) {
+    if (native) win.webContents[native]();
+  } else await callStudio(name);
+}
+
 // --- 5. Projektör ekranı + uygulama menüsü ---------------------------------------------------------------------
 let projectorPref = shell.projector.preferredDisplayId; // menüden seçilen ekran çalışma süresince config'i geçer
 let lastDisplays = [];
@@ -567,14 +590,15 @@ function buildMenuTemplate() {
     ...(mac ? [] : [{ type: 'separator' }, { id: 'quit', label: 'Çık', role: 'quit' }]),
   ];
 
-  // Geri al/Yinele özel öğe (rol değil): macOS rolü Cmd+Z'yi metin alanına yönlendirir, graph'a ulaşmaz (R7)
+  // Geri al/Yinele/Kopyala/Yapıştır özel öğe (rol değil): macOS rolü Cmd+Z/C/V'yi metin alanına yönlendirir, graph'a ulaşmaz (R7)
   const edit = [
     { id: 'edit-undo', label: 'Geri al', accelerator: 'CmdOrCtrl+Z', click: () => undoRedo('undo') },
     { id: 'edit-redo', label: 'Yinele', accelerator: mac ? 'Shift+Cmd+Z' : 'Ctrl+Y', click: () => undoRedo('redo') },
     { type: 'separator' },
     { label: 'Kes', role: 'cut' },
-    { label: 'Kopyala', role: 'copy' },
-    { label: 'Yapıştır', role: 'paste' },
+    { id: 'edit-copy', label: 'Kopyala', accelerator: 'CmdOrCtrl+C', click: () => editCommand('copySelection', 'copy') },
+    { id: 'edit-paste', label: 'Yapıştır', accelerator: 'CmdOrCtrl+V', click: () => editCommand('pasteClipboard', 'paste') },
+    { id: 'edit-duplicate', label: 'Çoğalt', accelerator: 'CmdOrCtrl+D', click: () => editCommand('duplicateSelection', null) },
     { label: 'Tümünü seç', role: 'selectAll' },
   ];
 

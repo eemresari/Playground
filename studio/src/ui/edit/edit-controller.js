@@ -4,6 +4,7 @@
 // (`<önek>:<düğüm>:<oturumNo>`) → tek geri al adımı. Ağır hesap (isabet, yama, dispatch) rAF'ta; olay işleyicisi yalnız konum saklar.
 
 import { screenToWorld } from './edit-geometry.js';
+import { detectMac } from '../shortcuts.js';
 import { nodeBounds, nodeCorners, hitTest, movePatch, resizePatch, rotatePatch, rotateHandlePoint, lockedKeys, HANDLE_SIGN } from './edit-model.js';
 
 const DEG = Math.PI / 180;
@@ -101,6 +102,7 @@ export function selectionRotate({ state, selection, registry, bridge }) {
  * @param {(fn: Function) => any} [o.raf] test için
  * @param {(h: any) => void} [o.caf] test için
  * @param {(msg: string, err?: unknown) => void} [o.warn]
+ * @param {(p: { clientX: number, clientY: number, id: string|null }) => void} [o.onContextMenu] sağ tık menüsü (F19c C4); verilmezse sistem menüsü kalır
  * @returns {{ attach(): void, detach(): void, isDragging(): boolean, hitAtClient(x: number, y: number): ({ id: string, corners: {x:number,y:number}[] }|null), selectionCorners(): ({x:number,y:number}[]|null), selectionRotate(): (object|null) }}
  */
 export function createEditController(o) {
@@ -356,6 +358,7 @@ export function createEditController(o) {
   function onDown(ev) {
     try {
       if (ev.button !== 0 || ev.isPrimary === false || session) return;
+      if (ev.ctrlKey && detectMac()) return; // Mac'te Ctrl+tık = sağ tık (bağlam menüsü), taşıma başlatmaz
       const handleEl = typeof ev.target?.closest === 'function' ? ev.target.closest('.vp-edit-handle[data-handle]') : null;
       if (handleEl && handleEl.getAttribute?.('data-handle') === 'rotate' && startRotate(ev)) return;
       if (handleEl && startResize(ev, handleEl)) return;
@@ -405,6 +408,15 @@ export function createEditController(o) {
     updateHover(screenPoint(ev));
   }
 
+  /** Sağ tık (F19c C4): nesne üstünde o nesneyi seçer, boş alanda seçimi kaldırır; menü `o.onContextMenu`'da. Sistem menüsü yalnız bu durumda engellenir. */
+  function onContextMenu(ev) {
+    if (!o.onContextMenu || session || isChromeTarget(ev.target)) return;
+    const it = hitAt(screenPoint(ev));
+    ev.preventDefault();
+    selection.set(it ? it.id : null);
+    o.onContextMenu({ clientX: ev.clientX, clientY: ev.clientY, id: it ? it.id : null });
+  }
+
   function onCancel(ev) {
     if (!session || ev.pointerId !== session.pointerId) return;
     pending = null;
@@ -427,6 +439,7 @@ export function createEditController(o) {
     ['lostpointercapture', onCancel],
     ['pointerleave', onLeave],
     ['dblclick', onDblClick],
+    ['contextmenu', onContextMenu],
   ];
 
   return {

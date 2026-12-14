@@ -17,6 +17,7 @@ import { createVisionPanel } from './vision.js';
 import { outlinerWarning } from '../assets-model.js';
 import { attachDropTarget } from '../dnd.js';
 import { isFxDragTypes } from '../dnd-model.js';
+import { createContextMenu } from '../context-menu.js';
 import {
   outlinerRows, fxRows, fxIds, moveIndexForAsc, sceneTitle, displayIds, moveIndexFor, gapFromPointer, dropIndicator, sanitizeName, uniqueName,
   stepSelection, audioFooterText, outputFooterText,
@@ -71,7 +72,7 @@ function icon(type) {
  * @param {{ handle(dt: DataTransfer): Promise<object> }} [deps.dropRouter] F9b-1 createDropRouter sonucu; yoksa bırakma hedefi takılmaz
  * @returns {{ element: HTMLElement, dispose(): void, onShow(): void, startRename(id?: string): void, showLibrary(): void }}
  */
-export function createScenePanel({ store, registry, selection, config, platform, ui, audio, output, assetsView = null, importer = null, visionModel = null, visionStats = null, dropRouter = null, openAdd = null }) {
+export function createScenePanel({ store, registry, selection, config, platform, ui, audio, output, assetsView = null, importer = null, visionModel = null, visionStats = null, dropRouter = null, openAdd = null, commands = null, workspace = null }) {
   const C = config.ui;
   const cfg = {
     maxDots: C.outliner.maxDots,
@@ -139,6 +140,10 @@ export function createScenePanel({ store, registry, selection, config, platform,
   }
   if (visionModel) disposers.push(visionModel.subscribe(syncSections));
   const showLibrary = () => openAdd?.(addBtn);
+  const ctxMenu = commands?.copySelection
+    ? createContextMenu({ config, commands, hasSelection: () => selection.get() != null, isLive: () => Boolean(workspace?.sceneMode) })
+    : null;
+  if (ctxMenu) disposers.push(() => ctxMenu.dispose());
   addBtn.addEventListener('click', () => showLibrary());
 
   // Bırakma hedefleri (F9b-1). Segment kalktığı için başlık/spring-load hedefi de kalktı (F14c2): Maske görünümünde Outliner gizli,
@@ -179,6 +184,15 @@ export function createScenePanel({ store, registry, selection, config, platform,
       : () => {};
     row.addEventListener('click', () => selection.set(r.id));
     row.addEventListener('dblclick', () => beginRename(r.id));
+    if (ctxMenu) {
+      // Sağ tık (F19c C4): önce satırı seçer, sonra menü; yeniden adlandırma alanında yerel menü kalır. Canlı'da menü de sistem menüsü de açılmaz.
+      row.addEventListener('contextmenu', (e) => {
+        if (e.target?.closest?.('input, textarea')) return;
+        e.preventDefault();
+        selection.set(r.id);
+        ctxMenu.open({ x: e.clientX, y: e.clientY, returnFocus: isFx ? fxListbox : listbox });
+      });
+    }
     row.addEventListener('dragstart', (e) => {
       drag = { id: r.id };
       row.classList.add('is-dragging');
