@@ -45,6 +45,7 @@ export const spektrogramConfig = {
     y: 0,
     width: 2.4, // dünya birimi
     height: 1.0,
+    rotation: 0, // derece
     sure: 8, // ekranın kapsadığı süre (sn)
     gain: 1, // kazanç (shader'da)
     palet: 'isi',
@@ -56,6 +57,7 @@ export const spektrogramConfig = {
     y: { min: -1.5, max: 1.5, step: 0.01 },
     width: { min: 0.05, max: 6, step: 0.01 },
     height: { min: 0.05, max: 3, step: 0.01 },
+    rotation: { min: -180, max: 180, step: 1 },
     sure: { min: 1, max: 30, step: 0.5 },
     gain: { min: 0, max: 8, step: 0.05 },
   },

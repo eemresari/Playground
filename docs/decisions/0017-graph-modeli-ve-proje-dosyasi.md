@@ -156,3 +156,4 @@ eylemidir; otomatik kayıt kullanıcının dosyasının üstüne yazmaz.
 - Doğrulanacaklar: artımlı doğrulamalı komut maliyetinin 1000 düğümde p95 ≤ 2 ms kalması (F4 ölçümü doğrulamasızdı);
   `structuredClone`'un Electron 45 renderer'ında ve Node 22+'da aynı davranışı; valibot `variant` + `rawCheck` ile
   eksik operatör düğümlerinin aynı dizide genel şemaya düşmesi (gerekirse `union` ya da ön sınıflandırma).
+- **Ek (F19, 2026-12-14):** yeni komutlar `node.setTargets` (fx hedefi, ADR-0042) ve atomik `nodes.paste` (birden çok düğüm + bağ, tek geri al adımı; pano `core/graph/clipboard.js`, ADR-0043). `node.remove` fx `targets` temizliğini aynı tarifte yapar.

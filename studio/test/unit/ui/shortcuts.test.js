@@ -1,7 +1,9 @@
 // shortcuts.test.js: U-UI-5 kısayol eşlemesi (ui/shortcuts.js, saf). K6: metin alanında Delete/Cmd+Z graph'a gitmez.
 import { describe, it, expect, vi } from 'vitest';
-import { shortcutFor, bindShortcuts, hasOpenMenu, isBlackoutKey, detectMac, deletedMessage, EDIT_SHORTCUTS, MENU_SHORTCUTS, GRAPH_SHORTCUTS, SHORTCUT_HELP } from '../../../src/ui/shortcuts.js';
+import { shortcutFor, bindShortcuts, hasOpenMenu, hasTextSelection, isBlackoutKey, detectMac, deletedMessage, EDIT_SHORTCUTS, MENU_SHORTCUTS, GRAPH_SHORTCUTS, SHORTCUT_HELP } from '../../../src/ui/shortcuts.js';
 import { config } from '../../../src/config.js';
+import { clipboardSession, clipboardMessage } from '../../../src/ui/clipboard-session.js';
+import { contextMenuItems, placeContextMenu } from '../../../src/ui/context-menu.js';
 
 const MAC = { isMac: true };
 const WIN = { isMac: false };
@@ -25,9 +27,9 @@ describe('U-UI-5 sabit listeler', () => {
     // F8b2 (K54 kasıtlı değişiklik): Space/R (triggerSelection, resetSelection) de metin alanında bastırılır
     // F8b1 (K44 kasıtlı değişiklik): önizleme/vision kısayolları (görünüm, ayna, katman) metin alanında da bastırılır
     expect([...EDIT_SHORTCUTS].sort()).toEqual(
-      ['clearSelection', 'deleteSelection', 'redo', 'renameSelection', 'resetSelection', 'triggerSelection', 'undo', 'toggleLayer1', 'toggleLayer2', 'toggleLayer3', 'toggleLayer4', 'toggleLayer5', 'toggleLayer6', 'toggleLayer7', 'toggleMirror', 'toggleBlackout', 'toggleSceneMode', 'toggleColumn', 'viewAlign', 'viewMask', 'viewOutput', 'viewSimulation', 'viewEdit'].sort(),
+      ['clearSelection', 'copySelection', 'pasteClipboard', 'duplicateSelection', 'deleteSelection', 'redo', 'renameSelection', 'resetSelection', 'triggerSelection', 'undo', 'toggleLayer1', 'toggleLayer2', 'toggleLayer3', 'toggleLayer4', 'toggleLayer5', 'toggleLayer6', 'toggleLayer7', 'toggleMirror', 'toggleBlackout', 'toggleSceneMode', 'toggleColumn', 'viewAlign', 'viewMask', 'viewOutput', 'viewSimulation', 'viewEdit'].sort(),
     );
-    expect([...MENU_SHORTCUTS].sort()).toEqual(['newProject', 'openProject', 'redo', 'saveProject', 'saveProjectAs', 'undo']);
+    expect([...MENU_SHORTCUTS].sort()).toEqual(['copySelection', 'duplicateSelection', 'newProject', 'openProject', 'pasteClipboard', 'redo', 'saveProject', 'saveProjectAs', 'undo']);
     expect([...GRAPH_SHORTCUTS]).toEqual(['undo', 'redo']);
   });
 
@@ -309,5 +311,148 @@ describe('K66 karartma kısayolu (B)', () => {
       expect(seen.has(name)).toBe(false);
       seen.add(name);
     }
+  });
+});
+
+describe('F19c K37 kopyala / yapıştır / çoğalt kısayolları', () => {
+  const FN = { copySelection: 'c', pasteClipboard: 'v', duplicateSelection: 'd' };
+
+  it('Mac ⌘C/⌘V/⌘D, diğerlerinde Ctrl; Shift/Alt ve yanlış değiştirici eşlenmez', () => {
+    for (const [name, k] of Object.entries(FN)) {
+      expect(shortcutFor(key(k, { metaKey: true }), MAC)).toBe(name);
+      expect(shortcutFor(key(k, { ctrlKey: true }), WIN)).toBe(name);
+      expect(shortcutFor(key(k, { ctrlKey: true }), MAC)).toBeNull();
+      expect(shortcutFor(key(k, { metaKey: true }), WIN)).toBeNull();
+      expect(shortcutFor(key(k, { metaKey: true, shiftKey: true }), MAC)).toBeNull();
+      expect(shortcutFor(key(k, { metaKey: true, altKey: true }), MAC)).toBeNull();
+      expect(shortcutFor(key(k), MAC)).toBeNull();
+      expect(shortcutFor(key('', { code: `Key${k.toUpperCase()}`, metaKey: true }), MAC)).toBe(name); // Latin olmayan düzen
+    }
+  });
+
+  it('MENU_SHORTCUTS üçünü içerir; Electron\'da skip ile sayfa bağlamaz (çift tetiklenme yok); kısayol kartında satırları var', () => {
+    for (const name of Object.keys(FN)) {
+      expect(MENU_SHORTCUTS).toContain(name);
+      expect(SHORTCUT_HELP.some((r) => r.actions.includes(name))).toBe(true);
+    }
+    const listeners = new Set();
+    const target = { addEventListener: (t, fn) => listeners.add(fn), removeEventListener: (t, fn) => listeners.delete(fn) };
+    const commands = { copySelection: vi.fn() };
+    bindShortcuts({ target, commands, isMac: true, skip: MENU_SHORTCUTS });
+    const e = { ...key('c', { metaKey: true }), defaultPrevented: false, isComposing: false, repeat: false, preventDefault: vi.fn() };
+    for (const fn of listeners) fn(e);
+    expect(commands.copySelection).not.toHaveBeenCalled();
+    expect(e.preventDefault).not.toHaveBeenCalled();
+  });
+
+  function setup(over = {}) {
+    const listeners = new Set();
+    const target = { addEventListener: (t, fn) => listeners.add(fn), removeEventListener: (t, fn) => listeners.delete(fn) };
+    const commands = Object.fromEntries(Object.keys(FN).map((n) => [n, vi.fn()]));
+    const state = { active: null, dialog: false, scene: false, menu: false, ...over };
+    bindShortcuts({ target, commands, isMac: true, activeElement: () => state.active, dialogOpen: () => state.dialog, sceneMode: () => state.scene, menuOpen: () => state.menu });
+    const fire = (k) => {
+      const e = { ...key(k, { metaKey: true }), defaultPrevented: false, isComposing: false, repeat: false, preventDefault: vi.fn() };
+      for (const fn of listeners) fn(e);
+      return e;
+    };
+    return { commands, state, fire };
+  }
+
+  it('gövde/canvas/düğme odağında komutu çağırır ve varsayılanı engeller', () => {
+    const s = setup();
+    for (const el of [null, { tagName: 'BODY' }, { tagName: 'CANVAS' }, { tagName: 'BUTTON' }]) {
+      s.state.active = el;
+      for (const k of Object.values(FN)) expect(s.fire(k).preventDefault).toHaveBeenCalled();
+    }
+    for (const n of Object.keys(FN)) expect(s.commands[n]).toHaveBeenCalledTimes(4);
+  });
+
+  it('odak düzenlenebilir alandaysa yerel kopyala/yapıştır kalır: komut çağrılmaz, preventDefault yok', () => {
+    const s = setup();
+    for (const el of [{ tagName: 'INPUT', type: 'text' }, { tagName: 'TEXTAREA' }, { tagName: 'DIV', isContentEditable: true }]) {
+      s.state.active = el;
+      for (const k of Object.values(FN)) expect(s.fire(k).preventDefault).not.toHaveBeenCalled();
+    }
+    for (const n of Object.keys(FN)) expect(s.commands[n]).not.toHaveBeenCalled();
+  });
+
+  it('seçili düz metin varken ⌘C yerel kopyaya gider; ⌘V/⌘D etkilenmez; hasTextSelection', () => {
+    const listeners = new Set();
+    const target = { addEventListener: (t, fn) => listeners.add(fn), removeEventListener: (t, fn) => listeners.delete(fn) };
+    const commands = Object.fromEntries(Object.keys(FN).map((n) => [n, vi.fn()]));
+    const sel = { on: true };
+    bindShortcuts({ target, commands, isMac: true, activeElement: () => null, dialogOpen: () => false, sceneMode: () => false, menuOpen: () => false, textSelection: () => sel.on });
+    const fire = (k) => {
+      const e = { ...key(k, { metaKey: true }), defaultPrevented: false, isComposing: false, repeat: false, preventDefault: vi.fn() };
+      for (const fn of listeners) fn(e);
+      return e;
+    };
+    expect(fire('c').preventDefault).not.toHaveBeenCalled();
+    expect(fire('v').preventDefault).toHaveBeenCalled();
+    expect(fire('d').preventDefault).toHaveBeenCalled();
+    expect(commands.copySelection).not.toHaveBeenCalled();
+    sel.on = false;
+    expect(fire('c').preventDefault).toHaveBeenCalled();
+    expect(commands.copySelection).toHaveBeenCalledTimes(1);
+
+    const doc = (collapsed, text) => ({ getSelection: () => ({ isCollapsed: collapsed, toString: () => text }) });
+    expect(hasTextSelection(doc(false, 'hata metni'))).toBe(true);
+    expect(hasTextSelection(doc(true, ''))).toBe(false);
+    expect(hasTextSelection(doc(false, ''))).toBe(false);
+    expect(hasTextSelection({ getSelection: () => null })).toBe(false);
+  });
+
+  it('açık diyalog, açık menü ve Canlı modda yok sayılır', () => {
+    const s = setup();
+    for (const patch of [{ dialog: true }, { menu: true }, { scene: true }]) {
+      Object.assign(s.state, { dialog: false, menu: false, scene: false }, patch);
+      for (const k of Object.values(FN)) expect(s.fire(k).preventDefault).not.toHaveBeenCalled();
+    }
+    for (const n of Object.keys(FN)) expect(s.commands[n]).not.toHaveBeenCalled();
+  });
+});
+
+describe('F19c clipboard-session: pano belleği, sayaç, durum iletisi', () => {
+  it('set sayacı sıfırlar; nextPaste artar; undoPaste geri alır; panoya yazma yeni kopyalamada sayacı sıfırlar', () => {
+    clipboardSession.clear();
+    expect(clipboardSession.get()).toBeNull();
+    const a = { v: 1, nodes: [{ ref: 'n0' }] };
+    clipboardSession.set(a);
+    expect(clipboardSession.get()).toBe(a);
+    expect([clipboardSession.nextPaste(), clipboardSession.nextPaste(), clipboardSession.nextPaste()]).toEqual([1, 2, 3]);
+    clipboardSession.undoPaste();
+    expect(clipboardSession.nextPaste()).toBe(3);
+    clipboardSession.set({ v: 1, nodes: [] });
+    expect(clipboardSession.nextPaste()).toBe(1);
+    clipboardSession.undoPaste();
+    clipboardSession.undoPaste();
+    expect(clipboardSession.nextPaste()).toBe(1); // 0'ın altına inmez
+    clipboardSession.clear();
+  });
+
+  it('clipboardMessage: ek parçalar yalnız ilgili alan > 0 iken', () => {
+    expect(clipboardMessage('Kopyalandı', 'Işık')).toBe('Kopyalandı: Işık');
+    expect(clipboardMessage('Yapıştırıldı', 'Işık kopya', { ids: ['a'], skippedNodes: 0, skippedConnections: 0, targetsReset: 0 })).toBe('Yapıştırıldı: Işık kopya');
+    expect(clipboardMessage('Çoğaltıldı', 'X', { ids: ['a'], skippedConnections: 2 })).toBe('Çoğaltıldı: X · 2 bağ atlandı');
+    expect(clipboardMessage('Yapıştırıldı', 'X', { ids: ['a', 'b'], skippedNodes: 1, skippedConnections: 1, targetsReset: 1 })).toBe('Yapıştırıldı: X (+1) · 1 nesne atlandı · 1 bağ atlandı · efekt hedefi sıfırlandı');
+  });
+});
+
+describe('F19c C4 sağ tık menüsü (ui/context-menu.js, saf)', () => {
+  it('öğe sırası Kopyala/Yapıştır/Çoğalt; kısayol metni platforma göre; durum seçim ve panodan', () => {
+    const mac = contextMenuItems({ hasSelection: true, hasClipboard: false, isMac: true });
+    expect(mac.map((i) => [i.id, i.hint, i.disabled])).toEqual([['copy', '⌘C', false], ['paste', '⌘V', true], ['duplicate', '⌘D', false]]);
+    expect(mac.map((i) => i.command)).toEqual(['copySelection', 'pasteClipboard', 'duplicateSelection']);
+    const win = contextMenuItems({ hasSelection: false, hasClipboard: true, isMac: false });
+    expect(win.map((i) => [i.hint, i.disabled])).toEqual([['Ctrl+C', true], ['Ctrl+V', false], ['Ctrl+D', true]]);
+  });
+  it('placeContextMenu: imleçte açılır, taşarsa karşı yana döner ve pencereye sıkışır', () => {
+    const base = { w: 200, h: 100, vw: 1000, vh: 800, margin: config.ui.contextMenu.margin };
+    expect(placeContextMenu({ ...base, x: 100, y: 50 })).toEqual({ left: 100, top: 50 });
+    expect(placeContextMenu({ ...base, x: 900, y: 50 })).toEqual({ left: 700, top: 50 }); // sağa taşar -> imlecin soluna
+    expect(placeContextMenu({ ...base, x: 100, y: 780 })).toEqual({ left: 100, top: 680 }); // alta taşar -> imlecin yukarısına
+    expect(placeContextMenu({ ...base, x: 1000, y: 800 })).toEqual({ left: 796, top: 696 });
+    expect(placeContextMenu({ w: 200, h: 100, vw: 150, vh: 80, margin: 4, x: 10, y: 10 })).toEqual({ left: 4, top: 4 }); // pencere menüden küçük: kenar payı
   });
 });

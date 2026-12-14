@@ -37,14 +37,16 @@ function uploadIcon() {
  * @param {HTMLElement} row
  * @param {string} operatorId
  * @param {string|undefined|null} mime config.ui.dnd.operatorMime
+ * @param {string|null} [fxMime] config.ui.dnd.fxMime; verilirse (fx kartında) ek tür yazılır
  */
-export function makeOperatorDraggable(row, operatorId, mime) {
+export function makeOperatorDraggable(row, operatorId, mime, fxMime = null) {
   if (!mime) return;
   row.setAttribute('draggable', 'true');
   row.addEventListener('dragstart', (e) => {
     if (!e.dataTransfer) return;
     e.dataTransfer.effectAllowed = 'copy';
     e.dataTransfer.setData(mime, operatorId);
+    if (fxMime) e.dataTransfer.setData(fxMime, operatorId); // fx kartı: ek tür (dragover'da yalnız türler okunur; F19b2)
   });
 }
 
@@ -246,7 +248,7 @@ export function createLibraryPanel({ store, registry, selection, platform, onAdd
     thumb(m),
     el('span', { className: 'lib-name' }, m.name),
     m.description ? el('span', { className: 'lib-desc', id: descId }, m.description) : null);
-    makeOperatorDraggable(row, m.id, config?.ui?.dnd?.operatorMime);
+    makeOperatorDraggable(row, m.id, config?.ui?.dnd?.operatorMime, m.kind === 'fx' ? config?.ui?.dnd?.fxMime : null);
     row.addEventListener('click', () => select(m.id));
     row.addEventListener('dblclick', () => {
       select(m.id);

@@ -31,6 +31,17 @@ test.describe('E37 boş sahne saf siyah', () => {
     const pw = whole(decodePng(prev.buf));
     expect(pw.max, 'önizleme canvas ekran görüntüsü maks. kanal').toBe(e2e.thresholds.black.maxChannel);
     expect(pw.nonZero, 'önizleme canvas ekran görüntüsü sıfırdan farklı piksel').toBe(0);
+
+    // F19b1 K21: tümüyle siyah nesne + hedefli bloom (ve hedefli rgbKaydır) katmanı: çıktı hâlâ (0,0,0); karartma çalışır
+    const blk = await s.api.addNode('shape', { form: 'rect', x: 0, y: 0, width: 0.5, height: 0.5, color: '#000000' });
+    await s.api.dispatchOk({ type: 'node.add', operator: 'bloomFx', params: { strength: 3, radius: 1, threshold: 0 }, targets: [blk] });
+    await s.api.dispatchOk({ type: 'node.add', operator: 'rgbKaydirFx', params: { amount: 0.05, angle: 0 }, targets: [blk] });
+    await s.api.frames(8);
+    expect((await s.page.evaluate(() => window.studio.test.fxLayers())).active, 'K21 hedefli katman etkin').toBe(1);
+    for (let i = 0; i < 3; i++) expectPureBlack(await readOut(s, 'projector'), `hedefli bloom projektör ${i + 1}`);
+    await s.page.evaluate(() => window.studio.blackout.set(true));
+    expectPureBlack(await readOut(s, 'projector'), 'hedefli bloom + karartma');
+    await s.page.evaluate(() => window.studio.blackout.set(false));
   });
 
 });

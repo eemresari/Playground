@@ -16,6 +16,8 @@ import { detectMac } from '../shortcuts.js';
 import { createVisionPanel } from './vision.js';
 import { outlinerWarning } from '../assets-model.js';
 import { attachDropTarget } from '../dnd.js';
+import { isFxDragTypes } from '../dnd-model.js';
+import { createContextMenu } from '../context-menu.js';
 import {
   outlinerRows, fxRows, fxIds, moveIndexForAsc, sceneTitle, displayIds, moveIndexFor, gapFromPointer, dropIndicator, sanitizeName, uniqueName,
   stepSelection, audioFooterText, outputFooterText,
@@ -70,7 +72,7 @@ function icon(type) {
  * @param {{ handle(dt: DataTransfer): Promise<object> }} [deps.dropRouter] F9b-1 createDropRouter sonucu; yoksa bırakma hedefi takılmaz
  * @returns {{ element: HTMLElement, dispose(): void, onShow(): void, startRename(id?: string): void, showLibrary(): void }}
  */
-export function createScenePanel({ store, registry, selection, config, platform, ui, audio, output, assetsView = null, importer = null, visionModel = null, visionStats = null, dropRouter = null, openAdd = null }) {
+export function createScenePanel({ store, registry, selection, config, platform, ui, audio, output, assetsView = null, importer = null, visionModel = null, visionStats = null, dropRouter = null, openAdd = null, commands = null, workspace = null }) {
   const C = config.ui;
   const cfg = {
     maxDots: C.outliner.maxDots,
@@ -138,6 +140,10 @@ export function createScenePanel({ store, registry, selection, config, platform,
   }
   if (visionModel) disposers.push(visionModel.subscribe(syncSections));
   const showLibrary = () => openAdd?.(addBtn);
+  const ctxMenu = commands?.copySelection
+    ? createContextMenu({ config, commands, hasSelection: () => selection.get() != null, isLive: () => Boolean(workspace?.sceneMode) })
+    : null;
+  if (ctxMenu) disposers.push(() => ctxMenu.dispose());
   addBtn.addEventListener('click', () => showLibrary());
 
   // Bırakma hedefleri (F9b-1). Segment kalktığı için başlık/spring-load hedefi de kalktı (F14c2): Maske görünümünde Outliner gizli,
@@ -159,8 +165,9 @@ export function createScenePanel({ store, registry, selection, config, platform,
     return d;
   }
 
-  function createRow(r, iconKey = r.type) {
+  function createRow(r, iconKey = r.type, isFx = false) {
     const nameEl = el('span', { className: 'outliner-name' });
+    const targetEl = isFx ? el('span', { className: 'outliner-row-target', dataset: { testid: 'fx-row-target' } }) : null; // fx hedef alt metni (ADR-0042)
     const metaEl = el('span', { className: 'outliner-row-meta' });
     const row = el('div', {
       className: 'outliner-row',
@@ -169,9 +176,23 @@ export function createScenePanel({ store, registry, selection, config, platform,
       draggable: true,
       'aria-selected': 'false',
       dataset: { nodeId: r.id },
-    }, el('span', { className: 'outliner-icon' }, icon(iconKey)), nameEl, metaEl);
+    }, el('span', { className: 'outliner-icon' }, icon(iconKey)), nameEl, ...(targetEl ? [targetEl] : []), metaEl);
+    // Nesne satırı fx kartı için bırakma hedefi (F19b2): bırakınca o nesne hedef olur (resolveFxDrop; beden efekti reddedilir + ileti).
+    // Yalnız fx sürüklemesi kabul edilir; diğer operatör/dosya bırakmaları listbox hedefine kabarır. fx satırları fx bölümüne kabarır (tüm çıktı).
+    const detachDrop = dropRouter && !isFx
+      ? attachDropTarget(row, { router: dropRouter, hit: () => r.id, accept: (kind, e) => kind === 'operator' && isFxDragTypes(e?.dataTransfer?.types) })
+      : () => {};
     row.addEventListener('click', () => selection.set(r.id));
     row.addEventListener('dblclick', () => beginRename(r.id));
+    if (ctxMenu) {
+      // Sağ tık (F19c C4): önce satırı seçer, sonra menü; yeniden adlandırma alanında yerel menü kalır. Canlı'da menü de sistem menüsü de açılmaz.
+      row.addEventListener('contextmenu', (e) => {
+        if (e.target?.closest?.('input, textarea')) return;
+        e.preventDefault();
+        selection.set(r.id);
+        ctxMenu.open({ x: e.clientX, y: e.clientY, returnFocus: isFx ? fxListbox : listbox });
+      });
+    }
     row.addEventListener('dragstart', (e) => {
       drag = { id: r.id };
       row.classList.add('is-dragging');
@@ -182,7 +203,7 @@ export function createScenePanel({ store, registry, selection, config, platform,
     });
     row.addEventListener('dragend', endDrag);
     const warnEl = el('span', { className: 'outliner-warn', role: 'img' }); // uyarı yokken DOM'da değil (CSS display hidden'ı ezer)
-    return { row, nameEl, metaEl, warnEl, sig: '', warnSig: null };
+    return { row, nameEl, metaEl, targetEl, warnEl, detachDrop, sig: '', warnSig: null };
   }
 
   /** Varlık uyarısı: eksik → warn, hata → danger (`data-asset-state` + ışık; title/aria-description = ileti). */
@@ -211,11 +232,16 @@ export function createScenePanel({ store, registry, selection, config, platform,
   }
 
   function updateRow(item, r) {
-    const sig = JSON.stringify([r.name, r.type, r.enabled, r.missing, r.dots]);
+    const sig = JSON.stringify([r.name, r.type, r.enabled, r.missing, r.dots, r.target, r.targetWarn]);
     if (sig === item.sig) return;
     item.sig = sig;
     if (renamingId !== r.id) item.nameEl.textContent = r.missing ? `${r.name} (operatör yok)` : r.name;
     item.row.title = r.type;
+    if (item.targetEl) {
+      item.targetEl.textContent = r.target ?? '';
+      item.targetEl.classList.toggle('is-warn', Boolean(r.targetWarn));
+      item.row.dataset.fxTarget = r.targetWarn ? 'none' : r.target === 'Tüm çıktı' ? 'all' : 'objects';
+    }
     item.warnSig = null; // başlık yeniden yazıldı: uyarı iletisi geri konur
     item.row.classList.toggle('is-hidden', !r.enabled);
     item.row.classList.toggle('is-missing', r.missing);
@@ -246,11 +272,11 @@ export function createScenePanel({ store, registry, selection, config, platform,
     if (fxCount.textContent !== fxTotal) fxCount.textContent = fxTotal;
     const seen = new Set();
     const created = new Set(); // bu turda eklenen satırlar: seçiliyse görünüre kaydırılır
-    const place = (box, list, iconKey) =>
+    const place = (box, list, iconKey, isFx = false) =>
       list.forEach((r, i) => {
         let item = rows.get(r.id);
         if (!item) {
-          item = createRow(r, typeof iconKey === 'function' ? iconKey(r) : iconKey);
+          item = createRow(r, typeof iconKey === 'function' ? iconKey(r) : iconKey, isFx);
           rows.set(r.id, item);
           created.add(r.id);
         }
@@ -261,10 +287,11 @@ export function createScenePanel({ store, registry, selection, config, platform,
         if (at !== item.row) box.insertBefore(item.row, at);
       });
     place(listbox, models);
-    place(fxListbox, fxModels, (r) => (r.type === config.palette?.type ? 'palet' : 'fx')); // palet kendi ikonunu taşır, diğer fx üç kaydırıcı
+    place(fxListbox, fxModels, (r) => (r.type === config.palette?.type ? 'palet' : 'fx'), true); // palet kendi ikonunu taşır, diğer fx üç kaydırıcı
     for (const [id, item] of rows) {
       if (seen.has(id)) continue;
       if (renamingId === id) renamingId = null;
+      item.detachDrop?.();
       item.row.remove();
       rows.delete(id);
     }
@@ -452,6 +479,7 @@ export function createScenePanel({ store, registry, selection, config, platform,
       if (disposed) return;
       disposed = true;
       for (const d of disposers) d();
+      for (const item of rows.values()) item.detachDrop?.();
       visionPanel?.dispose();
       element.replaceChildren();
     },

@@ -25,9 +25,11 @@ studio/
   test/unit/ test/e2e/   Vitest, Playwright (chromium + electron)
 ```
 
-- Render: three.js 0.181 `WebGPURenderer` + TSL (ADR-0005). Program sahnesi → render hedefi → beden son işlemi (`postfx`) → sıralı
-  çıktı efektleri (`kind:'fx'`, ADR-0030) → güvenlik bileşimi (yüz
+- Render: three.js 0.181 `WebGPURenderer` + TSL (ADR-0005). Program sahnesi → render hedefi → hedefli fx katmanları (ADR-0042: hedef nesneler katman sahnesine çizilir, katmanın fx
+  zinciri, screen bileşimle tabana eklenir; en çok `fx.maxLayers`) → beden son işlemi (`postfx`) → sıralı tüm-çıktı
+  efektleri (`kind:'fx'`, ADR-0030) → güvenlik bileşimi (yüz
   elipsinde kısma, `dimMin` alt sınırı, kapatılamaz) → projektör ve önizleme canvas'ları; her kare `clearColor` siyah.
+- Kopyala/yapıştır/çoğalt (ADR-0043): pano renderer belleğinde düz JSON (`core/graph/clipboard.js` + `ui/clipboard-session.js`, proje değişiminde yaşar), atomik `nodes.paste`; Electron'da ⌘C/⌘V/⌘D Düzen menüsünün (odak metin alanındaysa yerel).
 - Graph: `store.dispatch(komut)` → doğrulama (şema + kurallar) → immer yamaları → geçmiş → abonelik → köprü
   operatör örneklerini kurar/günceller. Undo/redo yama tabanlı.
 - Masaüstü: Electron 45, `studio://app` (dev'de Vite), dar `studioHost` preload'u; dosya yolları renderer'a gitmez.

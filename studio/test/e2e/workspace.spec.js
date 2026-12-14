@@ -450,7 +450,9 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
   await ui.addFromLibrary('Bloom'); // ekleme sonrası bölüm Sahne'ye döner (returnToScene)
   await expect(layer, 'başarılı ekleme paneli açık bırakır').toBeVisible();
   const insp = page.locator('[data-panel="inspector"]').first();
-  const grps = insp.locator('details.grp');
+  // parametre grupları (Temel/Gelişmiş); fx "Hedef" grubu (F19b2, ADR-0042) sayaç taşımaz, ayrıca var olmalı
+  await expect(insp.locator('details.grp.st-target'), 'fx seçiliyken Hedef grubu').toHaveCount(1);
+  const grps = insp.locator('details.grp:not(.st-target)');
   await expect.poll(() => grps.count()).toBeGreaterThanOrEqual(2);
   for (let i = 0; i < await grps.count(); i++) {
     const g = grps.nth(i);

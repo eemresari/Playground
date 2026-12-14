@@ -5,3 +5,5 @@ export { createEmptyState, getModel, toFileObject, fromFileObject, validateState
 export { COMMAND_TYPES } from './commands.js';
 export { own, getNode, getConnection, checkAssetParams } from './rules.js';
 export { applyPatchList } from './history.js';
+export { targetable, checkFxTargets, layerKey, planFxLayers } from './fxTargets.js';
+export { copyNodes, planPaste, pasteOffset } from './clipboard.js';

@@ -49,6 +49,7 @@ export const siviConfig = {
   defaults: {
     x: 0,
     y: 0,
+    rotation: 0, // derece; yalnız çizim döner (beden/el ızgarası ekran eksenli kalır)
     boyut: 1.6, // operatör dikdörtgeninin dünya yüksekliği (genişlik = yükseklik × en-boy; index.js belirler)
     hiz: 1, // zaman ölçeği (dt çarpanı)
     girdap: 30, // curl
@@ -68,6 +69,7 @@ export const siviConfig = {
   ranges: {
     x: { min: -3, max: 3, step: 0.01 },
     y: { min: -1.5, max: 1.5, step: 0.01 },
+    rotation: { min: -180, max: 180, step: 1 },
     boyut: { min: 0.2, max: 3, step: 0.01 },
     hiz: { min: 0.1, max: 3, step: 0.01 },
     girdap: { min: 0, max: 60, step: 0.5 },

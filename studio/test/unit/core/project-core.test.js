@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { createStore } from '../../../src/core/graph/index.js';
 import { serialize, parse } from '../../../src/core/project/file.js';
 import { createAutosave } from '../../../src/core/project/autosave.js';
-import { registry, config, rng, fixedNow, randomCommand } from './fixtures.js';
+import { registry, fxRegistry, config, rng, fixedNow, randomCommand } from './fixtures.js';
 
 const ghost = { id: 'ghost', kind: 'signal', name: 'Hayalet', description: 't', params: { gain: { type: 'number', min: 0, max: 4, default: 1, label: 'G' } }, outputs: { value: { label: 'V', min: 0, max: 1 } }, create: () => ({}) };
 const fullRegistry = new Map([...registry, ['ghost', ghost]]);
@@ -180,5 +180,81 @@ describe('U-FILE-GAIN (ADR-0040 K4)', () => {
     expect(JSON.parse(out).version).toBe(f.version);
     expect(JSON.parse(out).connections.find((c) => c.id === 'c_a').map.gain).toBe(2);
     expect(parse(out, { registry }).state).toStrictEqual(r.state);
+  });
+});
+
+describe('U-FILE-ROT (F19a K6)', () => {
+  it('rotation alanı olmayan eski dosya yükle-kaydet bayt bayt aynı, version artmaz', () => {
+    const { text } = validText();
+    expect(text).not.toContain('"rotation"');
+    const r = parse(text, { registry });
+    expect(r.ok).toBe(true);
+    expect(r.warnings).toEqual([]);
+    const out = serialize(r.state, { registry });
+    expect(out).toBe(text);
+    expect(JSON.parse(out).version).toBe(JSON.parse(text).version);
+  });
+
+  it('rotation param\'ı sonradan eklenen operatörde eski dosya uyarısız açılır (varsayılan 0), version aynı', () => {
+    const { text } = validText();
+    const withRot = { ...registry.get('box'), params: { ...registry.get('box').params, rotation: { type: 'number', min: -180, max: 180, default: 0, label: 'R' } } };
+    const reg2 = new Map([...registry, ['box', withRot]]);
+    const r = parse(text, { registry: reg2 });
+    expect(r.ok).toBe(true);
+    expect(r.warnings).toEqual([]);
+    expect(r.state.nodes[r.state.order[0]].params.rotation).toBe(0);
+    expect(JSON.parse(serialize(r.state, { registry: reg2 })).version).toBe(JSON.parse(text).version);
+  });
+});
+
+describe('U-FILE-FXTARGETS (F19b1 K11)', () => {
+  it('targets alanı olmayan eski dosya yükle-kaydet bayt bayt aynı, version artmaz; fx\'li dosya da', () => {
+    const { text } = validText();
+    expect(text).not.toContain('"targets"');
+    const r = parse(text, { registry: fxRegistry });
+    expect(r.ok).toBe(true);
+    expect(r.warnings).toEqual([]);
+    expect(serialize(r.state, { registry: fxRegistry })).toBe(text);
+    const store = createStore({ registry: fxRegistry, config, random: rng(3), now: fixedNow });
+    store.dispatch({ type: 'node.add', operator: 'box' });
+    store.dispatch({ type: 'node.add', operator: 'blur' });
+    const withFx = serialize(store.state, { registry: fxRegistry });
+    expect(withFx).not.toContain('"targets"');
+    const r2 = parse(withFx, { registry: fxRegistry });
+    expect(serialize(r2.state, { registry: fxRegistry })).toBe(withFx);
+    expect(JSON.parse(withFx).version).toBe(JSON.parse(text).version);
+  });
+
+  it('targets\'lı dosyayı fx operatörü olmayan kayıt eksik operatör olarak korur (alan kaybolmaz)', () => {
+    const store = createStore({ registry: fxRegistry, config, random: rng(3), now: fixedNow });
+    const a = store.dispatch({ type: 'node.add', operator: 'box' }).id;
+    store.dispatch({ type: 'node.add', operator: 'blur', targets: [a] });
+    const text = serialize(store.state, { registry: fxRegistry });
+    const r = parse(text, { registry });
+    expect(r.ok, JSON.stringify(r.errors)).toBe(true);
+    expect(serialize(r.state, { registry })).toBe(text);
+  });
+
+  it('F19 dosyada sarkık / uygunsuz / örtüşen fx hedefleri projeyi reddetmez: onarılır + uyarı (boşalan [] atıl kalır)', () => {
+    const store = createStore({ registry: fxRegistry, config, random: rng(3), now: fixedNow });
+    const a = store.dispatch({ type: 'node.add', operator: 'box' }).id;
+    const b = store.dispatch({ type: 'node.add', operator: 'box' }).id;
+    const body = store.dispatch({ type: 'node.add', operator: 'bodyfx' }).id;
+    const f1 = store.dispatch({ type: 'node.add', operator: 'blur', targets: [a] }).id;
+    const f2 = store.dispatch({ type: 'node.add', operator: 'blur', targets: [a] }).id;
+    const f3 = store.dispatch({ type: 'node.add', operator: 'blur', targets: [b] }).id;
+    const file = JSON.parse(serialize(store.state, { registry: fxRegistry }));
+    const node = (id) => file.nodes.find((n) => n.id === id);
+    node(f1).targets = ['yok_1', a, body]; // sarkık + beden efekti + geçerli
+    node(f2).targets = ['yok_2']; // tümü geçersiz → [] (tüm çıktıya dönmez)
+    node(f3).targets = [b, a]; // f1'in {a} kümesiyle kısmi örtüşme → []
+    const r = parse(JSON.stringify(file), { registry: fxRegistry });
+    expect(r.ok, JSON.stringify(r.errors)).toBe(true);
+    expect(r.state.nodes[f1].targets).toEqual([a]);
+    expect(r.state.nodes[f2].targets).toEqual([]);
+    expect(r.state.nodes[f3].targets).toEqual([]);
+    expect(r.warnings.filter((w) => w.code === 'dangling-ref').map((w) => w.path)).toEqual([`nodes.${file.nodes.findIndex((n) => n.id === f1)}.targets`, `nodes.${file.nodes.findIndex((n) => n.id === f2)}.targets`, `nodes.${file.nodes.findIndex((n) => n.id === f3)}.targets`]);
+    // sağlam dosyada uyarı yok
+    expect(parse(serialize(store.state, { registry: fxRegistry }), { registry: fxRegistry }).warnings).toEqual([]);
   });
 });

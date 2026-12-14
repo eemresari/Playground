@@ -5,6 +5,7 @@
 
 import { CATEGORIES } from '../operators/validate.js';
 import { isBindable } from './bind/model.js';
+import { targetLabel } from './fx-target-model.js';
 
 const has = Object.hasOwn;
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -155,9 +156,13 @@ export function outlinerRows(state, o) {
   return buildRows(state, displayIds(state), o);
 }
 
-/** Çıktı efekti satırları (uygulanma sırasıyla, yukarıdan aşağı); satır biçimi `outlinerRows` ile aynı. */
+/** Çıktı efekti satırları (uygulanma sırasıyla, yukarıdan aşağı); `outlinerRows` biçimi + `target`, `targetWarn`. */
 export function fxRows(state, o) {
-  return buildRows(state, fxIds(state), o);
+  // fx satırına hedef alt metni (ADR-0042): `target` etiket, `targetWarn` "Hedef yok" uyarısı.
+  return buildRows(state, fxIds(state), o).map((r) => {
+    const t = targetLabel(state, state.nodes[r.id]);
+    return { ...r, target: t.text, targetWarn: t.warn };
+  });
 }
 
 function buildRows(state, ids, { hasOperator, signalColors, maxDots }) {

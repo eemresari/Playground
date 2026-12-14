@@ -76,3 +76,4 @@ Parametreleri sinyale bağlamak (ör. bas → bloom şiddeti) projenin özü; ç
 - Doğrulanacak (faz planında lab görevleri): (a) addon düğümlerinin tek fragment zincirinde art arda kullanımı (afterImage→bloom→anamorphic→film F8'de çalışıyor;
   diğerleri `lab/fx`); (b) `pixelationPass` sahne ister, `motionBlur` hız tamponu ister, ikisi doğrudan fx olamaz (kendi TSL piksel; yön bulanıklığı);
   (c) `lifts` formülü ve `blackEps`/`blackFloor` değerleri ölçümle; (d) HalfFloat zincir ve 8-bit çıkışta saf siyah; (e) `feedback` hedefinin boyut değişimindeki davranışı.
+- **Ek (F19b, 2026-12-14):** ADR-0042 bu ADR'nin "fx programın tamamını işler" kuralını genişletti: fx'e `targets` ile nesne hedefi verilebilir (ayrı katman, screen bileşim, postfx öncesi). Hedefsiz fx'ler bu ADR'deki gibi çalışır.

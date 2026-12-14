@@ -4,6 +4,8 @@
 // Prototip güvenliği (kural 2): tüm sözlük aramaları `Object.hasOwn` ile; `in` ve çıplak `obj[id]` doğruluk
 // sınaması yok. `constructor`, `toString`, `hasOwnProperty` geçerli kimliklerdir.
 
+import { checkFxTargets } from './fxTargets.js';
+
 /** Sözlükte kendi anahtarı varsa değeri, yoksa undefined. */
 export const own = (obj, key) => (obj != null && typeof key === 'string' && Object.hasOwn(obj, key) ? obj[key] : undefined);
 
@@ -316,6 +318,18 @@ export function checkGraph(file, entryOf, palette) {
     for (const e of checkNodeParams(n.params, entry.nodeParams, n.id, nodeOf, entryOf)) {
       errors.push({ code: e.code, message: e.message, path: ['nodes', i, 'params', e.key] });
     }
+  });
+  // fx hedefleri (ADR-0042): var olan, hedeflenebilir nesne, örtüşme (kendinden ÖNCEKİ fx'lerle; hata sonraki düğümde)
+  const fxSeen = [];
+  file.nodes.forEach((n, i) => {
+    if (n.targets === undefined) return;
+    if (n.kind !== 'fx') {
+      errors.push({ code: 'invalid', message: 'targets yalnız fx düğümünde olabilir', path: ['nodes', i, 'targets'] });
+      return;
+    }
+    const e = checkFxTargets(n, { nodeOf, entryOf, others: fxSeen });
+    if (e) errors.push({ code: e.code, message: e.message, path: ['nodes', i, 'targets', e.index] });
+    fxSeen.push(n);
   });
   const seen = new Set();
   const bound = new Set();

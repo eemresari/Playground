@@ -25,6 +25,11 @@
 //     eklenmez, nesne üretmez. Kare başında (update, bir kez) açık + hazır fx düğümleri `state.order` sırasıyla
 //     `fx.setChain([{ id, instance, enabled, gate, gateValue, mix (çözülmüş), black, feedback }])` ile `o.fx` alıcısına verilir; ardından `fx.update(frame)`
 //     (örnek update'ini fx.js yürütür, köprü çağırmaz). Hiç fx düğümü yoksa alıcıya dokunulmaz. Örnek dispose'u köprüde.
+//   - Hedefli çıktı efekti (`fx.targets` dizisi, ADR-0042; F19b1 E3): global zincire GİRMEZ; `planFxLayers` (yalnız graph/fx kümesi
+//     değişince yeniden hesaplanır, kare başı değil; mix sinyale bağlıysa fx etkin sayılır) katmanlara böler. Alıcı `setLayers(
+//     [{ key, items }])` + `sceneOf(key)` + `layerStats()` sunuyorsa hedef nesnelerin Group'u katman sahnesine taşınır; katman
+//     kalkınca/atlanınca/halkası kurulamayınca taban sahneye geri döner (renderOrder/visible korunur). Gövde quad'ı ve bodyLight
+//     nesneleri (ışık veren beden efektleri) asla taşınmaz. Hedefli fx yokken alıcıya `setLayers` ile hiç dokunulmaz.
 //   - trigger(id) / reset(id) / phase(id): düğümün örneğine (yoksa güvenle reddedilir); canTrigger/canReset(id): saf erişimci (F8b2).
 // Değişiklikler immer'in yapısal paylaşımıyla (referans eşitliği) bulunur; yamalar okunmaz.
 //
@@ -33,6 +38,7 @@
 import { Group } from 'three';
 import { uniform } from 'three/tsl';
 import { createRegistry } from '../graph/spec.js';
+import { planFxLayers } from '../graph/fxTargets.js';
 import { createEvaluator } from '../signals/evaluate.js';
 
 const has = Object.hasOwn;
@@ -309,6 +315,7 @@ export function createBridge({
     const entry = entries.get(id);
     if (!entry) return;
     entries.delete(id);
+    movedGroups.delete(id);
     entry.group.removeFromParent();
     if (entry.instance) {
       for (const o of entry.instance.objects ?? []) o.removeFromParent();
@@ -443,9 +450,74 @@ export function createBridge({
    * bir kez boş liste gider (zincir boşalır). Dönüş: gönderilen halka sayısı.
    */
   let fxPushed = false;
+  let layersPushed = false;
+  let layerIds = new Set(); // son gönderilen katman halkaları (kimlik)
+  let globalIds = new Set(); // son gönderilen tüm-çıktı halkaları (kimlik)
+  /** Katman sahnesine taşınmış hedef grupları: nesne kimliği → katman sahnesi (taban sahnedekiler yok). */
+  const movedGroups = new Map();
+  /** Hedefli fx planı: yalnız graph (nodes/order/connections) değişince yeniden hesaplanır. */
+  let planned = { nodes: null, order: null, connections: null, plan: { layers: [], skipped: [], global: [] }, skippedFx: 0 };
+  function currentPlan() {
+    if (!state) return planned;
+    if (planned.nodes === state.nodes && planned.order === state.order && planned.connections === state.connections) return planned;
+    const mixBound = new Set();
+    for (const c of Object.values(state.connections)) if (c.to?.param === 'mix') mixBound.add(c.to.node);
+    const plan = planFxLayers(state, graph, { ...config.fx, isMixBound: (id) => mixBound.has(id) });
+    const skippedFx = plan.skipped.reduce((n, k) => n + k.fx.length, 0);
+    planned = { nodes: state.nodes, order: state.order, connections: state.connections, plan, skippedFx };
+    return planned;
+  }
+
+  /** İstenen taşımaları uygular (idempotent); listede olmayan taşınmış gruplar taban sahneye döner. */
+  function moveGroups(want) {
+    for (const [id, target] of want) {
+      const e = entries.get(id);
+      if (e.group.parent !== target) target.add(e.group); // Object3D.add önceki ebeveynden çıkarır; renderOrder/visible grupta kalır
+      movedGroups.set(id, target);
+    }
+    for (const id of [...movedGroups.keys()]) {
+      if (want.has(id)) continue;
+      const e = entries.get(id);
+      movedGroups.delete(id);
+      if (e && e.group.parent !== scene) scene.add(e.group);
+    }
+  }
+
+  /** Hedefli fx'ler: katman kümesi alıcıya, hedef gruplar katman sahnelerine. Dönüş: gönderilen halka sayısı. */
+  function pushLayers(items) {
+    if (typeof fx.setLayers !== 'function') return 0;
+    const { plan } = currentPlan();
+    const specs = [];
+    let rings = 0;
+    for (const layer of plan.layers) {
+      const layerItems = layer.fx.map((id) => items.get(id)).filter(Boolean);
+      if (layerItems.length === 0) continue;
+      specs.push({ key: layer.key, items: layerItems });
+      rings += layerItems.length;
+    }
+    if (specs.length === 0 && !layersPushed) return 0;
+    fx.setLayers(specs);
+    layersPushed = specs.length > 0;
+    layerIds = new Set(specs.flatMap((sp) => sp.items.map((it) => it.id)));
+    const want = new Map();
+    for (const spec of specs) {
+      const target = fx.sceneOf(spec.key);
+      if (!target) continue; // halkası kurulamadı: nesneler tabanda kalır
+      const layer = plan.layers.find((l) => l.key === spec.key);
+      for (const id of layer.targets) {
+        const e = entries.get(id);
+        if (!e || (e.status !== 'ready' && e.status !== 'pending') || graph.entry(e.node.type)?.bodyLight === true) continue;
+        want.set(id, target);
+      }
+    }
+    moveGroups(want);
+    return rings;
+  }
+
   function pushFx(dt) {
     if (!fx || !state) return 0;
     const list = [];
+    const targeted = new Map(); // hedefli fx kimliği → halka öğesi (planlayıcı hangilerini katmana alacağına karar verir)
     for (const id of state.order) {
       const e = entries.get(id);
       if (!e || e.node.kind !== 'fx' || e.status !== 'ready') continue;
@@ -455,7 +527,7 @@ export function createBridge({
       const m = cur?.mix;
       const manifest = registry.get(e.node.type);
       const gate = manifest.fx.gate; // isteğe bağlı bool parametre anahtarı (F15c3): false iken halka zincire girmez
-      list.push({
+      const item = {
         id,
         instance: e.instance,
         enabled: e.node.enabled,
@@ -464,12 +536,28 @@ export function createBridge({
         mix: Number.isFinite(m) ? m : (config.fxParams?.mix?.default ?? 1),
         black: manifest.fx.black,
         feedback: manifest.fx.feedback === true,
-      });
+      };
+      if (Array.isArray(e.node.targets)) targeted.set(id, item);
+      else list.push(item);
     }
-    if (list.length === 0 && !fxPushed) return 0;
+    // Hedefli ↔ tüm-çıktı geçişi (node.setTargets null↔dizi): aynı örnek iki zincirde birden kurulmasın diye önce geçenler eski
+    // zincirinden bırakılır (adım 1), sonra tam listeler gider (adım 2).
+    const toLayer = [...targeted.keys()].some((id) => globalIds.has(id));
+    const toGlobal = list.some((it) => layerIds.has(it.id));
+    if (toLayer || toGlobal) {
+      pushGlobal(list.filter((it) => !layerIds.has(it.id)));
+      pushLayers(new Map([...targeted].filter(([id]) => !globalIds.has(id))));
+    }
+    const n = pushLayers(targeted);
+    pushGlobal(list);
+    return n + list.length;
+  }
+
+  function pushGlobal(list) {
+    if (list.length === 0 && !fxPushed) return;
     fx.setChain(list);
     fxPushed = list.length > 0;
-    return list.length;
+    globalIds = new Set(list.map((it) => it.id));
   }
 
   function callAction(id, name, needsEnabled) {
@@ -612,7 +700,15 @@ export function createBridge({
 
     /** Teşhis: son kare süresi (ms, operatör update'leri dahil), sıra kurulum sayısı, bütçe (config). */
     stats() {
-      return { updateMs, orderBuilds: evaluator.builds, budgetMs: config.signals?.budgetMs, bodyRebuilds: body?.stats?.().rebuilds ?? 0 };
+      // layers (F19b1): hedefli fx katmanları — active kurulu katman, rings kurulu halka (alıcıdan), skipped sınır aşımıyla atlanan fx
+      const ls = fx?.layerStats?.() ?? { active: 0, rings: 0 };
+      return {
+        updateMs,
+        orderBuilds: evaluator.builds,
+        budgetMs: config.signals?.budgetMs,
+        bodyRebuilds: body?.stats?.().rebuilds ?? 0,
+        layers: { active: ls.active, rings: ls.rings, skipped: currentPlan().skippedFx },
+      };
     },
 
     /** Düğümün köprü durumu (test/teşhis): { status, group, instance, error } | null */
@@ -633,6 +729,9 @@ export function createBridge({
       body?.setNodes?.([]);
       if (fxPushed) fx.setChain([]); // örnekler yukarıda dispose edildi: zincir kendi kaynaklarını bırakır
       fxPushed = false;
+      if (layersPushed) fx.setLayers([]);
+      layersPushed = false;
+      movedGroups.clear();
     },
   };
 }

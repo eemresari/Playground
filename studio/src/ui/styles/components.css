@@ -310,3 +310,6 @@ dialog[data-drawer][open]::backdrop { opacity: .5; }
 @media (prefers-reduced-motion: reduce) {
   dialog[data-drawer], dialog[data-drawer]::backdrop { transition: none; }
 }
+
+/* Sağ tık menüsü (F19c C4, ADR-0043): `.app-menu` gövdesi imleç konumunda (ui/context-menu.js sol/üst koordinatı yazar); öğeler düzen menüsüyle aynı (`.vp-layout-opt`). */
+.ctx-menu { position: fixed; top: 0; left: 0; right: auto; }

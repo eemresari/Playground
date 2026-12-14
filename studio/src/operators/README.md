@@ -17,7 +17,7 @@ Başlamak için `_template/` klasörünü kopyala, `id`'yi klasör adıyla aynı
 | `params` | **Tek kaynak**: şema, varsayılan, Inspector, bağlanabilirlik. Aşağıda. |
 | `outputs` | Yalnız `signal`: `{ anahtar: { label, min, max } }`. |
 | `needs` | İstenen platform girdileri: `body`, `camera`, `audio`, `hand`, `pose` (F7/F8), `lyrics` (F18, ADR-0041: `ctx.inputs.lyrics` = `{ status, use(id, on), frame() }`; `use` ile tüketici ol, dispose'da bırak; `frame()` null olabilir). `audio`: `ctx.inputs.audio.frame()` (skaler öznitelikler) ve `raw()` (ADR-0028: `{ wave, spectrum, sampleRate }` ya da null; sağlayıcının tamponları, salt okunur, her karede çağır, referans saklama). |
-| `edit` | İsteğe bağlı (ADR-0029): Düzenle görünümünde sürükle/boyutlandır. `{ pos: ['x','y'], rotation: 'rotation' \| null, size: { w?, h? } \| { s } }`; hepsi manifestte var olan `number` parametre (`validateManifest` denetler). Yoksa nesne yalnız Inspector'dan düzenlenir (gövde efektleri taşımaz). |
+| `edit` | İsteğe bağlı (ADR-0029): Düzenle görünümünde sürükle/boyutlandır. `{ pos: ['x','y'], rotation: 'rotation' \| null, size: { w?, h? } \| { s } }`; hepsi manifestte var olan `number` parametre (`validateManifest` denetler). Yoksa nesne yalnız Inspector'dan düzenlenir (gövde efektleri taşımaz). F19a'dan beri `edit` taşıyan her nesne `edit.rotation` doldurur: `rotation` derece, -180..180, varsayılan 0, `bindable`, kök nesne `(x,y)` etrafında `rotation.z = rotation·DEG` (pozitif = saat yönünün tersi). |
 | `create(ctx)` | Örneği kurar (async olabilir). |
 
 ### Parametre belirtimi (`params`)
@@ -76,6 +76,9 @@ env = { time, aspect, size, previous? }   // TSL düğümleri; previous yalnız 
 - Tek istisna (ADR-0037 §6): `palet/lut.js` → `core/signals/color.js` ve `palet/config.js` → `src/config.js` (saf modüller; `structure.test.js`
   `PALET_SHARED`). Başka operatör kendi klasörü ve `operators/types.js` dışından içe aktarmaz.
 - Proje dosyası: düğümün `kind`'ı `fx` olur; sürüm artmaz (fx'siz eski dosyalar aynen açılır).
+- **Hedefli kip (ADR-0042, F19b):** fx düğümü isteğe bağlı `targets` taşır (yok = tüm çıktı, nesne id dizisi = yalnız o nesneler, `[]` = atıl).
+  Platform hedefli nesneleri ayrı katmana çizer ve aynı fx'i o katmana uygular; operatör kodu değişmez (aynı `build`/`env`). Gövde ışığı veren
+  nesneler manifestte `bodyLight: true` taşır (eski efekt köprüsü basar) ve hedeflenemez. Geri besleme fx'leri katman başına kendi önceki-kare hedefiyle çalışır.
 
 ## Örnek (`create` dönüşü)
 

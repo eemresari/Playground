@@ -166,6 +166,18 @@ export function installTestHooks({ store, renderer, bridge, audio, lyrics, ui, v
       return renderer.fxFrames ?? 0;
     },
     fxStats: () => renderer.fx?.stats?.() ?? null,
+    /** Hedefli fx katmanı teşhisi (F19b1 e2e): { active, rings, skipped } (köprü; hedefli fx yokken sıfırlar). */
+    fxLayers: () => ({ ...bridge.stats().layers }),
+    /** Hedefli fx katmanlarının çizildiği kare sayısı. */
+    get fxLayerFrames() {
+      return renderer.fxLayerFrames ?? 0;
+    },
+    /** Düğüm grubunun bulunduğu sahne: 'program' (taban) | 'layer' (hedefli fx katmanı) | null (grup yok). */
+    nodeScene: (id) => {
+      const g = bridge.get(id)?.group;
+      if (!g) return null;
+      return g.parent === renderer.scene ? 'program' : g.parent ? 'layer' : null;
+    },
     /** Operatör örneğinin teşhisi (F18b K22): `stats()` ([{label,value}]) ve `bounds()` kopyaları; örnek yoksa null. */
     instanceInfo: (id) => {
       const i = bridge.get(id)?.instance;

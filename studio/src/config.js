@@ -64,6 +64,9 @@ export const config = deepFreeze({
 
   history: { limit: 1000 },
 
+  // Kopyala / yapıştır / çoğalt (ADR-0043; core/graph/clipboard.js): pano biçimi sürümü ve tek yapıştırmada en çok düğüm (aşarsa tümüyle ret)
+  clipboard: { version: 1, maxNodes: 64, roundScale: 1e6 }, // roundScale: ofsetli konumun ondalık gürültüsünü yuvarlama çarpanı (1e6 = 6 hane)
+
   autosave: {
     delayMs: 500,
     storageKey: 'studyo.otomatikKayit',
@@ -132,6 +135,12 @@ export const config = deepFreeze({
     // Aynı anda uygulanan en çok fx (sıradaki `enabled` ve `mix > 0` halkalar sayılır); fazlası atlanır, `stats().skipped` artar
     // ve Inspector'da tek satır ipucu çıkar. K199 4 fx ister; kare süresi ölçümüne göre T95'te ayarlanır.
     maxActive: 6,
+    // Nesneye özel (hedefli) fx katmanları (ADR-0042 §5; core/graph/fxTargets.js planFxLayers): aynı anda uygulanan en çok katman,
+    // tüm katmanlardaki toplam halka (tüm-çıktı `maxActive` ayrı sayılır) ve bir fx'in en çok hedef nesnesi. Aşım atlanır, nesneler tabanda kalır.
+    // Sayılar E1 lab ölçümüyle (1080p/4K kare süresi + bellek) kesinleşir.
+    maxLayers: 3,
+    maxLayerRings: 6,
+    maxTargets: 16,
     // `halo` sınıfı (ışık yayanlar): efektin EKLEDİĞİ ışıktan çıkarılır, `out = in + max(out - in - blackFloor, 0)`
     // (lineer; postfx.blackFloor emsali, bloom kuyruğu köşede ~0,002). Ölçümle T88/T95'te kesinleşir.
     blackFloor: 0.006,
@@ -518,6 +527,7 @@ export const config = deepFreeze({
       mirrorDefault: true, // kamera tabanlı görünümler varsayılan aynalı (Çıktı hiç aynalanmaz)
       hudMs: 500, // önizleme HUD/meta (seg ms vb.) güncelleme aralığı
     },
+    contextMenu: { margin: 4 }, // sağ tık menüsünün pencere kenarına en yakın payı, px (F19c C4; ui/context-menu.js)
     // Düzenle görünümü (F9b-3, ADR-0029; ui/edit/**). Yalnız önizleme çerçevesi/ızgara/seçim; çıktı baytlarına girmez.
     edit: {
       padPx: 24, // canvas, stage'den her kenarda bu kadar küçük (çerçeve/tutamaç nefes payı)
@@ -527,6 +537,10 @@ export const config = deepFreeze({
       hitSlopPx: 6, // nesne kutusu isabet payı
       handlePx: 10, // köşe tutamacı çizim boyu
       handleHitPx: 18, // köşe tutamacı isabet boyu
+      rotateHandlePx: 10, // döndürme tutamacı çizim çapı (F19a)
+      rotateHandleOffsetPx: 24, // tutamaç, kutunun üst kenar ortasından (döndürülmüş yukarı eksende) bu kadar dışarıda
+      pasteOffset: { dx: 0.06, dy: -0.06 }, // yapıştırma/çoğaltma konum ofseti (dünya birimi; y yukarı, yani sağ-aşağı); aynı panodan n. yapıştırmada n katı (ADR-0043)
+      rotateSnapDeg: 15, // Shift ile döndürmede adım (derece)
       minDragPx: 3, // sürükleme eşiği (altı tıklama)
       coalescePrefix: 'edit', // geri al birleştirme anahtarı öneki
     },
@@ -558,8 +572,8 @@ export const config = deepFreeze({
       overlay: { ellipseAlpha: 0.9, lineWidthPx: 2, pointRadiusPx: 3, edgeAlpha: 0.55, edgeRgb: [107, 140, 255], drawBudgetMs: 2 },
       mask: { emaMin: 0.05, emaMax: 1, emaStep: 0.01 }, // Inspector: yumuşatma (`mask.emaAlpha`) aralığı ve adımı
     },
-    // Sürükle-bırak (F9b-1; ui/dnd*.js): Kütüphane öğesi MIME'ı, Sahne sekmesi bekleme süresi (spring-load, ms), vurgu sınıfı, operatör id üst sınırı (karakter)
-    dnd: { operatorMime: 'application/x-studio-operator', overClass: 'is-drop-over', maxIdLength: 128 },
+    // Sürükle-bırak (F9b-1; ui/dnd*.js): Kütüphane öğesi MIME'ı (fxMime: fx kartında ek tür, dragover'da hedef nesne vurgusu için; F19b2), Sahne sekmesi bekleme süresi (spring-load, ms), vurgu sınıfı, operatör id üst sınırı (karakter)
+    dnd: { operatorMime: 'application/x-studio-operator', fxMime: 'application/x-studio-fx', overClass: 'is-drop-over', maxIdLength: 128 },
     outliner: { maxDots: 3, dropTiePx: 1 }, // satır başı en çok sinyal noktası; sürükle-bırak eşitlik payı (px)
     // Sinyal düğümü türü → renk token'ı (tokens.css `--<ad>`): şerit çubuğu, bağlı satır dolgusu, nokta
     signalColors: { audio: 'sig-audio', lfo: 'sig-lfo' },

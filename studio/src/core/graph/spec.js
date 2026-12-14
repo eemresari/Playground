@@ -126,6 +126,8 @@ function buildEntry(manifest, config) {
     name: manifest.name,
     /** Sahnede en çok bir örnek (ADR-0037 §1; kural `single-instance`). */
     single: manifest.single === true,
+    /** Nesne beden ışığı verir: fx hedefi olamaz (ADR-0042 §6). */
+    bodyLight: manifest.bodyLight === true,
     manifest,
     specs,
     keys,

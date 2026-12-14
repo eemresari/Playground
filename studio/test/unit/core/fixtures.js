@@ -39,6 +39,19 @@ export const manifests = [
 export const registry = new Map(manifests.map((m) => [m.id, m]));
 export { config };
 
+export const fxManifest = (id, extra = {}) => ({
+  id,
+  kind: 'fx',
+  name: id,
+  description: 't',
+  fx: { black: 'zero', ...(extra.gate ? { gate: extra.gate } : {}) },
+  params: { amount: { type: 'number', min: 0, max: 1, default: 0.5, label: 'M' }, ...(extra.gate ? { [extra.gate]: { type: 'bool', default: true, label: 'G' } } : {}) },
+  create: () => ({ setParams() {}, dispose() {} }),
+});
+const bodyManifest = { id: 'bodyfx', kind: 'object', name: 'Beden', description: 't', bodyLight: true, needs: ['body'], params: {}, create: () => ({ setParams() {}, dispose() {} }) };
+/** F19b1 (ADR-0042): box/lfo + fx (`blur`, geçitli `gated`) + beden ışığı veren nesne (`bodyfx`). */
+export const fxRegistry = new Map([...registry, ['blur', fxManifest('blur')], ['gated', fxManifest('gated', { gate: 'on' })], ['bodyfx', bodyManifest]]);
+
 /** Tohumlu [0, 1) üreteci (mulberry32). */
 export function rng(seed) {
   let a = seed >>> 0;

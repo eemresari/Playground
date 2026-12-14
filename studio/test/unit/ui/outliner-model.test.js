@@ -1,6 +1,6 @@
 // outliner-model.test.js: Outliner / Kütüphane / sinyal şeridi saf mantığı (ui/outliner-model.js).
 import { describe, it, expect } from 'vitest';
-import { displayIds, moveIndexFor, sanitizeName, sceneTitle, audioFooterText, libraryGroups, categoryChips, orderedGroups, flattenGroups, stripChips, chipsSignature } from '../../../src/ui/outliner-model.js';
+import { fxRows, displayIds, moveIndexFor, sanitizeName, sceneTitle, audioFooterText, libraryGroups, categoryChips, orderedGroups, flattenGroups, stripChips, chipsSignature } from '../../../src/ui/outliner-model.js';
 
 const node = (id, kind, type, extra = {}) => ({ id, kind, type, name: id, enabled: true, params: {}, ...extra });
 /** order: a(obj) s(signal) b(obj) c(obj) */
@@ -145,5 +145,23 @@ describe('sinyal şeridi', () => {
     const b = chipsSignature(stripChips(st({ connections: { k: conn('k', 's', 'bass') } }), o));
     expect(a).not.toBe(b);
     expect(a).toBe(chipsSignature(stripChips(st(), o)));
+  });
+});
+
+describe('fxRows hedef alt metni (F19b2, ADR-0042)', () => {
+  const node = (id, kind, name, extra = {}) => ({ id, kind, name, type: 't', enabled: true, params: {}, ...extra });
+  const state = {
+    nodes: {
+      a: node('a', 'object', 'Kare'), b: node('b', 'object', 'Daire'),
+      f1: node('f1', 'fx', 'Hepsi'), f2: node('f2', 'fx', 'Tek', { targets: ['a'] }),
+      f3: node('f3', 'fx', 'Çift', { targets: ['a', 'b'] }), f4: node('f4', 'fx', 'Boş', { targets: [] }),
+    },
+    order: ['a', 'b', 'f1', 'f2', 'f3', 'f4'], connections: {},
+  };
+  it('her fx satırında target + targetWarn; yalnız "Hedef yok" uyarır', () => {
+    const rows = fxRows(state, { hasOperator: () => true, signalColors: {}, maxDots: 3 });
+    expect(rows.map((r) => [r.id, r.target, r.targetWarn])).toEqual([
+      ['f1', 'Tüm çıktı', false], ['f2', 'Kare', false], ['f3', 'Kare, Daire', false], ['f4', 'Hedef yok', true],
+    ]);
   });
 });

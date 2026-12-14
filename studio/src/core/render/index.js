@@ -34,6 +34,7 @@ import { createBody } from './body.js';
 import { createPostfx } from './postfx.js';
 import { createPattern } from './pattern.js';
 import { createFx } from './fx.js';
+import { createFxLayers, createFxPingpong } from './fxLayers.js';
 import { createPreview } from './preview.js';
 
 export { createBridge } from './bridge.js';
@@ -121,20 +122,45 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
   // Çıktı efekti zinciri (fx.js, ADR-0030): ilk boş olmayan listede kurulur (fx düğümü yokken hiç oluşturulmaz, çıktı bayt bayt aynı)
   let fx = null;
   let fxFrames = 0;
+  // Hedefli (nesneye özel) fx katmanları (fxLayers.js, ADR-0042): hedefli fx yokken hiç kurulmaz. Ara hedef çifti tüm-çıktı zinciriyle
+  // ve katmanlarla paylaşılır (sıralı kullanım); ilk gereken anda tembel yaratılır.
+  let fxPool = null;
+  let fxLayers = null;
+  let fxLayerFrames = 0;
+  const pingpongPool = () => (fxPool ??= createFxPingpong({ config, program }));
+  /** Tüm-çıktı zinciri ve katmanlar boşken çift bırakılır (fx yokken eski davranış: ara hedef bellekte durmaz). */
+  const releaseIdlePool = () => {
+    if ((fx?.stats().active ?? 0) === 0 && (fxLayers?.stats().rings ?? 0) === 0) fxPool?.dispose();
+  };
   const fxLayer = Object.freeze({
     /** Köprü kare başında çağırır (`createBridge({ fx: r.fx })`). */
     setChain(list) {
       if (!fx) {
         if (!list.length) return;
-        fx = createFx({ config, program });
+        fx = createFx({ config, program, pingpong: () => pingpongPool().pair });
       }
       fx.setChain(list);
+      if (!list.length) releaseIdlePool();
     },
+    /** Hedefli fx katman kümesi: `[{ key, items }]` (items = setChain öğeleri). Boş ve hiç kurulmadıysa hiçbir şey yaratılmaz. */
+    setLayers(specs) {
+      if (!fxLayers) {
+        if (!specs.length) return;
+        fxLayers = createFxLayers({ config, program, pingpong: pingpongPool() });
+      }
+      fxLayers.setLayers(specs);
+      if (!specs.length) releaseIdlePool();
+    },
+    /** Katman sahnesi (köprü hedef gruplarını buraya taşır); katman yok ya da halkası kurulamadıysa null. */
+    sceneOf: (key) => fxLayers?.sceneOf(key) ?? null,
     update(frame) {
       fx?.update(frame);
+      fxLayers?.update(frame);
     },
     /** Teşhis: `{ builds, active, skipped }`; zincir hiç kurulmadıysa null. */
     stats: () => fx?.stats() ?? null,
+    /** Teşhis: `{ active, rings }` (kurulu katman ve halka); hedefli fx hiç kurulmadıysa null. */
+    layerStats: () => fxLayers?.stats() ?? null,
   });
   const pattern = createPattern();
   // Önizleme görünümleri (F8b1): durum/kamera main.js'ten `api.preview.setSources`; ilk kullanıma dek GPU nesnesi yok
@@ -214,6 +240,8 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
         renderer.setRenderTarget(program.target);
         renderer.render(program.scene, program.camera);
         renderer.setRenderTarget(null);
+        // 2a') hedefli fx katmanları (ADR-0042 §3): taban → katman sahnesi → katman fx → screen bileşim; katman yokken hiçbir şey çizilmez
+        if (fxLayers?.length) runFxLayers();
         // 2b) son işlem (yalnız açık beden düğümü varken)
         if (body.active) runPostfx();
         // 2b') çıktı efektleri (ADR-0030): postfx'ten sonra, desenden önce; zincir boşsa hiçbir şey çizilmez
@@ -245,14 +273,27 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
 
   /** 2b') program hedefi → fx zinciri → program hedefi (postfx emsali: aktif canvas hedefi). */
   function runFx() {
+    withFxCanvas(() => fx.render(renderer));
+    fxFrames++;
+  }
+
+  /** 2a') hedefli fx katmanları (fx halkaları da aktif canvas hedefinde çizim tamponu boyutunu kullanır; runFx emsali). */
+  function runFxLayers() {
+    withFxCanvas(() => fxLayers.render(renderer, program.camera));
+    fxLayerFrames++;
+  }
+
+  function withFxCanvas(draw) {
     const out = outTarget && projector.connected;
     if (out) {
       renderer.setCanvasTarget(outTarget);
       syncOutTarget();
     }
-    fx.render(renderer);
-    renderer.setCanvasTarget(previewTarget);
-    fxFrames++;
+    try {
+      draw();
+    } finally {
+      renderer.setCanvasTarget(previewTarget);
+    }
   }
 
   /** 3)–4) güvenlik bileşimi → projektör ve önizleme. */
@@ -320,6 +361,10 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
      * `stats() → { builds, active, skipped } | null`.
      */
     fx: fxLayer,
+    /** Hedefli fx katmanlarının çizildiği kare sayısı (hedefli fx yokken artmaz). */
+    get fxLayerFrames() {
+      return fxLayerFrames;
+    },
     /** Çıktı efektinin çizildiği kare sayısı (fx düğümü yokken artmaz). */
     get fxFrames() {
       return fxFrames;
@@ -395,6 +440,8 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
       assets.dispose();
       postfx?.dispose();
       fx?.dispose();
+      fxLayers?.dispose();
+      fxPool?.dispose();
       pattern.dispose();
       preview.dispose();
       body.dispose();

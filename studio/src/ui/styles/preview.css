@@ -71,6 +71,7 @@
 .vp-edit-frame { fill: none; stroke: var(--accent); stroke-width: 1px; stroke-opacity: .75; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
 
 /* Izgara: ince çizgiler çok hafif, ana çizgiler biraz belirgin. */
+.vp-edit-drop-target { fill: var(--accent); fill-opacity: .14; stroke: var(--accent); stroke-width: 2px; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; } /* fx hedefi vurgusu (F19b2) */
 .vp-edit-grid { fill: none; pointer-events: none; }
 .vp-edit-grid-minor { fill: none; stroke: var(--line); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .vp-edit-grid-major { fill: none; stroke: var(--muted); stroke-opacity: .3; stroke-width: 1px; vector-effect: non-scaling-stroke; }
@@ -86,6 +87,12 @@
 .vp-edit-handle-box { rx: 2px; pointer-events: none;
   fill: var(--field); stroke: var(--accent); stroke-width: 1.5px; vector-effect: non-scaling-stroke; transition: fill var(--dur); }
 .vp-edit-handle:hover .vp-edit-handle-box, .vp-edit-handle:active .vp-edit-handle-box { fill: var(--accent); }
+/* Döndürme tutamacı (F19a): kutunun üst kenar ortasından dışarıda daire + ince bağ çizgisi; konum ve ölçü JS'te (config.ui.edit.rotateHandle*). */
+.vp-edit-rotate-link { stroke: var(--accent); stroke-width: 1px; stroke-opacity: .75; vector-effect: non-scaling-stroke; pointer-events: none; }
+.vp-edit .vp-edit-handle.vp-edit-rotate[data-handle] { cursor: grab; }
+.vp-edit .vp-edit-handle.vp-edit-rotate[data-handle]:active { cursor: grabbing; }
+.vp-edit-rotate-dot { pointer-events: none; fill: var(--field); stroke: var(--accent); stroke-width: 1.5px; vector-effect: non-scaling-stroke; transition: fill var(--dur); }
+.vp-edit-rotate:hover .vp-edit-rotate-dot, .vp-edit-rotate:active .vp-edit-rotate-dot { fill: var(--accent); }
 /* Kilit: tutamaklar görünür kalır ama imleç yasak; sürükleme başlamaz (edit-controller). */
 .vp-edit[data-edit-lock="true"] .vp-edit-handle, .vp-stage[data-edit-lock="true"] .vp-edit-handle { cursor: not-allowed; }
 .vp-edit[data-edit-lock="true"] .vp-edit-handle:hover .vp-edit-handle-box,

@@ -1,8 +1,8 @@
 // graph-core.test.js: core/graph (T3 kendi doğrulaması; T8 genişletir). K5–K11.
 import { describe, it, expect } from 'vitest';
-import { createStore } from '../../../src/core/graph/index.js';
+import { createStore, copyNodes } from '../../../src/core/graph/index.js';
 import { serialize, parse, validateFile } from '../../../src/core/project/file.js';
-import { registry, config, rng, fixedNow, randomCommand } from './fixtures.js';
+import { registry, fxRegistry, config, rng, fixedNow, randomCommand } from './fixtures.js';
 
 const make = (opts = {}) => createStore({ registry, config, random: rng(7), now: fixedNow, ...opts });
 
@@ -403,5 +403,243 @@ describe('U-GRAPH-GAIN (ADR-0040 K2/K3) bağ kazancı', () => {
     store.dispatch({ type: 'connection.setMap', id: conn, map: { gain: 2 } });
     expect(len()).toBe(h0 + 1);
     expect(store.state).toBe(before);
+  });
+});
+
+
+// ADR-0042 (F19b1 K10-K12): fx hedefleri
+describe('U-FX-TARGETS (F19b1 K10-K12)', () => {
+  const fxScene = () => {
+    const store = createStore({ registry: fxRegistry, config, random: rng(9), now: fixedNow });
+    const add = (operator, extra = {}) => {
+      const r = store.dispatch({ type: 'node.add', operator, ...extra });
+      expect(r.ok, JSON.stringify(r.error)).toBe(true);
+      return r.id;
+    };
+    const a = add('box');
+    const b = add('box');
+    const c = add('box');
+    return { store, add, a, b, c };
+  };
+
+  it('K10 geçerli hedefler; yalnız fx\'te; alan yoksa tüm çıktı', () => {
+    const { store, add, a, b } = fxScene();
+    const fx = add('blur', { targets: [a, b] });
+    expect(store.state.nodes[fx].targets).toEqual([a, b]);
+    const plain = add('blur');
+    expect('targets' in store.state.nodes[plain]).toBe(false);
+    expectRejected(store, { type: 'node.add', operator: 'box', targets: [a] }); // nesne düğümünde alan yok
+    expectRejected(store, { type: 'node.setTargets', id: a, targets: [b] });
+    expect(store.dispatch({ type: 'node.setTargets', id: a, targets: null }).ok).toBe(true); // yok = boş işlem
+  });
+
+  it('K10 hata kodları: unknown / kind / body / kendisi / tekrar / çok / biçim', () => {
+    const { store, add, a, b } = fxScene();
+    const lfo = add('lfo');
+    const body = add('bodyfx');
+    const fx = add('blur');
+    const other = add('blur');
+    expectRejected(store, { type: 'node.add', operator: 'blur', targets: ['n_yok'] }, 'fx-target-unknown');
+    expectRejected(store, { type: 'node.setTargets', id: fx, targets: [lfo] }, 'fx-target-kind');
+    expectRejected(store, { type: 'node.setTargets', id: fx, targets: [other] }, 'fx-target-kind');
+    expectRejected(store, { type: 'node.setTargets', id: fx, targets: [fx] }, 'fx-target-kind');
+    const e = expectRejected(store, { type: 'node.setTargets', id: fx, targets: [a, body] }, 'fx-target-body');
+    expect(e.path).toBe(`nodes.${fx}.targets.1`);
+    expectRejected(store, { type: 'node.setTargets', id: fx, targets: [a, a] }, 'invalid-command');
+    expectRejected(store, { type: 'node.setTargets', id: fx, targets: 'a' }, 'invalid-command');
+    expectRejected(store, { type: 'node.setTargets', id: fx, targets: Array.from({ length: config.fx.maxTargets + 1 }, (_, i) => `x${i}`) });
+    expect(store.dispatch({ type: 'node.setTargets', id: fx, targets: [a, b] }).ok).toBe(true);
+  });
+
+  it('K10 ≤ maxTargets: 16 nesne geçer', () => {
+    const { store, add } = fxScene();
+    const ids = Array.from({ length: config.fx.maxTargets }, () => add('box'));
+    expect(store.dispatch({ type: 'node.add', operator: 'blur', targets: ids }).ok).toBe(true);
+  });
+
+  it('K11 örtüşme: eşit küme (sıra önemsiz) geçer, kesişen eşit-olmayan küme ret', () => {
+    const { store, add, a, b, c } = fxScene();
+    add('blur', { targets: [a, b] });
+    expect(store.dispatch({ type: 'node.add', operator: 'blur', targets: [b, a] }).ok).toBe(true);
+    expectRejected(store, { type: 'node.add', operator: 'blur', targets: [b, c] }, 'fx-target-overlap');
+    expectRejected(store, { type: 'node.add', operator: 'blur', targets: [a] }, 'fx-target-overlap');
+    expect(store.dispatch({ type: 'node.add', operator: 'blur', targets: [c] }).ok).toBe(true);
+    const free = add('blur', { targets: [] });
+    expect(store.dispatch({ type: 'node.setTargets', id: free, targets: [c] }).ok).toBe(true);
+    expectRejected(store, { type: 'node.setTargets', id: free, targets: [a, c] }, 'fx-target-overlap');
+  });
+
+  it('K11 node.setTargets null alanı kaldırır; tek geri al adımı; aynı değer geçmişe girmez', () => {
+    const { store, add, a } = fxScene();
+    const fx = add('blur', { targets: [a] });
+    const h = store.history.undo;
+    expect(store.dispatch({ type: 'node.setTargets', id: fx, targets: null }).ok).toBe(true);
+    expect('targets' in store.state.nodes[fx]).toBe(false);
+    expect(store.history.undo).toBe(h + 1);
+    store.undo();
+    expect(store.state.nodes[fx].targets).toEqual([a]);
+    const before = store.state;
+    store.dispatch({ type: 'node.setTargets', id: fx, targets: [a] });
+    expect(store.state).toBe(before);
+    store.dispatch({ type: 'node.setTargets', id: fx, targets: [] });
+    expect(store.state.nodes[fx].targets).toEqual([]);
+  });
+
+  it('K12 node.remove hedefi tüm fx\'lerden aynı adımda çıkarır; boşalan [] (tüm çıktıya dönmez); tek geri al hepsini döndürür', () => {
+    const { store, add, a, b, c } = fxScene();
+    const f1 = add('blur', { targets: [a, b] });
+    const f2 = add('blur', { targets: [b, a] });
+    const f3 = add('blur', { targets: [c] });
+    const f4 = add('blur');
+    const before = store.state;
+    const h = store.history.undo;
+    expect(store.dispatch({ type: 'node.remove', id: a }).ok).toBe(true);
+    expect(store.history.undo).toBe(h + 1);
+    expect(store.state.nodes[f1].targets).toEqual([b]);
+    expect(store.state.nodes[f2].targets).toEqual([b]);
+    expect(store.state.nodes[f3].targets).toEqual([c]);
+    store.undo();
+    expect(store.state).toEqual(before);
+    expect(store.state.nodes[f2].targets).toEqual([b, a]);
+
+    const mid = store.state;
+    expect(store.dispatch({ type: 'node.remove', id: c }).ok).toBe(true);
+    expect(store.state.nodes[f3].targets).toEqual([]); // boşaldı: tüm çıktıya DÖNMEZ
+    expect(store.state.nodes[f3].enabled).toBe(true);
+    expect('targets' in store.state.nodes[f4]).toBe(false);
+    store.undo();
+    expect(store.state).toEqual(mid);
+    expect(store.state.nodes[f3].targets).toEqual([c]);
+  });
+
+  it('dosya: geçerli targets gidiş-dönüş; sarkık hedef/örtüşme onarılır, fx dışı alan/yineleme reddedilir', () => {
+    const { store, add, a, b, c } = fxScene();
+    const f1 = add('blur', { targets: [a, b] });
+    add('blur', { targets: [c] });
+    add('blur', { targets: [] });
+    const text = serialize(store.state, { registry: fxRegistry });
+    expect(JSON.parse(text).nodes.find((n) => n.id === f1).targets).toEqual([a, b]);
+    const r = parse(text, { registry: fxRegistry });
+    expect(r.ok, JSON.stringify(r.errors)).toBe(true);
+    expect(r.state).toStrictEqual(store.state);
+    expect(serialize(r.state, { registry: fxRegistry })).toBe(text);
+    const tweak = (fn) => {
+      const f = JSON.parse(text);
+      fn(f);
+      return parse(JSON.stringify(f), { registry: fxRegistry });
+    };
+    // sarkık / örtüşen hedefler yüklemede ONARILIR (proje reddedilmez; ayrıntı: project-core.test.js); komut reddi ayrı test
+    const t1 = (r) => r.state.nodes[f1].targets;
+    expect(t1(tweak((f) => (f.nodes.find((n) => n.id === f1).targets = ['n_yok'])))).toEqual([]);
+    expect(t1(tweak((f) => (f.nodes.find((n) => n.id === f1).targets = [a, 'n_yok'])))).toEqual([a]);
+    const ov = tweak((f) => (f.nodes.find((n) => n.id === f1).targets = [a, c]));
+    expect(ov.ok).toBe(true);
+    expect(ov.warnings.some((w) => w.code === 'dangling-ref')).toBe(true);
+    expect(tweak((f) => (f.nodes.find((n) => n.id === a).targets = [b])).ok).toBe(false); // fx dışı düğümde alan: şema reddeder
+    expect(tweak((f) => (f.nodes.find((n) => n.id === f1).targets = [a, a])).ok).toBe(false);
+  });
+});
+
+describe('U-GRAPH-PASTE (F19c K33/K36) nodes.paste', () => {
+  const sceneWithBound = () => {
+    const { store, box, lfo, conn } = seeded();
+    return { store, box, lfo, conn, payload: copyNodes(store.state, [box, lfo], store.registry) };
+  };
+
+  it('K36 atomik: düğümler + bağlar tek geri al adımı; yinele aynı kimliklerle geri getirir', () => {
+    const { store, box, lfo, payload } = sceneWithBound();
+    const before = store.state;
+    const hist = store.history;
+    const r = store.dispatch({ type: 'nodes.paste', items: payload, index: 1, offset: { dx: 0.1, dy: 0 } });
+    expect(r.ok, JSON.stringify(r.error)).toBe(true);
+    expect(r.ids).toHaveLength(2);
+    expect(store.history.undo).toBe(hist.undo + 1);
+    const after = store.state;
+    expect(after.order).toEqual([box, ...r.ids, lfo, store.state.order[4]]);
+    expect(Object.keys(after.connections)).toHaveLength(2);
+    expect(after.nodes[r.ids[0]].params.x).toBe(0); // bağlı: ofset yok
+    const added = Object.values(after.connections).find((c) => c.to.node === r.ids[0]);
+    expect(added.from.node).toBe(r.ids[1]); // kaynak da kümede
+    expect(store.undo()).toBe(true);
+    expect(store.state).toStrictEqual(before);
+    expect(store.redo()).toBe(true);
+    expect(store.state).toStrictEqual(after);
+    expect(store.undo()).toBe(true);
+    expect(store.canUndo).toBe(true); // seeded adımları duruyor
+  });
+
+  it('K36 bozuk bağ (olmayan çıkış, bozuk harita) atlanır ve sayılır; yapıştırma reddedilmez', () => {
+    for (const mutate of [(c) => { c.output = 'olmayan'; }, (c) => { c.map = { range: 'x' }; }, (c) => { c.map = 5; }]) {
+      const { store, payload } = sceneWithBound();
+      const bad = structuredClone(payload);
+      mutate(bad.connections[0]);
+      const before = Object.keys(store.state.connections).length;
+      const r = store.dispatch({ type: 'nodes.paste', items: bad });
+      expect(r.ok, JSON.stringify(r.error)).toBe(true);
+      expect(r.skippedConnections).toBe(1);
+      expect(r.ids.length).toBeGreaterThan(0);
+      expect(Object.keys(store.state.connections).length).toBe(before);
+    }
+  });
+
+  it('K36 hata: ortadaki düğüm reddedilirse hiçbir şey eklenmez (durum aynı referans, geçmiş aynı)', () => {
+    const { store, payload } = sceneWithBound();
+    const badParam = structuredClone(payload);
+    badParam.nodes[0].params = { yok: 1 };
+    expectRejected(store, { type: 'nodes.paste', items: badParam }, 'unknown-param');
+    expectRejected(store, { type: 'nodes.paste', items: { ...payload, v: 99 } }, 'invalid-payload');
+    expectRejected(store, { type: 'nodes.paste', items: { ...payload, assets: null } }, 'invalid-payload');
+    expectRejected(store, { type: 'nodes.paste', items: { ...payload, assets: [] } }, 'invalid-payload');
+    expectRejected(store, { type: 'nodes.paste', items: 'x' }, 'invalid-command');
+    expectRejected(store, { type: 'nodes.paste', items: payload, index: 99 }, 'out-of-range');
+  });
+
+  it('K33 maxNodes aşımı tümüyle reddedilir', () => {
+    const { store, payload } = sceneWithBound();
+    const big = structuredClone(payload);
+    big.nodes = Array.from({ length: config.clipboard.maxNodes + 1 }, (_, i) => ({ ...payload.nodes[0], ref: `n${i}` }));
+    big.connections = [];
+    const err = expectRejected(store, { type: 'nodes.paste', items: big }, 'too-many');
+    expect(err.message).toContain(String(config.clipboard.maxNodes));
+    // sınırda olan geçer
+    big.nodes = big.nodes.slice(0, config.clipboard.maxNodes);
+    expect(store.dispatch({ type: 'nodes.paste', items: big }).ok).toBe(true);
+  });
+
+  it('K33 proje düğüm sınırı da atomik reddeder', () => {
+    const small = { ...config, project: { ...config.project, maxNodes: 4 } };
+    const store = createStore({ registry, config: small, random: rng(7), now: fixedNow });
+    store.dispatch({ type: 'node.add', operator: 'box' });
+    store.dispatch({ type: 'node.add', operator: 'box' });
+    const payload = copyNodes(store.state, store.state.order, store.registry, { config: small });
+    expect(store.dispatch({ type: 'nodes.paste', items: payload }).ok).toBe(true); // 4 düğüm
+    expectRejected(store, { type: 'nodes.paste', items: payload }, 'too-many');
+    expect(store.state.order).toHaveLength(4);
+  });
+
+  it('K33 single (palet) hedefte varsa atlanır, diğerleri eklenir', () => {
+    const { store, box, pal } = withPalette();
+    store.dispatch({ type: 'connection.add', kind: 'palette', from: { node: pal, output: 'c1' }, to: { node: box, param: 'color' } });
+    const payload = copyNodes(store.state, [box, pal], store.registry);
+    const r = store.dispatch({ type: 'nodes.paste', items: payload });
+    expect(r.ok, JSON.stringify(r.error)).toBe(true);
+    expect(r.skippedNodes).toBe(1);
+    expect(r.ids).toHaveLength(1);
+    expect(store.state.order.filter((id) => store.state.nodes[id].type === 'palet')).toEqual([pal]);
+    expect(Object.values(store.state.connections).filter((c) => c.to.node === r.ids[0])).toHaveLength(1);
+    // yalnız palet kopyalanırsa komut boş işlem: geçmişe girmez
+    const hist = store.history;
+    const only = store.dispatch({ type: 'nodes.paste', items: copyNodes(store.state, [pal], store.registry) });
+    expect(only).toMatchObject({ ok: true, ids: [], skippedNodes: 1 });
+    expect(store.history).toEqual(hist);
+  });
+
+  it('proje kaydı/yüklemesinden sonra pano geçerli kalır (store.load)', () => {
+    const { store, payload } = sceneWithBound();
+    const fresh = make();
+    expect(fresh.load(store.state).ok).toBe(true);
+    const r = fresh.dispatch({ type: 'nodes.paste', items: JSON.parse(JSON.stringify(payload)) });
+    expect(r.ok, JSON.stringify(r.error)).toBe(true);
+    expect(fresh.state.order).toHaveLength(store.state.order.length + 2);
   });
 });

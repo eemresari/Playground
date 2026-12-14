@@ -4,7 +4,8 @@
 // (`<önek>:<düğüm>:<oturumNo>`) → tek geri al adımı. Ağır hesap (isabet, yama, dispatch) rAF'ta; olay işleyicisi yalnız konum saklar.
 
 import { screenToWorld } from './edit-geometry.js';
-import { nodeBounds, nodeCorners, hitTest, movePatch, resizePatch, lockedKeys, HANDLE_SIGN } from './edit-model.js';
+import { detectMac } from '../shortcuts.js';
+import { nodeBounds, nodeCorners, hitTest, movePatch, resizePatch, rotatePatch, rotateHandlePoint, lockedKeys, HANDLE_SIGN } from './edit-model.js';
 
 const DEG = Math.PI / 180;
 // Stage içindeki etkileşimli/bilgi öğeleri (rozet, HUD, düğme, bağlantı, girdi): tıklama seçimi değiştirmez.
@@ -72,6 +73,20 @@ export function selectionCorners({ state, selection, registry, bridge }) {
 }
 
 /**
+ * Seçili nesnenin döndürme tutamacı girdisi ya da null: `edit.rotation` dolu ve o parametre bağlı DEĞİLken (F19a).
+ * `layer.update({ selection: { corners, rotate } })` için.
+ * @returns {{ center: {x:number,y:number}, bounds: {w:number,h:number}, rot: number }|null}
+ */
+export function selectionRotate({ state, selection, registry, bridge }) {
+  const id = selection?.get?.();
+  if (id == null) return null;
+  const it = editItem(id, { state, registry, bridge });
+  const key = it?.entry?.manifest?.edit?.rotation;
+  if (!it || typeof key !== 'string' || lockedKeys(state, id).has(key)) return null;
+  return { center: it.center, bounds: it.bounds, rot: it.rot };
+}
+
+/**
  * @param {object} o
  * @param {EventTarget & { getBoundingClientRect(): {left:number,top:number}, setPointerCapture?(id:number):void, releasePointerCapture?(id:number):void }} o.target
  *   olay dinlenen öğe (stage)
@@ -87,7 +102,8 @@ export function selectionCorners({ state, selection, registry, bridge }) {
  * @param {(fn: Function) => any} [o.raf] test için
  * @param {(h: any) => void} [o.caf] test için
  * @param {(msg: string, err?: unknown) => void} [o.warn]
- * @returns {{ attach(): void, detach(): void, isDragging(): boolean, selectionCorners(): ({x:number,y:number}[]|null) }}
+ * @param {(p: { clientX: number, clientY: number, id: string|null }) => void} [o.onContextMenu] sağ tık menüsü (F19c C4); verilmezse sistem menüsü kalır
+ * @returns {{ attach(): void, detach(): void, isDragging(): boolean, hitAtClient(x: number, y: number): ({ id: string, corners: {x:number,y:number}[] }|null), selectionCorners(): ({x:number,y:number}[]|null), selectionRotate(): (object|null) }}
  */
 export function createEditController(o) {
   const { target, getFrame, getOutAspect, getState, dispatch, selection, registry, bridge, layer, config } = o;
@@ -190,6 +206,7 @@ export function createEditController(o) {
       const w = toWorld(pt);
       if (!w) return;
       if (s.kind === 'resize') return flushResize(s, it, w);
+      if (s.kind === 'rotate') return flushRotate(s, it, w);
       const patch = movePatch(it.entry, it.node.params, s.startPos, { x: w.x - s.startWorld.x, y: w.y - s.startWorld.y }, it.entry.specs, lockedOf(it));
       const keys = Object.keys(patch);
       if (keys.length === 0) return;
@@ -222,6 +239,84 @@ export function createEditController(o) {
     if (keys.every((k) => it.node.params[k] === patch[k])) return;
     const r = dispatch({ type: 'node.setParams', id: s.id, values: patch }, { coalesceKey: s.key });
     if (r && r.ok === false) fail(r.error);
+  }
+
+  /** Döndürme oturumu karesi: bağlıysa kilit gösterimi, değilse en çok 1 dispatch (aynı coalesceKey). */
+  function flushRotate(s, it, w) {
+    const key = it.entry.manifest.edit.rotation;
+    const patch = rotatePatch(it.entry, s.start, w, { shift: s.shift, locked: lockedOf(it), spec: it.entry.specs?.[key], snapDeg: cfg.rotateSnapDeg });
+    if (!patch) return;
+    if (!s.moved) {
+      s.moved = true;
+      sessionSeq += 1;
+      s.key = `${cfg.coalescePrefix}:${s.id}:${sessionSeq}`;
+    }
+    if (it.node.params[key] === patch[key]) return;
+    const r = dispatch({ type: 'node.setParams', id: s.id, values: patch }, { coalesceKey: s.key });
+    if (r && r.ok === false) fail(r.error);
+  }
+
+  /** Operatör pivotu (x,y): kutu merkezi − döndürülmüş bounds() ofseti. */
+  function pivotOf(it) {
+    const c = Math.cos(it.rot);
+    const sn = Math.sin(it.rot);
+    const { ox, oy } = it.offset;
+    return { x: it.center.x - (ox * c - oy * sn), y: it.center.y - (ox * sn + oy * c) };
+  }
+
+  /** Döndürme tutamacında pointerdown → döndürme oturumu; ele alındıysa true. Tutamaç yoksa (bağlı/`edit.rotation` yok) oturum açılmaz. */
+  function startRotate(ev) {
+    const id = selection.get();
+    if (id == null) return true;
+    const it = editItem(id, deps());
+    const key = it?.entry?.manifest?.edit?.rotation;
+    if (!it || typeof key !== 'string' || lockedOf(it).has(key)) return true;
+    const pt = screenPoint(ev);
+    const w0 = toWorld(pt);
+    if (!w0) return true;
+    session = {
+      kind: 'rotate',
+      pointerId: ev.pointerId,
+      id,
+      startScreen: pt,
+      // Açı operatörün (x,y) pivotundan ölçülür (kutu merkezi bounds() ofsetiyle kayık olabilir: it.center = pivot + R(rot)·(ox,oy))
+      start: { center: pivotOf(it), startPoint: w0, deg: finite(it.node.params[key]) ? it.node.params[key] : 0 },
+      shift: !!ev.shiftKey,
+      key: null,
+      moved: false,
+    };
+    try {
+      target.setPointerCapture?.(ev.pointerId);
+    } catch {
+      /* yakalama yoksa pencere dışı sürükleme kaybolur; oturum yine çalışır */
+    }
+    return true;
+  }
+
+  /** Tutamaca çift tık → rotation 0 (tek komut, birleştirme anahtarı yok). Tutamaç üstü: olay hedefi ya da imleç tutamaç vuruş dairesinde. */
+  function onDblClick(ev) {
+    try {
+      if (session) return;
+      const id = selection.get();
+      if (id == null) return;
+      const it = editItem(id, deps());
+      const key = it?.entry?.manifest?.edit?.rotation;
+      if (!it || typeof key !== 'string' || lockedOf(it).has(key)) return;
+      let onHandle = typeof ev.target?.closest === 'function' && ev.target.closest('.vp-edit-handle[data-handle="rotate"]') !== null;
+      if (!onHandle) {
+        const f = getFrame();
+        const w = toWorld(screenPoint(ev));
+        if (f && w) {
+          const hp = rotateHandlePoint(it.center, it.bounds, it.rot, cfg.rotateHandleOffsetPx / (f.h / 2));
+          onHandle = Math.hypot(w.x - hp.x, w.y - hp.y) * (f.h / 2) <= cfg.handleHitPx / 2;
+        }
+      }
+      if (!onHandle || it.node.params[key] === 0) return;
+      const r = dispatch({ type: 'node.setParams', id, values: { [key]: 0 } });
+      if (r && r.ok === false) fail(r.error);
+    } catch (err) {
+      fail(err);
+    }
   }
 
   /** Köşe tutamacında pointerdown → boyut oturumu; ele alındıysa true (isabet testi/seçim değişmez). */
@@ -263,7 +358,9 @@ export function createEditController(o) {
   function onDown(ev) {
     try {
       if (ev.button !== 0 || ev.isPrimary === false || session) return;
+      if (ev.ctrlKey && detectMac()) return; // Mac'te Ctrl+tık = sağ tık (bağlam menüsü), taşıma başlatmaz
       const handleEl = typeof ev.target?.closest === 'function' ? ev.target.closest('.vp-edit-handle[data-handle]') : null;
+      if (handleEl && handleEl.getAttribute?.('data-handle') === 'rotate' && startRotate(ev)) return;
       if (handleEl && startResize(ev, handleEl)) return;
       if (isChromeTarget(ev.target)) return; // rozet/HUD/düğme tıklaması seçimi değiştirmez
       const pt = screenPoint(ev);
@@ -296,7 +393,7 @@ export function createEditController(o) {
   function onMove(ev) {
     if (session && ev.pointerId !== session.pointerId) return;
     pending = { clientX: ev.clientX, clientY: ev.clientY };
-    if (session?.kind === 'resize') session.shift = !!ev.shiftKey;
+    if (session?.kind === 'resize' || session?.kind === 'rotate') session.shift = !!ev.shiftKey;
     schedule();
   }
 
@@ -309,6 +406,15 @@ export function createEditController(o) {
     }
     endSession();
     updateHover(screenPoint(ev));
+  }
+
+  /** Sağ tık (F19c C4): nesne üstünde o nesneyi seçer, boş alanda seçimi kaldırır; menü `o.onContextMenu`'da. Sistem menüsü yalnız bu durumda engellenir. */
+  function onContextMenu(ev) {
+    if (!o.onContextMenu || session || isChromeTarget(ev.target)) return;
+    const it = hitAt(screenPoint(ev));
+    ev.preventDefault();
+    selection.set(it ? it.id : null);
+    o.onContextMenu({ clientX: ev.clientX, clientY: ev.clientY, id: it ? it.id : null });
   }
 
   function onCancel(ev) {
@@ -332,6 +438,8 @@ export function createEditController(o) {
     ['pointercancel', onCancel],
     ['lostpointercapture', onCancel],
     ['pointerleave', onLeave],
+    ['dblclick', onDblClick],
+    ['contextmenu', onContextMenu],
   ];
 
   return {
@@ -351,6 +459,13 @@ export function createEditController(o) {
       setHover(null);
     },
     isDragging: () => session !== null,
+    /** İstemci noktasındaki nesne (fx sürükle-bırak hedefi, F19b2): `{ id, corners }` (dünya köşeleri) ya da null. */
+    hitAtClient(clientX, clientY) {
+      if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
+      const it = hitAt(screenPoint({ clientX, clientY }));
+      return it ? { id: it.id, corners: nodeCorners(it.center, it.bounds, it.rot) } : null;
+    },
     selectionCorners: () => selectionCorners({ state: getState(), selection, registry, bridge }),
+    selectionRotate: () => selectionRotate({ state: getState(), selection, registry, bridge }),
   };
 }

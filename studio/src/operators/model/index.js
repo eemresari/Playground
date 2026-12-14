@@ -1,5 +1,5 @@
 // model: 3D model (kind: 'object'). GLB varlığı (ADR-0020; Draco/Meshopt çözücüleri ctx.assets'te) `size` yüksekliğine
-// ölçeklenir, merkezi düğüm konumundadır; X/Y dönüşü + sürekli dönüş (`spin`). Operatör URL üretmez; sahne
+// ölçeklenir, merkezi düğüm konumundadır; X/Y dönüşü + ekran düzlemi (Z, `rotation`) dönüşü + sürekli dönüş (`spin`). Operatör URL üretmez; sahne
 // ctx.assets.gltf'ten gelir (ayrıştırma paylaşımlı, klonun materyalleri düğüme özel), `release` edilir.
 // Işık: DirectionalLight + HemisphereLight YALNIZ bu modelin materyallerine kapsanır (material.lightsNode, ışıklar
 // sahneye eklenmez): sahne geneli ışık yok, diğer nesneler etkilenmez; zemine ışık eklenmez (ADR-0006).
@@ -35,8 +35,12 @@ export default {
   thumbnail,
   order: C.order,
 
-  /** Düzenle görünümü (ADR-0029 §2.6): konum x/y, boyut `size` (tek ölçek `s`), döndürme yok (model kendi X/Y dönüşüne sahip). */
-  edit: { pos: ['x', 'y'], rotation: null, size: { s: 'size' } },
+  /**
+   * Düzenle görünümü (ADR-0029 §2.6): konum x/y, boyut `size` (tek ölçek `s`), döndürme = ekran düzlemi `rotation` (Z).
+   * X/Y dönüşü (rotX/rotY) modelin kendi eksenindedir; Z kök grupta en dışta uygulanır (Rz·Rx·Ry), bu yüzden bounds()
+   * döndürmesiz (Z öncesi) izdüşüm kutusudur ve Düzenle modeli `rotation`'ı ayrıca uygular.
+   */
+  edit: { pos: ['x', 'y'], rotation: 'rotation', size: { s: 'size' } },
 
   params: {
     src: { type: 'asset', accept: C.accept, label: 'Dosya', group: 'temel' },
@@ -45,6 +49,7 @@ export default {
     size: { type: 'number', ...C.ranges.size, default: C.defaults.size, label: 'Boyut', group: 'temel', bindable: true },
     rotX: { type: 'number', ...C.ranges.rotX, default: C.defaults.rotX, unit: '°', label: 'Dönüş X', group: 'temel', bindable: true },
     rotY: { type: 'number', ...C.ranges.rotY, default: C.defaults.rotY, unit: '°', label: 'Dönüş Y', group: 'temel', bindable: true },
+    rotation: { type: 'number', ...C.ranges.rotation, default: C.defaults.rotation, unit: '°', label: 'Dönüş Z (düzlem)', group: 'temel', bindable: true },
     spin: { type: 'number', ...C.ranges.spin, default: C.defaults.spin, unit: '°/sn', label: 'Dönüş hızı', group: 'temel', bindable: true },
     light: { type: 'number', ...C.ranges.light, default: C.defaults.light, label: 'Işık', group: 'temel', bindable: true },
   },
@@ -211,6 +216,7 @@ export default {
       setParams(params, changed) {
         const has = (key) => !changed || (changed.has ? changed.has(key) : changed.includes(key));
         if (has('x') || has('y')) root.position.set(params.x, params.y, 0);
+        if (has('rotation')) root.rotation.z = params.rotation * DEG;
         if (has('rotX')) {
           rotXDeg = params.rotX;
           rot.rotation.x = rotXDeg * DEG;

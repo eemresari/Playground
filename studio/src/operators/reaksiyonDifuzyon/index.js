@@ -13,6 +13,8 @@ import { reaksiyonDifuzyonConfig as C } from './config.js';
 import { createInjector, stepsFor } from './inject.js';
 import thumbnail from './thumb.svg?raw';
 
+const DEG = Math.PI / 180;
+
 const TAU = Math.PI * 2;
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 
@@ -82,7 +84,7 @@ export default {
   id: 'reaksiyonDifuzyon',
   kind: 'object',
   name: 'Reaksiyon-Difüzyon',
-  description: 'Gray-Scott deseni GPU\'da büyür: bedenin ve ellerin tohum olur, bırakınca siyaha söner.',
+  description: 'Gray-Scott deseni GPU\'da büyür: bedenin ve ellerin tohum olur, bırakınca siyaha söner. Döndürme yalnız çizimi çevirir; etkileşim ekran eksenindedir.',
   tags: ['simülasyon', 'gray-scott', 'gpu', 'doku'],
   category: 'Simülasyon',
   thumbnail,
@@ -92,6 +94,7 @@ export default {
   params: {
     x: { type: 'number', ...C.ranges.x, default: C.defaults.x, label: 'Konum X', group: 'temel', bindable: true },
     y: { type: 'number', ...C.ranges.y, default: C.defaults.y, label: 'Konum Y', group: 'temel', bindable: true },
+    rotation: { type: 'number', ...C.ranges.rotation, default: C.defaults.rotation, unit: '°', label: 'Döndürme', group: 'temel', bindable: true },
     boyut: { type: 'number', ...C.ranges.boyut, default: C.defaults.boyut, label: 'Boyut', group: 'temel', bindable: true },
     desen: { type: 'enum', options: C.patterns, default: C.defaults.desen, label: 'Desen', group: 'temel' },
     besleme: { type: 'number', ...C.ranges.besleme, default: C.defaults.besleme, label: 'Besleme (f)', group: 'temel', bindable: true },
@@ -108,7 +111,7 @@ export default {
     bosSonum: { type: 'number', ...C.ranges.bosSonum, default: C.defaults.bosSonum, label: 'Boşta sönüm', group: 'gelismis', bindable: true },
   },
 
-  edit: { pos: ['x', 'y'], rotation: null, size: { s: 'boyut' } },
+  edit: { pos: ['x', 'y'], rotation: 'rotation', size: { s: 'boyut' } },
 
   /** @param {import('../types.js').OperatorContext} ctx */
   create(ctx) {
@@ -234,6 +237,7 @@ export default {
 
     function placeQuad() {
       mesh.position.set(p.x, p.y, 0);
+      mesh.rotation.z = (Number.isFinite(p.rotation) ? p.rotation : 0) * DEG;
       mesh.scale.set(2 * p.boyut * aspect, 2 * p.boyut, 1);
     }
 
@@ -280,7 +284,7 @@ export default {
         if (has('renk1')) uC1.value.set(p.renk1);
         if (has('renk2')) uC2.value.set(p.renk2);
         if (has('tohumGucu') || has('adim')) uSeedStep.value = Math.max(0, p.tohumGucu) / stepsPerSec();
-        if (has('x') || has('y') || has('boyut')) placeQuad();
+        if (has('x') || has('y') || has('boyut') || has('rotation')) placeQuad();
         if (!G || p.cozunurluk !== prevRes) buildGrid();
       },
 

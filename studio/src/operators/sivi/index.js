@@ -13,6 +13,8 @@ import { createSolver } from './solver.js';
 import { createInjector } from './inject.js';
 import thumbnail from './thumb.svg?raw';
 
+const DEG = Math.PI / 180;
+
 const MODE_LABELS = { hiz: 'Hıza göre', sabit: 'Sabit renk', gokkusagi: 'Gökkuşağı' };
 const GRID_LABELS = { '128x72': '128×72 (hafif)', '256x144': '256×144', '384x216': '384×216', '512x288': '512×288 (ağır)' };
 
@@ -35,7 +37,7 @@ export default {
   id: 'sivi',
   kind: 'object',
   name: 'Sıvı',
-  description: 'GPU akışkan simülasyonu: eller boya ve akış bırakır, beden sıvıyı iter; girdi yokken kendiliğinden akar.',
+  description: 'GPU akışkan simülasyonu: eller boya ve akış bırakır, beden sıvıyı iter; girdi yokken kendiliğinden akar. Döndürme yalnız çizimi çevirir; etkileşim ekran eksenindedir.',
   tags: ['sıvı', 'akışkan', 'simülasyon', 'gpu', 'beden', 'el'],
   category: 'Simülasyon',
   thumbnail,
@@ -45,6 +47,7 @@ export default {
   params: {
     x: { type: 'number', ...C.ranges.x, default: C.defaults.x, label: 'Konum X', group: 'temel', bindable: true },
     y: { type: 'number', ...C.ranges.y, default: C.defaults.y, label: 'Konum Y', group: 'temel', bindable: true },
+    rotation: { type: 'number', ...C.ranges.rotation, default: C.defaults.rotation, unit: '°', label: 'Döndürme', group: 'temel', bindable: true },
     boyut: { type: 'number', ...C.ranges.boyut, default: C.defaults.boyut, label: 'Boyut', group: 'temel', bindable: true },
     hiz: { type: 'number', ...C.ranges.hiz, default: C.defaults.hiz, label: 'Akış hızı', group: 'temel', bindable: true },
     girdap: { type: 'number', ...C.ranges.girdap, default: C.defaults.girdap, label: 'Girdap', group: 'temel', bindable: true },
@@ -73,7 +76,7 @@ export default {
     },
   },
 
-  edit: { pos: ['x', 'y'], rotation: null, size: { s: 'boyut' } },
+  edit: { pos: ['x', 'y'], rotation: 'rotation', size: { s: 'boyut' } },
 
   /** @param {import('../types.js').OperatorContext} ctx */
   create(ctx) {
@@ -272,6 +275,7 @@ export default {
         for (const key of Object.keys(C.defaults)) if (has(key) && params[key] !== undefined) p[key] = params[key];
         if (has('grid') && gridSize(p.grid).join('x') !== `${gw}x${gh}`) setupGrid(p.grid);
         if (has('x') || has('y')) mesh.position.set(p.x, p.y, 0);
+        if (has('rotation')) mesh.rotation.z = num(p.rotation, 0) * DEG;
         if (has('boyut') || has('grid')) {
           const r = rectNow();
           mesh.scale.set(r.w, r.h, 1);

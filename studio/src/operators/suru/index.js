@@ -16,6 +16,8 @@ import { suruConfig as C } from './config.js';
 import { createInjector } from './inject.js';
 import thumbnail from './thumb.svg?raw';
 
+const DEG = Math.PI / 180;
+
 const TAU = Math.PI * 2;
 
 /** Tohumlu sözde rastgele (mulberry32). */
@@ -111,7 +113,7 @@ export default {
   id: 'suru',
   kind: 'object',
   name: 'Sürü',
-  description: 'Bin boid GPU\'da sürü olur; bedeninden ve ellerinden kaçar, kamera yoksa serbest akar.',
+  description: 'Bin boid GPU\'da sürü olur; bedeninden ve ellerinden kaçar, kamera yoksa serbest akar. Döndürme yalnız çizimi çevirir; etkileşim ekran eksenindedir.',
   tags: ['simülasyon', 'boids', 'gpu', 'parçacık'],
   category: 'Simülasyon',
   thumbnail,
@@ -121,6 +123,7 @@ export default {
   params: {
     x: { type: 'number', ...C.ranges.x, default: C.defaults.x, label: 'Konum X', group: 'temel', bindable: true },
     y: { type: 'number', ...C.ranges.y, default: C.defaults.y, label: 'Konum Y', group: 'temel', bindable: true },
+    rotation: { type: 'number', ...C.ranges.rotation, default: C.defaults.rotation, unit: '°', label: 'Döndürme', group: 'temel', bindable: true },
     boyut: { type: 'number', ...C.ranges.boyut, default: C.defaults.boyut, label: 'Boyut', group: 'temel', bindable: true },
     renk: { type: 'color', default: C.defaults.renk, label: 'Renk', group: 'temel' },
     sayi: { type: 'number', ...C.ranges.sayi, default: C.defaults.sayi, label: 'Boid sayısı', group: 'temel', bindable: false },
@@ -134,7 +137,7 @@ export default {
     parlaklik: { type: 'number', ...C.ranges.parlaklik, default: C.defaults.parlaklik, label: 'Parlaklık', group: 'gelismis', bindable: true },
   },
 
-  edit: { pos: ['x', 'y'], rotation: null, size: { s: 'boyut' } },
+  edit: { pos: ['x', 'y'], rotation: 'rotation', size: { s: 'boyut' } },
 
   /** @param {import('../types.js').OperatorContext} ctx */
   create(ctx) {
@@ -158,6 +161,8 @@ export default {
     const uA = uniform(1); // dikdörtgen en/boy (eş yönlü ölçek)
     const uCx = uniform(p.x);
     const uCy = uniform(p.y);
+    const uRot = uniform(0); // çizim döndürmesi (rad, merkez (x, y) etrafında)
+    const uRotCS = uniform(new THREE.Vector2(1, 0)); // cos, sin
     const uHalfH = uniform(p.boyut);
     const uHalfW = uniform(p.boyut);
     const uMaxSp = uniform(p.hiz);
@@ -248,7 +253,11 @@ export default {
     // Çizim: tek Sprite, N örnek; konum ve hız GPU tamponundan
     const pA = posBuf.toAttribute();
     const vA = velBuf.toAttribute();
-    const worldXY = vec2(uCx.add(pA.x.mul(uHalfW)), uCy.add(pA.y.mul(uHalfH)));
+    const offXY = vec2(pA.x.mul(uHalfW), pA.y.mul(uHalfH));
+    const worldXY = vec2(
+      uCx.add(offXY.x.mul(uRotCS.x)).sub(offXY.y.mul(uRotCS.y)),
+      uCy.add(offXY.x.mul(uRotCS.y)).add(offXY.y.mul(uRotCS.x)),
+    );
     const material = new THREE.SpriteNodeMaterial({
       transparent: true,
       depthTest: false,
@@ -257,7 +266,7 @@ export default {
     });
     material.positionNode = vec3(worldXY, 0);
     material.scaleNode = uSize;
-    material.rotationNode = atan(vA.y, vA.x); // yerel +x = baş yönü
+    material.rotationNode = atan(vA.y, vA.x).add(uRot); // yerel +x = baş yönü
     material.colorNode = vec3(uColor);
     // Üçgen: ucu +x, tabanı -x; kenar yumuşak
     const q = uv().sub(0.5);
@@ -314,6 +323,11 @@ export default {
         for (const key of Object.keys(C.defaults)) if (has(key) && params[key] !== undefined) p[key] = params[key];
         if (has('x')) uCx.value = p.x;
         if (has('y')) uCy.value = p.y;
+        if (has('rotation')) {
+          const rad = (Number.isFinite(p.rotation) ? p.rotation : 0) * DEG;
+          uRot.value = rad;
+          uRotCS.value.set(Math.cos(rad), Math.sin(rad));
+        }
         if (has('boyut')) {
           uHalfH.value = p.boyut;
           uHalfW.value = p.boyut * aspect;

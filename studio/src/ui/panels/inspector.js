@@ -26,6 +26,7 @@ import { foldOpen, setFold } from '../workspace-model.js';
 import { groupParamKeys, nodeRefModel } from '../controls/noderef.js';
 import { createVisionInspector } from './vision-inspector.js';
 import { fxLimitHint } from '../outliner-model.js';
+import { targetLabel, targetListState } from '../fx-target-model.js';
 
 const own = (obj, key) => (obj != null && typeof key === 'string' && Object.hasOwn(obj, key) ? obj[key] : undefined);
 
@@ -441,6 +442,87 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     };
   }
 
+  /**
+   * fx "Hedef" grubu (ADR-0042 §8): Tüm çıktı / Seçili nesneler segmenti + nesne onay listesi (`targetListState`).
+   * Her değişiklik tek `node.setTargets` (tek geri al). "Seçili nesneler"e geçişte başlangıç kümesi boş `[]`: Inspector'da
+   * seçili olan fx'in kendisidir (hedeflenecek bir "mevcut seçim" yok); kullanıcı satırları işaretler, boşken uyarı görünür.
+   * Onay satırları kimlik dizisi değişmedikçe yerinde güncellenir (Space ile işaretlerken odak kaybolmaz).
+   */
+  function buildTargetSection(node) {
+    const fxId = node.id;
+    const set = (targets, what) => dispatch({ type: 'node.setTargets', id: fxId, targets }, what);
+    const seg = createSegmented({
+      label: 'Hedef',
+      options: [{ value: 'all', label: 'Tüm çıktı' }, { value: 'sel', label: 'Seçili nesneler' }],
+      value: Array.isArray(node.targets) ? 'sel' : 'all',
+      onCommit: (v) => {
+        const cur = own(store.state.nodes, fxId);
+        if (!cur) return;
+        if (v === 'all') { if (Array.isArray(cur.targets)) set(null, 'Hedef değiştirilemedi'); } else if (!Array.isArray(cur.targets)) set([], 'Hedef değiştirilemedi');
+      },
+    });
+    seg.element.dataset.testid = 'fx-target-mode';
+    seg.element.querySelectorAll('button').forEach((b) => { b.dataset.testid = `fx-target-mode-${b.dataset.value}`; });
+    const segRow = el('div', { className: 'st-param st-param-inline', dataset: { param: '$target' } }, el('span', { className: 'lab', textContent: 'Uygula' }), seg.element);
+    const list = el('div', { className: 'st-target-list', role: 'group', 'aria-label': 'Hedef nesneler', dataset: { testid: 'fx-target-list' } });
+    const warnText = el('span', { textContent: 'Hedef yok: efekt hiçbir şeye uygulanmıyor' });
+    const applyAll = el('button', { type: 'button', className: 'st-btn', textContent: 'Tüm çıktıya uygula', dataset: { testid: 'fx-target-all' }, onclick: () => { set(null, 'Hedef değiştirilemedi'); group.querySelector('[data-testid="fx-target-mode-all"]')?.focus(); } });
+    const warn = el('div', { className: 'st-hint st-hint-fx st-target-warn', role: 'status', hidden: true, dataset: { testid: 'fx-target-warn' } }, warnText, applyAll);
+    const group = el('details', { className: 'st-group grp st-target', dataset: { group: 'hedef', testid: 'fx-target' } }, el('summary', { className: 'st-group-h' }, el('span', { className: 'grp-title', textContent: 'Hedef' }), el('span', { className: 'grp-target-label', dataset: { testid: 'fx-target-label' } })), segRow, list, warn);
+    group.open = true;
+    const count = group.querySelector('.grp-target-label');
+    const rowsById = new Map();
+    let ids = '';
+    const toggle = (id, on) => {
+      const cur = own(store.state.nodes, fxId);
+      if (!cur) return;
+      const base = Array.isArray(cur.targets) ? cur.targets : [];
+      const next = on ? [...base.filter((t) => t !== id), id] : base.filter((t) => t !== id);
+      return set(next, 'Hedef değiştirilemedi');
+    };
+    function sync(state) {
+      const cur = own(state.nodes, fxId);
+      if (!cur) return;
+      const sel = Array.isArray(cur.targets);
+      seg.set(sel ? 'sel' : 'all');
+      const items = targetListState(state, registry, fxId, config.fx?.maxTargets);
+      const key = items.map((r) => r.id).join('|');
+      if (key !== ids) {
+        ids = key;
+        rowsById.clear();
+        list.replaceChildren(...items.map((r) => {
+          const input = el('input', { type: 'checkbox', className: 'st-check', dataset: { testid: 'fx-target-item', target: r.id } });
+          input.addEventListener('change', () => {
+            if (!toggle(r.id, input.checked)?.ok) input.checked = !input.checked; // reddedildi: kutu duruma geri döner
+          });
+          const name = el('span', { className: 'st-target-name', textContent: r.label });
+          const hint = el('span', { className: 'st-target-hint', hidden: true });
+          const row = el('label', { className: 'st-target-row', dataset: { target: r.id } }, input, name, hint);
+          rowsById.set(r.id, { input, name, hint, row });
+          return row;
+        }));
+      }
+      for (const r of items) {
+        const e = rowsById.get(r.id);
+        if (e.input.checked !== r.checked) e.input.checked = r.checked;
+        e.input.disabled = r.disabled;
+        e.row.dataset.disabled = String(r.disabled);
+        e.row.title = r.hint;
+        if (e.name.textContent !== r.label) e.name.textContent = r.label;
+        if (e.hint.textContent !== r.hint) e.hint.textContent = r.hint;
+        e.hint.hidden = r.hint === '';
+      }
+      list.hidden = !sel;
+      if (items.length === 0 && sel) list.dataset.empty = 'true'; else delete list.dataset.empty;
+      warn.hidden = !(sel && cur.targets.length === 0);
+      const lab = targetLabel(state, cur);
+      if (count.textContent !== lab.text) count.textContent = lab.text;
+      count.dataset.warn = String(lab.warn);
+    }
+    sync(store.state);
+    return { element: group, sync, dispose() { seg.dispose(); } };
+  }
+
   function build(state) {
     closeMenu();
     view?.dispose();
@@ -474,9 +556,13 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     );
     const body = el('div', { className: 'st-inspector-body' }, enabledRow);
     const rows = new Map();
-    const parts = { outputs: null, audio: null, palet: null };
+    const parts = { outputs: null, audio: null, palet: null, target: null };
     const actions = buildActions(node);
     if (actions) body.append(actions.element);
+    if (node.kind === 'fx') {
+      parts.target = buildTargetSection(node);
+      body.append(parts.target.element);
+    }
 
     if (!entry) {
       body.append(el('p', { className: 'st-hint', textContent: `"${node.type}" operatörü yüklü değil; düğüm korunuyor, düzenlenemez.` }));
@@ -525,6 +611,7 @@ export function createInspectorPanel({ store, selection, signals = null, config,
         for (const r of rows.values()) r.control.dispose();
         enabled.dispose();
         parts.audio?.dispose();
+        parts.target?.dispose();
       },
     };
     for (const row of rows.values()) {
@@ -643,6 +730,7 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     syncAssets(state, true);
     syncFxHint(state);
     syncPalet(node);
+    view.parts.target?.sync(state);
     menu?.refresh(state);
   }
 

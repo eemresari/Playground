@@ -17,6 +17,8 @@ import { parcacikAlaniConfig as C } from './config.js';
 import { createInjector } from './inject.js';
 import thumbnail from './thumb.svg?raw';
 
+const DEG = Math.PI / 180;
+
 /** tohumlu sözde rastgele (mulberry32): her açılışta aynı başlangıç */
 function rng(seed) {
   let a = seed >>> 0;
@@ -75,7 +77,7 @@ export default {
   id: 'parcacikAlani',
   kind: 'object',
   name: 'Parçacık Alanı',
-  description: 'Yüz binlerce parçacık curl-gürültü akımında süzülür; bedenin çevresinden akar, eller sürükler.',
+  description: 'Yüz binlerce parçacık curl-gürültü akımında süzülür; bedenin çevresinden akar, eller sürükler. Döndürme yalnız çizimi çevirir; etkileşim ekran eksenindedir.',
   tags: ['parçacık', 'akış', 'curl', 'gpu', 'beden', 'el'],
   category: 'Simülasyon',
   thumbnail,
@@ -85,6 +87,7 @@ export default {
   params: {
     x: { type: 'number', ...C.ranges.x, default: C.defaults.x, label: 'Konum X', group: 'temel', bindable: true },
     y: { type: 'number', ...C.ranges.y, default: C.defaults.y, label: 'Konum Y', group: 'temel', bindable: true },
+    rotation: { type: 'number', ...C.ranges.rotation, default: C.defaults.rotation, unit: '°', label: 'Döndürme', group: 'temel', bindable: true },
     boyut: { type: 'number', ...C.ranges.boyut, default: C.defaults.boyut, label: 'Boyut', group: 'temel', bindable: true },
     hiz: { type: 'number', ...C.ranges.hiz, default: C.defaults.hiz, label: 'Akış hızı', group: 'temel', bindable: true },
     olcek: { type: 'number', ...C.ranges.olcek, default: C.defaults.olcek, label: 'Gürültü ölçeği', group: 'temel', bindable: true },
@@ -100,7 +103,7 @@ export default {
     parlaklik: { type: 'number', ...C.ranges.parlaklik, default: C.defaults.parlaklik, label: 'Parlaklık', group: 'gelismis', bindable: true },
   },
 
-  edit: { pos: ['x', 'y'], rotation: null, size: { s: 'boyut' } },
+  edit: { pos: ['x', 'y'], rotation: 'rotation', size: { s: 'boyut' } },
 
   /** @param {import('../types.js').OperatorContext} ctx */
   create(ctx) {
@@ -143,6 +146,7 @@ export default {
     const uHandAct = uniform(new THREE.Vector2());
     const uEdgeMode = uniform(0);
     const uEdgeCount = uniform(0);
+    const uRotCS = uniform(new THREE.Vector2(1, 0)); // cos, sin (çizim döndürmesi; kırpma dikdörtgeni yerel çerçevede kalır)
     const uSize = uniform(p.nokta);
     const uCountF = uniform(p.sayi); // çizilen/benzetilen parçacık sayısı
     const uResetLo = uniform(0); // sayi artınca yeni indeksler [lo, hi) bu kare yeniden doğar (alfa rampası)
@@ -157,6 +161,8 @@ export default {
 
     const occAt = (cx, cy) =>
       occBuf.element(int(clamp(floor(cy), 0, G.h - 1).mul(G.w).add(clamp(floor(cx), 0, G.w - 1))));
+    // yerel (dikdörtgen merkezli) konum → çizilen dünya konumu: rect.xy + R(rotation)·p (rotation 0'da birebir aynı)
+    const toWorld = (lp) => vec2(lp.x.mul(uRotCS.x).sub(lp.y.mul(uRotCS.y)), lp.x.mul(uRotCS.y).add(lp.y.mul(uRotCS.x))).add(uRect.xy);
     const inFace = (worldP, scale) =>
       faceOn.mul(float(1).sub(step(1, length(worldP.sub(faceW.xy).div(faceW.zw.mul(scale))))));
     const rnd = (k) => hash(instanceIndex.mul(uint(2654435761)).add(uSeed).add(uint(k * 40503 + 17)));
@@ -207,7 +213,7 @@ export default {
       const outside = step(0, max(abs(pos.x).sub(halfIn.x), abs(pos.y).sub(halfIn.y)));
       const idxF = instanceIndex.toFloat();
       const resetNow = step(uResetLo, idxF).mul(float(1).sub(step(uResetHi, idxF)));
-      const faceNow = inFace(pos.add(uRect.xy), S.faceKillScale);
+      const faceNow = inFace(toWorld(pos), S.faceKillScale);
       const dead = max(max(step(lifeEff, age), resetNow), max(outside, faceNow));
       If(dead.greaterThan(0.5), () => {
         const found = float(0).toVar();
@@ -224,7 +230,7 @@ export default {
           const candEdge = vec2(ecx.add(r1), ecy.add(r2)).div(gridV).sub(0.5).mul(uRect.zw);
           const cand = mix(candRect, candEdge, useEdge);
           const gc = cand.div(uRect.zw).add(0.5).mul(gridV);
-          const ok = float(1).sub(inFace(cand.add(uRect.xy), S.faceMargin)).mul(float(1).sub(step(S.killOcc, occAt(gc.x, gc.y))));
+          const ok = float(1).sub(inFace(toWorld(cand), S.faceMargin)).mul(float(1).sub(step(S.killOcc, occAt(gc.x, gc.y))));
           chosen.assign(mix(chosen, cand, float(1).sub(found).mul(ok)));
           found.assign(max(found, ok));
         }
@@ -250,7 +256,8 @@ export default {
     const edgeD = min(halfInA.x.sub(abs(pA.x)), halfInA.y.sub(abs(pA.y)));
     const bx = smoothstep(0, max(min(uRect.z, uRect.w).mul(S.borderFade), 1e-4), edgeD);
     const by = float(1);
-    const fragRel = positionWorld.xy.sub(uRect.xy);
+    const fragW = positionWorld.xy.sub(uRect.xy);
+    const fragRel = vec2(fragW.x.mul(uRotCS.x).add(fragW.y.mul(uRotCS.y)), fragW.y.mul(uRotCS.x).sub(fragW.x.mul(uRotCS.y))); // −rotation: dünya → yerel
     const clip = step(abs(fragRel.x), uRect.z.mul(0.5)).mul(step(abs(fragRel.y), uRect.w.mul(0.5)));
 
     const material = new THREE.SpriteNodeMaterial({
@@ -328,6 +335,11 @@ export default {
         const has = (key) => !changed || (changed.has ? changed.has(key) : changed.includes(key));
         for (const key of Object.keys(C.defaults)) if (has(key) && params[key] !== undefined) p[key] = params[key];
         if (has('x') || has('y')) sprite.position.set(p.x, p.y, 0);
+        if (has('rotation')) {
+          const rad = num(p.rotation, 0) * DEG;
+          sprite.rotation.z = rad;
+          uRotCS.value.set(Math.cos(rad), Math.sin(rad));
+        }
         if (has('hiz')) uHiz.value = p.hiz;
         if (has('olcek')) uScale.value = p.olcek;
         if (has('omur')) uLife.value = Math.max(p.omur, 0.05);

@@ -149,7 +149,18 @@ export function createBaseSchemas(config, connection) {
       }
     }),
   );
-  const missingNode = v.strictObject({ id, type: operatorId, kind, name, enabled: v.boolean('enabled true/false olmalı'), params: looseParams });
+  // fx hedefleri (ADR-0042 §1): tekrarsız kimlik listesi, en çok `fx.maxTargets`. Anlamsal denetim (var mı, nesne mi, beden ışığı, örtüşme)
+  // fxTargets.js `checkFxTargets` ile komutta ve dosya yüklemesinde.
+  const maxTargets = config.fx.maxTargets;
+  const targets = v.pipe(
+    v.array(id, 'targets dizi olmalı'),
+    v.maxLength(maxTargets, `en çok ${maxTargets} hedef olabilir`),
+    v.check((list) => new Set(list).size === list.length, 'hedefler tekrarsız olmalı'),
+  );
+  // Eksik operatörlü düğüm `targets` taşıyabilir (kayıp olmaz); yalnız kind 'fx' için izinli (checkGraph).
+  const missingNode = v.strictObject({
+    id, type: operatorId, kind, name, enabled: v.boolean('enabled true/false olmalı'), params: looseParams, targets: v.optional(targets),
+  });
 
   const num = v.pipe(v.number('sayı olmalı'), v.finite('sonlu bir sayı olmalı'));
   const hexColor = v.pipe(v.string('renk metni olmalı'), v.regex(COLOR_PATTERN, 'renk #rrggbb biçiminde olmalı'));
@@ -182,7 +193,7 @@ export function createBaseSchemas(config, connection) {
     tur: v.optional(v.picklist((config.project.templates?.types ?? []).map((t) => t.id), 'tür geçersiz')),
   });
 
-  return { id, key, name, operatorId, kind, missingNode, map, connection: connectionSchema, meta, ...createAssetSchemas(config) };
+  return { id, key, name, operatorId, kind, targets, missingNode, map, connection: connectionSchema, meta, ...createAssetSchemas(config) };
 }
 
 /**
@@ -236,6 +247,8 @@ export function nodeSchema(base, entry) {
       name: base.name,
       enabled: v.boolean('enabled true/false olmalı'),
       params: v.strictObject(entry.paramSchemas),
+      // Yalnız fx düğümünde (ADR-0042 §1); başka türde strictObject "bilinmeyen alan" der
+      ...(entry.kind === 'fx' ? { targets: v.optional(base.targets) } : {}),
     });
     byEntry.set(entry, schema);
   }

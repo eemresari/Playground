@@ -149,6 +149,23 @@ describe('her operatör: create → setParams → update/build → dispose', () 
   });
 });
 
+describe('edit.rotation sözleşmesi (F19a K5)', () => {
+  const editable = operatorList.filter((m) => m.kind === 'object' && m.edit && m.id !== '_template');
+  it.each(editable.map((m) => [m.id, m]))('%s: edit.rotation bindable number -180..180 varsayılan 0', (_id, m) => {
+    expect(m.edit.rotation, 'edit.rotation dolu').toBeTruthy();
+    const q = m.params[m.edit.rotation];
+    expect(q, `param ${m.edit.rotation}`).toBeDefined();
+    expect(q.type).toBe('number');
+    expect([q.min, q.max]).toEqual([-180, 180]);
+    expect(q.default).toBe(0);
+    expect(q.bindable).toBe(true);
+  });
+  it('model: rotX, rotY, rotation üç eksen var', () => {
+    const m = operatorList.find((x) => x.id === 'model');
+    for (const k of ['rotX', 'rotY', 'rotation']) expect(m.params[k], k).toBeDefined();
+  });
+});
+
 describe('fx siyah kuralı (ADR-0030, dokunulmaz): siyah girdide çıktı (0,0,0)', () => {
   it.each(fxList.map((m) => [m.id, m]))('%s', (_id, m) => {
     const F = config.fx;

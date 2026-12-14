@@ -3,7 +3,8 @@
 // Boyut izleme (ResizeObserver) çağıranındır (viewport): box değişince `update` yeniden çağrılır. `update` idempotenttir:
 // girdi (kutu, oran, seçim) önceki ile aynıysa DOM'a yazmaz.
 import { config } from '../../config.js';
-import { frameRect, gridLines, gridPath, handlePoints } from './edit-geometry.js';
+import { frameRect, gridLines, gridPath, handlePoints, worldToScreen } from './edit-geometry.js';
+import { rotateHandlePoint } from './edit-model.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const fmt = (n) => (Math.round(n * 1000) / 1000).toString();
@@ -14,11 +15,13 @@ const fmt = (n) => (Math.round(n * 1000) / 1000).toString();
  *   el: SVGSVGElement,
  *   mount(stageEl: Element): void,
  *   unmount(): void,
- *   update(input: { box: {x?:number,y?:number,w:number,h:number}|null, outAspect: number, selection?: { corners: {x:number,y:number}[] }|null }): void,
+ *   update(input: { box: {x?:number,y?:number,w:number,h:number}|null, outAspect: number, selection?: { corners: {x:number,y:number}[], rotate?: { center: {x:number,y:number}, bounds: {w:number,h:number}, rot: number }|null }|null }): void,
  *   setAttr(name: string, value: string|null): void,
  *   frame(): {x:number,y:number,w:number,h:number}|null,
+ *   rotatePoint(): {x:number,y:number}|null,
  *   handlePoints(): {nw:{x:number,y:number},ne:{x:number,y:number},se:{x:number,y:number},sw:{x:number,y:number}}|null,
  *   append(node: Node): void,
+ *   setDropTarget(worldCorners: {x:number,y:number}[]|null): void,
  * }}
  */
 export function createEditLayer(opts = {}) {
@@ -39,6 +42,7 @@ export function createEditLayer(opts = {}) {
   gridEl.appendChild(minorEl);
   gridEl.appendChild(majorEl);
   const selEl = mk('polygon', 'vp-edit-sel'); // seçim yokken DOM'da yok
+  const dropEl = mk('polygon', 'vp-edit-drop-target'); // fx bırakma hedefi vurgusu (F19b2); yalnız sürükleme sürerken DOM'da
   // Köşe tutamaçları (F9b-3b T71): seçim yokken DOM'da yok; her biri <g data-handle> içinde geniş saydam vuruş alanı + görünür kutu
   const handleCfg = config.ui.edit;
   const handleEls = {};
@@ -51,6 +55,14 @@ export function createEditLayer(opts = {}) {
     g.appendChild(box);
     handleEls[name] = { g, hit, box };
   }
+  // Döndürme tutamacı (F19a): kutuya ince bağ çizgisi + <g data-handle="rotate"> (geniş saydam vuruş dairesi + görünür daire); yalnız `selection.rotate` varken DOM'da
+  const rotLinkEl = mk('line', 'vp-edit-rotate-link');
+  const rotG = mk('g', 'vp-edit-handle vp-edit-rotate');
+  rotG.setAttribute('data-handle', 'rotate');
+  const rotHit = mk('circle', 'vp-edit-handle-hit');
+  const rotDot = mk('circle', 'vp-edit-rotate-dot');
+  rotG.appendChild(rotHit);
+  rotG.appendChild(rotDot);
   el.appendChild(gridEl);
   el.appendChild(frameEl);
 
@@ -59,6 +71,7 @@ export function createEditLayer(opts = {}) {
   let lastSel = '';
   let frame = null;
   let corners = null;
+  let rotPt = null;
   const attrs = new Map(); // setAttr önbelleği
 
   const setIf = (node, name, value) => {
@@ -83,9 +96,37 @@ export function createEditLayer(opts = {}) {
     setIf(majorEl, 'd', gridPath(lines, f, last.aspect, { major: true }));
   }
 
+  function writeRotate(rotate) {
+    let edge = null;
+    let pt = null;
+    if (frame && rotate?.center && rotate.bounds) {
+      const offW = handleCfg.rotateHandleOffsetPx / (frame.h / 2);
+      edge = worldToScreen(rotateHandlePoint(rotate.center, rotate.bounds, rotate.rot ?? 0, 0), frame, last.aspect);
+      pt = worldToScreen(rotateHandlePoint(rotate.center, rotate.bounds, rotate.rot ?? 0, offW), frame, last.aspect);
+    }
+    rotPt = pt && edge ? pt : null;
+    if (!rotPt) {
+      if (rotLinkEl.parentNode) el.removeChild(rotLinkEl);
+      if (rotG.parentNode) el.removeChild(rotG);
+      return;
+    }
+    if (!rotLinkEl.parentNode) el.appendChild(rotLinkEl);
+    if (!rotG.parentNode) el.appendChild(rotG);
+    setIf(rotLinkEl, 'x1', fmt(edge.x));
+    setIf(rotLinkEl, 'y1', fmt(edge.y));
+    setIf(rotLinkEl, 'x2', fmt(pt.x));
+    setIf(rotLinkEl, 'y2', fmt(pt.y));
+    for (const [node, r] of [[rotHit, handleCfg.handleHitPx / 2], [rotDot, handleCfg.rotateHandlePx / 2]]) {
+      setIf(node, 'cx', fmt(pt.x));
+      setIf(node, 'cy', fmt(pt.y));
+      setIf(node, 'r', r);
+    }
+  }
+
   function writeSel(selection) {
     const pts = frame && selection?.corners ? handlePoints(selection.corners, frame, last.aspect) : null;
     corners = pts;
+    writeRotate(pts ? selection.rotate : null);
     if (!pts) {
       lastSel = '';
       if (selEl.parentNode) el.removeChild(selEl);
@@ -140,8 +181,19 @@ export function createEditLayer(opts = {}) {
       if (v === null) el.removeAttribute(name);
       else el.setAttribute(name, v);
     },
+    /** fx sürüklenirken imleç altındaki nesnenin çerçevesi (dünya köşeleri); null → vurgu kalkar. */
+    setDropTarget(worldCorners) {
+      const pts = frame && worldCorners ? handlePoints(worldCorners, frame, last.aspect) : null;
+      if (!pts) {
+        if (dropEl.parentNode) el.removeChild(dropEl);
+        return;
+      }
+      setIf(dropEl, 'points', `${fmt(pts.nw.x)},${fmt(pts.nw.y)} ${fmt(pts.ne.x)},${fmt(pts.ne.y)} ${fmt(pts.se.x)},${fmt(pts.se.y)} ${fmt(pts.sw.x)},${fmt(pts.sw.y)}`);
+      if (!dropEl.parentNode) el.appendChild(dropEl);
+    },
     frame: () => frame,
     handlePoints: () => corners,
+    rotatePoint: () => rotPt,
     append(node) {
       el.appendChild(node);
     },

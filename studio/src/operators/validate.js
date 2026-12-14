@@ -218,6 +218,10 @@ export function validateManifest(manifest, opts = {}) {
   } else if (manifest.fx !== undefined) errs.push('fx alanı yalnız kind: fx içindir');
 
   if (manifest.single !== undefined && typeof manifest.single !== 'boolean') errs.push('single true/false olmalı');
+  if (manifest.bodyLight !== undefined) {
+    if (typeof manifest.bodyLight !== 'boolean') errs.push('bodyLight true/false olmalı');
+    else if (manifest.kind !== 'object') errs.push('bodyLight yalnız kind: object içindir (ADR-0042)');
+  }
 
   if (manifest.edit !== undefined && !isFx) errs.push(...validateEdit(manifest.edit, manifest.params));
   if (manifest.maskSource !== undefined && !isFx) errs.push(...validateMaskSource(manifest.maskSource, manifest.params, manifest.edit));

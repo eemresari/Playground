@@ -30,9 +30,11 @@
 import { el, setText } from '../dom.js';
 import { bindShortcuts, LAYER_SHORTCUTS, VIEW_SHORTCUTS } from '../shortcuts.js';
 import { attachDropTarget } from '../dnd.js';
+import { isFxDragTypes } from '../dnd-model.js';
 import { createEditLayer } from '../edit/edit-layer.js';
 import { screenToWorld } from '../edit/edit-geometry.js';
-import { createEditController, selectionCorners } from '../edit/edit-controller.js';
+import { createEditController, selectionCorners, selectionRotate } from '../edit/edit-controller.js';
+import { createContextMenu } from '../context-menu.js';
 import { createLayoutMenu } from '../layout-menu.js';
 import { addShortcutLabel } from '../palette.js';
 import { detectMac } from '../shortcuts.js';
@@ -105,7 +107,7 @@ export function viewportMeta(size, rate) {
  *   B4a: "Düzen ▾" menüsü eylemleri (yalnız olay; uygulama B4b)
  * @returns {{ element: HTMLElement, setLayoutState(s: { preset?: string|null, side?: 'left'|'right', columnHidden?: boolean }): void, dispose(): void }}
  */
-export function createViewportPanel({ canvas, render = null, projector = null, config, ui, visionModel = null, overlay = null, visionStats = null, dropRouter = null, store = null, selection = null, bridge = null, onLayoutAction = null }) {
+export function createViewportPanel({ canvas, render = null, projector = null, config, ui, visionModel = null, overlay = null, visionStats = null, dropRouter = null, store = null, selection = null, bridge = null, onLayoutAction = null, commands = null, workspace = null }) {
   const statsMs = config.ui.viewport.statsMs;
   const virtual = { w: config.output.virtualWidth, h: config.output.virtualHeight };
   const getProjector = typeof projector === 'function' ? projector : () => projector;
@@ -187,7 +189,8 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
   const E = config.ui.edit;
   const canEdit = Boolean(visionModel && store && selection && bridge && E);
   /** @type {null | { refresh(): void, poll(): void, frame(): object | null, dispose(): void }} */
-  let edit = null;
+  let dropHitId = null; // fx bırakma vurgusundaki nesne (F19b2)
+  let edit = null; // + hitAt(clientX, clientY) → { id, corners }|null, setDropTarget(corners|null) (fx bırakma hedefi, F19b2)
 
   /** Çıktı en-boy oranı: render'ın projektör uzayı, yoksa projektör/sanal boyut oranı. */
   function outAspect() {
@@ -197,6 +200,11 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
     const s = (p?.connected && p.size?.()) || virtual;
     return s.w / s.h;
   }
+
+  // Sağ tık menüsü (F19c C4): yalnız Düzenle görünümünde (denetleyici o zaman bağlı); Canlı'da açılmaz.
+  const ctxMenu = commands?.copySelection && selection
+    ? createContextMenu({ config, commands, hasSelection: () => selection.get() != null, isLive: () => Boolean(workspace?.sceneMode) })
+    : null;
 
   function enterEdit() {
     if (edit || !canEdit) return;
@@ -213,7 +221,8 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
     }
     function refresh() {
       const corners = selectionCorners({ state: store.state, selection, registry: store.registry, bridge });
-      layer.update({ box, outAspect: outAspect(), selection: corners ? { corners } : null });
+      const rotate = corners ? selectionRotate({ state: store.state, selection, registry: store.registry, bridge }) : null;
+      layer.update({ box, outAspect: outAspect(), selection: corners ? { corners, rotate } : null });
     }
     function schedule() {
       if (rafHandle !== null) return;
@@ -235,6 +244,7 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
       bridge,
       layer,
       config,
+      onContextMenu: ctxMenu ? ({ clientX, clientY }) => ctxMenu.open({ x: clientX, y: clientY }) : undefined,
     });
     const unsubs = [store.subscribe(schedule), selection.subscribe(schedule)];
     if (typeof ResizeObserver !== 'undefined') {
@@ -250,6 +260,8 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
     edit = {
       refresh,
       frame: () => layer.frame(),
+      hitAt: (x, y) => ctl.hitAtClient(x, y),
+      setDropTarget: (corners) => layer.setDropTarget(corners),
       poll: refresh, // UI saati: projektör oranı/köprü durumu (örnek hazır oldu, boyut değişti) değişimini yakalar; update idempotent
       dispose() {
         ctl.detach();
@@ -263,7 +275,9 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
   }
 
   function exitEdit() {
+    ctxMenu?.close(false);
     if (!edit) return;
+    dropHitId = null;
     edit.dispose();
     edit = null;
   }
@@ -311,7 +325,27 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
     const r = stage.getBoundingClientRect();
     return screenToWorld({ x: clientX - r.left, y: clientY - r.top }, frame, outAspect());
   }
-  const detachDrop = dropRouter ? attachDropTarget(stage, { router: dropRouter, locate: locateDrop }) : () => {};
+  // fx kartı sürüklenirken imleç altındaki nesne vurgulanır (`.vp-edit-drop-target`) ve bırakmada hedef olur (F19b2, ADR-0042).
+  // Düzenle görünümü kapalıyken (`edit` yok) hitTest çalışmaz (dünya koordinatı için düzenle çerçevesi gerekir): hedef yok → tüm çıktı.
+  // Vurgu bırakma/iptal/Esc/ayrılmada kalkar: attachDropTarget `onOver(false)` her temizlikte çağrılır.
+  function setDropHit(hit) {
+    const id = hit?.id ?? null;
+    if (id === dropHitId) return;
+    dropHitId = id;
+    edit?.setDropTarget(hit?.corners ?? null);
+  }
+  function hitDrop(clientX, clientY) {
+    return edit?.hitAt(clientX, clientY)?.id ?? null;
+  }
+  const detachDrop = dropRouter
+    ? attachDropTarget(stage, {
+        router: dropRouter,
+        locate: locateDrop,
+        hit: hitDrop,
+        onMove: (e) => setDropHit(edit && isFxDragTypes(e.dataTransfer?.types) ? edit.hitAt(e.clientX, e.clientY) : null),
+        onOver: (over) => { if (!over) setDropHit(null); },
+      })
+    : () => {};
 
   // Kısayollar: yalnız önizleme/vision adları bağlanır (diğerleri main.js'te); metin alanı/diyalog bastırması bindShortcuts'ta
   const unbindKeys = visionModel
@@ -356,6 +390,7 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
     },
     dispose() {
       layoutMenu.dispose();
+      ctxMenu?.dispose();
       stop();
       unbindKeys();
       unsubscribe();

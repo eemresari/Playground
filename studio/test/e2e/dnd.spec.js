@@ -6,6 +6,7 @@ import { test, expect } from './helpers/studio.js';
 import { config } from '../../src/config.js';
 import { openUi, uiOf } from './helpers/ui-flows.js';
 import { fixturePath, fixtureMime } from './helpers/assets.js';
+import { toPage } from './helpers/edit.js';
 
 const D = config.ui.dnd;
 const stage = (s) => s.page.locator('.vp-stage');
@@ -24,13 +25,14 @@ async function makeDt(page, spec) {
   return page.evaluateHandle(({ spec, mime }) => {
     const t = new DataTransfer();
     if (spec.operator !== undefined) t.setData(mime, spec.operator);
+    if (spec.fx !== undefined) t.setData(spec.fxMime, spec.fx);
     if (spec.plain !== undefined) t.setData('text/plain', spec.plain);
     for (const f of spec.files ?? []) {
       const bytes = Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0));
       t.items.add(new File([bytes], f.name, { type: f.type }));
     }
     return t;
-  }, { spec, mime: D.operatorMime });
+  }, { spec: { ...spec, fxMime: D.fxMime }, mime: D.operatorMime });
 }
 const op = (id) => ({ operator: id });
 
@@ -255,6 +257,106 @@ test.describe('E124 Kütüphane → önizleme (K87, K88)', () => {
       expect(bw.length, `tek 'Buraya bırakılamaz' uyarısı: ${JSON.stringify(w2)}`).toBe(1);
       expect(w2.filter((x) => x.includes('[studio]')).length, '≤1 uyarı').toBeLessThanOrEqual(1);
       expect(s.errors.slice(e0), 'konsol hatası 0').toEqual([]);
+    });
+
+    // --- F19b2 K26/K27: fx kartı → nesne (ADR-0042) -----------------------------------------------------------------------
+    await test.step('F19b2 K26/K27: fx kartı nesneye/boş alana/Sahne satırına/fx bölümüne; beden efekti reddi', async () => {
+      await s.api.newProject();
+      await settle(s);
+      const fxOp = 'rgbKaydirFx';
+      const fxd = (id) => ({ operator: id, fx: id });
+      const A = await s.api.addNode('shape', { form: 'rect', x: -0.6, y: 0, width: 0.3, height: 0.3, color: '#ffffff' });
+      const B = await s.api.addNode('shape', { form: 'rect', x: 0.6, y: 0, width: 0.3, height: 0.3, color: '#ffffff' });
+      await settle(s);
+      const fxNodes = async () => { const st = await s.api.state(); return st.order.filter((i) => st.nodes[i].kind === 'fx').map((i) => ({ id: i, ...st.nodes[i] })); };
+      const msg = () => s.page.locator('.app-message').innerText();
+      // kart dragstart: ek MIME
+      await ui.openLibrary();
+      const card = s.page.locator('.library-item[data-kind="fx"]').first();
+      expect(await card.count(), 'fx kartı var').toBeGreaterThan(0);
+      const types = await card.evaluate((el) => { const dt = new DataTransfer(); el.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt })); return [...dt.types]; });
+      expect(types, 'fx kartı ek MIME yazar').toContain(D.fxMime);
+      await s.page.keyboard.press('Escape');
+      const pa = await toPage(s, -0.6, 0);
+      const pe = await toPage(s, 0, 0.8); // boş alan (nesne yok)
+      const at = (p) => ({ clientX: p.x, clientY: p.y });
+      const fireAt = async (p, dt, types) => { for (const t of types) await stage(s).dispatchEvent(t, { dataTransfer: dt, ...at(p) }); };
+      // dragover → vurgu, drop → kalkar
+      let dt = await makeDt(s.page, fxd(fxOp));
+      await fireAt(pa, dt, ['dragenter', 'dragover']);
+      await expect(s.page.locator('.vp-edit-drop-target'), 'dragover: nesne vurgusu').toHaveCount(1);
+      await fireAt(pa, dt, ['drop']);
+      await dt.dispose();
+      await settle(s);
+      await expect(s.page.locator('.vp-edit-drop-target'), 'bırakınca vurgu kalkar').toHaveCount(0);
+      let fx = await fxNodes();
+      expect(fx.length, 'nesne üstüne bırakma +1 fx').toBe(1);
+      expect(fx[0].targets, 'targets=[A]').toEqual([A]);
+      const h0 = await ui.history();
+      await s.page.evaluate(() => document.activeElement?.blur?.());
+      await ui.undo();
+      await settle(s);
+      expect((await fxNodes()).length, 'tek ⌘Z fx düğümünü kaldırır').toBe(0);
+      expect((await ui.history()).undo, 'tek adım').toBe(h0.undo - 1);
+      // boş alan → targets yok
+      dt = await makeDt(s.page, fxd(fxOp));
+      await fireAt(pe, dt, ['dragenter', 'dragover']);
+      await expect(s.page.locator('.vp-edit-drop-target'), 'boş alanda vurgu yok').toHaveCount(0);
+      await fireAt(pe, dt, ['drop']);
+      await dt.dispose();
+      await settle(s);
+      fx = await fxNodes();
+      expect(fx.length, 'boş alana bırakma +1 fx').toBe(1);
+      expect(fx[0].targets, 'boş alan: targets yok').toBeUndefined();
+      await s.page.evaluate(() => document.activeElement?.blur?.());
+      await ui.undo();
+      await settle(s);
+      // Sahne nesne satırı (K27)
+      const rowA = list(s).locator(`[data-node-id="${A}"]`);
+      dt = await makeDt(s.page, fxd(fxOp));
+      await fire(rowA, dt, ['dragenter', 'dragover']);
+      await expect(rowA, 'satır vurgusu').toHaveClass(/is-drop-over/);
+      await fire(rowA, dt, ['drop']);
+      await dt.dispose();
+      await settle(s);
+      fx = await fxNodes();
+      expect(fx.length, 'satıra bırakma +1 fx').toBe(1);
+      expect(fx[0].targets, 'satır: targets=[A]').toEqual([A]);
+      const fx1 = fx[0].id;
+      await expect(s.page.locator(`[data-testid="fx-row-target"]`).first(), 'fx satırı hedef metni').toBeVisible();
+      await expect(s.page.locator(`[data-fx-target="objects"]`), 'fx satırı data-fx-target').toHaveCount(1);
+      // A zaten katmanda: sahnedeki A'ya ikinci fx → katmana katılır + ileti
+      dt = await makeDt(s.page, fxd('bloomFx'));
+      await fireAt(pa, dt, ['dragenter', 'dragover', 'drop']);
+      await dt.dispose();
+      await settle(s);
+      fx = await fxNodes();
+      expect(fx.length, 'ikinci fx eklendi').toBe(2);
+      expect(fx[1].targets, 'katman kümesi korunur').toEqual([A]);
+      await expect(s.page.locator('.app-message'), 'katılma iletisi').toContainText('Katmana eklendi: 1 nesne');
+      // fx bölümüne bırakma → tüm çıktı
+      const sec = s.page.locator('.outliner-list').filter({ hasNot: s.page.locator('[aria-label="Sahne nesneleri"]') }).first();
+      const before = (await fxNodes()).length;
+      dt = await makeDt(s.page, fxd(fxOp));
+      const fxSec = s.page.locator('[data-testid="fx-row-target"]').first().locator('xpath=ancestor::*[contains(@class,"outliner-list")][1]');
+      await fire(fxSec, dt, DROP);
+      await dt.dispose();
+      await settle(s);
+      fx = await fxNodes();
+      expect(fx.length, 'fx bölümüne bırakma +1').toBe(before + 1);
+      expect(fx.at(-1).targets, 'fx bölümü: tüm çıktı (targets yok)').toBeUndefined();
+      void sec; void fx1; void B;
+      // fx kartı beden efekti nesnesine (bodyLight) bırakılınca reddedilir
+      const body = await s.api.addNode('gommage', {});
+      await settle(s);
+      const n1 = (await fxNodes()).length;
+      dt = await makeDt(s.page, fxd(fxOp));
+      await fire(list(s).locator(`[data-node-id="${body}"]`), dt, DROP);
+      await dt.dispose();
+      await settle(s);
+      expect((await fxNodes()).length, 'beden efektine bırakma: düğüm eklenmez').toBe(n1);
+      await expect(s.page.locator('.app-message'), 'ret iletisi').toContainText('Efekt eklenmedi');
+      void msg;
     });
   });
 });

@@ -48,6 +48,7 @@ export const parcacikAlaniConfig = {
   defaults: {
     x: 0,
     y: 0,
+    rotation: 0, // derece; yalnız çizim döner (beden/el ızgarası ekran eksenli kalır)
     boyut: 2, // dikdörtgen yüksekliği (dünya birimi)
     sayi: 100000,
     hiz: 0.35, // akış hızı (birim/s)
@@ -66,6 +67,7 @@ export const parcacikAlaniConfig = {
   ranges: {
     x: { min: -3, max: 3, step: 0.01 },
     y: { min: -1.5, max: 1.5, step: 0.01 },
+    rotation: { min: -180, max: 180, step: 1 },
     boyut: { min: 0.2, max: 4, step: 0.01 },
     sayi: { min: 1000, max: 200000, step: 1000 }, // max = maxParticles
     hiz: { min: 0, max: 1.5, step: 0.01 },
