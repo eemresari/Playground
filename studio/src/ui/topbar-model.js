@@ -38,14 +38,28 @@ const AUDIO_TEXT = Object.freeze({ off: 'kapalı', starting: 'başlıyor', runni
  * @param {string} status  off | starting | running | denied | error
  * @param {string | null} [label]  mikrofon açıkken gösterilecek cihaz metni
  * @param {'mic'|'file'|string | null} [source]  ses kaynağı (yalnız Ses)
+ * @param {boolean} [silent]  mikrofon açık ama sinyal gelmiyor → "<cihaz> · sinyal yok" (ADR-0044)
  * @returns {{ text: string, tone: 'danger' | null }}
  */
-export function deviceTextView(prefix, status, label = null, source = null) {
+export function deviceTextView(prefix, status, label = null, source = null, silent = false) {
   const names = prefix === 'Kamera' ? CAMERA_TEXT : AUDIO_TEXT;
   const bad = status === 'denied' || status === 'error';
   if (prefix === 'Ses' && source === 'file' && status === 'running') return { text: 'Ses: Dosya', tone: null };
-  if (label && status === 'running') return { text: label, tone: null };
+  if (label && status === 'running') return { text: silent ? `${label} · sinyal yok` : label, tone: null };
   return { text: `${prefix}: ${names[status] ?? status}`, tone: bad ? 'danger' : null };
+}
+
+/**
+ * Üst çubuk kamera düğmesi: tıklayınca ne olur. Açıkken/başlarken kapatır, kapalı ya da sorunluyken (izin/hata) açmayı dener
+ * (kayıtlı aygıt). Kamera kendiliğinden açılmaz (ADR-0021); bu düğme kullanıcı eylemidir.
+ * @param {string} status  off | starting | running | denied | error
+ * @returns {{ action: 'start' | 'stop', title: string, pressed: boolean }}
+ */
+export function cameraToggleView(status) {
+  const on = status === 'running' || status === 'starting';
+  return on
+    ? { action: 'stop', title: 'Kamerayı kapat', pressed: true }
+    : { action: 'start', title: status === 'off' ? 'Kamerayı aç' : 'Kamerayı yeniden dene', pressed: false };
 }
 
 /** fps metni: oran yoksa `— fps`, varsa tam sayı. */

@@ -576,7 +576,7 @@ async function boot() {
     }
   }
 
-  // Ses sağlayıcısı (ADR-0019 §3): kaynak kullanıcı eylemiyle seçilir, kendiliğinden başlamaz.
+  // Ses sağlayıcısı (ADR-0019 §3): kaynak kullanıcı eylemiyle seçilir; yalnız açık bırakılmış mikrofon açılışta başlar (ADR-0044, audioDevices).
   // measure: update süresi yalnız test kancası açıkken ölçülür (studio.test.audioUpdateMs).
   const audio = createAudioInput({ config, notify: (level, msg) => platform.notify(level, msg), measure: testHooks });
 
@@ -907,7 +907,7 @@ async function boot() {
     dropRouter, // aynı katman: dosya/operatör/.studyo bırakması tek yönlendiriciden (F15b)
     setupWizard,
     audioDevices, // F14a: üst çubuk "Ses: ..." metni ve cihaz menüsü
-    camera, // F14a: üst çubuk "Kamera: ..." metni
+    camera, // F14a: üst çubuk "Kamera: ..." düğmesi (tıkla: aç / kapat)
     panels: {
       onizleme: (d) => createViewportPanel({ ...d, dropRouter, bridge }), // etkin olması için ui/app.js factories: `onizleme: panels.onizleme ?? createViewportPanel`; bridge: Düzenle katmanı (F9b-3)
       sahne: (d) => createScenePanel({ ...d, assetsView, importer, dropRouter }),

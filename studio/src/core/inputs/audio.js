@@ -3,13 +3,13 @@
 // proje durumunda değildir ve kendiliğinden başlamaz (kullanıcı eylemi: useMic/useFile). Öznitelikler features.js'ten
 // (saf), kare başına bir kez update() ile hesaplanır; operatörler yalnız frame() okur.
 // DOM'a/platforma bağlı değil: mediaDevices, AudioContext, notify, BPM yükleyici ENJEKTE edilir (Vitest'te sahteleri).
-// Sayılar config.inputs.audio'dan (fftSize, minDb, maxDb, bands, fluxScale, levelScale, onset, beat, bpmMax, tempoRange,
+// Sayılar config.inputs.audio'dan (fftSize, minDb, maxDb, bands, fluxScale, levelScale, autoGain, silentAfterSec, onset, beat, bpmMax, tempoRange,
 // mic, monitorFile, resumeTimeoutMs, maxFileBytes, maxFileSec, fileExtensions, statsWindow). Yüz koruma platformdadır;
 // bu modül ona dokunmaz.
 // Cihaz seçimi (F14a T6/T7): giriş `useMic({ deviceId })` / `setPreferredInput(id)`; çıkış `setOutput(id)` (AudioContext.setSinkId; yalnız
 // dosya kaynağı monitörü hoparlöre gider, mikrofon asla). Kayıt (kullanıcı ayarı) ui/audio-devices-model.js'te; burada kalıcılık yok.
 
-import { bandLevels, createOnset, envelope, rmsOf, spectralFlux } from './features.js';
+import { bandLevels, createAutoGain, createOnset, envelope, peakOf, rmsOf, spectralFlux } from './features.js';
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const noop = () => {};
@@ -122,7 +122,7 @@ export function createAudioInput({
   let preferredInput = ''; // useMic deviceId vermezse kullanılan kimlik ('' = sistem varsayılanı)
   let outputId = ''; // AudioContext.setSinkId kimliği ('' = varsayılan); her yeni bağlama uygulanır
   const warnedDevices = new Set(); // 'in:<id>' / 'out:<id>': aynı kayıtlı cihaz için uyarı bir kez (başarıda silinir)
-  let rig = null; // { ac, analyser, srcNode, stream, bpmAnalyzer, offs[] }
+  let rig = null; // { ac, analyser, srcNode, gainNode, meter, stream, bpmAnalyzer, offs[] } (gainNode/meter yalnız mikrofonda)
   let latest = null;
   let lastNow = NaN;
   const listeners = new Set();
@@ -132,6 +132,9 @@ export function createAudioInput({
 
   const beatEnv = envelope(cfg.beat.decaySec);
   const onset = createOnset(cfg.onset);
+  const autoGain = createAutoGain(cfg.autoGain);
+  let meterTd = new Float32Array(0); // kazançtan ÖNCEKİ örnekler (yalnız mikrofon)
+  let quietSec = 0; // mikrofon girişinin kesintisiz gate altında kaldığı süre
   const bandOut = {};
   let bytes = new Uint8Array(0);
   let prev = new Uint8Array(0);
@@ -158,6 +161,8 @@ export function createAudioInput({
   function resetFeatures() {
     beatEnv.reset();
     onset.reset();
+    autoGain.reset();
+    quietSec = 0;
     havePrev = false;
     bpm = 0;
     latest = null;
@@ -183,7 +188,7 @@ export function createAudioInput({
     } catch {
       /* zaten durmuş */
     }
-    for (const n of [r.srcNode, r.analyser, r.bpmAnalyzer?.input]) {
+    for (const n of [r.srcNode, r.gainNode, r.meter, r.analyser, r.bpmAnalyzer?.input]) {
       try {
         n?.disconnect();
       } catch {
@@ -324,7 +329,7 @@ export function createAudioInput({
     if (typeof AudioContextCtor !== 'function') return fail('error', 'Bu ortamda Web Audio yok.');
 
     let ac = null;
-    const local = { ac: null, analyser: null, srcNode: null, stream: null, bpmAnalyzer: null, offs: [] };
+    const local = { ac: null, analyser: null, srcNode: null, gainNode: null, meter: null, stream: null, bpmAnalyzer: null, offs: [] };
     const abandon = () => teardown(local); // yalnız bu başlatmanın düzeneği; global rig'e dokunmaz
     const cancelled = async () => {
       await abandon();
@@ -342,12 +347,24 @@ export function createAudioInput({
       const { node, startSource, liveInput } = prep;
       local.srcNode = node;
 
+      // Mikrofon/sanal cihaz: kaynak → (ölçüm) + otomatik kazanç → analizör ve BPM. Sistem giriş seviyesi kısıksa telafi (ADR-0044).
+      let feed = node;
+      if (kind === 'mic') {
+        local.meter = ac.createAnalyser();
+        local.meter.fftSize = cfg.fftSize;
+        meterTd = new Float32Array(cfg.fftSize);
+        node.connect(local.meter);
+        local.gainNode = ac.createGain();
+        node.connect(local.gainNode);
+        feed = local.gainNode;
+      }
+
       const analyser = ac.createAnalyser();
       analyser.fftSize = cfg.fftSize;
       analyser.smoothingTimeConstant = 0; // ham kare; yumuşatma bağlamada (ADR-0019)
       analyser.minDecibels = cfg.minDb;
       analyser.maxDecibels = cfg.maxDb;
-      node.connect(analyser);
+      feed.connect(analyser);
       local.analyser = analyser;
       bytes = new Uint8Array(analyser.frequencyBinCount);
       prev = new Uint8Array(analyser.frequencyBinCount);
@@ -381,7 +398,7 @@ export function createAudioInput({
             lastError = { name: e?.name ?? 'BpmError', message: e?.message ?? String(e) };
           }),
         );
-        node.connect(analyzer.input);
+        feed.connect(analyzer.input);
         bpmStatus = 'ready';
       } catch (e) {
         bpmStatus = 'error';
@@ -421,7 +438,13 @@ export function createAudioInput({
     const dt = f?.dt > 0 ? f.dt : 0;
     if (f?.now !== undefined && f.now === lastNow) return;
     lastNow = f?.now ?? NaN;
-    const { analyser, ac } = rig;
+    const { analyser, ac, meter, gainNode } = rig;
+    if (meter) {
+      meter.getFloatTimeDomainData(meterTd);
+      const peak = peakOf(meterTd);
+      quietSec = peak > cfg.autoGain.gate ? 0 : quietSec + dt;
+      gainNode.gain.value = autoGain.update(peak, dt);
+    }
     analyser.getByteFrequencyData(bytes);
     analyser.getFloatTimeDomainData(td);
     bandLevels(bytes, ac.sampleRate, cfg.fftSize, cfg.bands, bandOut);
@@ -455,6 +478,14 @@ export function createAudioInput({
     /** BPM analizörü durumu: 'off' | 'loading' | 'ready' | 'error'. */
     get bpmStatus() {
       return bpmStatus;
+    },
+    /** Mikrofona uygulanan otomatik kazanç (1 = dokunulmadı; dosyada hep 1). */
+    get inputGain() {
+      return autoGain.gain;
+    },
+    /** Mikrofon açık ama `silentAfterSec`'tir sinyal gelmiyor (cihaza ses yönlendirilmemiş/müzik duruyor). */
+    get silent() {
+      return status === 'running' && source === 'mic' && quietSec >= cfg.silentAfterSec;
     },
     /** Son hata { name, message } ya da null. */
     get error() {

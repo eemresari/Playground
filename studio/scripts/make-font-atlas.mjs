@@ -1,6 +1,6 @@
 // MSDF font atlası üretir (msdf-bmfont-xml, devDependency; tek seferlik, derleme anı: çalışma anında ağ ve üretim yok).
 // Girdi: assets-src/fonts/*.ttf (+ OFL.txt). Çıktı: public/fonts/msdf/<atlas>.{json,png} (repoya işlenir).
-// Sayılar src/operators/text/config.js `atlas` ve `fonts`. Platformdan bağımsız Node: `node scripts/make-font-atlas.mjs`.
+// Sayılar src/operators/text/config.js `atlas` ve `fonts`. Platformdan bağımsız Node: `node scripts/make-font-atlas.mjs [anahtar...]`.
 // Türkçe glifler (config `atlas.required`) atlasta yoksa HATA verir; kaynakta olmayan ek karakterler uyarı.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve, basename } from 'node:path';
@@ -68,7 +68,7 @@ export function makeAtlas(fontKey, { cfg = textConfig } = {}) {
         outputType: 'json',
         fieldType: 'msdf',
         charset,
-        fontSize: a.fontSize,
+        fontSize: f.fontSize ?? a.fontSize,
         distanceRange: a.distanceRange,
         textureSize: a.textureSize,
         fontPadding: [a.padding, a.padding, a.padding, a.padding],
@@ -93,14 +93,19 @@ export function makeAtlas(fontKey, { cfg = textConfig } = {}) {
   });
 }
 
+/** @param {{ cfg?: object, only?: string[] }} [opts] `only`: yalnız bu font anahtarları (boş = hepsi) */
 export async function makeAllAtlases(opts) {
   const out = [];
-  for (const key of Object.keys((opts?.cfg ?? textConfig).fonts)) out.push(await makeAtlas(key, opts));
+  const keys = Object.keys((opts?.cfg ?? textConfig).fonts);
+  const unknown = (opts?.only ?? []).filter((k) => !keys.includes(k));
+  if (unknown.length) throw new Error(`bilinmeyen font anahtarı: ${unknown.join(', ')}`);
+  for (const key of keys) if (!opts?.only?.length || opts.only.includes(key)) out.push(await makeAtlas(key, opts));
   return out;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  makeAllAtlases().then(
+  // Argümanlar: font anahtarları (örn. `node scripts/make-font-atlas.mjs vt323 doto`); yoksa hepsi
+  makeAllAtlases({ only: process.argv.slice(2) }).then(
     (all) => {
       for (const r of all) {
         const warn = r.missingExtra.length ? ` (kaynakta yok, atlasa girmedi: ${r.missingExtra.join(' ')})` : '';

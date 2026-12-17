@@ -25,7 +25,7 @@ import { defaultPanelState, setWidth, setSide, toggleHidden, applyPreset } from 
 import { createViewportPanel, frameRate } from './panels/viewport.js';
 import { blackoutButtonView, createProjectorChip, createProjectorPanel } from './panels/projector.js';
 import { createAudioMenu } from './audio-menu.js';
-import { deviceTextView, fpsText as formatFps, topbarModeView, sceneExitView, projectRenameValue } from './topbar-model.js';
+import { cameraToggleView, deviceTextView, fpsText as formatFps, topbarModeView, sceneExitView, projectRenameValue } from './topbar-model.js';
 import { createSettingsDialog } from './settings-dialog.js';
 import { createWorkspaceModel } from './workspace-model.js';
 import { createShortcutCard, paletteItems } from './palette.js';
@@ -149,7 +149,8 @@ export function audioLight(status) {
  * @param {{ element: HTMLDialogElement, open(opener?: HTMLElement|null): void, close(): void, isOpen(): boolean, dispose(): void }} [o.setupWizard]
  *   F8b2: kurulum sihirbazı (ui/setup/wizard.js; main.js kurar). Üst çubuktaki "Kurulum" modu açar; `deps.setupWizard` olarak paneller de görür.
  * @param {object | null} [o.audioDevices] F14a: ui/audio-devices-model.js örneği (üst çubuk "Ses: ..." metni ve cihaz menüsü)
- * @param {{ status: string, subscribe(fn: Function): () => void } | null} [o.camera] F14a: kamera girişi (üst çubuk "Kamera: ..." metni)
+ * @param {{ status: string, subscribe(fn: Function): () => void, start?(): Promise<unknown>, stop?(): unknown } | null} [o.camera] F14a: kamera girişi
+ *   (üst çubuk "Kamera: ..."; start/stop varsa tıklanınca açar/kapatır)
  * @param {object | null} [o.lyrics] F18: lirik sağlayıcısı (Ayarlar "Lirik" kutusu; status, enabled, offsetMs, setSettings)
  */
 export function mountApp({
@@ -197,7 +198,18 @@ export function mountApp({
   // Ayarlar (F8b1 T22): Görünüm › Vision paneli düzeni; yalnız Vision modeli verilmişse
   const settingsDialog = visionModel ? createSettingsDialog({ visionModel, config, platform, lyrics }) : null;
   // Cihaz metinleri (düz metin; renk yalnız sorunda, data-tone): Kamera, Ses (menü düğmesi), Projektör (çip)
-  const cameraText = el('span', { className: 'app-dev app-camera' });
+  // Kamera düğmesi (kayıtlı aygıtla aç / kapat; ADR-0021: kendiliğinden açılmaz, bu kullanıcı eylemi). start yoksa düz metin.
+  const cameraText = camera?.start
+    ? el('button', {
+        type: 'button',
+        className: 'app-dev app-camera',
+        'data-testid': 'camera-toggle',
+        onclick: () => {
+          const v = cameraToggleView(camera.status ?? 'off');
+          Promise.resolve(v.action === 'stop' ? camera.stop() : camera.start()).catch(() => {}); // sonuç durum aboneliğiyle görünür
+        },
+      })
+    : el('span', { className: 'app-dev app-camera' });
   const audioMenu = audioDevices ? createAudioMenu({ model: audioDevices, config }) : null;
   if (audioMenu) disposers.push(() => audioMenu.dispose());
   const audioText = audioMenu ? null : el('span', { className: 'app-dev app-audio' });
@@ -410,9 +422,14 @@ export function mountApp({
       const c = deviceTextView('Kamera', camera.status ?? 'off');
       setText(cameraText, c.text);
       setTone(cameraText, c.tone);
+      if (camera.start) {
+        const t = cameraToggleView(camera.status ?? 'off');
+        setAttr(cameraText, 'title', t.title);
+        setAttr(cameraText, 'aria-pressed', String(t.pressed));
+      }
     } else if (!cameraText.hidden) cameraText.hidden = true;
     const s = audio?.status ?? 'off';
-    const a = deviceTextView('Ses', s, audioMenu ? audioDevices.state.inputLabel : null, audio?.source ?? null);
+    const a = deviceTextView('Ses', s, audioMenu ? audioDevices.state.inputLabel : null, audio?.source ?? null, audio?.silent === true);
     const audioNode = audioMenu?.button ?? audioText; // sorunda cihaz adı yerine durum yazılır; menü yine açılır
     setTone(audioNode, a.tone);
     setText(audioNode, a.text);

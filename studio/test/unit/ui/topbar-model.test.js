@@ -1,6 +1,6 @@
 // topbar-model.js: üst çubuk mod grubu, cihaz metni, fps (F14a T5). Saf.
 import { describe, it, expect } from 'vitest';
-import { deviceTextView, fpsText, sceneExitView, topbarModeView, projectRenameValue } from '../../../src/ui/topbar-model.js';
+import { cameraToggleView, deviceTextView, fpsText, sceneExitView, topbarModeView, projectRenameValue } from '../../../src/ui/topbar-model.js';
 
 describe('topbar-model', () => {
   it('mod grubu: Canlı = sahne modu, Kurulum açıkken yalnız Kurulum, çıkınca Sahne', () => {
@@ -10,6 +10,7 @@ describe('topbar-model', () => {
   });
   it('cihaz metni düz metin; renk yalnız sorunda', () => {
     expect(deviceTextView('Ses', 'running', 'Ses: Scarlett')).toEqual({ text: 'Ses: Scarlett', tone: null });
+    expect(deviceTextView('Ses', 'running', 'Ses: Scarlett', 'mic', true)).toEqual({ text: 'Ses: Scarlett · sinyal yok', tone: null });
     expect(deviceTextView('Ses', 'denied', 'Ses: Scarlett')).toEqual({ text: 'Ses: izin verilmedi', tone: 'danger' });
     expect(deviceTextView('Kamera', 'off')).toEqual({ text: 'Kamera: kapalı', tone: null });
   });
@@ -54,5 +55,15 @@ describe('projectRenameValue (F16b T11)', () => {
   });
   it('kod noktasıyla kırpar', () => {
     expect(projectRenameValue('abcdef', 'x', 3)).toBe('abc');
+  });
+});
+
+describe('cameraToggleView', () => {
+  it('kapalı/sorunluyken açar, açıkken/başlarken kapatır', () => {
+    expect(cameraToggleView('off')).toEqual({ action: 'start', title: 'Kamerayı aç', pressed: false });
+    expect(cameraToggleView('denied')).toEqual({ action: 'start', title: 'Kamerayı yeniden dene', pressed: false });
+    expect(cameraToggleView('error').action).toBe('start');
+    expect(cameraToggleView('running')).toEqual({ action: 'stop', title: 'Kamerayı kapat', pressed: true });
+    expect(cameraToggleView('starting').action).toBe('stop');
   });
 });
