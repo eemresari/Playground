@@ -136,3 +136,41 @@ export function createOnset({ k, windowFrames, decaySec, minFlux = 0, refractory
     },
   };
 }
+
+/** Örneklerin mutlak tepe değeri (0..1). Boş dizi → 0. */
+export function peakOf(samples) {
+  let p = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const a = Math.abs(samples[i]);
+    if (a > p) p = a;
+  }
+  return p;
+}
+
+/**
+ * Otomatik giriş kazancı (ADR-0044): girişin son tepe seviyesini izler, onu `target`'a getiren çarpanı verir. Tepe yükselince
+ * hızlı (attackSec), düşünce yavaş (releaseSec) uyar; böylece müziğin iç dinamiği korunur. `gate` altı sessizlik sayılır:
+ * kazanç olduğu yerde kalır (gürültü şişmez, darbeler arasında pompalamaz). İlk sinyalde doğrudan oturur.
+ * @param {{ target: number, minGain: number, maxGain: number, gate: number, attackSec: number, releaseSec: number }} cfg
+ */
+export function createAutoGain({ target, minGain, maxGain, gate, attackSec, releaseSec }) {
+  let ref = 0;
+  let gain = 1;
+  return {
+    get gain() {
+      return gain;
+    },
+    /** @param {number} peak ham (kazançsız) tepe @param {number} dt saniye @returns {number} kazanç */
+    update(peak, dt) {
+      if (!(peak > gate) || !Number.isFinite(peak)) return gain;
+      if (ref === 0) ref = peak;
+      else if (dt > 0) ref += (peak - ref) * (1 - Math.exp(-dt / (peak > ref ? attackSec : releaseSec)));
+      gain = Math.min(maxGain, Math.max(minGain, target / ref));
+      return gain;
+    },
+    reset() {
+      ref = 0;
+      gain = 1;
+    },
+  };
+}

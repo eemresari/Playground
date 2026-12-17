@@ -1,7 +1,7 @@
 // features.test.js: saf ses öznitelikleri (U-AUD-1..4, K16). Sayılar burada test girdisidir; üretimde
 // config.inputs.audio'dan gelir (T4). Spektrum, AnalyserNode benzetimiyle (support/audio-sim.js) üretilir.
 import { describe, it, expect } from 'vitest';
-import { rmsOf, bandLevels, spectralFlux, envelope, createOnset } from '../../../src/core/inputs/features.js';
+import { rmsOf, bandLevels, spectralFlux, envelope, createOnset, createAutoGain, peakOf } from '../../../src/core/inputs/features.js';
 import { renderFixture, sine, byteSpectrum, analyserFrames } from '../support/audio-sim.js';
 
 const SR = 48_000;
@@ -62,4 +62,27 @@ describe('U-AUD-4 fikstür: 2 Hz bas darbesi (bas-2hz)', () => {
     expect(quiet.fired).toBe(false);
   });
 
+});
+
+describe('createAutoGain (ADR-0044)', () => {
+  const C = { target: 0.9, minGain: 0.5, maxGain: 24, gate: 0.003, attackSec: 0.05, releaseSec: 6 };
+  const run = (g, peak, sec) => { for (let i = 0; i < sec * 60; i++) g.update(peak, 1 / 60); return g.gain; };
+  it('peakOf mutlak tepe', () => expect(peakOf([0.1, -0.6, 0.3])).toBe(0.6));
+  it('hedefe getirir, üst/alt sınıra uyar, gate altında ve sonlu olmayan tepede değişmez', () => {
+    const g = createAutoGain(C);
+    expect(g.update(0, 1 / 60)).toBe(1);
+    expect(g.update(0.09, 1 / 60)).toBeCloseTo(10, 6);
+    expect(run(g, 0.001, 30)).toBeCloseTo(10, 6);
+    expect(g.update(NaN, 1 / 60)).toBeCloseTo(10, 6);
+    expect(run(g, 0.004, 60)).toBe(24);
+    expect(run(g, 1, 1)).toBeCloseTo(0.9, 3);
+    g.reset();
+    expect(g.gain).toBe(1);
+  });
+  it('ses yükselince hızlı, alçalınca yavaş uyar (iç dinamik korunur)', () => {
+    const g = createAutoGain(C);
+    g.update(0.1, 1 / 60);
+    expect(run(g, 0.8, 0.25)).toBeLessThan(1.2);
+    expect(run(g, 0.4, 1), '1 s sakin bölüm kazancı az değiştirir').toBeLessThan(1.35);
+  });
 });

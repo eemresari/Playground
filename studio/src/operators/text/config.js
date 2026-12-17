@@ -7,10 +7,31 @@ export const textConfig = {
   order: 30, // kütüphanede sıra (shape 10, line 20)
   maxLength: 200, // `text` parametresi en çok bu kadar karakter (satır sonu dahil)
 
-  /** Kütüphanedeki yazı tipleri. `atlas`: public/fonts/msdf/<atlas>.{json,png}; `ctx.assets.font(atlas)`. */
+  /** Kütüphanedeki yazı tipleri. `atlas`: public/fonts/msdf/<atlas>.{json,png}; `ctx.assets.font(atlas)`.
+   *  Atlas seçilince yüklenir (varsayılan hep yüklü). İsteğe bağlı `fontSize`: atlas glif boyu (tek sayfaya sığmazsa küçült).
+   *  Retro fontlar Google Fonts (OFL-1.1); değişken fontlar (-VF) varsayılan örnekleriyle üretilir. */
   fonts: {
     manrope: { label: 'Manrope', weight: 700, atlas: 'manrope-700', source: 'manrope-bold.ttf' },
     dmmono: { label: 'DM Mono', weight: 400, atlas: 'dmmono-400', source: 'DMMono-Regular.ttf' },
+    // Terminal / bilgisayar
+    vt323: { label: 'VT323 · terminal', weight: 400, atlas: 'vt323-400', source: 'VT323-Regular.ttf' },
+    ibmplexmono: { label: 'IBM Plex Mono · terminal', weight: 500, atlas: 'ibmplexmono-500', source: 'IBMPlexMono-Medium.ttf' },
+    spacemono: { label: 'Space Mono · retro mono', weight: 700, atlas: 'spacemono-700', source: 'SpaceMono-Bold.ttf' },
+    novamono: { label: 'Nova Mono · bilim kurgu', weight: 400, atlas: 'novamono-400', source: 'NovaMono.ttf' },
+    majormono: { label: 'Major Mono · 70ler bilgisayar', weight: 400, atlas: 'majormono-400', source: 'MajorMonoDisplay-Regular.ttf' },
+    // Piksel / oyun
+    pressstart: { label: 'Press Start 2P · 8-bit', weight: 400, atlas: 'pressstart2p-400', source: 'PressStart2P-Regular.ttf' },
+    pixelify: { label: 'Pixelify Sans · piksel', weight: 400, atlas: 'pixelify-400', source: 'PixelifySans-VF.ttf' },
+    jersey: { label: 'Jersey 10 · arcade', weight: 400, atlas: 'jersey10-400', source: 'Jersey10-Regular.ttf' },
+    micro5: { label: 'Micro 5 · LCD piksel', weight: 400, atlas: 'micro5-400', source: 'Micro5-Regular.ttf' },
+    // Ekran / LED
+    doto: { label: 'Doto · nokta matris', weight: 400, atlas: 'doto-400', source: 'Doto-VF.ttf' },
+    // Daktilo / 70-80ler
+    courierprime: { label: 'Courier Prime · daktilo', weight: 400, atlas: 'courierprime-400', source: 'CourierPrime-Regular.ttf' },
+    monoton: { label: 'Monoton · 80ler neon', weight: 400, atlas: 'monoton-400', source: 'Monoton-Regular.ttf' },
+    audiowide: { label: 'Audiowide · retro fütür', weight: 400, atlas: 'audiowide-400', source: 'Audiowide-Regular.ttf' },
+    righteous: { label: 'Righteous · 70ler', weight: 400, atlas: 'righteous-400', source: 'Righteous-Regular.ttf' },
+    rubikglitch: { label: 'Rubik Glitch · bozuk sinyal', weight: 400, atlas: 'rubikglitch-400', source: 'RubikGlitch-Regular.ttf' },
   },
 
   aligns: [

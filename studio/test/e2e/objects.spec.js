@@ -11,6 +11,7 @@ import { ADD_CLICK_SRC, pixelAt, cellsLit, framesUntilLit, litCentroid, litColum
 import { openUi, readStable, uiOf } from './helpers/ui-flows.js';
 import { recordMetric } from './helpers/metrics.js';
 import { queueOpen, queueSave } from './helpers/electron.js';
+import { textConfig } from '../../src/operators/text/config.js';
 
 const U = e2e.ui;
 const O = e2e.objects;
@@ -309,5 +310,30 @@ test.describe('E70 çizgi + metin + bağlantı kaydet → aç', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
     }
+  });
+});
+
+test.describe('E-FONT yazı tipi kütüphanesi', () => {
+  // Atlaslar seçilince yüklenir (yalnız varsayılan + config.assets.preloadFonts önceden): her font sahnede bir satır,
+  // her satır bandında lit piksel; ilk kurulumda yanlış font görünmez, yüklenince çizilir.
+  test('E-FONT her yazı tipi seçilince yüklenir ve Türkçe metni çizer', async ({ studio }) => {
+    test.skip(studio.isElectron, 'atlas yükleme yolu tarayıcıyla aynı');
+    const s = await openUi(studio);
+    const keys = Object.keys(textConfig.fonts);
+    const step = 1.8 / keys.length;
+    const size = step * 0.8;
+    const rows = [];
+    for (const [i, key] of keys.entries()) {
+      const y = 0.9 - step / 2 - i * step;
+      await s.api.addNode('text', { text: `${textConfig.fonts[key].label} ĞŞİ 1984`, font: key, size, y, x: -1.6, align: 'left' });
+      rows.push({ key, y });
+    }
+    const band = (y) => ({ x0: 0, x1: 1, y0: (1 - (y + size / 2)) / 2, y1: (1 - (y - size / 2)) / 2 });
+    let img;
+    await expect.poll(async () => {
+      img = await readStable(s, 'projector', 3);
+      return rows.filter((r) => stats(img, band(r.y), e2e.thresholds.litLevel).above === 0).map((r) => r.key);
+    }, { timeout: 10000, message: 'çizilmeyen yazı tipleri' }).toEqual([]);
+    await s.shot('e-font-kutuphane', 'projector'); // satırlar köşelere uzanır: köşe-siyah kontrolü burada anlamsız
   });
 });

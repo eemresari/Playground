@@ -180,7 +180,10 @@ export const config = deepFreeze({
       minDb: -90, // AnalyserNode.minDecibels/maxDecibels: getByteFrequencyData 0..255 eşlemesi
       maxDb: -10,
       bands: { bass: [20, 150], mid: [150, 2000], treble: [2000, 8000] }, // Hz [alt, üst)
-      levelScale: 1, // level = RMS × bu (tam ölçekli sinüs RMS'i 0,707)
+      levelScale: 2.5, // level = RMS × bu, 1'e kırpılır. Tepesi 0,9 olan müziğin RMS'i ~0,15–0,35 → level ~0,4–0,9 (ADR-0044)
+      // Mikrofon/sanal cihaz otomatik kazancı (ADR-0044): tepe seviyesi `target`'a getirilir; dosya kaynağına uygulanmaz.
+      autoGain: { target: 0.9, minGain: 0.5, maxGain: 24, gate: 0.003, attackSec: 0.05, releaseSec: 6 }, // gate ≈ −50 dBFS; maxGain ≈ +28 dB
+      silentAfterSec: 3, // giriş bu kadar `autoGain.gate` altında kalırsa üst çubukta "sinyal yok"
       fluxScale: 8, // spektral flux çarpanı (0..1'e kırpılır)
       onset: { k: 1.5, windowFrames: 43, decaySec: 0.25, minFlux: 0.02, refractorySec: 0.15 },
       beat: { decaySec: 0.15 }, // kick olayı → 1'den üstel sönen zarf
@@ -194,13 +197,14 @@ export const config = deepFreeze({
       // File/Blob türü: MIME audio/* ya da bu uzantılar (bazı sistemler türü boş/video/* verir). Bayt girdisinde yok.
       fileExtensions: ['wav', 'mp3', 'ogg', 'oga', 'opus', 'flac', 'm4a', 'aac', 'webm', 'weba', 'aif', 'aiff'],
       statsWindow: 240, // update süresi ölçüm penceresi (kare; yalnız test kancası açıkken, studio.test.audioUpdateMs)
-      // Cihaz seçimi (F14a T6/T7): kullanıcı ayarı, proje değil (cihaz makineye özgü). Değer { version, inputId, outputId }.
+      // Cihaz seçimi (F14a T6/T7): kullanıcı ayarı, proje değil (cihaz makineye özgü). Değer { version, inputId, outputId, micOn? }.
       devicesKey: 'playground.audio.devices', // platform.settings anahtarı
       devices: {
         version: 1, // farklı sürüm → kayıt yok sayılır (sessiz), üzerine yazılmaz
         fallbackLabels: { input: 'Mikrofon', output: 'Çıkış' }, // etiketi boş cihaz için "<ad> N" (N 1'den)
         defaultName: 'Varsayılan', // üst çubuk: "Ses: Varsayılan"
         labelPrefix: 'Ses', // üst çubuk metni "<ön ek>: <ad>"
+        retryMs: 2000, // çalışan mikrofon koparsa (cihaz değişimi) bu süre sonra bir kez yeniden denenir (ADR-0044)
         menu: { inputTitle: 'Giriş', outputTitle: 'Çıkış', unsupported: 'Bu ortamda desteklenmiyor' }, // üst çubuk cihaz menüsü
       },
     },

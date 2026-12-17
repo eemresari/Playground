@@ -83,12 +83,17 @@ export default {
 
   /** @param {import('../types.js').OperatorContext} ctx */
   async create(ctx) {
-    // Her yazı tipinin atlası (ctx.assets önbelleğinde, paylaşımlı: dispose'ta bırakılmaz) ve kendi materyali:
-    // MSDF materyalinin `map`'i kurulumda sabitlenir
-    const loaded = await Promise.all(Object.entries(C.fonts).map(async ([key, f]) => [key, await ctx.assets.font(f.atlas)]));
+    // Yazı tipi atlasları seçilince yüklenir (ctx.assets önbelleğinde, paylaşımlı: dispose'ta bırakılmaz); her birinin
+    // kendi materyali var: MSDF materyalinin `map`'i kurulumda sabitlenir. Varsayılan font kurulumda hazır.
+    /** @type {Record<string, { font: object, texture: import('three').Texture, codes: Set<number>, material: any }>} */
     const fonts = {};
-    for (const [key, { font, texture }] of loaded) {
-      const material = new MSDFTextNodeMaterial({ map: texture, color: C.defaults.color, transparent: true });
+    const loading = new Map(); // anahtar → Promise
+    const failed = new Set(); // yüklenemeyen anahtarlar (varsayılana düşülür)
+    let color = C.defaults.color;
+    let disposed = false;
+
+    function addFont(key, { font, texture }) {
+      const material = new MSDFTextNodeMaterial({ map: texture, color, transparent: true });
       material.depthTest = false;
       material.depthWrite = false;
       material.side = THREE.DoubleSide;
@@ -97,6 +102,38 @@ export default {
       // Katman opaklığı materyalin kendi opaklık düğümüyle (uOpacity x kapsama) çarpılır (ADR-0018 §3)
       if (ctx.opacity) material.opacityNode = ctx.opacity.mul(material.opacityNode);
       fonts[key] = { font, texture, codes: atlasCodes(font), material };
+    }
+
+    /** Atlası yükler (tekrar çağrı aynı sözü döndürür); yüklenince istenen font hâlâ buysa yeniden kurar. */
+    function requestFont(key) {
+      if (fonts[key] || failed.has(key) || loading.has(key)) return;
+      const p = ctx.assets.font(C.fonts[key].atlas).then(
+        (a) => {
+          loading.delete(key);
+          if (disposed) return;
+          addFont(key, a);
+          if (cur.font === key) sync();
+        },
+        (e) => {
+          loading.delete(key);
+          failed.add(key);
+          console.warn(`[metin] ${C.fonts[key].label} atlası yüklenemedi (${e?.message ?? e}); ${C.fonts[C.defaults.font].label} kullanılıyor.`);
+          if (!disposed && cur.font === key) sync();
+        },
+      );
+      loading.set(key, p);
+    }
+
+    addFont(C.defaults.font, await ctx.assets.font(C.fonts[C.defaults.font].atlas));
+    let shownFont = C.defaults.font; // geometrinin kurulduğu font
+
+    /** Çizilecek font: istenen yüklüyse o; yükleniyorsa eldeki (geçişte boş kare yok), ilk kurulumda null (yanlış fontla
+     *  bir kare görünmesin); bilinmiyor/yüklenemediyse varsayılan. */
+    function fontKey() {
+      const want = C.fonts[cur.font] && !failed.has(cur.font) ? cur.font : C.defaults.font;
+      if (fonts[want]) return want;
+      requestFont(want);
+      return geometry ? shownFont : null;
     }
 
     const root = new THREE.Group(); // konum + döndürme çapada
@@ -154,14 +191,17 @@ export default {
      * yalnız bu adım geçildikçe yeniden kurulur (aynı yuvarlanmış değerde size değişimi kurulum yapmaz).
      */
     function sync() {
-      const f = fonts[cur.font];
+      const key = fontKey();
+      if (!key) return; // atlas yükleniyor; yüklenince requestFont yeniden çağırır
+      const f = fonts[key];
       lineHeightPx = f.font.common.lineHeight || 1;
       const q = C.wrap.quantPx;
       const wrapPx = cur.wrapWidth > 0 ? Math.max(q, Math.round(cur.wrapWidth / scaleOf() / q) * q) : 0;
       const raw = sourceText();
-      const sig = `${cur.font}|${cur.align}|${cur.case}|${cur.maxChars}|${cur.maxWords}|${wrapPx}|${cur.lineHeight}|${cur.letterSpacing}|${raw}`;
+      const sig = `${key}|${cur.align}|${cur.case}|${cur.maxChars}|${cur.maxWords}|${wrapPx}|${cur.lineHeight}|${cur.letterSpacing}|${raw}`;
       if (sig !== signature) {
         signature = sig;
+        shownFont = key;
         rebuild(f, raw, wrapPx);
       }
       applyReveal();
@@ -172,10 +212,10 @@ export default {
       const wrapped = wrapWords(applyCase(raw, cur.case, locale), { maxChars: cur.maxChars, maxWords: cur.maxWords });
       const { text, missing } = sanitizeText(wrapped, f.codes);
       for (const ch of missing) {
-        const k = `${cur.font}:${ch}`;
+        const k = `${shownFont}:${ch}`;
         if (warned.has(k)) continue;
         warned.add(k);
-        console.warn(`[metin] "${ch}" (U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}) ${C.fonts[cur.font].label} atlasında yok; çizilmez.`);
+        console.warn(`[metin] "${ch}" (U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}) ${C.fonts[shownFont].label} atlasında yok; çizilmez.`);
       }
       // width yalnız > 0 iken verilir: width 0 hiçbir şey çizmez (L1)
       const opts = {
@@ -205,6 +245,7 @@ export default {
 
     /** Çizilecek glif sayısı: kelime beliriminde (yalnız lirik satırı) görünen kelimeye kadar; yerleşim tam satıra göre kalır. */
     function applyReveal() {
+      if (!geometry) return;
       let n = totalGlyphs;
       if (cur.reveal === 'kelime' && cur.source === 'satir') {
         const k = Math.min(Math.max(0, Math.floor(lyric.shown) || 0), counts.length);
@@ -251,7 +292,10 @@ export default {
         }
         if (has('x') || has('y')) root.position.set(params.x, params.y, 0);
         if (has('rotation')) root.rotation.z = params.rotation * DEG;
-        if (has('color')) for (const f of Object.values(fonts)) f.material.color.value.set(params.color);
+        if (has('color') && params.color !== undefined) {
+          color = params.color;
+          for (const f of Object.values(fonts)) f.material.color.value.set(color);
+        }
       },
 
       /** Kare başı: yalnız lirik kaynağında sağlayıcıdan satır okunur; imza değişmedikçe geometri kurulmaz. */
@@ -278,6 +322,7 @@ export default {
       ],
 
       dispose() {
+        disposed = true;
         setConsuming(false);
         geometry?.dispose();
         geometry = null;

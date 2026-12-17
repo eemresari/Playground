@@ -184,3 +184,5 @@
 .vp-empty-hint p { margin: 0; max-width: 46ch; text-wrap: balance; }
 .vp-empty-hint .vp-empty-title { font: var(--type-body); color: var(--text-2); }
 .vp-empty-hint[hidden], [data-scene-mode] .vp-empty-hint { display: none; }
+/* Sahne gizli ipucu: aynı soluk düzen, yalnız "Sahneyi göster" düğmesi tıklanır. */
+.vp-hidden-hint .vp-hidden-show { margin-top: var(--space-2); pointer-events: auto; }

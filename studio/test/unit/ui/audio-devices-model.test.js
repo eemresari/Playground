@@ -102,6 +102,69 @@ describe('createAudioDevicesModel', () => {
   });
 });
 
+describe('mikrofon hatırlanır (ADR-0044)', () => {
+  const make = (stored, { source = 'none', status = 'off' } = {}) => {
+    const settings = memSettings(stored ? { [KEY]: { version: 1, inputId: null, outputId: null, ...stored } } : {});
+    const handlers = {};
+    let fn = null;
+    const audio = { source, status, outputSupported: true, setPreferredInput: vi.fn(), useMic: vi.fn(async () => ({ ok: true })), subscribe: (f) => ((fn = f), () => (fn = null)) };
+    const go = (st, src) => { audio.status = st; audio.source = src; fn?.({ status: st, source: src }); };
+    const mediaDevices = { enumerateDevices: vi.fn(async () => LIST), addEventListener: (t, f) => (handlers[t] = f), removeEventListener: vi.fn() };
+    return { model: createAudioDevicesModel({ config, settings, mediaDevices, audio }), settings, audio, go, handlers, mediaDevices };
+  };
+
+  it('açılış: micOn true ya da (eski kayıt) cihaz seçili → başlar; micOn false ya da kayıt yok → başlamaz', async () => {
+    for (const [stored, n] of [[{ micOn: true }, 1], [{ inputId: 'a' }, 1], [{ inputId: 'a', micOn: false }, 0], [null, 0]]) {
+      const t = make(stored);
+      await t.model.init();
+      expect(t.audio.useMic, JSON.stringify(stored)).toHaveBeenCalledTimes(n);
+    }
+  });
+
+  it('açınca true, kullanıcı kapatınca / dosyaya geçince false kaydedilir; hata tercihi bozmaz; cihaz seçmek mikrofonu açar', async () => {
+    const t = make(null);
+    await t.model.init();
+    await t.model.selectInput('a');
+    expect(t.audio.useMic).toHaveBeenCalledWith({ deviceId: 'a' });
+    const on = () => t.settings.m.get(KEY).micOn;
+    t.go('running', 'mic');
+    expect(on()).toBe(true);
+    t.go('denied', 'mic');
+    expect(on()).toBe(true);
+    t.go('off', 'none');
+    expect(on()).toBe(false);
+    t.go('running', 'mic');
+    t.go('running', 'file');
+    expect(on()).toBe(false);
+    expect(t.settings.m.get(KEY).inputId).toBe('a');
+    t.model.dispose();
+  });
+
+  it('çalışırken kopunca retryMs sonra ve devicechange\'de yeniden dener; seçili cihaz geri gelince ona geçer', async () => {
+    vi.useFakeTimers();
+    try {
+      const t = make({ inputId: 'a', micOn: true });
+      await t.model.init();
+      t.go('running', 'mic');
+      t.audio.useMic.mockClear();
+      t.go('error', 'mic');
+      await vi.advanceTimersByTimeAsync(cfg.devices.retryMs);
+      expect(t.audio.useMic).toHaveBeenCalledTimes(1);
+      await t.handlers.devicechange();
+      expect(t.audio.useMic).toHaveBeenCalledTimes(2);
+      t.go('running', 'mic');
+      t.mediaDevices.enumerateDevices.mockResolvedValueOnce([dev('audioinput', 'b', 'Dahili')]);
+      await t.handlers.devicechange();
+      expect(t.audio.useMic).toHaveBeenCalledTimes(2);
+      await t.handlers.devicechange();
+      expect(t.audio.useMic).toHaveBeenCalledTimes(3);
+      t.model.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('menuSections (üst çubuk cihaz menüsü)', () => {
   it('her bölümde Varsayılan + cihazlar; seçili işaretli; çıkış desteklenmiyorsa pasif + not', () => {
     const model = createAudioDevicesModel({ config, settings: memSettings({ [KEY]: { version: 1, inputId: 'b', outputId: null } }), mediaDevices: { enumerateDevices: async () => LIST }, audio: { outputSupported: false } });

@@ -62,9 +62,11 @@ function makeAudioEnv({ resumeNever = false, state = 'running', decodeFails = fa
       a.reads = 0;
       a.getByteFrequencyData = (arr) => { a.reads++; arr.set(a.freq); };
       a.getFloatTimeDomainData = (arr) => arr.set(a.time);
+      this.analysers = [...(this.analysers ?? []), a]; // mikrofonda [ölçüm, analizör]
       this.analyser = a;
       return a;
     }
+    createGain() { const n = makeNode('gain'); n.gain = { value: 1 }; this.gainNode = n; return n; }
     createMediaStreamSource(stream) { const n = makeNode('streamSource'); n.stream = stream; this.sources.push(n); return n; }
     createBufferSource() { const n = makeNode('bufferSource'); this.sources.push(n); return n; }
     async decodeAudioData(buf) {
@@ -155,8 +157,9 @@ describe('U-AUD-5 durum geçişleri (K12)', () => {
     expect(ac.analyser.smoothingTimeConstant).toBe(0);
     expect(ac.analyser.minDecibels).toBe(config.inputs.audio.minDb);
     expect(ac.analyser.maxDecibels).toBe(config.inputs.audio.maxDb);
-    expect(ac.sources[0].connected).toContain(ac.analyser);
-    expect(ac.sources[0].connected).not.toContain(ac.destination);
+    expect(ac.sources[0].connected).toContain(ac.gainNode); // kaynak → otomatik kazanç → analizör (ADR-0044)
+    expect(ac.gainNode.connected).toContain(ac.analyser);
+    expect([...ac.sources[0].connected, ...ac.gainNode.connected]).not.toContain(ac.destination);
     // BPM: canlı giriş izi + tempo aralığı
     expect(bpmOptions[0].liveInput).toBe(md.stream.track);
     expect(bpmOptions[0].tempoRange).toEqual(config.inputs.audio.tempoRange);
@@ -211,6 +214,29 @@ describe('update/frame', () => {
     }
   });
 
+});
+
+describe('otomatik kazanç ve sinyal yok (ADR-0044)', () => {
+  const AG = config.inputs.audio.autoGain;
+  it('kısık mikrofon hedef tepeye yükseltilir; sessizlik silentAfterSec sonra `silent`, sinyal gelince söner; stop sıfırlar', async () => {
+    const { input, env } = setup({ mediaDevices: okDevices() });
+    await input.useMic();
+    const ac = env.last();
+    const [meter] = ac.analysers;
+    meter.time.fill(0.07); // BlackHole −22 dB
+    input.update({ now: 0, dt: 1 / 60 });
+    expect(ac.gainNode.gain.value).toBeCloseTo(AG.target / 0.07, 3);
+    expect(input.silent).toBe(false);
+    meter.time.fill(0);
+    for (let i = 1; i <= config.inputs.audio.silentAfterSec * 60 + 2; i++) input.update({ now: i, dt: 1 / 60 });
+    expect(input.silent).toBe(true);
+    expect(ac.gainNode.gain.value, 'sessizlikte kazanç durur').toBeCloseTo(AG.target / 0.07, 3);
+    meter.time.fill(0.07);
+    input.update({ now: 9999, dt: 1 / 60 });
+    expect(input.silent).toBe(false);
+    await input.stop();
+    expect(input.inputGain).toBe(1);
+  });
 });
 
 describe('useFile', () => {

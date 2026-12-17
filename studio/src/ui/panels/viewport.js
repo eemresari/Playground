@@ -63,6 +63,15 @@ export function emptyHintVisible({ nodeCount, view }) {
   return nodeCount === 0 && view !== 'output';
 }
 
+/**
+ * "Sahne gizli" ipucu görünür mü? Önizleme başlığındaki Sahne kaynak düğmesi kapalıyken nesneler önizlemede çizilmez (çıktı
+ * etkilenmez); kullanıcı bunu fark etmeyip "ekran siyah" sanmasın. Çıktı görünümünde katman uygulanmaz, gizli. Saf.
+ * @param {{ view: string | null, sahneVisible: boolean | null }} o
+ */
+export function sceneHiddenHintVisible({ view, sahneVisible }) {
+  return view !== null && view !== 'output' && sahneVisible === false;
+}
+
 /** Meta metnine vision segmentasyon süresi eklenir: `… · seg 5.8 ms` (yoksa eklenmez). Saf. */
 export function metaWithSeg(meta, segMs) {
   const p50 = segMs && Number.isFinite(segMs.p50) ? segMs.p50 : null;
@@ -177,7 +186,12 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
   const emptyHint = el('div', { className: 'vp-empty-hint', hidden: true, dataset: { testid: 'vp-empty-hint' } },
     el('p', { className: 'vp-empty-title', textContent: 'Sahne boş.' }),
     el('p', { textContent: `${addShortcutLabel(detectMac())} ile nesne ekle ya da görsel, video, model, .studyo dosyasını buraya sürükle.` }));
-  const stage = el('div', { className: 'vp-stage', style: 'position:relative;flex:1 1 auto;min-height:0;overflow:hidden' }, canvas, ...(overlay ? [overlay.element] : []), hud, emptyHint, title, badge);
+  // Sahne katmanı gizliyken ipucu + "Göster" düğmesi (düğme tıklanır, gerisi tıklamayı geçirir). Çıktı penceresine girmez.
+  const hiddenHint = el('div', { className: 'vp-empty-hint vp-hidden-hint', hidden: true, dataset: { testid: 'vp-scene-hidden-hint' } },
+    el('p', { className: 'vp-empty-title', textContent: 'Sahne önizlemede gizli.' }),
+    el('p', { textContent: 'Nesneler çıktıda çizilir; önizlemede görmek için Sahne\'yi aç.' }),
+    el('button', { type: 'button', className: 'btn vp-hidden-show', textContent: 'Sahneyi göster', onclick: () => visionModel?.setVisible('sahne', true) }));
+  const stage = el('div', { className: 'vp-stage', style: 'position:relative;flex:1 1 auto;min-height:0;overflow:hidden' }, canvas, ...(overlay ? [overlay.element] : []), hud, emptyHint, hiddenHint, title, badge);
   canvas.style.position = 'absolute';
   canvas.style.inset = '0';
   canvas.style.width = '100%';
@@ -285,7 +299,10 @@ export function createViewportPanel({ canvas, render = null, projector = null, c
   /** Boş sahne ipucu: düğüm sayısı 0 iken görünür (store aboneliği) ve Çıktı görünümünde gizli. */
   function syncEmptyHint() {
     const nodeCount = store?.state?.nodes ? Object.keys(store.state.nodes).length : null;
-    emptyHint.hidden = !emptyHintVisible({ nodeCount, view: visionModel?.view() ?? null });
+    const view = visionModel?.view() ?? null;
+    const sahneVisible = visionModel ? Boolean(visionModel.layer('sahne')?.visible) : null;
+    hiddenHint.hidden = !sceneHiddenHintVisible({ view, sahneVisible });
+    emptyHint.hidden = !hiddenHint.hidden || !emptyHintVisible({ nodeCount, view }); // gizliyken "Sahne boş" yerine bu ipucu
   }
   const unsubHint = store?.subscribe ? store.subscribe(syncEmptyHint) : () => {};
 

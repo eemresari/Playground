@@ -35,7 +35,7 @@ Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
 | [0016](0016-klasor-yapisi-ve-platform-siniri.md) | Klasör yapısı, katman sınırları ve platform adaptörü | Kabul | 2026-12-01 |
 | [0017](0017-graph-modeli-ve-proje-dosyasi.md) | Graph modeli, undo/redo ve proje dosyası | Kabul; §5 son cümle yerini aldı: 0036 | 2026-12-01 |
 | [0018](0018-operator-sozlesmesi.md) | Operatör sözleşmesi ve graph → render köprüsü | Kabul | 2026-12-01 |
-| [0019](0019-girdi-saglayicilari-ve-sinyal-degerlendirme.md) | Girdi sağlayıcıları ve sinyal değerlendirme | Kabul | 2026-12-01 |
+| [0019](0019-girdi-saglayicilari-ve-sinyal-degerlendirme.md) | Girdi sağlayıcıları ve sinyal değerlendirme | Kabul; §3 açılış kuralını mikrofon için değiştirir: 0044 | 2026-12-01 |
 | [0020](0020-varliklar.md) | Varlıklar: içe aktarma, saklama ve proje dosyasında başvuru | Kabul | 2026-12-01 |
 | [0021](0021-vision-hatti.md) | Vision hattı: kamera, segmentasyon, maske/kenar alanı, `ctx.body`, el/poz | Kabul | 2026-12-01 |
 | [0022](0022-yuz-koruma-kaynagi.md) | Yüz koruma kaynağı ve kamera kaybında güvenlik davranışı | Kabul | 2026-12-01 |
@@ -60,3 +60,4 @@ Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
 | [0041](0041-lirik-girdisi.md) | Lirik girdisi (Spotify çalan şarkı + zamanlı sözler → `lirik` sinyali ve metin kaynağı; LRCLIB, ana süreçte önbellekli) | Kabul (Emre teyit 2026-12-13) | 2026-12-13 |
 | [0042](0042-nesneye-ozel-efekt-katmani.md) | Nesneye özel efekt: fx hedefi ve efekt katmanı (ADR-0030 §3'ü genişletir) | Kabul | 2026-12-13 |
 | [0043](0043-kopyala-yapistir-cogalt.md) | Kopyala / yapıştır / çoğalt: pano biçimi ve toplu ekleme komutu (`nodes.paste`) | Kabul | 2026-12-13 |
+| [0044](0044-mikrofon-hatirlama-ve-otomatik-kazanc.md) | Mikrofon hatırlama ve otomatik giriş kazancı (ADR-0019 §3 açılış kuralını mikrofon için değiştirir) | Kabul | 2026-12-16 |
