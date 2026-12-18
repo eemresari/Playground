@@ -12,7 +12,7 @@ studio/
   src/config.js          platform sayıları (tek kaynak)
   src/main.js            platform seç → store → otomatik kayıt → renderer + köprü → arayüz → window.studio
   src/core/graph/        graph modeli, kurallar, komutlar, şema, geçmiş, store (ADR-0017; saf, Node'da test edilir)
-  src/core/project/      proje dosyası (.studyo, kanonik JSON, sürüm 2 + `assets` tablosu), sürüm taşıma, otomatik kayıt (saf)
+  src/core/project/      proje dosyası (.studyo, kanonik JSON, sürüm 3: `assets` tablosu + `surfaces` listesi, ADR-0046), sürüm taşıma, otomatik kayıt (saf)
   src/core/assets/       varlık imzası, kimlik/ad/boyut doğrulaması, Türkçe iletiler (saf; ADR-0020)
   src/core/render/       WebGPURenderer, program sahnesi, güvenlik bileşimi (yüz koruma), projektör, köprü (ADR-0018),
                          varlık yükleyicileri (doku/video/glTF + Draco/Meshopt, başvuru sayımı, yer tutucu; ADR-0020 §9)
@@ -26,7 +26,8 @@ studio/
 ```
 
 - Render: three.js 0.181 `WebGPURenderer` + TSL (ADR-0005). Program sahnesi → render hedefi → hedefli fx katmanları (ADR-0042: hedef nesneler katman sahnesine çizilir, katmanın fx
-  zinciri, screen bileşimle tabana eklenir; en çok `fx.maxLayers`) → beden son işlemi (`postfx`) → sıralı tüm-çıktı
+  zinciri, screen bileşimle tabana eklenir; en çok `fx.maxLayers`) → beden son işlemi (`postfx`) → yüzeyler (ADR-0046: her yüzeyin kendi sahnesi/hedefi/fx zinciri, köşe homografisiyle bükülüp
+  screen bileşimle eklenir; yüzey yokken hiçbir şey kurulmaz) → sıralı tüm-çıktı
   efektleri (`kind:'fx'`, ADR-0030) → güvenlik bileşimi (yüz
   elipsinde kısma, `dimMin` alt sınırı, kapatılamaz) → projektör ve önizleme canvas'ları; her kare `clearColor` siyah.
 - Kopyala/yapıştır/çoğalt (ADR-0043): pano renderer belleğinde düz JSON (`core/graph/clipboard.js` + `ui/clipboard-session.js`, proje değişiminde yaşar), atomik `nodes.paste`; Electron'da ⌘C/⌘V/⌘D Düzen menüsünün (odak metin alanındaysa yerel).

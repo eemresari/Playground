@@ -2,8 +2,10 @@
 // Saf: three/DOM/platform yok.
 //
 // state = { version, meta: { name, created, tur? }, nodes: { [id]: Node }, order: [id...], connections: { [id]: Connection },
-//           assets: { [id]: Asset } }
-// Node = { id, type, kind, name, enabled, params, targets?: string[] }   (`targets` yalnız fx: yok = tüm çıktı, [] = atıl; ADR-0042)
+//           assets: { [id]: Asset }, surfaces: Surface[] }
+// Node = { id, type, kind, name, enabled, params, targets?: string[], surface?: string }   (`targets` yalnız fx: yok = tüm çıktı, [] = atıl; ADR-0042;
+//   `surface` yalnız object/fx: yok = ana katman, yoksa yüzey kimliği; ADR-0046)
+// Surface = { id, name, enabled, opacity, corners: number[8], mask: number[]|null, aspect, quality }   (sıra = liste sırası; ADR-0046)
 // Connection = { id, kind: 'signal'|'palette', from: { node, output }, to: { node, param }, map?: { range, smooth, curve, invert, gain?, colors? } }
 //   (`palette` bağında `map` yok: palet düğümünün cN rengine doğrudan başvuru; ADR-0037)
 // Asset = { kind, name, mime, bytes }   (anahtar: sha256 kimliği; ADR-0020 §7). Başvurulmayan girdi durumda kalabilir
@@ -38,6 +40,7 @@ export function createEmptyState({ config, now = () => new Date(), name = config
     order: [],
     connections: {},
     assets: {},
+    surfaces: [],
   };
 }
 
@@ -77,8 +80,21 @@ function canonicalNode(node, model) {
     ? Object.fromEntries(entry.keys.filter((k) => Object.hasOwn(node.params, k)).map((k) => [k, node.params[k]]))
     : Object.fromEntries(Object.entries(node.params));
   // `targets` yalnız tanımlıysa yazılır (ADR-0042 §1; alanı olmayan eski dosya bayt bayt aynı, sürüm artmaz).
-  return { id: node.id, type: node.type, kind: node.kind, name: node.name, enabled: node.enabled, params, ...(node.targets !== undefined ? { targets: [...node.targets] } : {}) };
+  return { id: node.id, type: node.type, kind: node.kind, name: node.name, enabled: node.enabled, params, ...(node.targets !== undefined ? { targets: [...node.targets] } : {}),
+    // `surface` yalnız tanımlıysa yazılır (ADR-0046 §2; yüzeysiz düğüm bayt bayt aynı)
+    ...(node.surface !== undefined ? { surface: node.surface } : {}) };
 }
+
+const canonicalSurface = (s) => ({
+  id: s.id,
+  name: s.name,
+  enabled: s.enabled,
+  opacity: s.opacity,
+  corners: [...s.corners],
+  mask: s.mask === null || s.mask === undefined ? null : [...s.mask],
+  aspect: s.aspect,
+  quality: s.quality,
+});
 
 function canonicalConnection(c) {
   if (c.kind === 'palette') {
@@ -143,6 +159,7 @@ export function toFileObject(state, model) {
       .sort(compareIds)
       .map((id) => canonicalConnection(state.connections[id])),
     assets: [...referencedAssetIds(nodes, table, model)].sort(compareIds).map((id) => canonicalAsset(id, table[id])),
+    surfaces: (state.surfaces ?? []).map(canonicalSurface),
   };
 }
 
@@ -158,10 +175,11 @@ export function fromFileObject(file) {
     order: file.nodes.map((n) => n.id),
     connections: Object.fromEntries(file.connections.map((c) => [c.id, c])),
     assets: Object.fromEntries((file.assets ?? []).map((a) => [a.id, { kind: a.kind, name: a.name, mime: a.mime, bytes: a.bytes }])),
+    surfaces: (file.surfaces ?? []).map((s) => ({ ...s })),
   };
 }
 
-const STATE_KEYS = ['version', 'meta', 'nodes', 'order', 'connections', 'assets'];
+const STATE_KEYS = ['version', 'meta', 'nodes', 'order', 'connections', 'assets', 'surfaces'];
 
 /**
  * Çalışma durumunu dosya şemasıyla doğrular (store.load). Önce sözlük/sıra tutarlılığı, sonra aynı dosya şeması;
@@ -173,11 +191,12 @@ export function validateState(state, model) {
   if (!isPlainObject(state)) return fail('invalid', 'durum nesne olmalı', '');
   for (const k of Object.keys(state)) if (!STATE_KEYS.includes(k)) return fail('invalid', `bilinmeyen alan: "${k}"`, k);
   for (const k of STATE_KEYS) if (!Object.hasOwn(state, k)) return fail('invalid', `eksik alan: "${k}"`, k);
-  const { nodes, order, connections, assets } = state;
+  const { nodes, order, connections, assets, surfaces } = state;
   if (!isPlainObject(nodes)) return fail('invalid', 'nodes nesne olmalı', 'nodes');
   if (!isPlainObject(connections)) return fail('invalid', 'connections nesne olmalı', 'connections');
   if (!isPlainObject(assets)) return fail('invalid', 'assets nesne olmalı', 'assets');
   if (!Array.isArray(order)) return fail('invalid', 'order dizi olmalı', 'order');
+  if (!Array.isArray(surfaces)) return fail('invalid', 'surfaces dizi olmalı', 'surfaces');
   const tooMany = graphSizeError(order.length, Object.keys(connections).length, model.config.project);
   if (tooMany) return fail(tooMany.code, tooMany.message, tooMany.path);
   const seen = new Set();
@@ -208,6 +227,7 @@ export function validateState(state, model) {
     nodes: order.map((id) => nodes[id]),
     connections: Object.keys(connections).map((id) => connections[id]),
     assets: assetIds.map((id) => ({ id, ...assets[id] })),
+    surfaces,
   };
   const r = runSchema(model.fileSchema, file);
   if (r.ok) return { ok: true };
@@ -217,6 +237,7 @@ export function validateState(state, model) {
     if (parts[0] === 'nodes' && parts.length > 1) parts[1] = order[Number(parts[1])];
     else if (parts[0] === 'connections' && parts.length > 1) parts[1] = connIds[Number(parts[1])];
     else if (parts[0] === 'assets' && parts.length > 1) parts[1] = assetIds[Number(parts[1])];
+    else if (parts[0] === 'surfaces' && parts.length > 1) parts[1] = surfaces[Number(parts[1])]?.id ?? parts[1];
     else if (parts[0] === 'format') return { ...e, path: '' };
     return { ...e, path: parts.join('.') };
   });

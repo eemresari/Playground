@@ -258,3 +258,108 @@ describe('U-FILE-FXTARGETS (F19b1 K11)', () => {
     expect(parse(serialize(store.state, { registry: fxRegistry }), { registry: fxRegistry }).warnings).toEqual([]);
   });
 });
+
+describe('U-FILE-SURFACES (F20 K1-K2, ADR-0046 §1-2): dosya sürümü 3', () => {
+  const surf = (id, over = {}) => ({ id, name: id, enabled: true, opacity: 1, corners: [0.2, 0.2, 0.8, 0.2, 0.8, 0.8, 0.2, 0.8], mask: null, aspect: 0, quality: 1, ...over });
+  /** box + blur + bodyfx içeren geçerli sürüm 3 dosya nesnesi (s_a, s_b yüzeyleri; box s_a'da). */
+  function v3() {
+    const store = createStore({ registry: fxRegistry, config, random: rng(3), now: fixedNow });
+    const box = store.dispatch({ type: 'node.add', operator: 'box' }).id;
+    const blur = store.dispatch({ type: 'node.add', operator: 'blur' }).id;
+    const body = store.dispatch({ type: 'node.add', operator: 'bodyfx' }).id;
+    const file = JSON.parse(serialize(store.state, { registry: fxRegistry }));
+    file.surfaces = [surf('s_a'), surf('s_b', { mask: [0, 0, 1, 0, 1, 1], aspect: 1.5, quality: 0.5, opacity: 0.4 })];
+    file.nodes.find((n) => n.id === box).surface = 's_a';
+    return { file, box, blur, body, node: (id) => file.nodes.find((n) => n.id === id) };
+  }
+  const open = (file) => parse(JSON.stringify(file), { registry: fxRegistry });
+
+  it('K1 sürüm 2 dosya açılır: surfaces [] eklenir, düğümler aynı, yeniden kayıt sürüm 3 ve kararlı; sürüm 4 reddedilir', () => {
+    expect(config.project.version).toBe(3);
+    const { text } = validText();
+    const old = JSON.parse(text);
+    delete old.surfaces;
+    old.version = 2;
+    const r = parse(JSON.stringify(old), { registry });
+    expect(r.ok, JSON.stringify(r.errors)).toBe(true);
+    expect(r.migratedFrom).toBe(2);
+    expect(r.state.surfaces).toEqual([]);
+    const out = serialize(r.state, { registry });
+    expect(JSON.parse(out)).toEqual({ ...old, version: 3, surfaces: [] });
+    expect(serialize(parse(out, { registry }).state, { registry })).toBe(out);
+    expect(out).toBe(text); // yeni dosya = göçmüş dosya
+    expect(parse(JSON.stringify({ ...old, version: 4 }), { registry }).error.code).toBe('newer-version');
+  });
+
+  it('K1 yüzeyli dosya: kaydet → aç → kaydet aynı bayt, surface alanı korunur', () => {
+    const { file, box } = v3();
+    const r = open(file);
+    expect(r.ok, JSON.stringify(r.errors)).toBe(true);
+    expect(r.warnings).toEqual([]);
+    expect(r.state.nodes[box].surface).toBe('s_a');
+    expect(r.state.surfaces.map((s) => s.id)).toEqual(['s_a', 's_b']);
+    const text = serialize(r.state, { registry: fxRegistry });
+    expect(JSON.parse(text)).toEqual(file);
+    expect(serialize(open(JSON.parse(text)).state, { registry: fxRegistry })).toBe(text);
+  });
+
+  it.each([
+    ['köşe aralık dışı', (f) => { f.surfaces[0].corners[0] = -0.6; }, 'surface-corners-range', 'surfaces.0'],
+    ['içbükey köşeler', (f) => { f.surfaces[0].corners = [0.2, 0.2, 0.8, 0.2, 0.5, 0.4, 0.2, 0.8]; }, 'surface-corners-concave', 'surfaces.0'],
+    ['alan çok küçük', (f) => { f.surfaces[1].corners = [0.5, 0.5, 0.51, 0.5, 0.51, 0.51, 0.5, 0.51]; }, 'surface-corners-area', 'surfaces.1'],
+    ['2 noktalı maske', (f) => { f.surfaces[1].mask = [0, 0, 1, 1]; }, 'surface-mask-points', 'surfaces.1'],
+    ['kendini kesen maske', (f) => { f.surfaces[1].mask = [0, 0, 1, 1, 1, 0, 0, 1]; }, 'surface-mask-self-intersect', 'surfaces.1'],
+    ['aspect aralık dışı', (f) => { f.surfaces[0].aspect = 9; }, 'surface-aspect', 'surfaces.0'],
+    ['quality aralık dışı', (f) => { f.surfaces[0].quality = 0.1; }, 'surface-quality', 'surfaces.0'],
+    ['opacity > 1', (f) => { f.surfaces[0].opacity = 1.5; }, 'surface-opacity', 'surfaces.0'],
+    ['yinelenen yüzey kimliği', (f) => { f.surfaces[1].id = 's_a'; }, 'duplicate-id', 'surfaces.1.id'],
+    ['9. yüzey (sınır aşımı)', (f) => { for (let i = 0; i < config.surface.maxSurfaces - 1; i++) f.surfaces.push(surf(`s_x${i}`)); }, 'surface-limit', `surfaces.${config.surface.maxSurfaces}`],
+    ['bilinmeyen alan', (f) => { f.surfaces[0].projector = 1; }, 'invalid', 'surfaces.0.projector'],
+    ['köşe 8 sayı değil', (f) => { f.surfaces[0].corners = [0, 0, 1, 1]; }, 'invalid', 'surfaces.0.corners'],
+    ['surfaces yok (sürüm 3)', (f) => { delete f.surfaces; }, 'invalid', 'surfaces'],
+  ])('K2 ret: %s', (_n, mutate, code, path) => {
+    const { file } = v3();
+    mutate(file);
+    const r = open(file);
+    expect(r.ok).toBe(false);
+    expect(r.error.code).toBe(code);
+    expect(r.error.path).toBe(path);
+  });
+
+  it('K2 düğüm atamaları dosyada onarılır (surface düşer, ana katman) + dangling-ref; kind signal ise reddedilir', () => {
+    const { file, box, blur, body, node } = v3();
+    node(box).surface = 's_yok'; // surface-unknown
+    node(body).surface = 's_a'; // surface-body
+    node(blur).surface = 's_b'; // surface-targets
+    node(blur).targets = [box];
+    const r = open(file);
+    expect(r.ok, JSON.stringify(r.errors)).toBe(true);
+    expect(r.warnings.filter((w) => w.code === 'dangling-ref')).toHaveLength(3);
+    for (const id of [box, body, blur]) expect(r.state.nodes[id].surface, id).toBeUndefined();
+    expect(r.state.nodes[blur].targets).toEqual([box]);
+    const bad = v3();
+    bad.file.nodes.push({ id: 'n_lfo', type: 'lfo', kind: 'signal', name: 'L', enabled: true, params: { rate: 1, depth: 1 }, surface: 's_a' });
+    expect(open(bad.file).ok).toBe(false);
+  });
+
+  it('K2 store.load aynı kuralları kodla uygular (surface-unknown/body/targets/limit); geçerli yüzeyli durum yüklenir', () => {
+    const { file, box, blur, body } = v3();
+    const load = (mutate) => {
+      const r = open(JSON.parse(JSON.stringify(file)));
+      const st = structuredClone(r.state);
+      mutate(st);
+      return createStore({ registry: fxRegistry, config, random: rng(3), now: fixedNow }).load(st);
+    };
+    expect(load(() => {}).ok).toBe(true);
+    const unknown = load((st) => { st.nodes[box].surface = 's_yok'; });
+    expect([unknown.ok, unknown.error?.code ?? unknown.errors?.[0]?.code]).toEqual([false, 'surface-unknown']);
+    const bodyErr = load((st) => { st.nodes[body].surface = 's_a'; });
+    expect(bodyErr.error?.code ?? bodyErr.errors?.[0]?.code).toBe('surface-body');
+    const tgt = load((st) => { st.nodes[blur].surface = 's_a'; st.nodes[blur].targets = [box]; });
+    expect(tgt.error?.code ?? tgt.errors?.[0]?.code).toBe('surface-targets');
+    const many = load((st) => { for (let i = 0; i < config.surface.maxSurfaces; i++) st.surfaces.push(surf(`s_y${i}`)); });
+    expect(many.error?.code ?? many.errors?.[0]?.code).toBe('surface-limit');
+    const missing = load((st) => { delete st.surfaces; });
+    expect(missing.ok).toBe(false);
+  });
+});

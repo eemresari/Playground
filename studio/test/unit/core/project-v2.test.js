@@ -108,17 +108,17 @@ describe('U-FILE-v2-4 taşıma: migrations[1] (K27)', () => {
 
 
   it('K27 U-FILE-v2-4 sürüm 3 reddedilir: "daha yeni bir sürümle kaydedilmiş"; geçersiz sürümler ayrı kod', () => {
-    const f = { format: 'playground', version: 3, meta: {}, nodes: [], connections: [], assets: [] };
-    const r = migrate(f, { current: 2 });
+    const f = { format: 'playground', version: 4, meta: {}, nodes: [], connections: [], assets: [], surfaces: [] };
+    const r = migrate(f, { current: 3 });
     expect(r.ok).toBe(false);
     expect(r.error.code).toBe('newer-version');
     expect(r.error.message).toMatch(/daha yeni bir sürümle kaydedilmiş/);
-    const text = JSON.stringify({ ...JSON.parse(serialize(newStore().state, { registry })), version: 3 });
+    const text = JSON.stringify({ ...JSON.parse(serialize(newStore().state, { registry })), version: 4 });
     const p = parse(text, { registry });
     expect(p.ok).toBe(false);
     expect(p.error.message).toMatch(/daha yeni bir sürümle kaydedilmiş/);
     expect(p.error.path).toBe('version');
-    for (const bad of [0, -1, 1.5, '2', null]) expect(migrate({ ...f, version: bad }, { current: 2 }).error.code, String(bad)).toBe('invalid-version');
+    for (const bad of [0, -1, 1.5, '2', null]) expect(migrate({ ...f, version: bad }, { current: 3 }).error.code, String(bad)).toBe('invalid-version');
   });
 
 

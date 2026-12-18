@@ -5,6 +5,7 @@
 // sınaması yok. `constructor`, `toString`, `hasOwnProperty` geçerli kimliklerdir.
 
 import { checkFxTargets } from './fxTargets.js';
+import { checkSurface } from './surfaces.js';
 
 /** Sözlükte kendi anahtarı varsa değeri, yoksa undefined. */
 export const own = (obj, key) => (obj != null && typeof key === 'string' && Object.hasOwn(obj, key) ? obj[key] : undefined);
@@ -174,6 +175,50 @@ export function checkNodeParams(params, nodeParams, selfId, nodeOf, entryOf) {
 }
 
 /**
+ * Yüzey listesi kuralları (ADR-0046 §1): yinelenen kimlik, en çok `cfg.maxSurfaces` yüzey, her yüzeyin geometrisi (`checkSurface`).
+ * Komutlar (surface.add/update) ve dosya yüklemesi (checkGraph) aynı işlevi kullanır. Sayı sınırı aşılırsa yalnız o hata döner.
+ * @param {object[]} surfaces
+ * @param {object} [cfg]  config.surface
+ * @returns {{ code: string, message: string, index: number, field?: string }[]}
+ */
+export function checkSurfaces(surfaces, cfg) {
+  const errors = [];
+  if (surfaces.length > cfg.maxSurfaces) {
+    return [{ code: 'surface-limit', message: `en çok ${cfg.maxSurfaces} yüzey olabilir`, index: cfg.maxSurfaces }];
+  }
+  const ids = new Set();
+  surfaces.forEach((s, index) => {
+    if (ids.has(s.id)) errors.push({ code: 'duplicate-id', message: `yinelenen yüzey kimliği: ${s.id}`, index, field: 'id' });
+    else ids.add(s.id);
+    const r = checkSurface(s, cfg);
+    if (!r.ok) errors.push({ code: r.code, message: `yüzey geçersiz: ${r.code}`, index });
+  });
+  return errors;
+}
+
+/**
+ * Düğümün yüzey atamasını denetler (ADR-0046 §2): yalnız nesne ve fx; yüzey var olmalı (`surface-unknown`); beden ışığı veren
+ * (`bodyLight`) nesne yüzeye atanamaz (`surface-body`); yüzeyli fx `targets` taşıyamaz (`surface-targets`). `surface` yoksa hata yok.
+ * Eksik operatörlü düğümde tür bilinmediğinden `surface-body` atlanır (başvuru korunur).
+ * @param {{ kind: string, type: string, surface?: string, targets?: string[] }} node
+ * @param {{ has(id: string): boolean }} surfaceIds  var olan yüzey kimlikleri
+ * @param {(type: string) => object|undefined} entryOf
+ * @returns {{ code: string, message: string } | null}
+ */
+export function checkNodeSurface(node, surfaceIds, entryOf) {
+  if (node.surface === undefined) return null;
+  if (node.kind !== 'object' && node.kind !== 'fx') return { code: 'invalid', message: 'surface yalnız nesne ve fx düğümünde olabilir' };
+  if (!surfaceIds.has(node.surface)) return { code: 'surface-unknown', message: `yüzey yok: ${node.surface}` };
+  if (node.kind === 'object' && entryOf(node.type)?.bodyLight === true) {
+    return { code: 'surface-body', message: `beden efekti yüzeye atanamaz: ${node.name ?? node.id}` };
+  }
+  if (node.kind === 'fx' && node.targets !== undefined) {
+    return { code: 'surface-targets', message: `yüzeyli efekt nesne hedefi taşıyamaz: ${node.name ?? node.id}` };
+  }
+  return null;
+}
+
+/**
  * Sinyal bağımlılık grafiği kenarları: kaynak → hedef, yalnız hedef bir sinyal düğümüyse (nesneler çıkış vermez,
  * döngüye giremez).
  * @param {Iterable<object>} connections
@@ -283,9 +328,10 @@ export function stronglyConnected(adj) {
  * @param {{ nodes: object[], connections: object[], assets?: object[] }} file
  * @param {(type: string) => object|undefined} entryOf
  * @param {{ type: string, slotPattern: string, maxColors: number }} [palette]  config.palette (`palette` bağları için)
+ * @param {object} [surfaceCfg]  config.surface (yüzey listesi ve düğüm atamaları; verilmezse yüzey denetimi yapılmaz)
  * @returns {{ code, message, path: (string|number)[] }[]}
  */
-export function checkGraph(file, entryOf, palette) {
+export function checkGraph(file, entryOf, palette, surfaceCfg) {
   const errors = [];
   const nodes = new Map();
   file.nodes.forEach((n, i) => {
@@ -330,6 +376,17 @@ export function checkGraph(file, entryOf, palette) {
     const e = checkFxTargets(n, { nodeOf, entryOf, others: fxSeen });
     if (e) errors.push({ code: e.code, message: e.message, path: ['nodes', i, 'targets', e.index] });
     fxSeen.push(n);
+  });
+  // Yüzeyler (ADR-0046): liste kuralları ve düğüm atamaları
+  if (surfaceCfg && Array.isArray(file.surfaces)) {
+    for (const e of checkSurfaces(file.surfaces, surfaceCfg)) {
+      errors.push({ code: e.code, message: e.message, path: ['surfaces', e.index, ...(e.field ? [e.field] : [])] });
+    }
+  }
+  const surfaceIds = new Set((file.surfaces ?? []).map((s) => s.id));
+  file.nodes.forEach((n, i) => {
+    const e = checkNodeSurface(n, surfaceIds, entryOf);
+    if (e) errors.push({ code: e.code, message: e.message, path: ['nodes', i, 'surface'] });
   });
   const seen = new Set();
   const bound = new Set();

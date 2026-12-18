@@ -4,13 +4,15 @@
 //   planPaste(state, registry, payload, opts)           → Plan | { ok: false, error }   komutun (`nodes.paste`) girdisi
 //   pasteOffset(config, n)                              → { dx, dy }      aynı panodan n. yapıştırmada n katı (arayüz çağırır)
 //
-// Pano: { v, nodes: [{ ref, type, kind, name, enabled, params, nodeParams?, targets? }],
+// Pano: { v, nodes: [{ ref, type, kind, name, enabled, params, nodeParams?, targets?, surface? }],
 //         connections: [{ kind, from: { ref } | { node, type }, output, to: { ref, param }, map? }],
 //         assets: { [id]: künye }, source: { projectName, pasteCount } }
 //   · `ref` yerel kısa ad (`n0`, `n1`...); kopya kümesindeki düğümler yalnız `ref` ile anılır (kaynak kimliği taşınmaz).
 //   · Kümenin DIŞINDAKİ düğümlere başvurular (`node` parametresi, fx hedefi, bağın kaynağı) `{ node: <kimlik> }` taşır: hedef durumda
 //     aynı kimlik varsa (bağ için aynı kimlik + aynı tür) çözülür, yoksa atlanır. Bu yüzden başka projeye yapıştırmada da güvenlidir.
 //   · `node` türü parametrelerin değeri panoda '' dur; asıl değer `nodeParams[anahtar]` ({ ref } | { node }) içindedir.
+//   · `surface` (ADR-0046 §3) yüzey kimliğidir: hedef durumda o yüzey varsa korunur, yoksa (başka proje, silinmiş) alan düşer ve kopya ana katmana yapıştırılır;
+//     beden ışığı veren nesne ve nesne hedefli fx'te de düşer.
 //   · Yalnız GELEN bağlar taşınır (hedefi kümede olanlar). Giden bağlar kopyalanmaz (ADR-0043 §3).
 //
 // Plan (`ok: true`): düğümler yeni kimlikli ve sıralıdır; `params`'ta node-türü başvurular '' (komut, düğümler eklendikten sonra `links`
@@ -67,6 +69,7 @@ export function copyNodes(state, ids, registry, { projectName, config = defaultC
       if (asset) payloadAssets[value] = structuredClone(asset);
     }
     if (n.targets !== undefined) out.targets = n.targets.map((t) => refOf(refs, t));
+    if (n.surface !== undefined) out.surface = n.surface;
     return out;
   });
   const connections = [];
@@ -170,6 +173,7 @@ export function planPaste(state, registry, payload, { offset, index, config = de
     if (typeof link.ref === 'string') return mapped.get(link.ref) ?? '';
     return typeof link.node === 'string' && own(state.nodes, link.node) ? link.node : '';
   };
+  const surfaceIds = new Set((state.surfaces ?? []).map((s) => s.id));
   const nodes = kept.map(({ n, entry, id }) => {
     const name = copyName(n.name, usedNames, nameMax);
     usedNames.add(name);
@@ -197,9 +201,13 @@ export function planPaste(state, registry, payload, { offset, index, config = de
       }
       out.targets = targets;
     }
+    // Yüzey (ADR-0046 §3): aynı projede korunur; hedefte yoksa düşer. Beden ışığı nesnesi ve nesne hedefli fx yüzeye girmez (kurallar)
+    if (typeof n.surface === 'string' && surfaceIds.has(n.surface) && (entry.kind === 'object' || entry.kind === 'fx') && !entry.bodyLight && !Array.isArray(n.targets)) out.surface = n.surface;
     return out;
   });
   const plannedNodes = new Map(nodes.map((x) => [x.id, x]));
+  // Yüzeye giren (korunan `surface`) kopya nesne fx hedefi olamaz (ADR-0046 §2): kümedeki fx'lerin hedefinden düşer
+  for (const node of nodes) if (node.targets) node.targets = node.targets.filter((t) => plannedNodes.get(t)?.surface === undefined);
   const nodeOf = (id) => plannedNodes.get(id) ?? own(state.nodes, id);
 
   // 3) Gelen bağlar: kaynak kümede (yeni kimlik), ya da hedefte aynı kimlik + aynı tür; çift bağlama ve döngü atlanır

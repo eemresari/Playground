@@ -159,7 +159,7 @@ export function createBaseSchemas(config, connection) {
   );
   // Eksik operatörlü düğüm `targets` taşıyabilir (kayıp olmaz); yalnız kind 'fx' için izinli (checkGraph).
   const missingNode = v.strictObject({
-    id, type: operatorId, kind, name, enabled: v.boolean('enabled true/false olmalı'), params: looseParams, targets: v.optional(targets),
+    id, type: operatorId, kind, name, enabled: v.boolean('enabled true/false olmalı'), params: looseParams, targets: v.optional(targets), surface: v.optional(id),
   });
 
   const num = v.pipe(v.number('sayı olmalı'), v.finite('sonlu bir sayı olmalı'));
@@ -193,7 +193,25 @@ export function createBaseSchemas(config, connection) {
     tur: v.optional(v.picklist((config.project.templates?.types ?? []).map((t) => t.id), 'tür geçersiz')),
   });
 
-  return { id, key, name, operatorId, kind, targets, missingNode, map, connection: connectionSchema, meta, ...createAssetSchemas(config) };
+  return { id, key, name, operatorId, kind, targets, missingNode, surfaceEntry: createSurfaceSchema(id, name), map, connection: connectionSchema, meta, ...createAssetSchemas(config) };
+}
+
+/**
+ * Yüzey girdisi (ADR-0046 §1): yalnız şekil/tip. Aralık, dışbükeylik, maske geçerliliği, yinelenen kimlik ve sayı sınırı anlamsal
+ * denetimdir (`checkSurface` / rules.js `checkSurfaces`; komut ve dosya yüklemesi aynı işlevi kullanır).
+ */
+function createSurfaceSchema(id, name) {
+  const num = v.pipe(v.number('sayı olmalı'), v.finite('sonlu bir sayı olmalı'));
+  return v.strictObject({
+    id,
+    name,
+    enabled: v.boolean('enabled true/false olmalı'),
+    opacity: num,
+    corners: v.pipe(v.array(num, 'corners dizi olmalı'), v.length(8, 'corners 8 sayı olmalı')),
+    mask: v.nullable(v.array(num, 'mask dizi ya da null olmalı')),
+    aspect: num,
+    quality: num,
+  });
 }
 
 /**
@@ -249,6 +267,8 @@ export function nodeSchema(base, entry) {
       params: v.strictObject(entry.paramSchemas),
       // Yalnız fx düğümünde (ADR-0042 §1); başka türde strictObject "bilinmeyen alan" der
       ...(entry.kind === 'fx' ? { targets: v.optional(base.targets) } : {}),
+      // Yalnız nesne ve fx düğümünde (ADR-0046 §2); başka türde strictObject "bilinmeyen alan" der
+      ...(entry.kind === 'fx' || entry.kind === 'object' ? { surface: v.optional(base.id) } : {}),
     });
     byEntry.set(entry, schema);
   }
@@ -281,10 +301,12 @@ export function createFileSchema(model) {
         v.maxLength(config.project.maxConnections, `en çok ${config.project.maxConnections} bağlantı olabilir`),
       ),
       assets: v.array(base.assetEntry, 'assets dizi olmalı'),
+      // Yüzey listesi (sürüm 3, ADR-0046): sıra = liste sırası; sayı sınırı ve geçerlilik checkGraph'ta (`surface-limit`, `surface-*`)
+      surfaces: v.array(base.surfaceEntry, 'surfaces dizi olmalı'),
     }),
     v.rawCheck(({ dataset, addIssue }) => {
       if (!dataset.typed) return;
-      for (const e of checkGraph(dataset.value, model.registry.entry, config.palette)) {
+      for (const e of checkGraph(dataset.value, model.registry.entry, config.palette, config.surface)) {
         addIssue({ message: e.message, expected: e.code, path: pathItems(dataset.value, e.path) });
       }
     }),

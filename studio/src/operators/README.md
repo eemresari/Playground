@@ -101,7 +101,8 @@ frame = { dt, now, outAspect }
 
 - `ctx.opacity`: TSL uniform (düğümün `opacity x enabled`). **Tüm materyallerin opaklığı bununla çarpılır**:
   `material.opacityNode = ctx.opacity` (kendi alfan varsa `ctx.opacity.mul(alfa)`).
-- `ctx.space.outAspect()`: projektör uzayı dikeyde [-1, 1] (y yukarı), yatayda [-outAspect, outAspect].
+- `ctx.space.outAspect()`: projektör uzayı dikeyde [-1, 1] (y yukarı), yatayda [-outAspect, outAspect]. Düğüm bir yüzeye atanmışsa
+  (ADR-0046) `outAspect` ve `frame.outAspect` **o yüzeyin içerik en-boyudur**; değeri kurulumda bir kez değil, her karede oku.
 - `ctx.renderer`: yalnız kaynak/compute için. `clearColor`, çıktı hedefleri, `setRenderTarget` yasak.
 - `ctx.face` (`world`, `dim`, `soft`): yüz elipsi uniform'ları; spawn'ı yüzden uzak tutmak / ek yumuşak kısma için, zorunlu değil.
 - `ctx.assets` (ADR-0020 §9; biçim `types.js` `OperatorAssets`): `texture(id)`, `video(id)`, `gltf(id)` söz döner,
