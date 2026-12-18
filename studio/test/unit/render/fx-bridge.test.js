@@ -233,3 +233,152 @@ describe('K15 hedefli fx: grup taşıma ve geri dönüş', () => {
     expect(overlaps.every((o) => o.length === 0)).toBe(true);
   });
 });
+
+// F20a2 Y8 (ADR-0046): yüzey köprüsü. Sahte yüzey alıcısı (sahne + en-boy), gerçek store/Scene.
+function surfaceSetup() {
+  const objOp = (id, extra = {}) => ({
+    id, kind: 'object', name: id, description: 't', params: {}, ...extra,
+    create: vi.fn((ctx) => ({ objects: [new Object3D()], setParams: vi.fn(), update: vi.fn(), dispose: vi.fn(), ctx })),
+  });
+  const registry = new Map([objOp('o1'), objOp('o2'), fxOp('fxA'), fxOp('fxB')].map((m) => [m.id, m]));
+  const real = createStore({ registry, config, random: rng(3), now: fixedNow });
+  // Köprü o2'yi beden ışığı sayar (kural katmanı ise sayma: kural yüzeyli bodyLight'ı reddeder, köprü savunması ayrıca sınanır)
+  const store = {
+    get state() { return real.state; },
+    subscribe: real.subscribe,
+    registry: { ...real.registry, entry: (t) => (t === 'o2' ? { ...real.registry.entry(t), bodyLight: true } : real.registry.entry(t)) },
+  };
+  const scenes = new Map();
+  const lastBy = { current: null };
+  const surfaces = {
+    sync: vi.fn((list, by) => {
+      const live = new Set(list.filter((s) => s.enabled !== false).map((s) => s.id));
+      for (const id of live) if (!scenes.has(id)) scenes.set(id, new Scene());
+      for (const id of [...scenes.keys()]) if (!live.has(id)) scenes.delete(id);
+      lastBy.current = by;
+    }),
+    sceneOf: (id) => scenes.get(id) ?? null,
+    aspectOf: (id) => (scenes.has(id) ? 2 : null),
+    update: vi.fn(),
+  };
+  const fx = { setChain: vi.fn(), update: vi.fn(), setLayers: vi.fn(), sceneOf: vi.fn(() => null), layerStats: vi.fn(() => ({ active: 0, rings: 0 })) };
+  const scene = new Scene();
+  const bridge = createBridge({
+    store, registry, scene, config, warn: vi.fn(), fx, surfaces,
+    context: Object.freeze({ renderer: {}, space: Object.freeze({ outAspect: () => 16 / 9 }), face: Object.freeze({}) }),
+  });
+  const run = (c) => {
+    const r = real.dispatch(c);
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    return r.id;
+  };
+  return { real, bridge, scene, scenes, surfaces, fx, lastBy, run, add: (operator) => run({ type: 'node.add', operator }), addSurface: () => run({ type: 'surface.add' }) };
+}
+
+describe('Y8 yüzey köprüsü (ADR-0046)', () => {
+  it('yüzeyli nesne yüzey sahnesine taşınır ve düğüm başına outAspect yüzey en-boyudur; ana katman düğümü etkilenmez', async () => {
+    const { bridge, scene, scenes, run, add, addSurface } = surfaceSetup();
+    const sid = addSurface();
+    const a = add('o1');
+    const b = add('o1');
+    await tick();
+    run({ type: 'node.setSurface', id: a, surface: sid });
+    expect(bridge.get(a).group.parent).toBe(scenes.get(sid));
+    expect(bridge.get(b).group.parent).toBe(scene);
+    bridge.update(frame);
+    bridge.update(frame);
+    expect(bridge.get(a).group.parent).toBe(scenes.get(sid)); // idempotent
+    expect(bridge.get(a).instance.ctx.space.outAspect()).toBe(2);
+    expect(bridge.get(b).instance.ctx.space.outAspect()).toBe(16 / 9);
+    expect(bridge.get(a).instance.update.mock.calls.at(-1)[0].outAspect).toBe(2);
+    expect(bridge.get(b).instance.update.mock.calls.at(-1)[0].outAspect).toBe(16 / 9);
+  });
+
+  it.each(['remove', 'unassign'])('yüzey %s olunca nesne ana sahneye döner (renderOrder/visible korunur)', async (how) => {
+    const { bridge, scene, scenes, run, add, addSurface } = surfaceSetup();
+    const sid = addSurface();
+    const a = add('o1');
+    await tick();
+    run({ type: 'node.setSurface', id: a, surface: sid });
+    const g = bridge.get(a).group;
+    expect(g.parent).toBe(scenes.get(sid));
+    const prevScene = scenes.get(sid);
+    if (how === 'remove') run({ type: 'surface.remove', id: sid });
+    else run({ type: 'node.setSurface', id: a, surface: null });
+    expect(g.parent).toBe(scene);
+    expect(prevScene.children).not.toContain(g);
+    expect(g.visible).toBe(true);
+    expect(bridge.get(a).instance.ctx.space.outAspect()).toBe(16 / 9);
+  });
+
+  it('kapalı yüzey: nesne çizilmez (ana sahnede de değil, park), visible/renderOrder korunur; açılınca yüzey sahnesine, silinince ana sahneye döner', async () => {
+    const { bridge, scene, scenes, surfaces, run, add, addSurface } = surfaceSetup();
+    const sid = addSurface();
+    const a = add('o1');
+    await tick();
+    run({ type: 'node.setSurface', id: a, surface: sid });
+    const g = bridge.get(a).group;
+    g.renderOrder = 7;
+    const prevScene = scenes.get(sid);
+    run({ type: 'surface.update', id: sid, patch: { aspect: 2 } });
+    run({ type: 'surface.update', id: sid, patch: { enabled: false } });
+    expect(g.parent).not.toBe(scene);
+    expect(g.parent).not.toBe(prevScene);
+    expect(g.parent?.parent ?? null).toBeNull(); // sahneye bağlı olmayan tutucu
+    expect(scene.children).not.toContain(g);
+    expect(g.visible).toBe(true);
+    expect(g.renderOrder).toBe(7);
+    expect(bridge.get(a).instance.ctx.space.outAspect()).toBe(2); // yüzey en-boyu korunur
+    bridge.update(frame);
+    bridge.update(frame);
+    expect(g.parent).not.toBe(scene); // kare başına da sızmaz
+    run({ type: 'surface.update', id: sid, patch: { enabled: true } });
+    expect(g.parent).toBe(scenes.get(sid));
+    expect(g.renderOrder).toBe(7);
+    run({ type: 'surface.update', id: sid, patch: { enabled: false } });
+    run({ type: 'surface.remove', id: sid });
+    expect(g.parent).toBe(scene);
+    expect(surfaces).toBeTruthy();
+  });
+
+  it('bodyLight nesne asla taşınmaz; yüzeyli fx tüm-çıktı zincirine ve katman planına girmez, yüzey zincirine girer', async () => {
+    const { bridge, scene, scenes, fx, surfaces, lastBy, run, add, addSurface } = surfaceSetup();
+    const sid = addSurface();
+    const light = add('o2');
+    const f = add('fxA');
+    const g = add('fxB');
+    await tick();
+    run({ type: 'node.setSurface', id: light, surface: sid }); // kural katmanı gerçek registry'de bodyLight görmez; köprü savunması
+    run({ type: 'node.setSurface', id: f, surface: sid });
+    bridge.update(frame);
+    expect(bridge.get(light).group.parent).toBe(scene);
+    expect(scenes.has(sid)).toBe(true);
+    expect(fx.setChain.mock.calls.at(-1)[0].map((h) => h.id)).toEqual([g]);
+    expect(fx.setLayers).not.toHaveBeenCalled();
+    expect(lastBy.current.get(sid).map((h) => h.id)).toEqual([f]);
+    expect(surfaces.update).toHaveBeenCalledWith(frame);
+    // yüzeyden çıkınca tüm-çıktı zincirine geçer, yüzey zincirinden düşer
+    run({ type: 'node.setSurface', id: f, surface: null });
+    bridge.update(frame);
+    expect(new Set(fx.setChain.mock.calls.at(-1)[0].map((h) => h.id))).toEqual(new Set([f, g]));
+    expect(lastBy.current.get(sid) ?? []).toEqual([]);
+  });
+
+  it('fx yüzey A\'dan B\'ye tek değişimde taşınınca yalnız B zincirine girer; A zinciri tek sync içinde boşalır', async () => {
+    const { bridge, surfaces, lastBy, run, add, addSurface } = surfaceSetup();
+    const sa = addSurface();
+    const sb = addSurface();
+    const f = add('fxA');
+    await tick();
+    run({ type: 'node.setSurface', id: f, surface: sa });
+    bridge.update(frame);
+    expect(lastBy.current.get(sa).map((h) => h.id)).toEqual([f]);
+    const before = surfaces.sync.mock.calls.length;
+    run({ type: 'node.setSurface', id: f, surface: sb });
+    bridge.update(frame);
+    expect(surfaces.sync.mock.calls.length).toBeGreaterThan(before);
+    // sync çağrısı hem bırakanı (A boş) hem ekleyeni (B) tek haritada verir: yüzey modülü bırakanı önce uygular
+    expect(lastBy.current.get(sa) ?? []).toEqual([]);
+    expect(lastBy.current.get(sb).map((h) => h.id)).toEqual([f]);
+  });
+});

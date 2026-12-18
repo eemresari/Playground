@@ -222,6 +222,29 @@ export function installTestHooks({ store, renderer, bridge, audio, lyrics, ui, v
       setSettings: (s) => lyrics.setSettings(s),
     });
   }
+  const sf = renderer.surfaces;
+  if (sf) {
+    // Yüzey mapping (ADR-0046; F20a kapısında kullanıcı arayüzü yok). Test deseni oturum durumudur: dosyaya/undo'ya girmez.
+    const run = (cmd) => {
+      const r = store.dispatch(cmd);
+      if (!r?.ok) throw new Error(`surfaces: ${cmd.type} reddedildi: ${JSON.stringify(r)}`);
+      return r;
+    };
+    hooks.surfaces = Object.freeze({
+      /** `surface.add` ({ name?, corners?, mask?, aspect?, opacity?, quality?, enabled? }) → yeni yüzey kimliği. */
+      add: (spec = {}) => run({ type: 'surface.add', ...spec }).id,
+      /** `surface.update` (kısmi alanlar). */
+      update: (id, patch) => void run({ type: 'surface.update', id, patch }),
+      /** `node.setSurface`: düğümü yüzeye ata (`null` → ana katman). */
+      assign: (nodeId, surfaceId) => void run({ type: 'node.setSurface', id: nodeId, surface: surfaceId ?? null }),
+      /** Test deseni: yüzey kimliği, 'all' ya da null (kapalı). */
+      testPattern: (id) => sf.setTestPattern(id ?? null),
+      /** { active, targets, skippedFx, builds } */
+      stats: () => ({ ...sf.stats() }),
+      /** Son karenin CPU süresi (ms). */
+      frameMs: () => renderer.lastFrameMs ?? 0,
+    });
+  }
   if (ui) hooks.ui = Object.freeze({ ...ui });
   if (vision) {
     hooks.vision = Object.freeze({

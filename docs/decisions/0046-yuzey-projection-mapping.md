@@ -107,6 +107,9 @@ Koddaki durum (v0.38.0):
 - **Uygulama notu (F20a1):** hata kodları ayrıntılıdır: `surface-corners-range|area|concave`, `surface-mask-points|range|self-intersect|area`, `surface-aspect|quality|opacity`,
   `surface-limit|unknown|body|targets`; alan eşikleri `config.surface.minAreaUv` / `minMaskAreaUv`. Yüzey silinince üstündeki fx `targets: []` (atıl) ile ana katmana döner
   (tüm çıktıya birden yayılmaz, sahne güvenliği); yüzeye atanmış nesne fx hedefi olamaz (`surface-targets`, dosyada onarılır).
+- **Uygulama notu (F20a2):** kapalı (`enabled: false`) yüzeyin nesneleri ve fx'i **çizilmez** (köprü sahneye bağlı olmayan bir tutucuda park eder;
+  ana katmana bükülmeden yayılmaz, sahne güvenliği); kaynak kurulmaz (`targets` 0). Yüzey bileşimi çıktısı `[0,1]` kıskaçlı. Yüzey içeriği v çevirmesiz örneklenir
+  (lab parçasındaki `1 − v` üretim yolunda görüntüyü ters çeviriyordu; e2e K14 köşe renkleriyle doğrulandı).
 - **Doğrulanacaklar (lab görevi Y1, kabul öncesi):** (a) `NodeMaterial.vertexNode`'un 4 bileşenli klip konumu verip ara değerin perspektif-düzeltmeli olması (kaynakta `vertexNode` var, davranış denenecek);
   (b) `ShapeUtils.triangulateShape` `three/webgpu` altında erişilebilir mi ve ≤ 16 noktalı dışbükey olmayan çokgende doğru mu; (c) **kenar kalitesi:** program hedefi MSAA'sız (`antialias: false`), bükülmüş kenarlar tırtıklı
   olabilir; seçenekler: yüzey ağında kenar mesafesi niteliğiyle yumuşatma, program hedefine `samples` (baseline etkisi ölçülür) ya da kabul; (d) per-düğüm `ctx.space.outAspect()` ile operatör çağrı yerleri

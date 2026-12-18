@@ -10,6 +10,7 @@ import { blurAll } from './helpers/preview.js';
 import { body } from './helpers/setup-wizard.js';
 import { config } from '../../src/config.js';
 import { e2e } from './e2e.config.js';
+import { sf, fullSurfaceWith } from './helpers/surface.js';
 
 test.use({ fakeCamera: 'body' });
 
@@ -57,6 +58,19 @@ test.describe('F9 karartma', () => {
       });
       expect(back.ok, `kapanınca içerik geri (yüz ${face})`).toBe(true);
       expect(back.frames, `kapanınca içerik ≤ 2 rAF (yüz ${face}; okuma ${back.reads})`).toBeLessThanOrEqual(2);
+    }
+    // F20a2 K9: yüzey içeriği + karartma → tüm piksel (0,0,0); karartma kalkınca yüzey geri gelir
+    if (!studio.isElectron) {
+      await test.step('K9 yüzey içeriği + karartma', async () => {
+        for (const id of Object.keys((await s.api.state()).nodes)) await s.api.removeNode(id);
+        await fullSurfaceWith(s, { corners: [0.1, 0.1, 0.9, 0.15, 0.85, 0.9, 0.15, 0.85] });
+        expect((await pollOut(s, lit, { maxFrames: 8 })).ok, 'pozitif kontrol: yüzey içeriği yanar').toBe(true);
+        expect((await sf(s, 'stats')).targets, 'yüzey etkin').toBe(1);
+        await bo.set(s, true);
+        for (let i = 0; i < 3; i++) expectPureBlack(await readOut(s, 'projector'), `yüzey + karartma ${i + 1}`);
+        await bo.set(s, false);
+        expect((await pollOut(s, lit, { maxFrames: 6 })).ok, 'karartma kalkınca yüzey geri').toBe(true);
+      });
     }
     // FPS: karartma her 250 ms'de değişirken (K62)
     const m = await s.page.evaluate(async (dur) => {

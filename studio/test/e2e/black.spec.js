@@ -6,6 +6,7 @@ import { createUi } from './helpers/ui.js';
 import { readOut, expectPureBlack } from './helpers/scene.js';
 import { whole } from './helpers/pixels.js';
 import { e2e } from './e2e.config.js';
+import { sf } from './helpers/surface.js';
 
 test.describe('E37 boş sahne saf siyah', () => {
   test('E37 projektör ve önizleme: tüm pikseller 0,0,0', async ({ studio }, testInfo) => {
@@ -42,6 +43,24 @@ test.describe('E37 boş sahne saf siyah', () => {
     await s.page.evaluate(() => window.studio.blackout.set(true));
     expectPureBlack(await readOut(s, 'projector'), 'hedefli bloom + karartma');
     await s.page.evaluate(() => window.studio.blackout.set(false));
+    // F20a2 K9: yüzey var ama içeriği siyah (hedefli bloom ile) → çıktı hâlâ (0,0,0), karartma da (0,0,0)
+    await test.step('K9 yüzey (siyah içerik + yüzey fx) → saf siyah; karartma çalışır', async () => {
+      const sid = await sf(s, 'add', { corners: [0.1, 0.1, 0.9, 0.1, 0.9, 0.9, 0.1, 0.9], aspect: 1 });
+      const blk2 = await s.api.addNode('shape', { form: 'rect', x: 0, y: 0, width: 0.5, height: 0.5, color: '#000000' });
+      await sf(s, 'assign', blk2, sid);
+      const fx = await s.api.dispatchOk({ type: 'node.add', operator: 'bloomFx', params: { strength: 3, radius: 1, threshold: 0 } });
+      await s.api.dispatchOk({ type: 'node.setSurface', id: fx, surface: sid });
+      await s.api.frames(8);
+      expect((await sf(s, 'stats')).targets, 'yüzey etkin: içerik + fx halkası (1 + 2) hedef').toBe(3);
+      for (let i = 0; i < 3; i++) expectPureBlack(await readOut(s, 'projector'), `yüzey siyah ${i + 1}`);
+      await sf(s, 'testPattern', sid);
+      await s.api.frames(4);
+      expect(whole(await readOut(s, 'projector')).max, 'pozitif kontrol: test deseni yanar').toBeGreaterThan(0);
+      await s.page.evaluate(() => window.studio.blackout.set(true));
+      expectPureBlack(await readOut(s, 'projector'), 'yüzey test deseni + karartma');
+      await s.page.evaluate(() => window.studio.blackout.set(false));
+      await sf(s, 'testPattern', null);
+    });
   });
 
 });

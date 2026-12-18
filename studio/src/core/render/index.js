@@ -35,6 +35,7 @@ import { createPostfx } from './postfx.js';
 import { createPattern } from './pattern.js';
 import { createFx } from './fx.js';
 import { createFxLayers, createFxPingpong } from './fxLayers.js';
+import { createSurfaces } from './surfaces.js';
 import { createPreview } from './preview.js';
 import { createFramePacer } from './pacer.js';
 
@@ -73,6 +74,8 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
   let lastT = 0;
   const pacer = createFramePacer(config.render); // kare hızı sınırı (pacer.js)
   let frames = 0;
+  let lastFrameStart = 0;
+  let lastFrameMs = 0; // son tam karenin çizim süresi (CPU, ms; test kancası frameMs)
   /** @type {{which: string, resolve: Function, reject: Function}[]} */
   let reads = [];
 
@@ -164,6 +167,8 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
     /** Teşhis: `{ active, rings }` (kurulu katman ve halka); hedefli fx hiç kurulmadıysa null. */
     layerStats: () => fxLayers?.stats() ?? null,
   });
+  // Yüzey mapping (surfaces.js, ADR-0046): yüzey yokken sıfır kurulum. Köprü `createBridge({ surfaces: r.surfaces })`; çizim `drawProgram`'da
+  const surfaces = createSurfaces({ renderer, config, program });
   const pattern = createPattern();
   // Önizleme görünümleri (F8b1): durum/kamera main.js'ten `api.preview.setSources`; ilk kullanıma dek GPU nesnesi yok
   const preview = createPreview({ config, mask: bodySources.mask });
@@ -183,6 +188,7 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
       ? drawingSize(s.w, s.h, s.dpr)
       : { w: config.output.virtualWidth, h: config.output.virtualHeight };
     program.setSize(d.w, d.h);
+    surfaces.resize(); // yüzey içerik hedefleri program boyutuna uyar (boyut değişmediyse karşılaştırmadan ibaret)
   }
 
   function syncOutTarget() {
@@ -230,6 +236,7 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
     lastT = t;
     const now = t / 1000; // frame.now saniyedir (operators/types.js Frame; ADR-0019 §2)
     frames++;
+    lastFrameStart = t;
     assets.tick(t); // video dokusu yedek güncellemesi (requestVideoFrameCallback gelmezse)
 
     syncProgramSize();
@@ -247,6 +254,9 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
         if (fxLayers?.length) runFxLayers();
         // 2b) son işlem (yalnız açık beden düğümü varken)
         if (body.active) runPostfx();
+        // 2b'') yüzey bileşimi (ADR-0046 §2): her yüzeyin içeriği bükülüp program hedefine screen ile eklenir; tüm-çıktı fx ve güvenlik bundan sonra.
+        // Yüzey yokken `render` hemen döner (hedef/çizim yok).
+        if (surfaces.length > 0) withFxCanvas(() => surfaces.render(renderer));
         // 2b') çıktı efektleri (ADR-0030): postfx'ten sonra, desenden önce; zincir boşsa hiçbir şey çizilmez
         if (fx?.active) runFx();
         // 2c) kalibrasyon deseni (ADR-0023 §6): kapalıyken çizmez; açıkken güvenlik bileşiminin gerisinde, program içeriğinin önünde
@@ -254,6 +264,7 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
       },
       composite: () => composite(outAspect),
     });
+    lastFrameMs = performance.now() - lastFrameStart;
   }
 
   /** 2b) program hedefi → son işlem → program hedefi. Kapalıysa (tüm efektler kapalı) hiçbir şey çizilmez. */
@@ -364,6 +375,8 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
      * `stats() → { builds, active, skipped } | null`.
      */
     fx: fxLayer,
+    /** Yüzey alıcısı (köprüye verilir). Bileşim `drawProgram`'da (postfx'ten sonra); test kancası testHooks.js `surfaces`. */
+    surfaces,
     /** Hedefli fx katmanlarının çizildiği kare sayısı (hedefli fx yokken artmaz). */
     get fxLayerFrames() {
       return fxLayerFrames;
@@ -419,6 +432,10 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
      * @param {string|string[]} ids
      */
     refreshAssets: (ids) => assets.refresh(ids),
+    /** Son karenin CPU süresi (ms; `frame()` başından bitişine; test kancası `surfaces.frameMs()`). */
+    get lastFrameMs() {
+      return lastFrameMs;
+    },
     /** Çizilen kare sayısı (e2e: "≤ 3 kare içinde"). */
     get frames() {
       return frames;
@@ -445,6 +462,7 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
       postfx?.dispose();
       fx?.dispose();
       fxLayers?.dispose();
+      surfaces.dispose();
       fxPool?.dispose();
       pattern.dispose();
       preview.dispose();

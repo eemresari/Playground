@@ -76,6 +76,7 @@ export function checkFxTargets(node, ctx) {
 /**
  * Hedefli fx'leri katmanlara böler (ADR-0042 §2, §5, §7).
  *  - `targets` yok → tüm-çıktı fx (`global`; `maxActive` ayrı sayılır, burada sınırlanmaz).
+ *  - `surface` taşıyan fx (ADR-0046) → bu plana hiç girmez (yüzey zinciri köprüde kurulur).
  *  - `targets: []` → atıl: katman ve halka üretmez.
  *  - Aynı küme tek katman; fx sırası `state.order`; katman sırası kümenin ilk fx'inin sırasına göre.
  *  - Etkin değil (`enabled: false`), `mix = 0`, geçit (`fx.gate`) kapalı ya da bilinmeyen operatör → halka kurmaz.
@@ -96,6 +97,7 @@ export function planFxLayers(state, registry, caps) {
   for (const id of state.order) {
     const node = has(state.nodes, id) ? state.nodes[id] : undefined;
     if (!node || node.kind !== 'fx' || node.enabled === false) continue;
+    if (node.surface !== undefined) continue; // yüzeyli fx kendi yüzeyinin zincirine girer (ADR-0046): ne katman ne tüm-çıktı
     const entry = entryOf(node.type);
     if (!entry) continue;
     const gate = entry.manifest?.fx?.gate;

@@ -157,6 +157,18 @@ export const e2e = {
   },
 
 
+  // F20a2 yüzey mapping e2e'si (docs/phases/F20-plan.md K4-K14). Piksel eşikleri /255.
+  surface: {
+    litMin: 250, // K5/K7: yüzey içi
+    edgeTolPx: 2, // K5/K6/K7: kenar / u=0,5 konumu
+    outsideMarginPx: 3, // K5: kenardan bu kadar dışarısı saf siyah
+    affineMinDevPx: 4, // K6: afin yaklaşımın H'den sapması en az bu kadar olmalı (test ayırt eder)
+    trapezoid: [0.2, 0.2, 0.8, 0.25, 0.75, 0.8, 0.25, 0.75], // K5/K6 köşeleri (sol-üst, sağ-üst, sağ-alt, sol-alt)
+    fxDiffMin: 40, // K10: yüzey fx'i yüzeyi en az bu kadar değiştirir
+    perf: { surfaces: 4, nodesEach: 3, width: 1920, height: 1080, p95Ms: 16.7, samples: 120 }, // K12
+    opacitySteps: [0, 0.5, 1], // K9: monoton artan
+  },
+
   // F6a sahne görünümü e2e'si (docs/phases/F6-plan.md §2 K1-K19, E56-E71). Seçici sözleşmesi: plan §1 "Seçici sözleşmesi".
   // Metin etiketleri (Türkçe arayüz) ve eşikler buradadır; arayüz metni değişirse yalnız burası değişir.
   // F12b çalışma alanı v2 (docs/phases/F12b-plan.md K1-K9; W1 + E103 araç çubuğu). Piksel ölçüleri 1440×900.
