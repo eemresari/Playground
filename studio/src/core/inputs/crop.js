@@ -23,6 +23,13 @@ export function createCropper(cfg) {
       }
       const bx0 = bbox.x0 * W, bx1 = bbox.x1 * W, by0 = bbox.y0 * H, by1 = bbox.y1 * H;
       let side = Math.max(bx1 - bx0, by1 - by0) * (1 + 2 * cfg.margin);
+      // Kişi (paylı kutu) kare kırpmaya sığmıyorsa tam kare: sığmayan kırpma kenara değer → sonraki kare tam → yine kırpma...
+      // döngüsünde maske her karede kırpık/tam arasında gidip gelir (kırpma kenarında dikey çizgi + titreme; 2026-12-17 ölçümü,
+      // kameraya yakın kişi 16:9 karede). Legacy'den fark.
+      if (side > Math.min(H, W)) {
+        smoothed = null;
+        return null;
+      }
       side = Math.min(Math.max(side, cfg.minSize * H), H, W);
       const target = { cx: (bx0 + bx1) / 2, cy: (by0 + by1) / 2, s: side };
       const f = smoothed;

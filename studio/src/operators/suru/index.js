@@ -10,10 +10,11 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, Loop, instancedArray, instanceIndex, uniform, float, vec2, vec3, vec4, uv, length, max, min, clamp, floor, abs, int,
-  dot, normalize, cos, atan, round, smoothstep,
+  dot, normalize, cos, atan, round, smoothstep, mix, hash, vertexStage,
 } from 'three/tsl';
 import { suruConfig as C } from './config.js';
 import { createInjector } from './inject.js';
+import { createGlyphShape, glyphShapeOptions, hasGlyphShapes, glyphShapeConfig } from '../_shared/glyphShape.js';
 import thumbnail from './thumb.svg?raw';
 
 const DEG = Math.PI / 180;
@@ -135,6 +136,13 @@ export default {
     elYaricapi: { type: 'number', ...C.ranges.elYaricapi, default: C.defaults.elYaricapi, label: 'El yarıçapı', group: 'gelismis', bindable: true },
     noktaBoyu: { type: 'number', ...C.ranges.noktaBoyu, default: C.defaults.noktaBoyu, label: 'Boid boyu', group: 'gelismis', bindable: true },
     parlaklik: { type: 'number', ...C.ranges.parlaklik, default: C.defaults.parlaklik, label: 'Parlaklık', group: 'gelismis', bindable: true },
+    // Glif şekilleri yalnız yerel sembol fontu varsa (npm run fonts:local); yoksa parametre yok
+    ...(hasGlyphShapes
+      ? {
+          sekil: { type: 'enum', options: glyphShapeOptions, default: glyphShapeConfig.dotValue, label: 'Şekil', group: 'temel' },
+          sekilBoyu: { type: 'number', ...C.ranges.sekilBoyu, default: C.defaults.sekilBoyu, label: 'Şekil boyu', group: 'gelismis', bindable: true },
+        }
+      : {}),
   },
 
   edit: { pos: ['x', 'y'], rotation: 'rotation', size: { s: 'boyut' } },
@@ -265,8 +273,10 @@ export default {
       blending: THREE.AdditiveBlending,
     });
     material.positionNode = vec3(worldXY, 0);
-    material.scaleNode = uSize;
-    material.rotationNode = atan(vA.y, vA.x).add(uRot); // yerel +x = baş yönü
+    const glyph = createGlyphShape(ctx);
+    const uShapeScale = uniform(C.defaults.sekilBoyu);
+    material.scaleNode = uSize.mul(mix(float(1), uShapeScale, glyph.on));
+    material.rotationNode = mix(atan(vA.y, vA.x), float(0), glyph.on).add(uRot); // yerel +x = baş yönü; glif dik durur
     material.colorNode = vec3(uColor);
     // Üçgen: ucu +x, tabanı -x; kenar yumuşak
     const q = uv().sub(0.5);
@@ -278,7 +288,8 @@ export default {
       const reach = uSize.mul(P.extent).div(half);
       return float(1).sub(smoothstep(float(1).sub(reach).sub(P.edgeFade), float(1).sub(reach), abs(c)));
     };
-    let alpha = tri.mul(P.baseAlpha).mul(uBright).mul(edge(pA.x, uHalfW)).mul(edge(pA.y, uHalfH));
+    const rnd = vertexStage(hash(instanceIndex)); // boid başı glif seçimi
+    let alpha = mix(tri.mul(P.baseAlpha), glyph.alpha(rnd).mul(P.glyphAlpha), glyph.on).mul(uBright).mul(edge(pA.x, uHalfW)).mul(edge(pA.y, uHalfH));
     if (ctx.face) {
       const fd = length(worldXY.sub(ctx.face.world.xy).div(ctx.face.world.zw));
       alpha = alpha.mul(float(1).sub(ctx.face.dim.mul(float(1).sub(smoothstep(1, float(1).add(ctx.face.soft), fd)))));
@@ -352,6 +363,8 @@ export default {
         if (has('kacinma')) uAvoid.value = p.kacinma;
         if (has('elYaricapi')) uHandR.value = p.elYaricapi;
         if (has('noktaBoyu')) uSize.value = p.noktaBoyu;
+        if (has('sekil')) glyph.set(p.sekil);
+        if (has('sekilBoyu')) uShapeScale.value = Math.max(Number.isFinite(p.sekilBoyu) ? p.sekilBoyu : C.defaults.sekilBoyu, 0);
         if (has('parlaklik')) uBright.value = p.parlaklik;
       },
 
@@ -397,6 +410,7 @@ export default {
       dispose() {
         disposed = true;
         material.dispose(); // Sprite geometrisi three'de paylaşımlı: dispose edilmez
+        glyph.dispose();
         velocityKernel.dispose?.();
         positionKernel.dispose?.();
         // Storage tamponları (BufferAttribute) three 0.181'de dispose taşımaz: referanslar bırakılır, GPU kaynağını renderer toplar

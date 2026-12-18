@@ -47,6 +47,7 @@ import { createAutosave } from './core/project/autosave.js';
 import { needsLazyCreate, shouldAdopt, newProjectName, needsRename } from './core/project/library-flow.js';
 import { buildStarterState, PROJECT_TYPES, STARTER_ITEMS, derivedInputs, isMixed } from './core/project/templates.js';
 import { createGiris } from './ui/giris/giris.js';
+import { sanitizeName } from './ui/outliner-model.js';
 import { serialize, parse } from './core/project/file.js';
 import { createRenderer, createBridge } from './core/render/index.js';
 import { createAudioInput, audioView } from './core/inputs/audio.js';
@@ -361,6 +362,7 @@ async function boot() {
       items: STARTER_ITEMS,
       derive: (ids) => derivedInputs(ids, store.registry),
       isMixed,
+      nameMaxLength: config.project.nameMaxLength,
     });
     if (giris.isOpen) return;
     let recent = [];
@@ -379,7 +381,7 @@ async function boot() {
       recent,
       kind: platform.kind,
       version,
-      onStart: ({ tur, items }) => void commands.newProject({ tur, items }),
+      onStart: ({ tur, items, name }) => void commands.newProject({ tur, items, name }),
       onClose: () => {},
       onOpen: () => commands.openProject(),
       onOpenRecent: (path) => commands.openRecent(path),
@@ -476,18 +478,22 @@ async function boot() {
       return finishPaste(res, 'Çoğaltıldı');
     },
     // opts.tur ('beden'|'etkilesim'|'ses'|'bos') + opts.items (starter öğe kimlikleri; verilmezse türün varsayılanı): şablonlu proje (ADR-0034).
-    // Verilmezse boş proje (tur 'bos'). Başarısızlıkta eski proje korunur.
+    // Verilmezse boş proje (tur 'bos'). opts.name verilirse proje adı odur (dosya adı çakışırsa platform sıra eki ekler).
+    // Başarısızlıkta eski proje korunur.
     async newProject(opts = {}) {
       if (!(await confirmDiscard())) return { ok: false, canceled: true };
       try {
         const tur = typeof opts?.tur === 'string' ? opts.tur : 'bos';
         // Ad = tür başlığı + en küçük boş sıra (kütüphane klasörüne göre; tarayıcıda taban ad). Dosya adı = meta.name (ADR-0039).
-        const base = newProjectName(tur, PROJECT_TYPES, config.project.templates.blankName);
+        const given = sanitizeName(opts?.name, config.project.nameMaxLength);
+        const base = given ?? newProjectName(tur, PROJECT_TYPES, config.project.templates.blankName);
         let name = base;
-        try {
-          name = (await platform.project.nextName?.(base))?.name || base;
-        } catch (err) {
-          console.warn('[studio] yeni proje adı alınamadı:', err);
+        if (!given) {
+          try {
+            name = (await platform.project.nextName?.(base))?.name || base;
+          } catch (err) {
+            console.warn('[studio] yeni proje adı alınamadı:', err);
+          }
         }
         const built = buildStarterState({ store, tur, items: Array.isArray(opts?.items) ? opts.items : undefined, name });
         if (!built.ok) return notifyError('Yeni proje açılamadı', built.error);

@@ -157,6 +157,7 @@ export function createBody({
   let rebuilds = 0;
   let stale = false;
   let staleWarned = false;
+  let lastUpdateAt = -1; // önceki update() saati (ms): ana iş parçacığı duraklaması algısı
   let nodes = []; // { id, light, opacity } (açık beden düğümleri)
   let lights = []; // light'ı olanlar (derleme anahtarı): { id, light, opacity, view }
   const views = new Map(); // düğüm kimliği → bodyView
@@ -541,7 +542,13 @@ export function createBody({
       if (disposed) return;
       outAspect = frame.outAspect ?? program.outAspect;
       const now = clock();
-      stale = isStale(now, inputs.lastFrameAt?.() ?? null, vision.staleMs);
+      // Ana iş parçacığı staleMs'ten uzun durduysa (shader derlemesi vb.) yüz kaynağı yeni kareyi bu karenin bileşiminde görür:
+      // bu karede "bayat" okuması belirsizdir, önceki karar korunur (yanlış söndürme + uyarı olmasın). Kamera gerçekten durduysa
+      // sonraki karede yine bayat çıkar (güvenlik kuralı gevşemez).
+      const selfGap = lastUpdateAt >= 0 ? now - lastUpdateAt : 0;
+      lastUpdateAt = now;
+      const s = isStale(now, inputs.lastFrameAt?.() ?? null, vision.staleMs);
+      stale = s && selfGap > vision.staleMs ? stale : s;
       U.gain.value = stale ? 0 : 1;
       for (const v of views.values()) v.gain.value = gainFor(v);
       if (stale && nodes.length > 0 && !staleWarned) {

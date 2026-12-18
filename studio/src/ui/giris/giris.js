@@ -17,9 +17,10 @@ const BARS = [22, 40, 64, 90, 70, 110, 84, 52, 96, 120, 76, 48, 30, 58, 36];
  * @param {{id:string,label:string,signal:string|null}[]} o.items
  * @param {(ids:string[]) => {camera?:boolean,segmentation?:boolean,hand?:boolean,audio?:boolean}} o.derive
  * @param {(tur:string, ids:string[]) => boolean} o.isMixed
+ * @param {number} [o.nameMaxLength] proje adı alanının azami uzunluğu
  * @returns {{ open(opts:object): void, close(): void, readonly isOpen: boolean, readonly element: HTMLDialogElement }}
  */
-export function createGiris({ document: doc = globalThis.document, types, items, derive, isMixed }) {
+export function createGiris({ document: doc = globalThis.document, types, items, derive, isMixed, nameMaxLength = 120 }) {
   const model = createGirisModel({ types, items, derive, isMixed });
   const svg = (tag, attrs = {}, ...kids) => {
     const n = doc.createElementNS(SVG_NS, tag);
@@ -73,6 +74,11 @@ export function createGiris({ document: doc = globalThis.document, types, items,
   const startText = el('span');
   const startBtn = el('button', { type: 'button', className: 'gr-baslat', dataset: { testid: 'giris-baslat' }, 'aria-keyshortcuts': 'Enter' }, startText, el('kbd', { textContent: '↵', 'aria-hidden': 'true' }));
   startBtn.addEventListener('click', () => start());
+  // Proje adı (isteğe bağlı): boşsa main.js tür başlığından otomatik ad verir. Yazarken tür kısayolları (1-4) çalışmaz.
+  const nameId = uniqueId('giris-ad');
+  const nameInput = el('input', { type: 'text', id: nameId, className: 'gr-ad-input', maxLength: nameMaxLength, autocomplete: 'off', spellcheck: false,
+    placeholder: 'Boş bırakırsan otomatik ad verilir', dataset: { testid: 'giris-ad' } });
+  const nameRow = el('div', { className: 'gr-ad' }, el('label', { htmlFor: nameId, textContent: 'Proje adı' }), nameInput);
 
   const versionEl = el('span', { className: 'gr-ver' });
 
@@ -96,6 +102,7 @@ export function createGiris({ document: doc = globalThis.document, types, items,
       projeler,
       el('section', { className: 'gr-yeni', 'aria-labelledby': yeniId, dataset: { testid: 'giris-yeni' } },
         el('h2', { id: yeniId, className: 'gr-yeni-baslik', textContent: 'Yeni proje' }),
+        nameRow,
         el('div', { className: 'gr-orta' },
           el('div', { className: 'gr-turler', role: 'group', 'aria-label': 'Proje türü' }, ...turBtns.values()),
           el('div', { className: 'gr-onizleme-kart' },
@@ -143,6 +150,8 @@ export function createGiris({ document: doc = globalThis.document, types, items,
   }
   const start = (id) => {
     const payload = model.payload(id);
+    const name = nameInput.value.trim();
+    if (name) payload.name = name;
     shut();
     opts.onStart?.(payload);
   };
@@ -166,6 +175,7 @@ export function createGiris({ document: doc = globalThis.document, types, items,
     const native = !!e.target?.closest?.('[data-enter="native"]');
     const a = model.keyAction(e, { nativeEnter: native });
     if (!a) return;
+    if (a.type === 'tur' && e.target === nameInput) return; // ad yazılırken rakamlar türü değiştirmesin
     e.preventDefault();
     e.stopPropagation();
     if (a.type === 'tur') select(a.id);
@@ -214,6 +224,7 @@ export function createGiris({ document: doc = globalThis.document, types, items,
       if (isOpen()) return;
       opener = doc.activeElement instanceof doc.defaultView?.HTMLElement ? doc.activeElement : null;
       model.select(types[0].id);
+      nameInput.value = '';
       fill(o);
       render();
       if (!element.isConnected) doc.body.append(element);

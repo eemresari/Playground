@@ -43,6 +43,7 @@ export const suruConfig = {
     edgeSoft: 0.12, // kenar yumuşaklığı (uv)
     edgeFade: 0.04, // dikdörtgen kenarında sönme genişliği (normalize); sönme sprite yarı boyu kadar içeriden başlar: ışık dışarı taşmaz
     extent: 0.75, // sprite merkezinden en uzak ışık (boyutun katı; yarım köşegen 0,71)
+    glyphAlpha: 0.8, // glif şekli seçiliyken glif alfası
   },
 
   defaults: {
@@ -59,6 +60,8 @@ export const suruConfig = {
     kacinma: 2.5, // beden kaçınma gücü (0 = kapalı)
     elYaricapi: 0.22, // el itme yarıçapı
     noktaBoyu: 0.014, // boid boyu (dünya birimi)
+    sekil: 'nokta', // 'nokta' (üçgen) ya da yerel glif seti (../_shared/glyphShape.js; npm run fonts:local)
+    sekilBoyu: 2.5, // glif seçiliyken sprite boyu = noktaBoyu × bu
     parlaklik: 1,
   },
 
@@ -75,6 +78,7 @@ export const suruConfig = {
     kacinma: { min: 0, max: 8, step: 0.05 },
     elYaricapi: { min: 0.02, max: 0.8, step: 0.01 },
     noktaBoyu: { min: 0.004, max: 0.06, step: 0.001 },
+    sekilBoyu: { min: 1, max: 10, step: 0.1 },
     parlaklik: { min: 0, max: 3, step: 0.01 },
   },
 };

@@ -17,6 +17,10 @@ export const config = deepFreeze({
     clearAlpha: 1,
     maxPixelRatio: 2,
     maxDt: 0.1, // s; uzun duraklamadan sonra kare adımı sınırı (legacy değeri)
+    // Kare hızı sınırı (kare/s; 0 = ekran tazeleme hızı). 120 Hz ekranda GPU'yu kamera vision'ı ile paylaşmamak için 60
+    // (2026-12-17 ölçümü: neonGlitch'te vision 30 → 9 Hz). paceSlackMs: rAF zaman damgası titremesine pay (ms).
+    maxFps: 60,
+    paceSlackMs: 2,
   },
 
   // Projektör penceresi (projector.html). Motor kontrol penceresinde çalışır, bu pencerenin canvas'ına çizer.
@@ -134,7 +138,7 @@ export const config = deepFreeze({
   fx: {
     // Aynı anda uygulanan en çok fx (sıradaki `enabled` ve `mix > 0` halkalar sayılır); fazlası atlanır, `stats().skipped` artar
     // ve Inspector'da tek satır ipucu çıkar. K199 4 fx ister; kare süresi ölçümüne göre T95'te ayarlanır.
-    maxActive: 6,
+    maxActive: 10,
     // Nesneye özel (hedefli) fx katmanları (ADR-0042 §5; core/graph/fxTargets.js planFxLayers): aynı anda uygulanan en çok katman,
     // tüm katmanlardaki toplam halka (tüm-çıktı `maxActive` ayrı sayılır) ve bir fx'in en çok hedef nesnesi. Aşım atlanır, nesneler tabanda kalır.
     // Sayılar E1 lab ölçümüyle (1080p/4K kare süresi + bellek) kesinleşir.

@@ -36,6 +36,7 @@ import { createPattern } from './pattern.js';
 import { createFx } from './fx.js';
 import { createFxLayers, createFxPingpong } from './fxLayers.js';
 import { createPreview } from './preview.js';
+import { createFramePacer } from './pacer.js';
 
 export { createBridge } from './bridge.js';
 export { createBody } from './body.js';
@@ -70,6 +71,7 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
   let update = null;
   let running = false;
   let lastT = 0;
+  const pacer = createFramePacer(config.render); // kare hızı sınırı (pacer.js)
   let frames = 0;
   /** @type {{which: string, resolve: Function, reject: Function}[]} */
   let reads = [];
@@ -222,6 +224,7 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
 
   function frame() {
     const t = performance.now(); // ms
+    if (!pacer.tick(t)) return; // kare hızı sınırı (config.render.maxFps): 120 Hz ekranda her ikinci rAF atlanır
     const raw = lastT ? (t - lastT) / 1000 : 0;
     const dt = Number.isFinite(config.render.maxDt) ? Math.min(raw, config.render.maxDt) : raw;
     lastT = t;
@@ -426,6 +429,7 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
       update = fn ?? null;
       running = true;
       lastT = 0;
+      pacer.reset();
       renderer.setAnimationLoop(frame);
     },
     stop() {

@@ -56,13 +56,14 @@ const IMPORT_RULES = [
     if (resolved === null) return spec === 'three' || spec === 'three/tsl' || spec === 'three/webgpu' || /^three\/addons\/tsl(\/|$)/.test(spec) ? null : `izinsiz paket: ${spec}`;
     return isUnder(resolved, 'src/core/render') ? null : `izinsiz: ${resolved}`;
   }],
-  ['operators/<id>: three/tsl/webgpu, msdf src/, addons/tsl/display, kendi klasörü, types.js; _legacy/bridge yalnız effect.js taşıyan klasörlerde', () => all('src/operators').filter((f) => /^src\/operators\/[^/]+\/.+/.test(relStudio(f))), ({ file, resolved, spec }) => {
+  ['operators/<id>: three/tsl/webgpu, msdf src/, addons/tsl/display, kendi klasörü, types.js, _shared/; _legacy/bridge yalnız effect.js taşıyan klasörlerde', () => all('src/operators').filter((f) => /^src\/operators\/[^/]+\/.+/.test(relStudio(f))), ({ file, resolved, spec }) => {
     if (resolved === null) {
       if (/^three-msdf-text-utils\/src\/[\w/.-]+\.js$/.test(spec) || /^three\/addons\/tsl\/display\/\w+\.js$/.test(spec)) return null;
       return ['three', 'three/tsl', 'three/webgpu'].includes(spec) ? null : `izinsiz paket: ${spec}`;
     }
     if (isUnder(resolved, own(file)) || resolved === 'src/operators/types.js' || PALET_SHARED[file] === resolved) return null;
     if (resolved === 'src/operators/_legacy/bridge.js' && existsSync(abs(`${own(file)}/effect.js`))) return null;
+    if (isUnder(resolved, 'src/operators/_shared')) return null; // operatörler arası ortak kod (yerel fontlar, glif şekli); _shared'in kendisi de bu kurala tabi
     return `kendi klasörü dışına çıkıyor: ${resolved}`;
   }],
   ['operators kökü (registry, validate, types): yalnız ./, config, core/graph, valibot', () => all('src/operators').filter((f) => /^src\/operators\/[^/]+\.js$/.test(relStudio(f))), ({ resolved, spec }) => {

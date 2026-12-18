@@ -23,6 +23,22 @@ describe('createCropper.rect', () => {
     expect(r.y + r.h).toBeLessThanOrEqual(H);
   });
 
+  it('kişi (paylı kutu) kare kırpmaya sığmıyorsa tam kare: kırpık/tam karede gidip gelme yok (kameraya yakın kişi)', () => {
+    const c = createCropper(C);
+    c.rect(box(0.1, 0, 0.9, 1), W, H);
+    // 5 kare boyunca kişi tüm kareyi kaplıyor (genişlik 0,8 × 1280 = 1024 px > 720): her karede tam kare
+    for (let i = 0; i < 5; i++) {
+      c.done(false);
+      expect(c.rect(box(0.1, 0, 0.9, 1), W, H)).toBeNull();
+    }
+    // sığan kutuda yine kırpılır (0,25 × 720 = 180 → 288 px)
+    c.done(false);
+    expect(c.rect(box(0.45, 0.3, 0.55, 0.55), W, H)).not.toBeNull();
+    // paysız sığan ama paylı sığmayan kutu (yükseklik 0,9 × 720 = 648 → 1037 px > 720): tam kare
+    c.done(false);
+    expect(c.rect(box(0.4, 0.05, 0.6, 0.95), W, H)).toBeNull();
+  });
+
 });
 
 describe('embedCropped', () => {
