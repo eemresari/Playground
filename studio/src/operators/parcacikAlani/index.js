@@ -16,6 +16,7 @@ import {
 import { parcacikAlaniConfig as C } from './config.js';
 import { createInjector } from './inject.js';
 import thumbnail from './thumb.svg?raw';
+import { createGlyphShape, glyphShapeOptions, hasGlyphShapes, glyphShapeConfig } from '../_shared/glyphShape.js';
 
 const DEG = Math.PI / 180;
 
@@ -101,6 +102,13 @@ export default {
     sayi: { type: 'number', ...C.ranges.sayi, default: C.defaults.sayi, label: 'Parçacık', group: 'gelismis', bindable: false },
     nokta: { type: 'number', ...C.ranges.nokta, default: C.defaults.nokta, label: 'Nokta boyu', group: 'gelismis', bindable: true },
     parlaklik: { type: 'number', ...C.ranges.parlaklik, default: C.defaults.parlaklik, label: 'Parlaklık', group: 'gelismis', bindable: true },
+    // Glif şekilleri yalnız yerel sembol fontu varsa (npm run fonts:local); yoksa parametre yok, nokta çizilir
+    ...(hasGlyphShapes
+      ? {
+          sekil: { type: 'enum', options: glyphShapeOptions, default: glyphShapeConfig.dotValue, label: 'Şekil', group: 'temel' },
+          sekilBoyu: { type: 'number', ...C.ranges.sekilBoyu, default: C.defaults.sekilBoyu, label: 'Şekil boyu', group: 'gelismis', bindable: true },
+        }
+      : {}),
   },
 
   edit: { pos: ['x', 'y'], rotation: 'rotation', size: { s: 'boyut' } },
@@ -267,10 +275,13 @@ export default {
       blending: THREE.AdditiveBlending,
     });
     material.positionNode = vec3(pA.x, pA.y, 0);
-    material.scaleNode = uSize;
+    const glyph = createGlyphShape(ctx);
+    const uShapeScale = uniform(C.defaults.sekilBoyu);
+    material.scaleNode = uSize.mul(mix(float(1), uShapeScale, glyph.on));
     material.colorNode = mix(uC1, uC2, clamp(length(pA.zw).mul(P.speedColor).add(dA.z.mul(P.colorRnd)), 0, 1));
     const disc = float(1).sub(smoothstep(0, P.softness, length(uv().sub(0.5))));
-    const alpha = disc.mul(disc).mul(P.baseAlpha).mul(uBright).mul(fade).mul(bx).mul(by).mul(clip);
+    const shapeA = mix(disc.mul(disc).mul(P.baseAlpha), glyph.alpha(dA.z).mul(P.glyphAlpha), glyph.on); // glif: keskin kenar, daha opak
+    const alpha = shapeA.mul(uBright).mul(fade).mul(bx).mul(by).mul(clip);
     material.opacityNode = ctx.opacity ? ctx.opacity.mul(alpha) : alpha;
 
     const sprite = new THREE.Sprite(material);
@@ -347,6 +358,8 @@ export default {
         if (has('el')) uHandGain.value = p.el;
         if (has('bedenKaynak')) uEdgeMode.value = p.bedenKaynak ? 1 : 0;
         if (has('nokta')) uSize.value = p.nokta;
+        if (has('sekil')) glyph.set(p.sekil);
+        if (has('sekilBoyu')) uShapeScale.value = Math.max(num(p.sekilBoyu, C.defaults.sekilBoyu), 0);
         if (has('parlaklik')) uBright.value = p.parlaklik;
         if (has('renk1')) uC1.value.set(p.renk1);
         if (has('renk2')) uC2.value.set(p.renk2);
@@ -407,6 +420,7 @@ export default {
       dispose() {
         disposed = true;
         material.dispose(); // Sprite geometrisi three'de paylaşımlı: dispose edilmez
+        glyph.dispose();
         simulate.dispose?.();
         for (const b of [posBuf, dataBuf, occBuf, edgeBuf]) b.dispose?.();
       },

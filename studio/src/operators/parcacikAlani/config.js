@@ -43,6 +43,7 @@ export const parcacikAlaniConfig = {
     baseAlpha: 0.2, // toplamsal karışımda tek nokta alfası
     speedColor: 0.6, // hız → ikinci renge kayma çarpanı
     colorRnd: 0.25, // parçacığa göre renk karışımı sapması (0..1)
+    glyphAlpha: 0.7, // glif şekli seçiliyken tek glif alfası (kenarı keskin; noktadan opak)
   },
 
   defaults: {
@@ -59,6 +60,8 @@ export const parcacikAlaniConfig = {
     el: 1, // el sürükleme
     bedenKaynak: false, // true: parçacıklar beden kenarından doğar
     nokta: 0.004, // nokta boyutu (dünya birimi)
+    sekil: 'nokta', // 'nokta' ya da yerel glif seti anahtarı (../_shared/glyphShape.js; npm run fonts:local)
+    sekilBoyu: 6, // glif şekli seçiliyken sprite boyu = nokta × bu
     parlaklik: 1,
     renk1: '#18c8ff',
     renk2: '#ff2a6d',
@@ -77,6 +80,7 @@ export const parcacikAlaniConfig = {
     beden: { min: 0, max: 3, step: 0.01 },
     el: { min: 0, max: 3, step: 0.01 },
     nokta: { min: 0.001, max: 0.02, step: 0.0005 },
+    sekilBoyu: { min: 1, max: 20, step: 0.5 },
     parlaklik: { min: 0, max: 3, step: 0.01 },
   },
 };

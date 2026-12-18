@@ -10,8 +10,11 @@ import MSDFTextNodeMaterial from 'three-msdf-text-utils/src/MSDFTextNodeMaterial
 import { textConfig as C } from './config.js';
 import { atlasCodes, sanitizeText, anchorOf, applyCase, resolveLocale, wrapWords, wordGlyphCountsByToken } from './layout.js';
 import thumbnail from './thumb.svg?raw';
+import { localFonts } from '../_shared/localFonts.js';
 
 const DEG = Math.PI / 180;
+/** Yerleşik (OFL, repoda) + yerel (git dışı, `npm run fonts:local`) fontlar; yerel olanlar listenin sonunda. */
+const FONTS = { ...C.fonts, ...localFonts };
 
 let seq = 0; // lirik tüketici kimliği (ctx'te düğüm kimliği yok)
 const SOURCES = [
@@ -60,7 +63,7 @@ export default {
     text: { type: 'text', default: C.defaults.text, maxLength: C.maxLength, label: 'Metin', group: 'temel' },
     font: {
       type: 'enum',
-      options: Object.entries(C.fonts).map(([value, f]) => ({ value, label: f.label })),
+      options: Object.entries(FONTS).map(([value, f]) => ({ value, label: f.label })),
       default: C.defaults.font,
       label: 'Yazı tipi',
       group: 'temel',
@@ -107,7 +110,7 @@ export default {
     /** Atlası yükler (tekrar çağrı aynı sözü döndürür); yüklenince istenen font hâlâ buysa yeniden kurar. */
     function requestFont(key) {
       if (fonts[key] || failed.has(key) || loading.has(key)) return;
-      const p = ctx.assets.font(C.fonts[key].atlas).then(
+      const p = ctx.assets.font(FONTS[key].atlas).then(
         (a) => {
           loading.delete(key);
           if (disposed) return;
@@ -117,20 +120,20 @@ export default {
         (e) => {
           loading.delete(key);
           failed.add(key);
-          console.warn(`[metin] ${C.fonts[key].label} atlası yüklenemedi (${e?.message ?? e}); ${C.fonts[C.defaults.font].label} kullanılıyor.`);
+          console.warn(`[metin] ${FONTS[key].label} atlası yüklenemedi (${e?.message ?? e}); ${FONTS[C.defaults.font].label} kullanılıyor.`);
           if (!disposed && cur.font === key) sync();
         },
       );
       loading.set(key, p);
     }
 
-    addFont(C.defaults.font, await ctx.assets.font(C.fonts[C.defaults.font].atlas));
+    addFont(C.defaults.font, await ctx.assets.font(FONTS[C.defaults.font].atlas));
     let shownFont = C.defaults.font; // geometrinin kurulduğu font
 
     /** Çizilecek font: istenen yüklüyse o; yükleniyorsa eldeki (geçişte boş kare yok), ilk kurulumda null (yanlış fontla
      *  bir kare görünmesin); bilinmiyor/yüklenemediyse varsayılan. */
     function fontKey() {
-      const want = C.fonts[cur.font] && !failed.has(cur.font) ? cur.font : C.defaults.font;
+      const want = FONTS[cur.font] && !failed.has(cur.font) ? cur.font : C.defaults.font;
       if (fonts[want]) return want;
       requestFont(want);
       return geometry ? shownFont : null;
@@ -215,7 +218,7 @@ export default {
         const k = `${shownFont}:${ch}`;
         if (warned.has(k)) continue;
         warned.add(k);
-        console.warn(`[metin] "${ch}" (U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}) ${C.fonts[shownFont].label} atlasında yok; çizilmez.`);
+        console.warn(`[metin] "${ch}" (U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}) ${FONTS[shownFont].label} atlasında yok; çizilmez.`);
       }
       // width yalnız > 0 iken verilir: width 0 hiçbir şey çizmez (L1)
       const opts = {

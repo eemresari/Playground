@@ -53,6 +53,12 @@
 
 /* Sağ sütun: Yeni proje (kendi içinde kayar) */
 .gr-yeni { container-type: inline-size; min-width: 0; min-height: 0; overflow-y: auto; padding: var(--space-5) 40px var(--space-4); }
+.gr-ad { display: flex; align-items: center; gap: var(--space-2); max-width: 520px; margin-bottom: var(--space-3); }
+.gr-ad label { flex: none; font: var(--type-heading); color: var(--strong); }
+.gr-ad-input { flex: 1; min-width: 0; height: 36px; padding: 0 var(--space-2); font: inherit; color: var(--strong); background: var(--field);
+  border: 1px solid var(--kbd-line); border-radius: var(--radius-ctl); }
+.gr-ad-input::placeholder { color: var(--muted); }
+.gr-ad-input:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-color: var(--accent); }
 .gr-yeni-baslik { margin-bottom: var(--space-3); font: var(--type-display); color: var(--strong); letter-spacing: var(--type-display-tracking); }
 
 /* Orta: sol tür listesi, sağ önizleme */

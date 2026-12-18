@@ -22,3 +22,8 @@ public/mediapipe/
 public/models/*.task
 public/models/*.tflite
 public/models/*.bad
+
+# Yerel fontlar (lisansı dağıtıma izin vermiyor; npm run fonts:local üretir, repoya girmez)
+assets-local/
+public/fonts/msdf/local-*
+src/operators/_shared/local-fonts.json

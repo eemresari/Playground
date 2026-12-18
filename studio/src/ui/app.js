@@ -188,9 +188,14 @@ export function mountApp({
 
   // --- üst çubuk ----------------------------------------------------------------------------------------------------
   const projectName = el('span', {
-    className: 'app-project', role: 'button', tabIndex: 0, title: 'Çift tıkla: yeniden adlandır',
-    'aria-description': 'Proje adı. Yeniden adlandırmak için Enter ya da çift tıkla', 'data-testid': 'project-name',
+    className: 'app-project', role: 'button', tabIndex: 0, title: 'Tıkla: yeniden adlandır',
+    'aria-description': 'Proje adı. Yeniden adlandırmak için Enter ya da tıkla', 'data-testid': 'project-name',
   });
+  // Projeler ekranına dönüş (giriş ekranı: son projeler, yeni proje, dosyadan aç; ⌘N ile aynı)
+  const projectsBtn = commands?.showStart
+    ? el('button', { type: 'button', className: 'btn app-projects', textContent: 'Projeler', title: 'Projeler ekranı (⌘N)', 'data-testid': 'projects-button',
+        onclick: () => void commands.showStart() })
+    : null;
   const dirtyMark = el('span', { className: 'app-dirty', textContent: 'Kaydedilmedi', hidden: true });
   const statusMsg = el('span', { className: 'app-message', role: 'status', 'aria-live': 'polite' });
   const projChip = createProjectorChip({ projector: getProjector, blackout });
@@ -234,7 +239,7 @@ export function mountApp({
   const bar = el(
     'header',
     { className: 'app-bar' },
-    el('div', { className: 'app-brand' }, projectName, dirtyMark, versionTag()),
+    el('div', { className: 'app-brand' }, projectsBtn, projectName, dirtyMark, versionTag()),
     modeGroup,
     el('div', { className: 'app-spacer', style: 'flex:1 1 0' }),
     statusMsg,
@@ -384,7 +389,7 @@ export function mountApp({
     input.focus();
     input.select();
   }
-  projectName.addEventListener('dblclick', startNameEdit);
+  projectName.addEventListener('click', startNameEdit);
   projectName.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); startNameEdit(); }
   });

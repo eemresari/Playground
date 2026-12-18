@@ -61,3 +61,4 @@ Yeni karar için `/adr` skill'ini kullan. Şablon: `0000-sablon.md`.
 | [0042](0042-nesneye-ozel-efekt-katmani.md) | Nesneye özel efekt: fx hedefi ve efekt katmanı (ADR-0030 §3'ü genişletir) | Kabul | 2026-12-13 |
 | [0043](0043-kopyala-yapistir-cogalt.md) | Kopyala / yapıştır / çoğalt: pano biçimi ve toplu ekleme komutu (`nodes.paste`) | Kabul | 2026-12-13 |
 | [0044](0044-mikrofon-hatirlama-ve-otomatik-kazanc.md) | Mikrofon hatırlama ve otomatik giriş kazancı (ADR-0019 §3 açılış kuralını mikrofon için değiştirir) | Kabul | 2026-12-16 |
+| [0045](0045-maske-kalitesi-ve-canli-ayarlar.md) | Kamera maskesi kalitesi: guided filter kenar oturtma (worker), uyarlamalı zaman yumuşatması, canlı maske ayarları kurulumda (ADR-0021 §2 genişletir) | Önerildi | 2026-12-17 |

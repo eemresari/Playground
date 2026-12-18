@@ -36,11 +36,15 @@ test.describe('E36 açılış', () => {
     await g.page.getByTestId('giris-oge-hand').click();
     await expect(g.page.getByTestId('giris-karma'), 'hand işareti → karma etiketi').toBeVisible();
     await g.page.getByTestId('giris-tur-ses').click();
+    // Proje adı alanı: klavyeyle yazılan rakamlar türü değiştirmez (1-4 tür kısayolu), ad yeni projeye geçer
+    await g.page.getByTestId('giris-ad').pressSequentially('Konser 12');
+    await expect(g.page.getByTestId('giris-tur-ses'), 'ad yazarken tür değişmez').toHaveAttribute('aria-pressed', 'true');
     await g.page.getByTestId('giris-baslat').click();
     await expect(dlg, 'başlatınca kapanır').toBeHidden();
     const st = await g.api.state();
     const ops = Object.values(st.nodes).map((n) => n.type);
     expect(st.meta.tur, 'meta.tur').toBe('ses');
+    expect(st.meta.name, 'giriş ekranında verilen ad').toBe('Konser 12');
     expect(ops, 'ses şablonu').toEqual(expect.arrayContaining(['audio', 'audioViz']));
     expect(ops.filter((o) => ['silhouetteGlow', 'hand', 'izFx'].includes(o)), 'kamera gerektiren düğüm yok').toEqual([]);
     await g.page.locator('.vp-view[data-view="output"]').click();
@@ -59,8 +63,9 @@ test.describe('E36 açılış', () => {
     await expect(dlg, 'K6: Esc kapatır').toBeHidden();
     await g.api.addNode('shape', { ...e2e.scenes.shape.params });
     const nNodes = Object.keys((await g.api.state()).nodes).length;
-    await g.api.call('commands.showStart');
-    await expect(dlg, 'K6: showStart girişi açar').toBeVisible();
+    await g.page.getByTestId('projects-button').click();
+    await expect(dlg, 'K6: üst çubuktaki Projeler düğmesi girişi açar').toBeVisible();
+    await expect(g.page.getByTestId('giris-ad'), 'ad alanı her açılışta boş').toHaveValue('');
     const cur = g.page.getByTestId('giris-son-0');
     await expect(cur, 'K6: açık proje satırı').toHaveAttribute('data-current', 'true');
     await cur.click();
@@ -84,15 +89,15 @@ test.describe('E36 açılış', () => {
     await g.page.setViewportSize({ width: 1280, height: 720 });
     await g.page.keyboard.press('Escape');
     await expect(dlg).toBeHidden();
-    // F16b T11: üst çubukta proje adı çift tık → düzenle, Enter yeniden adlandırır, Esc vazgeçer
+    // F16b T11: üst çubukta proje adına tık → düzenle, Enter yeniden adlandırır, Esc vazgeçer
     const pn = g.page.getByTestId('project-name');
-    await pn.dblclick();
+    await pn.click();
     const inp = g.page.getByTestId('project-name-input');
-    await expect(inp, 'T11: çift tık input açar').toBeVisible();
+    await expect(inp, 'T11: tık input açar').toBeVisible();
     await inp.fill('Yeni Ad E2E');
     await inp.press('Enter');
     await expect(g.page.getByTestId('project-name'), 'T11: Enter adı uygular').toContainText('Yeni Ad E2E');
-    await g.page.getByTestId('project-name').dblclick();
+    await g.page.getByTestId('project-name').click();
     await g.page.getByTestId('project-name-input').fill('Vazgec');
     await g.page.getByTestId('project-name-input').press('Escape');
     await expect(g.page.getByTestId('project-name'), 'T11: Esc vazgeçer').toContainText('Yeni Ad E2E');

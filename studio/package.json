@@ -1,6 +1,6 @@
 {
   "name": "playground",
-  "version": "0.37.1",
+  "version": "0.38.0",
   "private": true,
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
@@ -21,6 +21,7 @@
     "fetch-models": "node scripts/fetch-models.mjs",
     "copy-wasm": "node scripts/copy-wasm.mjs",
     "thumbs": "node scripts/thumbs.mjs",
+    "fonts:local": "node scripts/make-local-fonts.mjs",
     "test": "vitest run --exclude test/unit/core/perf-core.test.js && npm run test:perf",
     "test:perf": "vitest run test/unit/core/perf-core.test.js",
     "test:q": "vitest run --exclude test/unit/core/perf-core.test.js --reporter=dot --silent",

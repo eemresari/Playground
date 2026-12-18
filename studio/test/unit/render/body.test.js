@@ -90,8 +90,38 @@ describe('U-BODY-3 bayat vision ve CPU işi', () => {
     expect(body.stale).toBe(false);
     expect(body.uniforms.gain.value).toBe(1);
     clock.t += staleMs + 1;
+    body.update(); // döngü staleMs'ten uzun durdu: bu karede karar ertelenir
+    expect(body.stale).toBe(false);
     body.update();
     expect(notify).toHaveBeenCalledTimes(2);
+  });
+
+  it('U-BODY-3b ana iş parçacığı duraklaması: duraklamadan sonraki ilk karede söndürme/uyarı yok; kamera gerçekten durduysa sonraki karede bayat', () => {
+    let last = 0;
+    const { body, clock, notify } = makeBody({ inputs: { lastFrameAt: () => last } });
+    body.setNodes([{ id: 'a', ...light(), opacity: uniform(1) }]);
+    const staleMs = platformConfig.safety.vision.staleMs;
+    clock.t = 100;
+    last = 95;
+    body.update();
+    clock.t = 100 + staleMs + 200; // shader derlemesi: döngü 700 ms durdu, yeni kare yüz kaynağına bu karenin bileşiminde düşer
+    body.update();
+    expect(body.stale).toBe(false);
+    expect(body.uniforms.gain.value).toBe(1);
+    expect(notify).not.toHaveBeenCalled();
+    last = clock.t; // yüz kaynağı yeni kareyi gördü
+    clock.t += 16;
+    body.update();
+    expect(body.stale).toBe(false);
+    // ikinci duraklama, bu kez kare gelmiyor: ertelenen karar sonraki karede bayat olur
+    clock.t += staleMs + 200;
+    body.update();
+    expect(body.stale).toBe(false);
+    clock.t += 16;
+    body.update();
+    expect(body.stale).toBe(true);
+    expect(body.uniforms.gain.value).toBe(0);
+    expect(notify).toHaveBeenCalledTimes(1);
   });
 
 });

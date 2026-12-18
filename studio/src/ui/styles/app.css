@@ -21,6 +21,8 @@ a { color: var(--accent); }
 .st-brand, .app-brand { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
 .app-project { font: var(--type-heading); color: var(--strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 36ch; }
 .app-project[role="button"] { cursor: text; border-radius: var(--radius-ctl); }
+.app-project[role="button"]:hover { background: var(--field); }
+.app-bar .app-projects { flex: none; align-self: center; height: var(--control-h-sm); padding-inline: var(--space-2); }
 .app-project-input { height: var(--control-h-sm); width: 28ch; max-width: 36ch; min-width: 0; padding: 0 var(--space-1); border-radius: var(--radius-ctl); border: 1px solid var(--accent);
   background: var(--field); color: var(--strong); font: var(--type-heading); outline: none; }
 .app-version { font: var(--type-meta-num); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }

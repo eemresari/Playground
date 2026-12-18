@@ -13,6 +13,7 @@ import {
 } from 'three/tsl';
 import { sesBulutuConfig as C } from './config.js';
 import { createAnalysis } from './analysis.js';
+import { createGlyphShape, glyphShapeOptions, hasGlyphShapes, glyphShapeConfig } from '../_shared/glyphShape.js';
 import thumbnail from './thumb.svg?raw';
 
 const TAU = Math.PI * 2;
@@ -79,6 +80,13 @@ export default {
     parcacik: { type: 'number', ...C.ranges.parcacik, default: C.defaults.parcacik, label: 'Parçacık', group: 'gelismis', bindable: false },
     noktaBoyu: { type: 'number', ...C.ranges.noktaBoyu, default: C.defaults.noktaBoyu, label: 'Nokta boyu', group: 'gelismis', bindable: true },
     parlaklik: { type: 'number', ...C.ranges.parlaklik, default: C.defaults.parlaklik, label: 'Parlaklık', group: 'gelismis', bindable: true },
+    // Glif şekilleri yalnız yerel sembol fontu varsa (npm run fonts:local); yoksa parametre yok
+    ...(hasGlyphShapes
+      ? {
+          sekil: { type: 'enum', options: glyphShapeOptions, default: glyphShapeConfig.dotValue, label: 'Şekil', group: 'temel' },
+          sekilBoyu: { type: 'number', ...C.ranges.sekilBoyu, default: C.defaults.sekilBoyu, label: 'Şekil boyu', group: 'gelismis', bindable: true },
+        }
+      : {}),
     yumusatma: { type: 'number', ...C.ranges.yumusatma, default: C.defaults.yumusatma, label: 'Yumuşatma', group: 'gelismis', bindable: true },
   },
 
@@ -203,14 +211,16 @@ export default {
       blending: THREE.AdditiveBlending,
     });
     material.positionNode = vec3(pA.x, pA.y, 0);
-    material.scaleNode = uSize.mul(heatA.mul(P.heatSize).add(1));
+    const glyph = createGlyphShape(ctx);
+    const uShapeScale = uniform(C.defaults.sekilBoyu);
+    material.scaleNode = uSize.mul(heatA.mul(P.heatSize).add(1)).mul(mix(float(1), uShapeScale, glyph.on));
     // Renk: açıya göre bas (alt) → tiz (üst) geçişi; hız biraz karşı renge iter, ısı beyaza yaklaştırır
     const tA = float(1).sub(abs(fract(dA.x.add(Math.PI / 2).div(TAU).mul(uSym)).mul(2).sub(1)));
     const hue = clamp(smoothstep(P.hueLo, P.hueHi, tA).add(speed.mul(P.speedHot).mul(float(0.5).sub(tA))), 0, 1);
     const col = mix(mix(uC1, uC2, hue), vec3(1, 1, 1), clamp(heatA.sub(P.whiteFrom).mul(P.heatWhite), 0, 1));
     material.colorNode = col;
     const disc = float(1).sub(smoothstep(0, P.softness, length(uv().sub(0.5))));
-    const alpha = disc.mul(disc).mul(P.baseAlpha).mul(uBright).mul(heatA.mul(P.energyGain).add(0.45)).mul(mix(float(1), float(0.55), dustA)).mul(edgeFade);
+    const alpha = mix(disc.mul(disc).mul(P.baseAlpha), glyph.alpha(dA.z).mul(P.glyphAlpha), glyph.on).mul(uBright).mul(heatA.mul(P.energyGain).add(0.45)).mul(mix(float(1), float(0.55), dustA)).mul(edgeFade);
     material.opacityNode = ctx.opacity ? ctx.opacity.mul(alpha) : alpha;
 
     const sprite = new THREE.Sprite(material);
@@ -245,6 +255,8 @@ export default {
         if (has('turbulans')) uTurb.value = p.turbulans;
         if (has('donus')) uSpin.value = p.donus;
         if (has('noktaBoyu')) uSize.value = p.noktaBoyu;
+        if (has('sekil')) glyph.set(p.sekil);
+        if (has('sekilBoyu')) uShapeScale.value = Math.max(Number.isFinite(p.sekilBoyu) ? p.sekilBoyu : C.defaults.sekilBoyu, 0);
         if (has('parlaklik')) uBright.value = p.parlaklik;
         if (has('simetri')) uSym.value = Math.max(1, Math.round(Number.isFinite(p.simetri) ? p.simetri : C.defaults.simetri));
         if (has('renk1')) uC1.value.set(p.renk1);
@@ -294,6 +306,7 @@ export default {
 
       dispose() {
         material.dispose(); // Sprite geometrisi three'de paylaşımlı: dispose edilmez
+        glyph.dispose();
         simulate.dispose?.();
       },
     };

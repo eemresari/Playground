@@ -67,6 +67,7 @@ export const sesBulutuConfig = {
     softness: 0.5, // nokta kenar yumuşaklığı (uv yarıçapı)
     baseAlpha: 0.14, // toplamsal karışımda nokta başı alfa
     heatSize: 0.7, // ısı → nokta büyümesi
+    glyphAlpha: 0.6, // glif şekli seçiliyken glif alfası
     heatWhite: 1.4, // ısı → beyaza kayma (eşik üstü)
     whiteFrom: 0.75, // bu ısıdan sonra beyaza kayar
     specHeat: 0.45, // spektrum → ısı tabanı
@@ -91,6 +92,8 @@ export const sesBulutuConfig = {
     renk2: '#18c8ff', // tiz (üst)
     parcacik: 98304,
     noktaBoyu: 0.0065,
+    sekil: 'nokta', // 'nokta' ya da yerel glif seti (../_shared/glyphShape.js; npm run fonts:local)
+    sekilBoyu: 5, // glif seçiliyken sprite boyu = noktaBoyu × bu
     parlaklik: 1,
     yumusatma: 0.5,
     simetri: 4, // spektrum halka çevresinde kaç kez katlanır (1 = bas altta, tiz üstte)
@@ -108,6 +111,7 @@ export const sesBulutuConfig = {
     donus: { min: -1, max: 1, step: 0.01 },
     parcacik: { min: 4096, max: 131072, step: 1024 }, // max = maxParticles
     noktaBoyu: { min: 0.001, max: 0.03, step: 0.0005 },
+    sekilBoyu: { min: 1, max: 20, step: 0.5 },
     parlaklik: { min: 0, max: 3, step: 0.01 },
     yumusatma: { min: 0, max: 1, step: 0.01 },
     simetri: { min: 1, max: 12, step: 1 },
