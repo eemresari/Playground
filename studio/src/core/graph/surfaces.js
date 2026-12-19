@@ -79,7 +79,7 @@ function checkCorners(corners, cfg) {
   return { ok: true };
 }
 
-function checkMask(mask, cfg) {
+export function checkMask(mask, cfg = defaultConfig.surface) {
   if (mask === null || mask === undefined) return { ok: true };
   if (!isNumArray(mask) || mask.length % 2 !== 0) return fail('surface-mask-points');
   const n = mask.length / 2;

@@ -139,10 +139,11 @@ export function maskStats(mask, threshold) {
  * @param {{ open: Function, close: Function, isOpen: Function, step: Function, setStep: Function, state: Function }} [deps.setup]  F8b2:
  *   `test.setup` (open(), close(), isOpen(), step() → adım kimliği, setStep(kimlik|sıra), state() → { open, step, stepIndex, mode, complete,
  *   patternActive, busy })
+ * @param {{ set(id: string|null): boolean }} [deps.surfacePattern]  F20b2: yüzey test deseni tutucusu (`createTestPatternHolder`, main.js); verilirse `test.surfaces.testPattern` UI ile aynı oturum durumunu kullanır
  * @param {{ verify: Function }} [deps.operators]  F8: `test.operators.verify(nodeId)` (gommage verifyNoise; yoksa null)
  * @returns {Readonly<object> | null} renderer test kancası yoksa null
  */
-export function installTestHooks({ store, renderer, bridge, audio, lyrics, ui, vision, operators, preview, overlay, setup }) {
+export function installTestHooks({ store, renderer, bridge, audio, lyrics, ui, vision, operators, preview, overlay, setup, surfacePattern = null }) {
   const t = renderer.test;
   if (!t) return null;
   const hooks = {
@@ -238,7 +239,9 @@ export function installTestHooks({ store, renderer, bridge, audio, lyrics, ui, v
       /** `node.setSurface`: düğümü yüzeye ata (`null` → ana katman). */
       assign: (nodeId, surfaceId) => void run({ type: 'node.setSurface', id: nodeId, surface: surfaceId ?? null }),
       /** Test deseni: yüzey kimliği, 'all' ya da null (kapalı). */
-      testPattern: (id) => sf.setTestPattern(id ?? null),
+      testPattern: (id) => void (surfacePattern ? surfacePattern.set(id ?? null) : sf.setTestPattern(id ?? null)),
+      /** Önizleme "yüzey içeriği" kipi: yüzey kimliği ya da null (F20b2). Yalnız önizleme canvas'ı; çıktı değişmez. */
+      previewSurface: (id) => renderer.setPreviewSurface(id ?? null),
       /** { active, targets, skippedFx, builds } */
       stats: () => ({ ...sf.stats() }),
       /** Son karenin CPU süresi (ms). */

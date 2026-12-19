@@ -7,7 +7,7 @@ const config = { ui: { edit: { hitSlopPx: 6, minDragPx: 3, coalescePrefix: 'edit
 const frame = { x: 0, y: 0, w: 400, h: 200 };
 const px = (wx, wy) => ({ x: 200 + wx * 100, y: 100 - wy * 100 });
 
-function setup({ locked = [], bridgeStatus = 'ready', failWith = null } = {}) {
+function setup({ locked = [], bridgeStatus = 'ready', failWith = null, surfaceAspect = null } = {}) {
   const manifest = { edit: { pos: ['x', 'y'], rotation: 'rotation', size: { w: 'width', h: 'height' } } };
   const state = {
     order: ['a', 'b', 'plain'],
@@ -44,7 +44,7 @@ function setup({ locked = [], bridgeStatus = 'ready', failWith = null } = {}) {
   const attrs = {};
   const layer = { setAttr: (n, v) => { attrs[n] = v; } };
   const ctl = createEditController({
-    target, getFrame: () => frame, getOutAspect: () => 2, getState: () => state, dispatch, selection, registry, bridge, layer, config,
+    target, getFrame: () => frame, getOutAspect: () => 2, getSurfaceAspect: () => surfaceAspect, getState: () => state, dispatch, selection, registry, bridge, layer, config,
     raf: (fn) => { rafFn = fn; return 1; },
     caf: () => { rafFn = null; },
     warn: () => {},
@@ -282,5 +282,36 @@ describe('detach', () => {
     t.fire('pointerdown', t.at(0.8, 0));
     expect(t.selection.get()).toBe('a');
     expect(t.calls).toHaveLength(0);
+  });
+});
+
+describe('yüzey içeriği görünümü (F20b2)', () => {
+  it('setContentSurface: yalnız o yüzeyin nesneleri seçilir, aktif en-boy yüzey en-boyu; null → eski davranış', () => {
+    const t = setup({ surfaceAspect: 1.5 });
+    t.state.nodes.b.surface = 's1';
+    expect(t.ctl.activeAspect()).toBe(2);
+    t.ctl.setContentSurface('s1');
+    expect(t.ctl.contentSurface()).toBe('s1');
+    expect(t.ctl.activeAspect()).toBe(1.5);
+    t.fire('pointerdown', t.at(0, 0)); // a ana katmanda: seçilemez
+    t.fire('pointerup', t.at(0, 0));
+    expect(t.selection.get()).toBeNull();
+    t.fire('pointerdown', t.at(0.8, 0));
+    t.fire('pointerup', t.at(0.8, 0));
+    expect(t.selection.get()).toBe('b');
+    expect(t.ctl.selectionCorners()).not.toBeNull();
+    t.ctl.setContentSurface(null);
+    expect(t.ctl.activeAspect()).toBe(2);
+    t.fire('pointerdown', t.at(0, 0));
+    t.fire('pointerup', t.at(0, 0));
+    expect(t.selection.get()).toBe('a');
+  });
+  it('içerik kipinde seçili ama başka yüzeyin nesnesi: köşe/döndürme girdisi yok', () => {
+    const t = setup({ surfaceAspect: 1 });
+    t.state.nodes.b.surface = 's1';
+    t.selection.set('a');
+    t.ctl.setContentSurface('s1');
+    expect(t.ctl.selectionCorners()).toBeNull();
+    expect(t.ctl.selectionRotate()).toBeNull();
   });
 });

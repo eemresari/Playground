@@ -139,6 +139,14 @@ describe('createSurfaces (K4 sıfır kurulum, K13 hedef boyutu/dispose, release-
     expect(s.aspectOf('yok')).toBeNull();
   });
 
+  it('F20b2: previewTexture etkin yüzeyin içerik dokusu; bilinmeyen/dejenere yüzeyde null', () => {
+    const { s } = mk();
+    s.sync([surf('a', { aspect: 1 }), surf('bad', { corners: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1] })]);
+    expect(s.previewTexture('a')).toBeTruthy();
+    expect(s.previewTexture('bad')).toBeNull();
+    expect(s.previewTexture('yok')).toBeNull();
+  });
+
   it('K13: program yeniden boyutlanınca içerik hedefi contentSize ile', () => {
     const { s, program } = mk(1920, 1080);
     s.sync([surf('a', { aspect: 1, quality: 0.5 })]);

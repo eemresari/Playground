@@ -31,6 +31,43 @@ describe('createDropRouter', () => {
     expect(selection.set).toHaveBeenCalledWith('n1');
     expect(notify).not.toHaveBeenCalled();
   });
+  it('surface (F20b2): operatör node.add { surface } tek komut; dosya sonrası node.setSurface (tek anahtar); aspect placeParams\'a iner', async () => {
+    const store = {
+      state: { surfaces: [{ id: 's1' }], nodes: {}, order: [] },
+      registry: { entry: (id) => (id === 'shape' ? { id, manifest: { kind: 'object' } } : id === 'body' ? { id, bodyLight: true, manifest: { kind: 'object' } } : undefined) },
+      dispatch: vi.fn(() => ({ ok: true, id: 'n1' })),
+    };
+    const importer = { importDrop: vi.fn(async () => ({ added: ['a', 'b'], ids: [], rejected: [], skipped: 0 })) };
+    const placeParams = vi.fn(() => ({ x: 0.1 }));
+    const notify = vi.fn();
+    const router = createDropRouter({ store, importer, notify, placeParams });
+    await router.handle(dtOperator('shape'), { at: { x: 0, y: 0 }, surface: 's1', aspect: 1 });
+    expect(placeParams).toHaveBeenCalledWith('shape', { x: 0, y: 0 }, 1);
+    expect(store.dispatch).toHaveBeenLastCalledWith({ type: 'node.add', operator: 'shape', params: { x: 0.1 }, surface: 's1' });
+    await router.handle(dtOperator('body'), { surface: 's1' }); // beden ışığı: yüzey yok + bilgi
+    expect(store.dispatch).toHaveBeenLastCalledWith({ type: 'node.add', operator: 'body' });
+    expect(notify).toHaveBeenCalledWith('info', expect.stringContaining('Beden'));
+    await router.handle(dtOperator('shape'), { surface: 'yok' }); // bilinmeyen yüzey: yüzeysiz
+    expect(store.dispatch).toHaveBeenLastCalledWith({ type: 'node.add', operator: 'shape' });
+    store.dispatch.mockClear();
+    await router.handle(dtFiles([{ name: 'x.png' }]), { surface: 's1' });
+    const calls = store.dispatch.mock.calls;
+    expect(calls.map((c) => c[0])).toEqual([{ type: 'node.setSurface', id: 'a', surface: 's1' }, { type: 'node.setSurface', id: 'b', surface: 's1' }]);
+    expect(calls[0][1].coalesceKey).toBe(calls[1][1].coalesceKey);
+  });
+  it('surface dosya bırakma: setSurface başarısızsa uyarı; fx hedefi kaybı bilgi iletisi', async () => {
+    const store = {
+      state: { surfaces: [{ id: 's1' }], nodes: { a: { kind: 'object' }, b: { kind: 'object' }, f: { kind: 'fx', targets: ['a'] } }, order: ['a', 'b', 'f'] },
+      registry: { entry: () => undefined },
+      dispatch: vi.fn((cmd) => (cmd.id === 'b' ? { ok: false, error: { message: 'kötü' } } : { ok: true })),
+    };
+    const importer = { importDrop: vi.fn(async () => ({ added: ['a', 'b'], ids: [], rejected: [], skipped: 0 })) };
+    const notify = vi.fn();
+    const router = createDropRouter({ store, importer, notify });
+    await router.handle(dtFiles([{ name: 'x.png' }]), { surface: 's1' });
+    expect(notify).toHaveBeenCalledWith('warn', expect.stringContaining('1 nesne yüzeye taşınamadı'));
+    expect(notify).toHaveBeenCalledWith('info', expect.stringContaining('1 efektin hedefinden'));
+  });
   it('files boş: uyarı, importDrop çağrılmaz', async () => {
     const { router, importer, notify } = setup();
     const res = await router.handle(dtFiles([]));

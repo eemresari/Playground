@@ -62,6 +62,16 @@ export function nodeCorners(center, bounds, rotRad = 0) {
 }
 
 /**
+ * Yüzey içeriği görünümünde (F20b2) düzenlenebilirlik: `contentSurface` dolu string ise yalnız `node.surface` ona eşit nesneler;
+ * boş (null/undefined) ise süzme yok (mevcut davranış).
+ * @param {{ surface?: string|null }|null|undefined} node @param {string|null|undefined} contentSurface
+ */
+export function inSurfaceView(node, contentSurface) {
+  if (typeof contentSurface !== 'string' || contentSurface === '') return true;
+  return !!node && node.surface === contentSurface;
+}
+
+/**
  * Noktanın altındaki nesne: items graph sırasında, SONRAKİ (üstteki) kazanır. Kutu yerel çerçevede sınanır
  * (döndürme geri alınır), her yöne slopWorld payı eklenir.
  * @param {{ id: string, center: {x:number,y:number}, bounds: {w:number,h:number}, rot?: number }[]} items

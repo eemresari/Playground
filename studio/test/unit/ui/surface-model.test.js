@@ -4,7 +4,7 @@ import { createStore } from '../../../src/core/graph/index.js';
 import { createSelection } from '../../../src/ui/selection.js';
 import {
   surfaceGroups, canAssign, moveOptions, addSurfaceState, surfaceColorVar, navItems, stepNav, BODY_REJECT_MESSAGE,
-  fxLostOnAssign, fxLostMessage, hasSurfaces, cornerPatch, formatCorner, aspectMode, aspectForMode, maskSummary, surfaceChoices, surfaceFxList, reconcileTestPattern, surfaceErrorMessage,
+  fxLostOnAssign, fxLostMessage, hasSurfaces, cornerPatch, formatCorner, aspectMode, aspectForMode, maskSummary, surfaceChoices, surfaceFxList, reconcileTestPattern, surfaceErrorMessage, createTestPatternHolder,
 } from '../../../src/ui/surface-model.js';
 import { targetLabel } from '../../../src/ui/fx-target-model.js';
 import { fxRegistry, config, rng, fixedNow } from '../core/fixtures.js';
@@ -234,5 +234,24 @@ describe('F20b1 surface-model', () => {
     expect(aspectMode(0)).toBe('output');
     expect(aspectMode(1.5)).toBe('free');
     expect(aspectForMode('4:3', 0)).toBeCloseTo(4 / 3, 9);
+  });
+});
+
+describe('F20b2 test deseni tutucusu', () => {
+  it('toggle aynı yüzeyde kapatır, başkasında geçer; yalnız değişimde apply + abone çağrılır', () => {
+    const applied = [];
+    const h = createTestPatternHolder((v) => applied.push(v));
+    let n = 0;
+    const off = h.subscribe(() => n++);
+    expect(h.toggle('s_a')).toBe(true);
+    expect(h.toggle('s_b')).toBe(true);
+    expect(h.set('s_b')).toBe(false);
+    expect(h.toggle('s_b')).toBe(true);
+    expect(h.get()).toBeNull();
+    expect(applied).toEqual(['s_a', 's_b', null]);
+    expect(n).toBe(3);
+    off();
+    h.set('all');
+    expect(n).toBe(3);
   });
 });

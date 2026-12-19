@@ -32,6 +32,16 @@ export function frameRect(box, outAspect) {
   return { x: ox + fit.x, y: oy + fit.y, w: fit.w, h: fit.h };
 }
 
+/**
+ * Düzenle'nin aktif en-boyu (F20b2, ADR-0046): yüzey içeriği görünümünde (`contentSurface` dolu) yüzeyin içerik en-boyu,
+ * aksi halde çıktı en-boyu. Yüzey en-boyu geçersizse (yüzey yok/boyut okunamadı) çıktıya düşer (yanlış kutu çizilmez).
+ * @param {number} outAspect  @param {string|null|undefined} contentSurface  @param {number|null|undefined} surfaceAspect
+ */
+export function activeAspect(outAspect, contentSurface, surfaceAspect) {
+  if (typeof contentSurface === 'string' && contentSurface !== '' && isNum(surfaceAspect) && surfaceAspect > 0) return surfaceAspect;
+  return outAspect;
+}
+
 /** Ekran noktası (kutu koordinatı) → dünya. Geçersiz çerçeve → null. */
 export function screenToWorld(pt, frame, outAspect) {
   if (!validFrame(frame) || !pt || !isNum(pt.x) || !isNum(pt.y) || !isNum(outAspect) || !(outAspect > 0)) return null;

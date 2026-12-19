@@ -237,3 +237,31 @@ export function fxLostOnAssign(state, nodeId, surfaceId) {
 export function fxLostMessage(count) {
   return count > 0 ? `Nesne yüzeye taşındı; ${count} efektin hedefinden çıkarıldı` : null;
 }
+
+/**
+ * Test deseni tutucusu (F20b2): Inspector "Test deseni" düğmesi ile Yüzeyler görünümü `T` tuşu aynı oturum durumunu paylaşır. `apply(id|'all'|null)` renderer'a
+ * yazar (`surfaces.setTestPattern`); değişince aboneler çağrılır. Dosyaya/geri al'a girmez.
+ * @param {(id: string|null) => void} apply
+ * @returns {{ get(): string|null, set(v: string|null): boolean, toggle(id: string): boolean, subscribe(fn: () => void): () => void }}
+ */
+export function createTestPatternHolder(apply) {
+  let current = null;
+  const subs = new Set();
+  const holder = {
+    get: () => current,
+    set(v) {
+      const next = v ?? null;
+      if (next === current) return false;
+      current = next;
+      apply?.(next);
+      for (const fn of [...subs]) fn();
+      return true;
+    },
+    toggle: (id) => holder.set(current === id ? null : id),
+    subscribe(fn) {
+      subs.add(fn);
+      return () => subs.delete(fn);
+    },
+  };
+  return holder;
+}

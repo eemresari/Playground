@@ -69,6 +69,7 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
   let outTarget = null;
   let outKey = '';
   let previewKey = '';
+  let previewSurfaceId = null; // önizleme "yüzey içeriği" kipi (F20b2): yüzey kimliği ya da null; oturum durumu
   let update = null;
   let running = false;
   let lastT = 0;
@@ -328,7 +329,12 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
     renderer.setCanvasTarget(previewTarget);
     if (!document.hidden && canvas.clientWidth > 0) {
       const a = syncPreviewSize();
-      if (preview.isOutput) {
+      const contentTex = previewSurfaceId ? surfaces.previewTexture(previewSurfaceId) : null;
+      if (contentTex) {
+        // "Yüzey içeriği" kipi (F20b2): yalnız önizleme canvas'ı; projektör (yukarıda çizildi) ve güvenlik bileşimi etkilenmez.
+        // Karartma açıkken içerik kipi de siyah çizilir (operatör içeriği görüp projektörün karardığını sanmasın).
+        preview.renderContent(renderer, { texture: contentTex, contentAspect: surfaces.aspectOf(previewSurfaceId), aspect: a });
+      } else if (preview.isOutput) {
         safety.render(renderer, a, outAspect);
       } else {
         previewTarget.getDrawingBufferSize(previewPx);
@@ -370,6 +376,17 @@ export async function createRenderer({ canvas, config, test = false, assets: ass
      * `stats() → { compose, direct, plan }`. Yalnız önizleme canvas'ını etkiler; projektör yolu değişmez.
      */
     preview: Object.freeze({ setSources: (s) => preview.setSources(s), stats: () => preview.stats() }),
+    /**
+     * Önizleme "yüzey içeriği" kipi (F20b2, ADR-0046): kimlik verilince önizleme canvas'ı program yerine o yüzeyin bükülmemiş içerik tuvalini yüzey
+     * en-boyuyla (letterbox siyah) çizer; `null` → normal görünüm. Yalnız önizleme; projektör çıktısı ve yüz koruma değişmez. Yüzey yok/etkin
+     * değil/köşe dejenereyse sessizce normal görünüme düşer (kimlik saklı kalır).
+     */
+    setPreviewSurface(id) {
+      previewSurfaceId = typeof id === 'string' && id !== '' ? id : null;
+    },
+    get previewSurface() {
+      return previewSurfaceId;
+    },
     /**
      * Çıktı efekti zinciri alıcısı (fx.js): köprüye `createBridge({ fx: r.fx })`; köprü her karede `setChain` + `update` çağırır.
      * `stats() → { builds, active, skipped } | null`.

@@ -18,6 +18,9 @@ import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, vec4, float, uniform, mix } from 'three/tsl';
 import { fitRect } from './previewGeometry.js';
 
+/** Çıktı tabanlı görünüm: projektöre giden görüntü (kamera/maske/ayna yok). Yüzeyler (F20b2) Çıktı ile aynı çizimi kullanır; üstüne yalnız arayüz SVG katmanı biner. */
+export const isOutputView = (view) => view === 'output' || view === 'surfaces';
+
 const clamp01 = (x) => (Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0);
 
 /** sRGB kodlu [0,1] kanal → doğrusal. */
@@ -32,7 +35,7 @@ export function srgbToLinear(c) {
  * @param {string} view @param {number} opacity [0,1] @param {number} simCameraDim
  */
 export function cameraFactor(view, opacity, simCameraDim) {
-  if (view === 'output') return 0;
+  if (isOutputView(view)) return 0;
   const o = clamp01(opacity);
   return view === 'simulation' || view === 'edit' ? Math.min(o, clamp01(simCameraDim)) : o;
 }
@@ -60,7 +63,7 @@ export function maskTintLinear(tint, opacity) {
  */
 export function previewPlan(s, src, cfg) {
   const direct = { path: 'direct', camera: 0, mask: null, output: true, mirror: false };
-  if (s.view === 'output') return direct;
+  if (isOutputView(s.view)) return direct;
   const sahne = s.visible?.sahne !== false;
   const outOpacity = clamp01(s.opacity?.sahne ?? 1);
   const camera = src.cameraReady && s.visible?.kamera ? cameraFactor(s.view, s.opacity?.kamera ?? 0, cfg.simCameraDim) : 0;
@@ -85,7 +88,7 @@ export function createPreview({ config, mask = null }) {
   const cfg = config.ui.preview;
   const camCfg = config.inputs?.camera ?? { width: 16, height: 9 };
   let sources = { state: null, video: null };
-  const stats = { compose: 0, direct: 0, plan: null };
+  const stats = { compose: 0, direct: 0, content: 0, plan: null };
   let gpu = null; // ilk compose'ta kurulur
 
   function build() {
@@ -203,6 +206,14 @@ export function createPreview({ config, mask = null }) {
     }
   }
 
+  /** Bileşim sahnesini önizleme canvas'ına çizer (tek çizim noktası: compose ve içerik kipi). */
+  function present(renderer, g, aspect) {
+    g.camera.left = -aspect;
+    g.camera.right = aspect;
+    g.camera.updateProjectionMatrix();
+    renderer.render(g.scene, g.camera);
+  }
+
   const api = {
     /** Durum ve kaynaklar (main.js): `state() → { view, mirror, visible, opacity }`, `video() → <video> | null`. */
     setSources(s) {
@@ -211,7 +222,7 @@ export function createPreview({ config, mask = null }) {
     /** Şu an görünüm Çıktı mı (ya da durum kaynağı yok): renderer doğrudan yolu kullanır. */
     get isOutput() {
       const st = sources.state?.();
-      return !st || st.view === 'output';
+      return !st || isOutputView(st.view);
     },
     /**
      * Önizleme canvas'ına çizer. Dönüş false: doğrudan yol (çağıran `safety.render` yapar).
@@ -253,17 +264,37 @@ export function createPreview({ config, mask = null }) {
       g.out.visible = plan.output;
       if (plan.output) {
         syncRt(g, pxW, pxH);
+        g.outNode.value = g.rt.texture; // renderContent başka dokuya bağlamış olabilir
         renderer.setRenderTarget(g.rt);
         safety.render(renderer, aspect, outAspect);
         renderer.setRenderTarget(null);
       }
-      g.camera.left = -aspect;
-      g.camera.right = aspect;
-      g.camera.updateProjectionMatrix();
-      renderer.render(g.scene, g.camera);
+      present(renderer, g, aspect);
       return true;
     },
-    /** Teşhis: { compose, direct, plan } (son kare yolu). */
+    /**
+     * "Yüzey içeriği" kipi (F20b2, ADR-0046): bir yüzeyin bükülmemiş içerik dokusunu önizlemeye yüzey en-boyuyla "contain" çizer
+     * (letterbox zemini saf siyah). Kamera/maske/sahne yok, ayna yok, güvenlik bileşimi çağrılmaz: projektör çıktısı ve yüz koruma
+     * bu yoldan etkilenmez (yalnız önizleme canvas'ı). Hedef: önizleme canvas'ı (çağıran `setCanvasTarget` yapmış).
+     * @param {THREE.WebGPURenderer} renderer
+     * @param {{ texture: THREE.Texture, contentAspect: number, aspect: number, dark?: boolean }} o  `aspect`: önizleme canvas en-boyu; `dark`: karartma açık, içerik saf siyah çizilir
+     */
+    renderContent(renderer, { texture: tex, contentAspect, aspect, dark = false }) {
+      const g = (gpu ??= build());
+      stats.content++;
+      stats.plan = 'content';
+      const ca = Number.isFinite(contentAspect) && contentAspect > 0 ? contentAspect : aspect;
+      const fit = fitRect(ca, 1, aspect, 1, 'contain');
+      g.mirror.value = 0;
+      g.outFactor.value = dark ? 0 : 1;
+      g.cam.visible = false;
+      g.msk.visible = false;
+      g.out.visible = true;
+      g.out.scale.set(fit.w, fit.h, 1);
+      g.outNode.value = tex;
+      present(renderer, g, aspect);
+    },
+    /** Teşhis: { compose, direct, content, plan } (son kare yolu). */
     stats: () => ({ ...stats }),
     dispose() {
       if (!gpu) return;

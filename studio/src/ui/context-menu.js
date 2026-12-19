@@ -207,6 +207,10 @@ export function createContextMenu({ config, commands, hasSelection, isLive = () 
   function close(refocus = false) {
     if (!isOpen()) return;
     menu.hidden = true;
+    if (moveOpen) { // gizli menüde aria-expanded="true" kalmasın: hasOpenMenu() genel kısayolları (ok, Delete, T...) kilitler
+      moveOpen = false;
+      render();
+    }
     document.removeEventListener('keydown', onKey, true);
     document.removeEventListener('pointerdown', onPointer, true);
     window.removeEventListener('scroll', onDismiss, true);

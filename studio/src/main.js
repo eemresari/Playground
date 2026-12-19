@@ -78,6 +78,7 @@ import { bindShortcuts, deletedMessage, hasOpenDialog, hasOpenMenu, hasTextSelec
 import { clipboardSession, clipboardMessage } from './ui/clipboard-session.js';
 import { copyNodes, pasteOffset } from './core/graph/index.js';
 import { createVisionModel } from './ui/vision-model.js';
+import { createTestPatternHolder } from './ui/surface-model.js';
 import { createOverlay } from './ui/overlay/overlay.js';
 import { createSetupModel } from './ui/setup-model.js';
 import { createSetupWizard } from './ui/setup/wizard.js';
@@ -776,9 +777,9 @@ async function boot() {
   const assetsView = r.assetsView;
   // Sürükle-bırak (F9b-1): önizleme, Outliner ve Kütüphane tek yönlendiriciyi paylaşır (ui/dnd.js; ADR-0017 komut yolu).
   // Düzenle görünümünde bırakılan operatör bırakılan noktaya iner (F9b-3b K142): edit.pos bildiren operatör için x/y, yoksa {}.
-  const placeParams = (op, at) => {
+  const placeParams = (op, at, aspect = null) => { // aspect: yüzey içeriği görünümünde yüzey en-boyu (F20b2), yoksa çıktı
     const e = store.registry.entry(op);
-    return e ? dropParams(e, at, r.context.space.outAspect(), e.specs) : {};
+    return e ? dropParams(e, at, aspect ?? r.context.space.outAspect(), e.specs) : {};
   };
   // Bırakma iletileri (Canlı'da yok sayma, efekt reddi, "Katmana eklendi") durum satırında da görünür; notify yalnız log'a yazar.
   const dropNotify = (level, msg) => { notify(level, msg); status(msg, level); };
@@ -892,6 +893,12 @@ async function boot() {
     },
   });
 
+  // Yüzey test deseni (F20b2): Inspector düğmesi ve Yüzeyler görünümü `T` tuşu aynı oturum durumunu paylaşır (oturum durumu; dosyaya girmez).
+  const surfacePattern = r.surfaces ? createTestPatternHolder((id) => r.surfaces.setTestPattern(id)) : null;
+  const surfaceTools = r.surfaces
+    ? { setTestPattern: (id) => surfacePattern.set(id), getTestPattern: surfacePattern.get, subscribeTestPattern: surfacePattern.subscribe, aspectOf: (id) => r.surfaces.aspectOf(id) }
+    : null;
+
   // Arayüz (Sahne görünümü A; ADR-0015). signals: köprünün salt okunur görünümü (paneller; test kancası değil).
   app = mountApp({
     root: document.getElementById('app'),
@@ -916,10 +923,10 @@ async function boot() {
     audioDevices, // F14a: üst çubuk "Ses: ..." metni ve cihaz menüsü
     camera, // F14a: üst çubuk "Kamera: ..." düğmesi (tıkla: aç / kapat)
     panels: {
-      onizleme: (d) => createViewportPanel({ ...d, dropRouter, bridge }), // etkin olması için ui/app.js factories: `onizleme: panels.onizleme ?? createViewportPanel`; bridge: Düzenle katmanı (F9b-3)
+      onizleme: (d) => createViewportPanel({ ...d, dropRouter, bridge, surfaceTools }), // etkin olması için ui/app.js factories: `onizleme: panels.onizleme ?? createViewportPanel`; bridge: Düzenle katmanı (F9b-3)
       sahne: (d) => createScenePanel({ ...d, assetsView, importer, dropRouter }),
       sinyaller: createSignalsPanel,
-      inspector: (d) => createInspectorPanel({ ...d, assetsView, importer, bodySources: bridge.bodySourceView, surfaceTools: r.surfaces ? { setTestPattern: (id) => r.surfaces.setTestPattern(id), aspectOf: (id) => r.surfaces.aspectOf(id) } : null }), // maske kaynağı durumu (F9b-4 T82)
+      inspector: (d) => createInspectorPanel({ ...d, assetsView, importer, bodySources: bridge.bodySourceView, surfaceTools }), // maske kaynağı durumu (F9b-4 T82)
     },
   });
   window.addEventListener('pagehide', () => importer.dispose());
@@ -1215,6 +1222,7 @@ async function boot() {
       mirror: () => visionModel.mirror(),
     };
     const hooks = installTestHooks({
+      surfacePattern,
       store,
       renderer: r,
       bridge,

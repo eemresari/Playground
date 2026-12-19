@@ -55,7 +55,7 @@
 /* --- Düzenle görünümü (F9b-3a, T67): canvas'ın üstünde SVG katmanı (.vp-edit); etkileşimi .vp-stage dinler. ------------
    Ölçüler: görünür tutamak 10 px, vuruş alanı 20 px (>= 18). JS --vp-edit-pad verir (24px); pay bölgesi sahne zemini = saf siyah. */
 /* Canvas ve 2B overlay pay kadar içeri alınır. İkisinin de inline `inset/width/height` stili var, bu yüzden !important gerekir. */
-.vp-stage[data-view="edit"] > canvas { inset: var(--vp-edit-pad, 0px) !important;
+.vp-stage[data-view="edit"] > canvas, .vp-stage[data-view="surfaces"] > canvas { inset: var(--vp-edit-pad, 0px) !important;
   width: calc(100% - 2 * var(--vp-edit-pad, 0px)) !important; height: calc(100% - 2 * var(--vp-edit-pad, 0px)) !important; }
 
 .vp-edit {

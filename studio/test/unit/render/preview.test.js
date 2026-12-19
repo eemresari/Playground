@@ -14,6 +14,7 @@ const none = { cameraReady: false, maskReady: false };
 describe('previewPlan', () => {
   it('Çıktı: doğrudan yol (kamera/maske ne olursa olsun, ayna uygulanmaz) (K31, K33)', () => {
     expect(previewPlan(state('output'), ready, P)).toEqual({ path: 'direct', camera: 0, mask: null, output: true, mirror: false });
+    expect(previewPlan(state('surfaces'), ready, P)).toEqual({ path: 'direct', camera: 0, mask: null, output: true, mirror: false }); // F20b2: Yüzeyler çıktı tabanlı
   });
 
   it('Maske: kamera + ton + sahne (F9b-1 K81, varsayılan açık); maske yok/kapalı/opaklık 0 → ton yok; hepsi yoksa yine compose (siyah)', () => {

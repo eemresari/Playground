@@ -42,7 +42,7 @@ export function layerVisibility(view, scope, selected, state, layerDefs) {
       out[id] = on; // program çıktısı: görünüm ve kapsamdan bağımsız, yalnız kullanıcı görünürlüğü (F9b-1)
       continue;
     }
-    if (id === 'kamera' && view === 'output') on = false;
+    if (id === 'kamera' && (view === 'output' || view === 'surfaces')) on = false;
     if (id === 'maske' && view !== 'mask') on = false;
     if (scope === 'secili' && id !== selected) on = false;
     if (scope === 'cikti') on = false;

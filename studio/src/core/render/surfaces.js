@@ -301,6 +301,15 @@ export function createSurfaces({ config, program, now }) {
       return e ? surfaceAspect(e.surface, program.width, program.height) : null;
     },
 
+    /**
+     * Yüzeyin bükülmemiş içerik dokusu (HalfFloat, sütun v aşağı örnekleme; içerik + yüzey fx dahil) ya da null (yüzey yok/etkin değil/köşe dejenere,
+     * yani içerik çizilmiyor). Yalnız önizleme "yüzey içeriği" kipi okur (preview.js `renderContent`); hedef sahipliği bu modülde kalır.
+     */
+    previewTexture(id) {
+      const e = entries.get(id);
+      return e && e.H ? e.rt.texture : null;
+    },
+
     /** Test deseni: yüzey kimliği, 'all' ya da null (kapalı). Oturum durumu; dosyaya/undo'ya girmez. */
     setTestPattern(id) {
       testPattern = id ?? null;

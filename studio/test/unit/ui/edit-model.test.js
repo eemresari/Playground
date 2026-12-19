@@ -1,7 +1,7 @@
 // edit-model.test.js: Düzenle görünümü saf modeli (F9b-3a; K130, K131, K133, K135, K137).
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { nodeBounds, hitTest, movePatch, rotatePatch, rotateHandlePoint, wrapDeg, DEFAULT_THICKNESS } from '../../../src/ui/edit/edit-model.js';
+import { nodeBounds, inSurfaceView, hitTest, movePatch, rotatePatch, rotateHandlePoint, wrapDeg, DEFAULT_THICKNESS } from '../../../src/ui/edit/edit-model.js';
 
 const shape = { manifest: { edit: { pos: ['x', 'y'], rotation: 'rotation', size: { w: 'width', h: 'height' } } } };
 const line = { manifest: { edit: { pos: ['x', 'y'], rotation: 'rotation', size: { w: 'length' } } } };
@@ -99,5 +99,16 @@ describe('yapı (K137)', () => {
     const imports = [...src.matchAll(/^\s*import\s[^;]*?from\s+'([^']+)'/gm)].map((m) => m[1]);
     expect(imports).toEqual(['../../config.js']);
     expect(src).not.toMatch(/\b(document|window)\./);
+  });
+});
+
+describe('inSurfaceView (F20b2)', () => {
+  it('içerik yüzeyi yoksa süzme yok; varsa yalnız o yüzeyin nesneleri', () => {
+    expect(inSurfaceView({ surface: 's1' }, null)).toBe(true);
+    expect(inSurfaceView({}, undefined)).toBe(true);
+    expect(inSurfaceView({ surface: 's1' }, 's1')).toBe(true);
+    expect(inSurfaceView({ surface: 's2' }, 's1')).toBe(false);
+    expect(inSurfaceView({ surface: null }, 's1')).toBe(false);
+    expect(inSurfaceView({}, 's1')).toBe(false);
   });
 });

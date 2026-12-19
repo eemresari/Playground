@@ -11,6 +11,8 @@
 //     fx (F19b2, ADR-0042): bırakılan operatör fx ise `handle(dt, { hitId })` `resolveFxDrop` ile hedef kararını verir: hitId yok → tüm çıktı
 //       (bugünkü gibi); nesne → `node.add { targets }` (aynı tek komut); reddedilen (beden efekti vb.) → düğüm yok + `notify('warn', neden)`;
 //       nesne zaten bir katmandaysa kümenin tümüne katılır + `notify('info', 'Katmana eklendi: N nesne')`.
+//     surface (F20b2 Y19b): `handle(dt, { surface, aspect })` (aspect: yüzey en-boyu, `placeParams` üçüncü argümanı) yüzey içeriği görünümünde bırakılanı o yüzeye atar: operatör `node.add { surface }` (tek geri al),
+//       dosya içe aktarma sonrası `node.setSurface` (ek tek adım); fx nesne hedefi aramaz (yüzey fx'i olur); beden ışığı yüzeye girmez (ana katman + bilgi).
 //     none / bilinmeyen id / boş taşıma: `notify('warn', …)`, düğüm yok.
 //   attachDropTarget(el, { router, locate?, hit?, accept?, onOver?, onMove? }) → detach()
 //     hit(clientX, clientY) → string|null: bırakma noktasındaki nesne kimliği (drop'ta çağrılır, `{ hitId }` olarak iletilir; fx hedefi).
@@ -25,9 +27,12 @@ import { config } from '../config.js';
 import { dispatchAddWithAdopt } from '../core/graph/palette.js';
 import { classifyDragTypes, resolveOperator, splitDropFiles } from './dnd-model.js';
 import { resolveFxDrop } from './fx-target-model.js';
+import { fxLostOnAssign, fxLostMessage } from './surface-model.js';
 
 /** Bir çocuk bırakma hedefinin kabul ettiği dragenter/dragover olayları (dış hedef çift vurgulamasın; F19b2). */
 const claimedDrag = new WeakSet();
+
+let surfaceDropSeq = 0; // yüzeye bırakma oturumu sayacı (coalesceKey)
 
 export const LIVE_DROP_MESSAGE = 'Canlı modda nesne eklenmez: önce Sahne moduna dön.';
 
@@ -44,7 +49,7 @@ export const LIVE_DROP_MESSAGE = 'Canlı modda nesne eklenmez: önce Sahne modun
 export function createDropRouter({ store, importer = null, selection = null, notify = () => {}, placeParams = null, onProject = null, isLive = null }) {
   const mime = config.ui.dnd.operatorMime;
 
-  async function handle(dt, { at = null, hitId = null } = {}) {
+  async function handle(dt, { at = null, hitId = null, surface = null, aspect = null } = {}) {
     const kind = classifyDragTypes(dt?.types, mime);
     try {
       if (kind === 'operator') {
@@ -58,18 +63,26 @@ export function createDropRouter({ store, importer = null, selection = null, not
           notify('warn', `Bilinmeyen nesne türü: ${typeof raw === 'string' && raw.trim() ? raw.trim() : 'boş'}`);
           return { kind, added: [] };
         }
-        const params = at && placeParams ? placeParams(id, at) : null;
+        const params = at && placeParams ? placeParams(id, at, aspect) : null;
         const cmd = { type: 'node.add', operator: id };
         if (params && Object.keys(params).length > 0) cmd.params = params;
         let joinedCount = 0;
         if (store.registry.entry(id)?.manifest?.kind === 'fx') {
-          const drop = resolveFxDrop(store.state, store.registry, hitId);
+          const drop = resolveFxDrop(store.state, store.registry, surface ? null : hitId); // yüzey içeriği görünümünde fx nesneye değil yüzeye girer
           if (drop.rejected) {
             notify('warn', `Efekt eklenmedi: ${drop.reason}`);
             return { kind, added: [], rejected: true };
           }
           if (drop.targets) cmd.targets = drop.targets;
           if (drop.joined) joinedCount = drop.targets.length;
+        }
+        if (surface && !cmd.targets && (store.state.surfaces ?? []).some((s) => s.id === surface)) {
+          const entry = store.registry.entry(id);
+          const opKind = entry?.manifest?.kind;
+          if (opKind === 'object' || opKind === 'fx') {
+            if (entry.bodyLight === true) notify('info', 'Beden ışığı yüzeye atanamaz; ana katmana eklendi');
+            else cmd.surface = surface; // aynı tek komut = tek geri al adımı
+          }
         }
         const r = dispatchAddWithAdopt(store, cmd, config.palette.type); // palet: nesne renkleri çekilir, tek geri al (ADR-0037 §4)
         if (!r.ok) {
@@ -105,6 +118,20 @@ export function createDropRouter({ store, importer = null, selection = null, not
           return { kind, added: [] };
         }
         const res = await importer.importDrop(files);
+        // Yüzey içeriği görünümü: içe aktarma (kendi geri al adımı) bitince yeni nesneler yüzeye atanır; hepsi tek ek adım (aynı coalesceKey)
+        if (surface && res?.added?.length) {
+          const key = `${config.ui.edit.content.dropCoalescePrefix}:${++surfaceDropSeq}`;
+          let failed = 0;
+          let lost = 0;
+          for (const nid of res.added) {
+            lost += fxLostOnAssign(store.state, nid, surface).length; // komut nesneyi fx hedeflerinden çıkarır: dispatch öncesi durumdan say
+            const r = store.dispatch({ type: 'node.setSurface', id: nid, surface }, { coalesceKey: key });
+            if (r && r.ok === false) failed++;
+          }
+          if (failed > 0) notify('warn', `${failed} nesne yüzeye taşınamadı`);
+          const lostMsg = fxLostMessage(lost);
+          if (lostMsg) notify('info', lostMsg);
+        }
         return { kind, added: res?.added ?? [] };
       }
       return { kind: 'none', added: [] };

@@ -568,13 +568,21 @@ export const config = deepFreeze({
     // Önizleme görünümleri (F8b1; core/render/preview.js + ui/panels/viewport.js). Yalnız önizleme canvas'ını etkiler (projektör aynı kalır).
     preview: {
       defaultView: 'edit', // açılış görünümü (oturum durumu; F9b-3: Düzenle); Çıktı istenirse yalnız bu satır
-      views: ['simulation', 'mask', 'align', 'output', 'edit'], // kısayol `1`–`5` ve viewport düğme sırası
-      keys: { simulation: '1', mask: '2', align: '3', output: '4', edit: '5', mirror: 'M' }, // tek tuş (Shift'siz); katman anahtarı Shift+Digit1..6
+      views: ['simulation', 'mask', 'align', 'output', 'edit', 'surfaces'], // kısayol `1`–`6` ve viewport düğme sırası (surfaces: F20b2 Yüzeyler hizalama görünümü, çıktı tabanlı)
+      keys: { simulation: '1', mask: '2', align: '3', output: '4', edit: '5', surfaces: '6', mirror: 'M' }, // tek tuş (Shift'siz); katman anahtarı Shift+Digit1..6
       simCameraDim: 0.35, // Simülasyon: kamera taban parlaklığı (çıktı üstüne toplamsal biner)
       maskTint: { rgb: [180, 140, 255], alpha: 0.5 }, // Maske görünümü tonu (sRGB 0..255) ve en yüksek opaklığı
       mirrorDefault: true, // kamera tabanlı görünümler varsayılan aynalı (Çıktı hiç aynalanmaz)
       hudMs: 500, // önizleme HUD/meta (seg ms vb.) güncelleme aralığı
     },
+    // Yüzeyler görünümü (F20b2; ui/surface-handles.js + ui/surface-layer.js). Çıktı tabanlı önizleme + SVG katmanı; yalnız arayüz, çıktı baytlarına girmez.
+    // padPx: canvas her kenarda bu kadar içeri (köşeler çıktı dışına taşabilir); handlePx/handleHitPx: tutamaç çizim/isabet boyu; edgeHitPx: maske kenarı isabet yarıçapı;
+    // nudgePx/nudgeBigPx: ok / Shift+ok adımı (çıktı pikseli); nudgeSessionMs: bu kadar duraksamadan sonraki ok basışı yeni geri al adımı açar.
+    surface: { padPx: 32, handlePx: 10, handleHitPx: 18, edgeHitPx: 8, nudgePx: 1, nudgeBigPx: 10, nudgeSessionMs: 600, coalesceMaskKey: 'mask', coalesceCornersKey: 'corners',
+      // Y18b: loupePx/loupeZoom = büyüteç kutusu (px) ve büyütme; loupeGapPx = noktayla kutu arası; padCollapseBelowPx = sahne bu genişlikten darsa itme pad'i kapalı başlar.
+      loupePx: 148, loupeZoom: 4, loupeGapPx: 24, padCollapseBelowPx: 640,
+      // loupeArmPx/loupeHolePx = büyüteç artı işaretinin kol uzunluğu ve ortadaki boşluk (px); handleNumGapPx/handleNumDropPx = köşe numarasının tutamaçtan uzaklığı ve metin aşağı payı; maskDotInsetPx = maske noktası çizim yarıçapı kırpması.
+      loupeArmPx: 18, loupeHolePx: 8, handleNumGapPx: 2, handleNumDropPx: 4, maskDotInsetPx: 1 },
     contextMenu: { margin: 4 }, // sağ tık menüsünün pencere kenarına en yakın payı, px (F19c C4; ui/context-menu.js)
     // Düzenle görünümü (F9b-3, ADR-0029; ui/edit/**). Yalnız önizleme çerçevesi/ızgara/seçim; çıktı baytlarına girmez.
     edit: {
@@ -591,6 +599,7 @@ export const config = deepFreeze({
       rotateSnapDeg: 15, // Shift ile döndürmede adım (derece)
       minDragPx: 3, // sürükleme eşiği (altı tıklama)
       coalescePrefix: 'edit', // geri al birleştirme anahtarı öneki
+      content: { miniWidthPx: 160, dropCoalescePrefix: 'content-drop' }, // yüzey içeriği görünümü (F20b2): "çıktıdaki yeri" mini kutusu genişliği; dosya bırakmada yüzey ataması tek geri al adımı
     },
     // Vision katmanları ve paneli (F8b1; ui/vision-model.js). Kullanıcı ayarı `settingsKey` (proje dosyası ve geri al geçmişi dışı).
     vision: {

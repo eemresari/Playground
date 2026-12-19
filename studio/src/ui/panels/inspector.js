@@ -76,17 +76,19 @@ export function createInspectorPanel({ store, selection, signals = null, config,
   let layerView = null;
   /** Seçili yüzeyin görünümü (surface-inspector.js) ya da null; doluyken düğüm görünümü kurulu değildir. */
   let surfaceView = null;
-  /** Test deseni (oturum durumu): yüzey kimliği, 'all' ya da null. Proje yüklenince kapanır; yüzey silinince düşer. */
-  let patternId = null;
+  /** Test deseni (oturum durumu): yüzey kimliği, 'all' ya da null. Proje yüklenince kapanır; yüzey silinince düşer. Yüzeyler görünümüyle (T tuşu)
+   *  paylaşılırsa tutucu `surfaceTools.getTestPattern`/`subscribeTestPattern` verir (F20b2); yoksa yerel. */
+  let localPattern = null;
+  const curPattern = () => (typeof surfaceTools?.getTestPattern === 'function' ? surfaceTools.getTestPattern() : localPattern);
   const setPattern = (v) => {
-    if (v === patternId) return;
-    patternId = v;
+    if (v === curPattern()) return;
+    localPattern = v;
     surfaceTools?.setTestPattern?.(v);
   };
   const testPattern = {
     available: typeof surfaceTools?.setTestPattern === 'function',
-    get: () => patternId,
-    toggle: (id) => setPattern(patternId === id ? null : id),
+    get: curPattern,
+    toggle: (id) => setPattern(curPattern() === id ? null : id),
     aspectOf: (id) => surfaceTools?.aspectOf?.(id) ?? null,
   };
   /** Menüyü panel kapatıyorsa (seçim değişti, yeniden kurulum) odak satıra geri taşınmaz. */
@@ -927,9 +929,12 @@ export function createInspectorPanel({ store, selection, signals = null, config,
   // --- abonelikler ------------------------------------------------------------------------------------------------
 
   disposers.push(store.subscribe(({ state, origin }) => {
-    if (patternId !== null) setPattern(origin === 'load' ? null : reconcileTestPattern(patternId, state));
+    if (curPattern() !== null) setPattern(origin === 'load' ? null : reconcileTestPattern(curPattern(), state));
     sync(state, origin === 'load');
   }));
+  // Test deseni başka yerden (Yüzeyler görünümü T) değişince yüzey bölümündeki düğme durumu eşitlenir
+  const unpat = surfaceTools?.subscribeTestPattern?.(() => surfaceView?.sync(store.state));
+  if (typeof unpat === 'function') disposers.push(unpat);
   const unsel = selection.subscribe(() => {
     // Karşılıklı dışlama: yüzey ↔ Vision katmanı seçimi (vision.js katman ↔ düğüm için aynısını yapar)
     if (selection.getSurface?.() && visionModel?.selected?.()) visionModel.select(null);
