@@ -27,6 +27,8 @@ import { groupParamKeys, nodeRefModel } from '../controls/noderef.js';
 import { createVisionInspector } from './vision-inspector.js';
 import { fxLimitHint } from '../outliner-model.js';
 import { targetLabel, targetListState } from '../fx-target-model.js';
+import { reconcileTestPattern } from '../surface-model.js';
+import { createSurfaceInspector, createSurfaceSelector } from './surface-inspector.js';
 
 const own = (obj, key) => (obj != null && typeof key === 'string' && Object.hasOwn(obj, key) ? obj[key] : undefined);
 
@@ -56,8 +58,10 @@ const AUDIO_SOURCE_NAME = { none: 'kaynak yok', mic: 'Mikrofon', file: 'Dosya' }
  * @param {{ isFoldOpen(group: string): boolean, setFold(group: string, open: boolean): unknown }} [o.workspace]
  *   F12c: grup katlama durumu (workspace-model); yoksa oturum içi bellek (kalıcılık yok), varsayılan Temel açık
  * @param {object} [o.visionModel] F8b1: katman seçiliyken düğüm yerine katman ayarı gösterilir (vision-inspector.js)
+ * @param {{ setTestPattern(id: string|null): void, aspectOf?(id: string): number|null }} [o.surfaceTools] F20b1: renderer yüzey alıcısı (test deseni; oturum
+ *   durumu burada tutulur, dosyaya/geri al'a girmez). Yüzey seçiliyken (`selection.getSurface()`) düğüm yerine yüzey görünümü (surface-inspector.js)
  */
-export function createInspectorPanel({ store, selection, signals = null, config, platform = null, ui = null, inputs = {}, assetsView = null, bodySources = null, importer = null, visionModel = null, commands = null, workspace = null }) {
+export function createInspectorPanel({ store, selection, signals = null, config, platform = null, ui = null, inputs = {}, assetsView = null, bodySources = null, importer = null, visionModel = null, commands = null, workspace = null, surfaceTools = null }) {
   const registry = store.registry;
   const settings = uiSettings(config);
   const audio = inputs?.audio ?? null;
@@ -70,6 +74,21 @@ export function createInspectorPanel({ store, selection, signals = null, config,
   let menu = null;
   /** Seçili Vision katmanının görünümü (vision-inspector.js) ya da null; doluyken düğüm görünümü kurulu değildir. */
   let layerView = null;
+  /** Seçili yüzeyin görünümü (surface-inspector.js) ya da null; doluyken düğüm görünümü kurulu değildir. */
+  let surfaceView = null;
+  /** Test deseni (oturum durumu): yüzey kimliği, 'all' ya da null. Proje yüklenince kapanır; yüzey silinince düşer. */
+  let patternId = null;
+  const setPattern = (v) => {
+    if (v === patternId) return;
+    patternId = v;
+    surfaceTools?.setTestPattern?.(v);
+  };
+  const testPattern = {
+    available: typeof surfaceTools?.setTestPattern === 'function',
+    get: () => patternId,
+    toggle: (id) => setPattern(patternId === id ? null : id),
+    aspectOf: (id) => surfaceTools?.aspectOf?.(id) ?? null,
+  };
   /** Menüyü panel kapatıyorsa (seçim değişti, yeniden kurulum) odak satıra geri taşınmaz. */
   let quietClose = false;
 
@@ -556,7 +575,11 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     );
     const body = el('div', { className: 'st-inspector-body' }, enabledRow);
     const rows = new Map();
-    const parts = { outputs: null, audio: null, palet: null, target: null };
+    const parts = { outputs: null, audio: null, palet: null, target: null, surface: null };
+    if (node.kind === 'object' || node.kind === 'fx') {
+      parts.surface = createSurfaceSelector({ store, registry, nodeId: node.id, platform });
+      body.append(parts.surface.element);
+    }
     const actions = buildActions(node);
     if (actions) body.append(actions.element);
     if (node.kind === 'fx') {
@@ -612,6 +635,7 @@ export function createInspectorPanel({ store, selection, signals = null, config,
         enabled.dispose();
         parts.audio?.dispose();
         parts.target?.dispose();
+        parts.surface?.dispose();
       },
     };
     for (const row of rows.values()) {
@@ -701,7 +725,33 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     return true;
   }
 
+  /** Yüzey seçiliyse yüzey görünümünü kurar/eşitler; true: yüzey görünümü aktif (düğüm eşitlemesi atlanır). */
+  function syncSurface(state) {
+    const sid = selection.getSurface?.() ?? null;
+    if (!sid || !(state.surfaces ?? []).some((x) => x.id === sid)) return false;
+    if (surfaceView?.id !== sid) {
+      closeMenu();
+      view?.dispose();
+      view = null;
+      surfaceView?.dispose();
+      setPattern(null); // başka yüzeye geçişte önceki yüzeyin test deseni kapanır
+      surfaceView = createSurfaceInspector({ store, config, id: sid, platform, testPattern });
+      element.replaceChildren(surfaceView.element);
+      element.dataset.node = '';
+      element.dataset.surface = sid;
+    } else surfaceView.sync(state);
+    return true;
+  }
+
   function sync(state, force = false) {
+    if (syncSurface(state)) return;
+    if (surfaceView) {
+      surfaceView.dispose();
+      surfaceView = null;
+      setPattern(null); // yüzey görünümünden çıkış: projektördeki test deseni kapanır (hizalama görünümü F20b2'de desen tutar)
+      delete element.dataset.surface;
+      force = true;
+    }
     if (syncLayer()) return;
     if (layerView) {
       layerView.dispose();
@@ -731,6 +781,7 @@ export function createInspectorPanel({ store, selection, signals = null, config,
     syncFxHint(state);
     syncPalet(node);
     view.parts.target?.sync(state);
+    view.parts.surface?.sync(state);
     menu?.refresh(state);
   }
 
@@ -875,14 +926,26 @@ export function createInspectorPanel({ store, selection, signals = null, config,
 
   // --- abonelikler ------------------------------------------------------------------------------------------------
 
-  disposers.push(store.subscribe(({ state, origin }) => sync(state, origin === 'load')));
-  const unsel = selection.subscribe(() => sync(store.state));
+  disposers.push(store.subscribe(({ state, origin }) => {
+    if (patternId !== null) setPattern(origin === 'load' ? null : reconcileTestPattern(patternId, state));
+    sync(state, origin === 'load');
+  }));
+  const unsel = selection.subscribe(() => {
+    // Karşılıklı dışlama: yüzey ↔ Vision katmanı seçimi (vision.js katman ↔ düğüm için aynısını yapar)
+    if (selection.getSurface?.() && visionModel?.selected?.()) visionModel.select(null);
+    sync(store.state);
+  });
   if (typeof unsel === 'function') disposers.push(unsel);
   if (ui && typeof ui.tick === 'function') {
     const untick = ui.tick(tick);
     if (typeof untick === 'function') disposers.push(untick);
   }
-  if (visionModel?.subscribe) disposers.push(visionModel.subscribe(() => sync(store.state)));
+  if (visionModel?.subscribe) {
+    disposers.push(visionModel.subscribe(() => {
+      if (visionModel.selected?.() && selection.getSurface?.()) selection.setSurface(null);
+      sync(store.state);
+    }));
+  }
   sync(store.state, true);
 
   return {
@@ -899,6 +962,9 @@ export function createInspectorPanel({ store, selection, signals = null, config,
       view = null;
       layerView?.dispose();
       layerView = null;
+      surfaceView?.dispose();
+      surfaceView = null;
+      setPattern(null);
       element.replaceChildren();
     },
   };

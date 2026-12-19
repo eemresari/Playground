@@ -558,3 +558,175 @@ test.describe('E71 test kancaları paketsiz', () => {
     expect(testInfo.errors).toEqual([]);
   });
 });
+
+// =====================================================================================================================
+// F20b1 (ADR-0046): Sahne listesi yüzey grubu + atama (K15), Inspector yüzey bölümü (K16), test deseni arayüzü (K14). Yalnız chromium.
+test.describe('F20b1 yüzey arayüzü', () => {
+  test.setTimeout(e2e.timeouts.electronTest);
+
+  test('F20b1 K15 liste/atama/geri al, K16 köşe alanları, K14 test deseni', async ({ studio }) => {
+    test.skip(studio.isElectron, 'yalnız chromium (F20b1)');
+    const s = await openUi(studio);
+    const ui = uiOf(s);
+    const page = s.page;
+    const state = () => s.api.state();
+    const sf = (m, ...a) => page.evaluate(([m, a]) => window.studio.test.surfaces[m](...a), [m, a]);
+    const warns = [];
+    page.on('console', (m) => m.type() === 'warning' && warns.push(m.text()));
+    const nrow = (id) => page.locator(`[role=option][data-node-id="${id}"]`);
+    const surfRow = (id) => page.locator(`[role=option][data-surface-id="${id}"]`);
+    const dnd = async (from, to) => {
+      const dt = await page.evaluateHandle(() => new DataTransfer());
+      await from.dispatchEvent('dragstart', { dataTransfer: dt });
+      for (const t of ['dragenter', 'dragover']) await to.dispatchEvent(t, { dataTransfer: dt });
+      await s.page.waitForTimeout(50);
+      const mid = await to.evaluate((e) => e.className);
+      dnd.hint = await page.getByTestId('surface-hint').evaluate((e) => (e.hidden ? '' : e.textContent));
+      await to.dispatchEvent('drop', { dataTransfer: dt });
+      await dt.dispose();
+      return mid;
+    };
+
+    const a = await s.api.addNode('shape', { form: 'rect', x: -0.5, y: 0, width: 0.3, height: 0.3, color: '#ff4020' });
+    const b = await s.api.addNode('shape', { form: 'ellipse', x: 0.5, y: 0, width: 0.3, height: 0.3, color: '#20ff60' });
+    const bodyNode = await s.api.addNode('gommage', {});
+    await s.api.frames(3);
+
+    await test.step('K15 Yüzey ekle → satır, state.surfaces=1', async () => {
+      expect(((await state()).surfaces ?? []).length).toBe(0);
+      await page.getByTestId('surface-add').click();
+      await page.getByTestId('surface-add').click();
+      const st = await state();
+      expect(st.surfaces.length).toBe(2);
+      await expect(page.locator('[role=option][data-surface-id]')).toHaveCount(2);
+      await expect(page.locator('.surface-main-head')).toBeVisible();
+    });
+    const [s1, s2] = (await state()).surfaces.map((x) => x.id);
+
+    await test.step('K15 sürükle-bırak → node.surface, girinti, tek geri al', async () => {
+      const hist0 = (await ui.history()).undo ?? null;
+      const mid = await dnd(nrow(a), surfRow(s1));
+      expect(mid, 'hedef vurgusu sürükleme sırasında').toContain('is-drop-target');
+      expect((await state()).nodes[a].surface).toBe(s1);
+      const rowCls = await page.locator(`[role=option][data-node-id="${a}"]`).evaluate((e) => ({ c: e.className, s: e.dataset.surface }));
+      expect(rowCls.c).toContain('in-surface');
+      expect(rowCls.s).toBe(s1);
+      await dnd(nrow(b), surfRow(s2));
+      await s.shot('f20b1-sahne-listesi', 'control');
+      await page.locator('body').click({ position: { x: 5, y: 5 } });
+      await ui.undo();
+      await s.api.frames(2);
+      expect((await state()).nodes[b].surface ?? null, 'tek geri al b').toBeNull();
+      expect((await state()).nodes[a].surface, 'a yerinde').toBe(s1);
+      await ui.undo();
+      expect((await state()).nodes[a].surface ?? null, 'tek geri al a').toBeNull();
+      void hist0;
+    });
+
+    await test.step('K15 Inspector node-surface seçici', async () => {
+      await ui.select(a);
+      await page.getByTestId('node-surface').selectOption(s2);
+      expect((await state()).nodes[a].surface).toBe(s2);
+      await page.getByTestId('node-surface').selectOption('');
+      expect((await state()).nodes[a].surface ?? null).toBeNull();
+      await page.getByTestId('node-surface').selectOption(s1);
+    });
+
+    await test.step('K15 sağ tık Ana katmana al', async () => {
+      await nrow(a).click({ button: 'right' });
+      await page.getByTestId('ctx-main-layer').click();
+      expect((await state()).nodes[a].surface ?? null).toBeNull();
+      await nrow(a).click({ button: 'right' });
+      await page.getByTestId('ctx-move-surface').click();
+      await page.getByTestId(`ctx-surface-${s1}`).click();
+      expect((await state()).nodes[a].surface).toBe(s1);
+    });
+
+    await test.step('K15 beden ışığı reddedilir (sürükle + ileti; seçici)', async () => {
+      warns.length = 0;
+      const mid = await dnd(nrow(bodyNode), surfRow(s1));
+      expect((await state()).nodes[bodyNode].surface ?? null).toBeNull();
+      expect(mid, 'reddetme vurgusu').toContain('is-drop-reject');
+      expect(dnd.hint, 'sürükleme sırasında ileti').toContain('Beden ışığı kameraya hizalı');
+      expect(warns.some((w) => /Beden ışığı/.test(w)), `bırakınca uyarı (${JSON.stringify(warns)})`).toBe(true);
+      await ui.select(bodyNode);
+      const hint = await page.getByTestId('node-surface-hint').textContent();
+      expect(hint ?? '').toMatch(/Beden ışığı/);
+    });
+
+    await test.step('K15 8 yüzey sınırı: Yüzey ekle devre dışı', async () => {
+      for (let i = 0; i < 6; i++) await sf('add', {});
+      expect((await state()).surfaces.length).toBe(8);
+      await expect(page.getByTestId('surface-add')).toBeDisabled();
+      await s.shot('f20b1-yuzey-8', 'control');
+      for (const id of (await state()).surfaces.map((x) => x.id).slice(2)) await surfRow(id).getByTestId('surface-delete').click();
+      expect((await state()).surfaces.length).toBe(2);
+      await expect(page.getByTestId('surface-add')).toBeEnabled();
+    });
+
+    await test.step('K16 köşe alanları: geçerli değer, dışbükey bozan red, opaklık/kalite/en-boy', async () => {
+      await surfRow(s1).click();
+      await expect(page.locator('[data-surface]').first()).toBeVisible();
+      const get = async () => (await state()).surfaces.find((x) => x.id === s1);
+      const c0 = (await get()).corners.slice();
+      const f = page.getByTestId('surface-corner-0-x');
+      await f.fill('0,123');
+      await f.press('Enter');
+      expect(Math.abs((await get()).corners[0] - 0.123), 'köşe 0 x').toBeLessThanOrEqual(0.001);
+      const f2 = page.getByTestId('surface-corner-2-y');
+      await f2.fill('0.777');
+      await f2.press('Enter');
+      expect(Math.abs((await get()).corners[5] - 0.777), 'köşe 2 y').toBeLessThanOrEqual(0.001);
+      // dışbükeyliği bozan: sol-üst köşeyi sağ-alt köşenin ötesine at
+      const before = (await get()).corners.slice();
+      const shown = await f.inputValue();
+      warns.length = 0;
+      await f.fill('0.95');
+      await f.press('Enter');
+      await s.api.frames(2);
+      expect((await get()).corners, 'reddedilen değer durumu değiştirmez').toEqual(before);
+      expect(await f.inputValue(), 'alan eski değere döner').toBe(shown);
+      expect(warns.some((w) => /köşe/i.test(w)), `uyarı iletisi (${JSON.stringify(warns)})`).toBe(true);
+      void c0;
+      // opaklık
+      await ui.slider('Opaklık').type('0.5');
+      expect((await get()).opacity).toBeCloseTo(0.5, 2);
+      await ui.slider('Kalite').type('0.6');
+      expect((await get()).quality).toBeCloseTo(0.6, 2);
+      await page.getByTestId('surface-aspect-16:9').click();
+      expect((await get()).aspect).toBeCloseTo(16 / 9, 3);
+      await page.getByTestId('surface-aspect-1:1').click();
+      expect((await get()).aspect).toBeCloseTo(1, 3);
+      await page.getByTestId('surface-aspect-output').click();
+      expect((await get()).aspect).toBe(0);
+      await s.shot('f20b1-yuzey-inspector', 'control');
+    });
+
+    await test.step('K14 test deseni: aria-pressed, çıktıda işaret, durumda/undo da iz yok, silinince düşer', async () => {
+      // pozitif kontrol için sahneyi boşalt
+      for (const id of [a, b, bodyNode]) await s.api.removeNode(id);
+      await s.api.frames(4);
+      await surfRow(s1).click();
+      const off = await readStable(s, 'projector', 3);
+      const litOff = off.data.reduce((n, v, i) => n + (i % 4 !== 3 && v > 0 ? 1 : 0), 0);
+      const hist0 = JSON.stringify(await ui.history());
+      const json0 = JSON.stringify((await state()).surfaces);
+      const btn = page.getByTestId('surface-test');
+      await btn.click();
+      await expect(btn).toHaveAttribute('aria-pressed', 'true');
+      const on = await readStable(s, 'projector', 4);
+      const litOn = on.data.reduce((n, v, i) => n + (i % 4 !== 3 && v > 0 ? 1 : 0), 0);
+      await s.shot('f20b1-test-deseni', 'projector');
+      expect(litOff, 'desen kapalıyken çıktı sıfır').toBe(0);
+      expect(litOn, 'desen açıkken çıktıda piksel var').toBeGreaterThan(200);
+      expect(JSON.stringify(await ui.history()), 'undo yığınında iz yok').toBe(hist0);
+      expect(JSON.stringify((await state()).surfaces), 'durumda iz yok').toBe(json0);
+      // yüzey silinince desen düşer
+      await surfRow(s1).getByTestId('surface-delete').click();
+      await s.api.frames(4);
+      const gone = await readStable(s, 'projector', 3);
+      expect(gone.data.reduce((n, v, i) => n + (i % 4 !== 3 && v > 0 ? 1 : 0), 0), 'yüzey silinince desen düşer').toBe(0);
+    });
+    expect(s.errors, 'konsol hataları').toEqual([]);
+  });
+});

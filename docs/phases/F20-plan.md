@@ -129,6 +129,7 @@ Y13 `/tasarim` turunu çalıştırır; F19c bağlam menüsü emsaliyle Emre "Gra
 - Maske çizimi ergonomisi (nokta ekle/sil/sürükle), yüzey listesi düzeni, Sahne listesinde yüzey gruplaması beğenisi.
 
 ## Emre kararları (2026-12-19)
+- **Tasarım (Y13 bitti):** Yüzey listesi A · Yüzeyler grubu, Hizalama B · küçük resimler + büyüteç + sayısal pad, Yüzey içeriği A · tuval + mini önizleme (`docs/design/README.md`, kaynak `docs/design/kaynak/f20/`).
 - ADR-0046 **Kabul**.
 - Arayüz: **/tasarim turu** (F20b1/F20b2 öncesi; F20a kapılarını bekletmez).
 - Üst üste binme: **ışık toplanır**; "üstteki örter" kipi Sonra.

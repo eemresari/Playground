@@ -41,6 +41,17 @@ describe('tokens: Grafit (ADR-0035)', () => {
       expect(ratio(cssVar(m), cssVar(z))).toBeGreaterThanOrEqual(4.5);
     });
 
+  // F20b1: yüzey kimlik renkleri (ADR-0046) zeminlerde metin kontrastı >= 4,5:1; sekiz renk birbirinden farklı
+  it.each(Array.from({ length: 8 }, (_, i) => `surface-${i + 1}`).flatMap((m) => zeminler.map((z) => [m, z])))(
+    'kontrast >= 4,5:1 (yüzey rengi): --%s / --%s', (m, z) => {
+      expect(cssVar(m)).toBeTruthy();
+      expect(ratio(cssVar(m), cssVar(z))).toBeGreaterThanOrEqual(4.5);
+    });
+  it('sekiz yüzey rengi tekrarsız', () => {
+    const renkler = Array.from({ length: 8 }, (_, i) => cssVar(`surface-${i + 1}`));
+    expect(new Set(renkler).size).toBe(8);
+  });
+
   it('text-transform: uppercase hiçbir stil dosyasında yok', () => {
     const bad = walk(join(studioRoot, 'src/ui/styles'), /\.css$/).filter((f) => /text-transform\s*:\s*uppercase/i.test(read(f)));
     expect(bad).toEqual([]);

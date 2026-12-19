@@ -919,7 +919,7 @@ async function boot() {
       onizleme: (d) => createViewportPanel({ ...d, dropRouter, bridge }), // etkin olması için ui/app.js factories: `onizleme: panels.onizleme ?? createViewportPanel`; bridge: Düzenle katmanı (F9b-3)
       sahne: (d) => createScenePanel({ ...d, assetsView, importer, dropRouter }),
       sinyaller: createSignalsPanel,
-      inspector: (d) => createInspectorPanel({ ...d, assetsView, importer, bodySources: bridge.bodySourceView }), // maske kaynağı durumu (F9b-4 T82)
+      inspector: (d) => createInspectorPanel({ ...d, assetsView, importer, bodySources: bridge.bodySourceView, surfaceTools: r.surfaces ? { setTestPattern: (id) => r.surfaces.setTestPattern(id), aspectOf: (id) => r.surfaces.aspectOf(id) } : null }), // maske kaynağı durumu (F9b-4 T82)
     },
   });
   window.addEventListener('pagehide', () => importer.dispose());
@@ -1053,7 +1053,7 @@ async function boot() {
         if (id && store.state.nodes[id]) app.panel('sahne')?.startRename?.(id);
       },
       clearSelection() {
-        if (selection.get() !== null) selection.set(null);
+        if (selection.get() !== null || selection.getSurface?.()) selection.set(null); // set(null) yüzey seçimini de kapatır
       },
       openPalette() {
         app.openPalette();

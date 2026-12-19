@@ -425,6 +425,18 @@ export const config = deepFreeze({
     defaultStep: 0.04,
     defaultStepCycle: 6,
     geomEpsilon: 1e-9,
+    // Arayüz (ui/surface-model.js; F20b1): colors = tokens.css --surface-1..N (yüzey sırası döngüsel), cornerDecimals = köşe alanı hassasiyeti,
+    // aspectTolerance = en-boyun hazır orana denk sayılma payı, aspectPresets = en-boy segmentindeki hazır oranlar (genişlik / yükseklik).
+    ui: {
+      colors: 8,
+      cornerDecimals: 3,
+      aspectTolerance: 1e-3,
+      aspectPresets: [
+        { id: '1:1', w: 1, h: 1 },
+        { id: '4:3', w: 4, h: 3 },
+        { id: '16:9', w: 16, h: 9 },
+      ],
+    },
   },
 
   // Kurulum ayarı (core/calib/setup.js; ADR-0023): kullanıcı ayarı, proje dosyasına girmez. YENİ (legacy: gommage.calibration)
