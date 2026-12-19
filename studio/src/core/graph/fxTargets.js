@@ -3,7 +3,7 @@
 //   · `checkFxTargets`: bir fx düğümünün `targets` listesi kuralları (komut + dosya yüklemesi aynı işlevi kullanır).
 //   · `layerKey`: hedef kümesinin sıra-bağımsız kimliği.
 //   · `planFxLayers`: hedefli fx'leri katmanlara böler (render köprüsü E3 bu planı uygular).
-// Hata kodları: fx-target-unknown | fx-target-kind | fx-target-body | fx-target-overlap.
+// Hata kodları: fx-target-unknown | fx-target-kind | fx-target-body | fx-target-overlap | surface-targets (yüzeye atanmış nesne hedef olamaz, ADR-0046 §2).
 
 const has = (obj, key) => obj != null && typeof key === 'string' && Object.hasOwn(obj, key);
 
@@ -16,7 +16,7 @@ export function layerKey(targets) {
 }
 
 /**
- * Düğüm fx hedefi olabilir mi: `kind: 'object'` ve beden ışığı vermeyen (manifest `bodyLight` değil). Eksik operatörlü
+ * Düğüm fx hedefi olabilir mi: `kind: 'object'`, beden ışığı vermeyen (manifest `bodyLight` değil) ve yüzeye atanmamış (`surface` yok). Eksik operatörlü
  * `object` düğümü hedeflenebilir (türü bilinmiyor; çizilmez, dosya kaybolmaz).
  * @param {{ kind?: string, type?: string }|undefined} node
  * @param {{ entry(type: string): object|undefined }|((type: string) => object|undefined)} registry
@@ -25,11 +25,12 @@ export function targetable(node, registry) {
   return targetProblem(node, asEntryOf(registry)) === null;
 }
 
-/** @returns {'fx-target-unknown'|'fx-target-kind'|'fx-target-body'|null} */
+/** @returns {'fx-target-unknown'|'fx-target-kind'|'fx-target-body'|'surface-targets'|null} */
 function targetProblem(node, entryOf) {
   if (!node) return 'fx-target-unknown';
   if (node.kind !== 'object') return 'fx-target-kind';
   if (entryOf(node.type)?.bodyLight === true) return 'fx-target-body';
+  if (node.surface !== undefined) return 'surface-targets';
   return null;
 }
 
@@ -37,6 +38,7 @@ const MESSAGES = {
   'fx-target-unknown': (id) => `hedef nesne yok: ${id}`,
   'fx-target-kind': (id) => `hedef bir nesne olmalı: ${id}`,
   'fx-target-body': (id) => `beden efektine efekt uygulanamaz: ${id}`,
+  'surface-targets': (id) => `yüzeye atanmış nesne efekt hedefi olamaz: ${id}`,
   'fx-target-overlap': (id) => `nesne başka bir efekt katmanında: ${id}`,
 };
 
@@ -74,6 +76,7 @@ export function checkFxTargets(node, ctx) {
 /**
  * Hedefli fx'leri katmanlara böler (ADR-0042 §2, §5, §7).
  *  - `targets` yok → tüm-çıktı fx (`global`; `maxActive` ayrı sayılır, burada sınırlanmaz).
+ *  - `surface` taşıyan fx (ADR-0046) → bu plana hiç girmez (yüzey zinciri köprüde kurulur).
  *  - `targets: []` → atıl: katman ve halka üretmez.
  *  - Aynı küme tek katman; fx sırası `state.order`; katman sırası kümenin ilk fx'inin sırasına göre.
  *  - Etkin değil (`enabled: false`), `mix = 0`, geçit (`fx.gate`) kapalı ya da bilinmeyen operatör → halka kurmaz.
@@ -94,6 +97,7 @@ export function planFxLayers(state, registry, caps) {
   for (const id of state.order) {
     const node = has(state.nodes, id) ? state.nodes[id] : undefined;
     if (!node || node.kind !== 'fx' || node.enabled === false) continue;
+    if (node.surface !== undefined) continue; // yüzeyli fx kendi yüzeyinin zincirine girer (ADR-0046): ne katman ne tüm-çıktı
     const entry = entryOf(node.type);
     if (!entry) continue;
     const gate = entry.manifest?.fx?.gate;

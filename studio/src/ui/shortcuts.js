@@ -2,7 +2,7 @@
 //
 //   Cmd/Ctrl+Z geri al · Shift+Cmd/Ctrl+Z ya da Ctrl+Y (Mac dışı) yinele · Cmd/Ctrl+N yeni · Cmd/Ctrl+O aç ·
 //   Cmd/Ctrl+S kaydet · Shift+Cmd/Ctrl+S farklı kaydet · Delete/Backspace seçili düğümü sil · F2 yeniden adlandır ·
-//   Esc seçimi kapat · `1`-`5` önizleme görünümü (Simülasyon, Maske, Hizalama, Çıktı, Düzenle) · `M` ayna · Shift+`1`-`7` katman aç/kapa
+//   Esc seçimi kapat · `1`-`6` önizleme görünümü (Simülasyon, Maske, Hizalama, Çıktı, Düzenle, Yüzeyler) · `M` ayna · Shift+`1`-`7` katman aç/kapa
 //   (Kamera…El, Sahne; fiziksel `Digit1..7`, klavye düzeninden bağımsız; F8b1). `V` bağlanmaz. `Space` seçili düğümü tetikler, `R`
 //   sıfırlar (F8b2; değiştiricisiz, odak yalnız gövde/canvas: odaktaki düğmeyi Space tıklatır, Cmd+R yenileme geçer).
 // `B` karartma (F9 T36; tuş config.safety.blackout.shortcutKey): değiştiricisiz, tekrarsız; odak/diyalog kısıtı YOK (düğme, kaydırıcı,
@@ -27,8 +27,8 @@
 // kalır: yalnız gövde/canvas odağı (düğmede Space tıklamadır).
 import { config } from '../config.js';
 
-/** Önizleme/Vision kısayolları (F8b1): görünüm `1`-`5` (config.ui.preview.views sırası), ayna `M`, katman Shift+`1`-`7` (7 = Sahne). */
-export const VIEW_SHORTCUTS = Object.freeze(['viewSimulation', 'viewMask', 'viewAlign', 'viewOutput', 'viewEdit']);
+/** Önizleme/Vision kısayolları (F8b1): görünüm `1`-`6` (config.ui.preview.views sırası; 6 = Yüzeyler, F20b2), ayna `M`, katman Shift+`1`-`7` (7 = Sahne). */
+export const VIEW_SHORTCUTS = Object.freeze(['viewSimulation', 'viewMask', 'viewAlign', 'viewOutput', 'viewEdit', 'viewSurfaces']);
 export const LAYER_SHORTCUTS = Object.freeze(['toggleLayer1', 'toggleLayer2', 'toggleLayer3', 'toggleLayer4', 'toggleLayer5', 'toggleLayer6', 'toggleLayer7']);
 export const PREVIEW_SHORTCUTS = Object.freeze([...VIEW_SHORTCUTS, 'toggleMirror', ...LAYER_SHORTCUTS]);
 
@@ -68,7 +68,10 @@ export const SHORTCUT_HELP = Object.freeze([
   { group: 'Düzen', label: 'Seçimi kapat', keys: ['Esc'], actions: ['clearSelection'] },
   { group: 'Düzen', label: 'Seçili nesneyi tetikle', keys: ['Space'], actions: ['triggerSelection'] },
   { group: 'Düzen', label: 'Seçili nesneyi sıfırla', keys: ['R'], actions: ['resetSelection'] },
-  { group: 'Önizleme', label: 'Görünüm (Simülasyon, Maske, Hizalama, Çıktı, Düzenle)', keys: ['1', '–', '5'], actions: [...VIEW_SHORTCUTS] },
+  { group: 'Önizleme', label: 'Görünüm (Simülasyon, Maske, Hizalama, Çıktı, Düzenle, Yüzeyler)', keys: ['1', '–', '6'], actions: [...VIEW_SHORTCUTS] },
+  { group: 'Önizleme', label: 'Yüzeyler: seçili köşeyi 1 px oynat (Shift ile 10 px)', keys: ['←', '→', '↑', '↓'], actions: [] },
+  { group: 'Önizleme', label: 'Yüzeyler: sonraki yüzey (Shift ile önceki; bu görünümde Tab Canlı’yı açmaz)', keys: ['Tab'], actions: [] },
+  { group: 'Önizleme', label: 'Yüzeyler: test deseni', keys: ['T'], actions: [] },
   { group: 'Önizleme', label: 'Ayna', keys: ['M'], actions: ['toggleMirror'] },
   { group: 'Önizleme', label: 'Katman aç / kapa (Kamera … El, Sahne)', keys: ['Shift', '1', '–', '7'], actions: [...LAYER_SHORTCUTS] },
 ]);
@@ -120,7 +123,7 @@ export function isBlackoutKey(e) {
  * @param {{ key?: string, code?: string, metaKey?: boolean, ctrlKey?: boolean, shiftKey?: boolean, altKey?: boolean }} e
  * @param {{ isMac: boolean }} opts
  * @returns {'undo'|'redo'|'copySelection'|'pasteClipboard'|'duplicateSelection'|'newProject'|'saveProject'|'saveProjectAs'|'openProject'|'deleteSelection'|
- *   'renameSelection'|'clearSelection'|'toggleSceneMode'|'openPalette'|'openShortcuts'|'triggerSelection'|'resetSelection'|'viewSimulation'|'viewMask'|'viewAlign'|'viewOutput'|'viewEdit'|'toggleMirror'|'toggleLayer1'..'toggleLayer7'|'toggleBlackout'|'toggleColumn'|null}
+ *   'renameSelection'|'clearSelection'|'toggleSceneMode'|'openPalette'|'openShortcuts'|'triggerSelection'|'resetSelection'|'viewSimulation'|'viewMask'|'viewAlign'|'viewOutput'|'viewEdit'|'viewSurfaces'|'toggleMirror'|'toggleLayer1'..'toggleLayer7'|'toggleBlackout'|'toggleColumn'|null}
  */
 export function shortcutFor(e, { isMac }) {
   if (e.altKey) return null;

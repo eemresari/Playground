@@ -6,6 +6,8 @@
 @import './components.css';
 @import './dock.css';
 @import './panels.css';
+@import './surfaces.css';
+@import './surface-content.css';
 @import './inspector.css';
 @import './assets.css';
 @import './preview.css';

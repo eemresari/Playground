@@ -3,9 +3,9 @@
 // Sözleşme: pointerdown → isabet → seçim; sürükleme → kare başına en çok 1 `node.setParams`, hepsi aynı coalesceKey
 // (`<önek>:<düğüm>:<oturumNo>`) → tek geri al adımı. Ağır hesap (isabet, yama, dispatch) rAF'ta; olay işleyicisi yalnız konum saklar.
 
-import { screenToWorld } from './edit-geometry.js';
+import { screenToWorld, activeAspect } from './edit-geometry.js';
 import { detectMac } from '../shortcuts.js';
-import { nodeBounds, nodeCorners, hitTest, movePatch, resizePatch, rotatePatch, rotateHandlePoint, lockedKeys, HANDLE_SIGN } from './edit-model.js';
+import { nodeBounds, nodeCorners, inSurfaceView, hitTest, movePatch, resizePatch, rotatePatch, rotateHandlePoint, lockedKeys, HANDLE_SIGN } from './edit-model.js';
 
 const DEG = Math.PI / 180;
 // Stage içindeki etkileşimli/bilgi öğeleri (rozet, HUD, düğme, bağlantı, girdi): tıklama seçimi değiştirmez.
@@ -31,9 +31,10 @@ function instanceBoundsOf(bridgeEntry) {
  * Düğümün Düzenle öğesi: { id, center (konum + döndürülmüş bounds ofseti), bounds, rot, offset {ox,oy} (bounds() yerel ofseti), entry, node } ya da null (edit yok, devre dışı, hazır değil, kutu yok).
  * `rot` radyan (manifest `edit.rotation` parametresi derece).
  */
-export function editItem(id, { state, registry, bridge }) {
+export function editItem(id, { state, registry, bridge, surface }) {
   const node = state?.nodes?.[id];
   if (!node) return null;
+  if (!inSurfaceView(node, surface)) return null; // yüzey içeriği görünümü (F20b2): yalnız o yüzeyin nesneleri; `surface` yoksa süzme yok
   const entry = registry?.entry?.(node.type);
   const edit = entry?.manifest?.edit;
   if (!edit || !Array.isArray(edit.pos) || edit.pos.length < 2) return null;
@@ -65,10 +66,10 @@ export function editItem(id, { state, registry, bridge }) {
  * `selection: corners ? { corners } : null`.
  * @param {{ state: object, selection: { get(): string|null }, registry: object, bridge: object }} deps
  */
-export function selectionCorners({ state, selection, registry, bridge }) {
+export function selectionCorners({ state, selection, registry, bridge, surface }) {
   const id = selection?.get?.();
   if (id == null) return null;
-  const it = editItem(id, { state, registry, bridge });
+  const it = editItem(id, { state, registry, bridge, surface });
   return it ? nodeCorners(it.center, it.bounds, it.rot) : null;
 }
 
@@ -77,10 +78,10 @@ export function selectionCorners({ state, selection, registry, bridge }) {
  * `layer.update({ selection: { corners, rotate } })` için.
  * @returns {{ center: {x:number,y:number}, bounds: {w:number,h:number}, rot: number }|null}
  */
-export function selectionRotate({ state, selection, registry, bridge }) {
+export function selectionRotate({ state, selection, registry, bridge, surface }) {
   const id = selection?.get?.();
   if (id == null) return null;
-  const it = editItem(id, { state, registry, bridge });
+  const it = editItem(id, { state, registry, bridge, surface });
   const key = it?.entry?.manifest?.edit?.rotation;
   if (!it || typeof key !== 'string' || lockedKeys(state, id).has(key)) return null;
   return { center: it.center, bounds: it.bounds, rot: it.rot };
@@ -92,6 +93,7 @@ export function selectionRotate({ state, selection, registry, bridge }) {
  *   olay dinlenen öğe (stage)
  * @param {() => ({x:number,y:number,w:number,h:number}|null)} o.getFrame çıktı çerçevesi, stage koordinatında
  * @param {() => number} o.getOutAspect
+ * @param {(id: string) => (number|null)} [o.getSurfaceAspect] yüzey içerik en-boyu (motor `surfaces.aspectOf`); yüzey içeriği görünümü için (F20b2)
  * @param {() => object} o.getState store.state
  * @param {(cmd: object, opts?: { coalesceKey?: string }) => ({ ok: boolean, error?: object })} o.dispatch store.dispatch
  * @param {{ get(): string|null, set(id: string|null): boolean }} o.selection
@@ -103,7 +105,7 @@ export function selectionRotate({ state, selection, registry, bridge }) {
  * @param {(h: any) => void} [o.caf] test için
  * @param {(msg: string, err?: unknown) => void} [o.warn]
  * @param {(p: { clientX: number, clientY: number, id: string|null }) => void} [o.onContextMenu] sağ tık menüsü (F19c C4); verilmezse sistem menüsü kalır
- * @returns {{ attach(): void, detach(): void, isDragging(): boolean, hitAtClient(x: number, y: number): ({ id: string, corners: {x:number,y:number}[] }|null), selectionCorners(): ({x:number,y:number}[]|null), selectionRotate(): (object|null) }}
+ * @returns {{ setContentSurface(id: string|null): void, contentSurface(): (string|null), activeAspect(): number, attach(): void, detach(): void, isDragging(): boolean, hitAtClient(x: number, y: number): ({ id: string, corners: {x:number,y:number}[] }|null), selectionCorners(): ({x:number,y:number}[]|null), selectionRotate(): (object|null) }}
  */
 export function createEditController(o) {
   const { target, getFrame, getOutAspect, getState, dispatch, selection, registry, bridge, layer, config } = o;
@@ -118,8 +120,11 @@ export function createEditController(o) {
   let rafHandle = null;
   let warned = false;
   let hover = null; // 'hover' | 'lock' | null (katmana yazılmış durum)
+  let contentSurface = null; // yüzey içeriği görünümü (F20b2): yüzey kimliği ya da null (normal Düzenle)
 
-  const deps = () => ({ state: getState(), registry, bridge });
+  const deps = () => (contentSurface ? { state: getState(), registry, bridge, surface: contentSurface } : { state: getState(), registry, bridge });
+  /** Aktif en-boy: içerik görünümünde yüzey en-boyu, aksi halde çıktı en-boyu (yüzey okunamazsa çıktı). */
+  const aspectNow = () => activeAspect(getOutAspect(), contentSurface, contentSurface ? o.getSurfaceAspect?.(contentSurface) : null);
 
   function screenPoint(ev) {
     const r = target.getBoundingClientRect();
@@ -127,7 +132,7 @@ export function createEditController(o) {
   }
 
   function toWorld(pt) {
-    return screenToWorld(pt, getFrame(), getOutAspect());
+    return screenToWorld(pt, getFrame(), aspectNow());
   }
 
   function slopWorld() {
@@ -459,13 +464,28 @@ export function createEditController(o) {
       setHover(null);
     },
     isDragging: () => session !== null,
+    /**
+     * Yüzey içeriği görünümü (F20b2): kimlik verilince seçim/isabet/taşıma/ölçek yüzey en-boyuyla (`activeAspect`) ve yalnız o yüzeyin
+     * nesneleri üzerinde çalışır; `null` → normal Düzenle (çıktı en-boyu, süzme yok). Sürüyen oturum kapanır, hover sıfırlanır.
+     */
+    setContentSurface(id) {
+      const next = typeof id === 'string' && id !== '' ? id : null;
+      if (next === contentSurface) return;
+      contentSurface = next;
+      pending = null;
+      endSession();
+      setHover(null);
+    },
+    contentSurface: () => contentSurface,
+    /** Çerçeve/ızgara/bırakma için aktif en-boy (viewport `frameRect` ve `layer.update({ outAspect })` bunu kullanır). */
+    activeAspect: aspectNow,
     /** İstemci noktasındaki nesne (fx sürükle-bırak hedefi, F19b2): `{ id, corners }` (dünya köşeleri) ya da null. */
     hitAtClient(clientX, clientY) {
       if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
       const it = hitAt(screenPoint({ clientX, clientY }));
       return it ? { id: it.id, corners: nodeCorners(it.center, it.bounds, it.rot) } : null;
     },
-    selectionCorners: () => selectionCorners({ state: getState(), selection, registry, bridge }),
-    selectionRotate: () => selectionRotate({ state: getState(), selection, registry, bridge }),
+    selectionCorners: () => selectionCorners({ ...deps(), selection }),
+    selectionRotate: () => selectionRotate({ ...deps(), selection }),
   };
 }

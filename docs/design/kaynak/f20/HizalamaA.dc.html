@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Yüzey hizalama A, önizleme üstünde tutamaçlar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600&amp;family=Atkinson+Hyperlegible+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#171615}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
+button:focus-visible,input:focus-visible{outline:2px solid #E0A456;outline-offset:2px}
+.m{font-family:'Atkinson Hyperlegible Mono',monospace;font-variant-numeric:tabular-nums}
+.k{font-family:'Atkinson Hyperlegible Mono',monospace;font-size:11px;color:#918B81;border:1px solid #3A3733;border-radius:4px;padding:0 4px;line-height:16px;white-space:nowrap}
+.row{height:28px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;margin:0 6px;border-radius:6px;color:#D9D3C9}
+.fs{position:relative;height:28px;flex:none;border-radius:6px;background:#262422;display:flex;align-items:center;padding:0 10px;color:#B3ADA3;font-size:12.5px}
+.seg{display:flex;background:#151412;border-radius:7px;padding:2px;font-size:12.5px}
+.seg button{padding:4px 10px;border-radius:5px;color:#B3ADA3}
+.seg button[aria-pressed="true"]{background:#2E2C29;color:#F2EDE4}
+.tb{padding:5px 10px;border-radius:6px;color:#B3ADA3;display:flex;gap:7px;align-items:center}
+.tb[aria-pressed="true"]{background:#2E2C29;color:#F2EDE4}
+.in{width:100%;min-width:0;height:28px;box-sizing:border-box;background:#262422;border:1px solid transparent;border-radius:6px;color:#E6E1D8;font:12px 'Atkinson Hyperlegible Mono',monospace;padding:0 8px 0 22px;text-align:right}
+.sw{width:30px;height:18px;border-radius:9px;position:relative;flex:none}
+.sw span{position:absolute;top:2px;width:14px;height:14px;border-radius:7px}
+.pt{position:absolute;width:0;height:0}
+.hd{position:absolute;box-sizing:border-box;padding:0;width:12px;height:12px;left:-6px;top:-6px;background:#1D1C1A;border:2px solid #E0A456;border-radius:2px}
+.hn{position:absolute;font:11px/14px 'Atkinson Hyperlegible Mono',monospace;padding:0 4px;border-radius:3px;background:rgba(18,17,16,.82);color:#E0A456}
+.tip{position:absolute;white-space:nowrap;font:11.5px/18px 'Atkinson Hyperlegible Mono',monospace;padding:2px 8px;border-radius:5px;background:#1D1C1A;border:1px solid #E0A456;color:#F2EDE4}
+.nc{position:absolute;font-size:11.5px;line-height:16px;padding:0 6px;border-radius:4px;background:rgba(18,17,16,.82);white-space:nowrap}
+.sec{font-size:12px;color:#918B81}
+.fl{position:relative}
+.fl label{position:absolute;left:8px;top:0;line-height:28px;font:11px/28px 'Atkinson Hyperlegible Mono',monospace;color:#918B81}
+.cr{display:grid;grid-template-columns:66px 1fr 1fr;gap:6px;align-items:center;font-size:12.5px;color:#B3ADA3}
+.pb{width:32px;height:32px;border-radius:6px;background:#2E2C29;color:#E6E1D8;display:grid;place-items:center}
+.btn{flex:1;height:28px;border-radius:6px;background:#2E2C29;color:#E6E1D8;display:flex;align-items:center;justify-content:center;gap:7px;font-size:12.5px}
+</style>
+</helmet>
+<div style="width:100%;min-height:900px;height:100vh;display:flex;flex-direction:column;background:#171615;color:#E6E1D8;font-family:'Atkinson Hyperlegible Next',sans-serif;font-size:13px;overflow:hidden;user-select:none">
+  <header style="height:44px;flex:none;display:flex;align-items:center;gap:16px;padding:0 10px 0 16px;background:#1D1C1A;border-bottom:1px solid #2E2C29">
+    <span style="font-weight:600">Gece provası</span><span style="color:#918B81;font-size:12px">Kaydedildi</span>
+    <div class="seg" style="margin-left:8px"><button style="padding:5px 14px" aria-pressed="true">Kurulum</button><button style="padding:5px 14px" aria-pressed="false">Sahne</button><button style="padding:5px 14px" aria-pressed="false">Canlı</button></div>
+    <div style="flex:1"></div>
+    <span style="color:#B3ADA3;font-size:12.5px">Kamera: FaceTime HD</span><span style="color:#B3ADA3;font-size:12.5px">Ses: Scarlett 2i2</span>
+    <span style="display:flex;align-items:center;gap:7px;color:#B3ADA3;font-size:12.5px"><span style="width:7px;height:7px;border-radius:4px;background:#9CC6D4"></span>Projektör bağlı · 1920×1080</span>
+    <span class="m" style="color:#918B81;font-size:12px">60 fps</span>
+    <button style="height:30px;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:7px;background:#2A1D1A;border:1px solid #5A2E28;color:#F0A090;font-weight:600">Karart <span class="k" style="color:#C98B7E;border-color:#5A2E28">B</span></button>
+  </header>
+  <div style="flex:1;min-height:0;display:flex">
+    <main style="flex:1;min-width:0;display:flex;flex-direction:column">
+      <div style="height:40px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid #2E2C29;background:#1A1918;white-space:nowrap" role="toolbar" aria-label="Önizleme görünümü">
+        <div style="display:flex;gap:2px"><button class="tb" aria-pressed="false">Simülasyon<span class="m" style="font-size:11px;color:#918B81">1</span></button><button class="tb" aria-pressed="false">Maske<span class="m" style="font-size:11px;color:#918B81">2</span></button><button class="tb" aria-pressed="false">Hizalama<span class="m" style="font-size:11px;color:#918B81">3</span></button><button class="tb" aria-pressed="false">Çıktı<span class="m" style="font-size:11px;color:#918B81">4</span></button><button class="tb" aria-pressed="false">Düzenle<span class="m" style="font-size:11px;color:#918B81">5</span></button><button class="tb" aria-pressed="true">Yüzeyler<span class="m" style="font-size:11px;color:#918B81">6</span></button></div>
+        <div style="flex:1"></div>
+      </div>
+      <div role="toolbar" aria-label="Yüzey hizalama araçları" style="height:40px;flex:none;display:flex;align-items:center;gap:12px;padding:0 12px;background:#1D1C1A;border-bottom:1px solid #2E2C29;white-space:nowrap;overflow:hidden">
+        <div class="seg"><button aria-pressed="true">Köşe</button><button aria-pressed="false">Maske</button></div>
+        <span class="k" title="Mod değiştir">M</span><span style="width:1px;height:18px;background:#2E2C29;flex:none"></span>
+        <button aria-pressed="true" style="display:flex;align-items:center;gap:8px;height:26px;padding:0 10px;border-radius:6px;background:#2E2C29;color:#F2EDE4;box-shadow:inset 0 0 0 1px #E0A456"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 2h10v10H2zM2 7h10M7 2v10"/></svg>Test deseni <span class="k">T</span></button><span style="width:1px;height:18px;background:#2E2C29;flex:none"></span>
+        <span style="font-size:12px;color:#918B81">Adım</span>
+        <div class="seg"><button aria-pressed="true">1 px</button><button aria-pressed="false">10 px</button></div>
+        <span style="font-size:12px;color:#918B81">Shift basılıyken 10</span><span style="width:1px;height:18px;background:#2E2C29;flex:none"></span>
+        <button style="display:flex;align-items:center;gap:7px;height:26px;padding:0 10px;border-radius:6px;color:#B3ADA3"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2.5 7a4.5 4.5 0 1 0 1.4-3.3M2.5 2v2.8h2.8"/></svg>Sıfırla</button>
+        <button style="display:flex;align-items:center;gap:7px;height:26px;padding:0 10px;border-radius:6px;color:#B3ADA3"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 3 2 5.5 4.5 8M2.5 5.5h5.5a3.5 3.5 0 0 1 0 7H6"/></svg>Geri al <span class="k">⌘Z</span></button>
+        <div style="flex:1"></div>
+        <button style="display:flex;align-items:center;gap:8px;height:26px;padding:0 10px;border-radius:6px;background:#262422;color:#E6E1D8"><span style="display:flex;gap:6px;align-items:center"><svg width="16" height="14" viewBox="0 0 16 14" fill="none" stroke="#E0A456" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M2 2.5 14 1.5v11L2 11.5z"/></svg>Duvar sol</span><span class="m" style="font-size:11.5px;color:#918B81">1/3</span><span class="k">Tab</span></button>
+      </div>
+      <div style="flex:1;min-height:0;display:flex;flex-direction:column;padding:16px 16px 6px;background:#121110">
+        <div style="flex:1;min-height:0;container-type:size;display:grid;place-items:center">
+          <div style="position:relative;width:min(100cqw,calc(100cqh*16/9));aspect-ratio:16/9;background:#000;box-shadow:0 0 0 1px #2E2C29"><svg viewBox="0 0 1920 1080" width="100%" height="100%" style="display:block" role="img" aria-label="Çıktıdaki yüzeyler: Duvar sol, Küp ön, Zemin"><defs><clipPath id="kca"><polygon points="562,341 827,273 1043,315 1065,693 827,766 578,739"/></clipPath></defs><g id="sahnea"><polygon points="1190,590 1700,580 1860,1010 1010,1020" fill="rgba(224,164,86,0.03)"/><path d="M1190 590L1010 1020M1274 588L1150 1018M1359 587L1290 1017M1444 585L1432 1015M1529 583L1574 1013M1614 582L1716 1012M1700 580L1860 1010M1190 590L1700 580M1148 689L1737 679M1092 825L1787 814M1010 1020L1860 1010M1190 590L1860 1010M1700 580L1010 1020" fill="none" stroke="#E6E1D8" stroke-opacity="0.3" stroke-width="1" vector-effect="non-scaling-stroke"/><g opacity="0.55"><polygon points="1190,590 1241,589 1230,619 1178,620" fill="#E0605A"/><polygon points="1649,581 1700,580 1711,609 1657,610" fill="#58B873"/><polygon points="1752,938 1833,937 1860,1010 1774,1011" fill="#5C8FE0"/><polygon points="1041,947 1119,946 1094,1019 1010,1020" fill="#E3C458"/></g><polygon points="1190,590 1700,580 1860,1010 1010,1020" fill="none" stroke="#6B665D" stroke-width="1" vector-effect="non-scaling-stroke"/><polygon points="560,292 1040,258 1068,742 580,790" fill="rgba(224,164,86,0.03)"/><g clip-path="url(#kca)"><path d="M560 292L580 790M642 286L663 782M723 280L746 774M803 275L827 766M883 269L908 758M962 264L988 750M1040 258L1068 742M560 292L1040 258M565 415L1047 377M570 539L1054 498M575 664L1061 619M580 790L1068 742M560 292L1068 742M1040 258L580 790" fill="none" stroke="#E6E1D8" stroke-opacity="0.3" stroke-width="1" vector-effect="non-scaling-stroke"/><g opacity="0.55"><polygon points="560,292 609,289 611,336 562,339" fill="#E0605A"/><polygon points="993,261 1040,258 1043,304 996,307" fill="#58B873"/><polygon points="1018,699 1065,695 1068,742 1020,747" fill="#5C8FE0"/><polygon points="578,741 628,736 630,785 580,790" fill="#E3C458"/></g></g><polygon points="560,292 1040,258 1068,742 580,790" fill="none" stroke="#5E5A52" stroke-width="1" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/><polygon points="562,341 827,273 1043,315 1065,693 827,766 578,739" fill="none" stroke="#8B857B" stroke-width="1" vector-effect="non-scaling-stroke"/><polygon points="84,132 412,188 404,742 96,820" fill="rgba(224,164,86,0.08)"/><path d="M84 132L96 820M181 148L186 797M266 163L266 777M343 176L339 759M412 188L404 742M84 132L412 188M86 223L411 261M87 313L410 332M89 401L409 403M90 488L408 473M92 573L407 541M93 657L406 609M95 739L405 676M96 820L404 742M84 132L404 742M412 188L96 820" fill="none" stroke="#E6E1D8" stroke-opacity="0.62" stroke-width="1" vector-effect="non-scaling-stroke"/><g opacity="0.95"><polygon points="84,132 124,139 125,173 85,168" fill="#E0605A"/><polygon points="385,183 412,188 412,216 385,212" fill="#58B873"/><polygon points="379,723 404,717 404,742 379,748" fill="#5C8FE0"/><polygon points="95,789 133,780 133,811 96,820" fill="#E3C458"/></g><polygon points="84,132 412,188 404,742 96,820" fill="none" stroke="#E0A456" stroke-width="1.6" vector-effect="non-scaling-stroke"/></g></svg><span class="nc" style="left:4.375%;top:12.222%;transform:translate(0px,-30px);color:#E0A456">Duvar sol</span><span class="nc" style="left:29.167%;top:27.037%;transform:translate(0px,-24px);color:#A9A398">Küp ön</span><span class="nc" style="left:61.979%;top:54.630%;transform:translate(0px,-24px);color:#A9A398">Zemin</span><span class="pt" style="left:4.375%;top:12.222%"><button class="hd" aria-label="Köşe 1" style=""></button><span class="hn" style="left:-18px;top:-18px">1</span></span><span class="pt" style="left:21.458%;top:17.407%"><button class="hd" aria-label="Köşe 2" style="width:16px;height:16px;left:-8px;top:-8px;background:#E0A456;border-color:#F2EDE4;box-shadow:0 0 0 5px rgba(224,164,86,.28);"></button><span class="hn" style="left:18px;top:-22px">2</span><span class="tip" style="left:22px;top:6px">x 412 · y 188 px</span></span><span class="pt" style="left:21.042%;top:68.704%"><button class="hd" aria-label="Köşe 3" style=""></button><span class="hn" style="left:14px;top:10px">3</span></span><span class="pt" style="left:5.000%;top:75.926%"><button class="hd" aria-label="Köşe 4" style=""></button><span class="hn" style="left:-20px;top:8px">4</span></span></div>
+        </div>
+        <div class="m" style="height:22px;flex:none;display:flex;align-items:flex-end;justify-content:space-between;font-size:11.5px;color:#918B81"><span>Kehribar çerçeve: seçili yüzey · soluk çizgi: diğer yüzeyler</span><span>Çıktı 1920×1080 · önizleme %55</span></div>
+      </div>
+      <div style="height:34px;flex:none;display:flex;align-items:center;gap:20px;padding:0 14px;border-top:1px solid #2E2C29;background:#1A1918;font-size:12px;color:#B3ADA3;white-space:nowrap;overflow:hidden">
+        <span style="display:flex;align-items:center;gap:6px"><span class="k">Tab</span>sonraki yüzey</span><span style="display:flex;align-items:center;gap:6px"><span class="k">←↑↓→</span>1 px</span><span style="display:flex;align-items:center;gap:6px"><span class="k">Shift+ok</span>10 px</span><span style="display:flex;align-items:center;gap:6px"><span class="k">Çift tık</span>maske noktası ekle</span><span style="display:flex;align-items:center;gap:6px"><span class="k">Alt+tık</span>nokta sil</span><span style="display:flex;align-items:center;gap:6px"><span class="k">T</span>test deseni</span>
+      </div>
+    </main>
+    <aside style="width:340px;flex:none;display:flex;flex-direction:column;background:#1D1C1A;min-height:0;border-left:1px solid #2E2C29">
+      <div style="height:286px;flex:none;display:flex;flex-direction:column;padding-top:10px;overflow:auto">
+        <div style="display:flex;align-items:center;padding:0 16px 6px"><span style="font-weight:600">Sahne</span><div style="flex:1"></div>
+          <button style="display:flex;align-items:center;gap:7px;height:26px;padding:0 10px;border-radius:6px;background:#2E2C29;color:#E6E1D8;font-size:12.5px"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M6 2v8M2 6h8"/></svg>Yüzey <span class="k">⌘K</span></button></div>
+        <div style="padding:6px 16px 2px;font-size:12px;color:#918B81;display:flex;justify-content:space-between"><span>Yüzeyler</span><span class="m">3/8</span></div>
+        <div class="row" style="background:#33302A;color:#F2EDE4"><svg width="16" height="14" viewBox="0 0 16 14" fill="none" stroke="#E0A456" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M2 2.5 14 1.5v11L2 11.5z"/></svg>Duvar sol<span style="margin-left:auto;font-size:12px;color:#B3ADA3">4 köşe</span></div><div class="row" style=""><svg width="16" height="14" viewBox="0 0 16 14" fill="none" stroke="#918B81" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M2 2.5 14 1.5v11L2 11.5z"/></svg>Küp ön<span style="margin-left:auto;font-size:12px;color:#918B81">maskeli · 6 nokta</span></div><div class="row" style=""><svg width="16" height="14" viewBox="0 0 16 14" fill="none" stroke="#918B81" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M2 2.5 14 1.5v11L2 11.5z"/></svg>Zemin<span style="margin-left:auto;font-size:12px;color:#918B81">4 köşe</span></div>
+        <div style="padding:10px 16px 2px;font-size:12px;color:#918B81">Ana katman (yüzeye atanmamış)</div>
+        <div class="row">Metin<span style="color:#918B81">GECE</span></div>
+        <div class="row">Gommage<span style="color:#918B81">kamera bedeni</span></div>
+      </div>
+      <div style="height:1px;background:#2E2C29;flex:none"></div>
+      <div style="flex:1;min-height:0;overflow:auto;padding:12px 16px 14px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;align-items:baseline;gap:10px"><span style="font-size:16px;font-weight:600;color:#F2EDE4">Duvar sol</span><span style="font-size:12px;color:#918B81">Yüzey</span></div>
+        <div style="font-size:12px;color:#918B81;margin-top:4px">Köşeler (çıktı pikseli)</div>
+        <div class="fs" style=""><span class="m" style="width:18px;color:#918B81">1</span><span style="flex:1">Sol üst</span><span class="m" style="color:#E6E1D8;font-size:12px">84, 132</span></div><div class="fs" style="background:#34312C;box-shadow:inset 0 0 0 1px #E0A456;color:#F2EDE4"><span class="m" style="width:18px;color:#E0A456">2</span><span style="flex:1">Sağ üst</span><span class="m" style="color:#E6E1D8;font-size:12px">412, 188</span></div><div class="fs" style=""><span class="m" style="width:18px;color:#918B81">3</span><span style="flex:1">Sağ alt</span><span class="m" style="color:#E6E1D8;font-size:12px">404, 742</span></div><div class="fs" style=""><span class="m" style="width:18px;color:#918B81">4</span><span style="flex:1">Sol alt</span><span class="m" style="color:#E6E1D8;font-size:12px">96, 820</span></div>
+        <div style="font-size:12px;color:#918B81;margin-top:6px">Kesim</div>
+        <div class="fs"><span style="flex:1">Maske</span><span style="font-size:12px;color:#918B81;margin-right:10px">kapalı</span><button class="sw" role="switch" aria-checked="false" aria-label="Maske" style="background:#34312C"><span style="left:2px;background:#918B81"></span></button></div>
+        <div class="fs"><span style="flex:1">Test deseni</span><span class="k" style="margin-right:10px">T</span><button class="sw" role="switch" aria-checked="true" aria-label="Test deseni" style="background:#E0A456"><span style="right:2px;background:#1A1918"></span></button></div>
+        <div style="font-size:12px;color:#918B81;margin-top:6px">Bu yüzeyde</div>
+        <div class="fs"><span style="flex:1">2 nesne · 1 efekt</span><button style="font-size:12.5px;color:#E0A456">İçeriği aç</button></div>
+      </div>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>class Component extends DCLogic { renderVals() { return {}; } }</script>
+</body>
+</html>

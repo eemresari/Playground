@@ -11,7 +11,7 @@
 import { config as defaultConfig } from '../../config.js';
 import { getModel, toFileObject, fromFileObject, referencedAssetIds } from '../graph/model.js';
 import { specDefault } from '../graph/spec.js';
-import { checkNodeParams } from '../graph/rules.js';
+import { checkNodeParams, checkNodeSurface } from '../graph/rules.js';
 import { checkFxTargets } from '../graph/fxTargets.js';
 import { graphSizeError, isPlainObject, runSchema } from '../graph/schema.js';
 import { migrate, migrations as defaultMigrations } from './migrate.js';
@@ -88,7 +88,7 @@ function repairFxTargets(file, model, warnings) {
     if (kept.length !== targets.length) {
       warnings.push({
         code: 'dangling-ref',
-        message: `"${node.name}" efektinin ${targets.length - kept.length} hedefi geçersiz (yok / nesne değil / beden efekti); hedef listesinden atıldı`,
+        message: `"${node.name}" efektinin ${targets.length - kept.length} hedefi geçersiz (yok / nesne değil / beden efekti / yüzeye atanmış); hedef listesinden atıldı`,
         path: `nodes.${i}.targets`,
       });
       targets = kept;
@@ -105,6 +105,23 @@ function repairFxTargets(file, model, warnings) {
     byId.set(next.id, next);
     seen.push(next);
     return next;
+  });
+}
+
+/**
+ * Düğümün yüzey ataması (ADR-0046 §2) dosya yüklemesinde onarılır (proje reddedilmez; `dangling-ref` emsali): olmayan yüzeye,
+ * beden efektine ya da `targets` taşıyan fx'e atama düşer (düğüm ana katmana döner). Komutta (dispatch) red davranışı aynıdır (rules.js).
+ * Yüzey listesinin kendisi (geometri, sayı sınırı) onarılmaz: şema reddeder.
+ */
+function repairSurfaceRefs(file, model, warnings) {
+  const ids = new Set(Array.isArray(file.surfaces) ? file.surfaces.filter(isPlainObject).map((s) => s.id) : []);
+  file.nodes = file.nodes.map((node, i) => {
+    if (!isPlainObject(node) || node.surface === undefined) return node;
+    const e = checkNodeSurface(node, ids, model.registry.entry);
+    if (!e || e.code === 'invalid') return node; // geçerli ya da tür hatası (şema reddeder)
+    warnings.push({ code: 'dangling-ref', message: `"${node.name}" düğümünün yüzeyi geçersiz (${e.message}); ana katmana alındı`, path: `nodes.${i}.surface` });
+    const { surface: _drop, ...rest } = node;
+    return rest;
   });
 }
 
@@ -149,6 +166,7 @@ function normalize(file, model, warnings) {
       return { ...node, params };
     });
   }
+  if (Array.isArray(file.nodes)) repairSurfaceRefs(file, model, warnings);
   if (Array.isArray(file.nodes)) repairFxTargets(file, model, warnings);
   if (Array.isArray(file.connections)) {
     for (const c of file.connections) {

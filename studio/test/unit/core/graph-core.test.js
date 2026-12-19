@@ -1,6 +1,6 @@
 // graph-core.test.js: core/graph (T3 kendi doğrulaması; T8 genişletir). K5–K11.
 import { describe, it, expect } from 'vitest';
-import { createStore, copyNodes } from '../../../src/core/graph/index.js';
+import { createStore, copyNodes, surfaceCoalesceKey } from '../../../src/core/graph/index.js';
 import { serialize, parse, validateFile } from '../../../src/core/project/file.js';
 import { registry, fxRegistry, config, rng, fixedNow, randomCommand } from './fixtures.js';
 
@@ -641,5 +641,271 @@ describe('U-GRAPH-PASTE (F19c K33/K36) nodes.paste', () => {
     const r = fresh.dispatch({ type: 'nodes.paste', items: JSON.parse(JSON.stringify(payload)) });
     expect(r.ok, JSON.stringify(r.error)).toBe(true);
     expect(fresh.state.order).toHaveLength(store.state.order.length + 2);
+  });
+});
+
+describe('U-SURFACE-CMD (F20a1 Y4) yüzey komutları', () => {
+  const scene = () => {
+    const store = createStore({ registry: fxRegistry, config, random: rng(13), now: fixedNow });
+    const add = (operator, extra = {}) => {
+      const r = store.dispatch({ type: 'node.add', operator, ...extra });
+      expect(r.ok, JSON.stringify(r.error)).toBe(true);
+      return r.id;
+    };
+    const addSurface = (extra = {}) => {
+      const r = store.dispatch({ type: 'surface.add', ...extra });
+      expect(r.ok, JSON.stringify(r.error)).toBe(true);
+      return r.id;
+    };
+    return { store, add, addSurface };
+  };
+  const TRAP = [0.3, 0.2, 0.7, 0.2, 0.9, 0.8, 0.1, 0.8];
+
+  it('add: varsayılan yüzey (s_ kimliği, ortada dörtgen), kısmi alanlar, tek geri al; sınır aşımı surface-limit', () => {
+    const { store, addSurface } = scene();
+    const a = addSurface();
+    expect(a).toMatch(/^s_/);
+    expect(store.state.surfaces[0]).toMatchObject({ id: a, name: 'Yüzey 1', enabled: true, opacity: 1, mask: null, aspect: 0, quality: 1 });
+    expect(store.state.surfaces[0].corners).toEqual([0.25, 0.25, 0.75, 0.25, 0.75, 0.75, 0.25, 0.75]);
+    const b = addSurface({ name: 'Perde', corners: TRAP, opacity: 0.5 });
+    expect(store.state.surfaces[1]).toMatchObject({ id: b, name: 'Perde', corners: TRAP, opacity: 0.5 });
+    expect(store.history.undo).toBe(2);
+    store.undo();
+    expect(store.state.surfaces.map((s) => s.id)).toEqual([a]);
+    for (let i = 1; i < config.surface.maxSurfaces; i++) addSurface();
+    expectRejected(store, { type: 'surface.add' }, 'surface-limit');
+    expectRejected(store, { type: 'surface.add', id: a }, 'surface-limit'); // sınırda önce sayı
+    store.undo();
+    expectRejected(store, { type: 'surface.add', id: a }, 'duplicate-id');
+    expectRejected(store, { type: 'surface.add', corners: [0, 0, 1, 0, 0.4, 0.4, 0, 1] }, 'surface-corners-concave');
+  });
+
+  it('remove: yüzeydeki nesne ve fx ana katmana döner, tek geri al adımı; bilinmeyen kimlik not-found', () => {
+    const { store, add, addSurface } = scene();
+    const s1 = addSurface();
+    const s2 = addSurface();
+    const o1 = add('box', { surface: s1 });
+    const o2 = add('box', { surface: s2 });
+    const f1 = add('blur', { surface: s1 });
+    const hist = store.history.undo;
+    expect(store.dispatch({ type: 'surface.remove', id: s1 }).ok).toBe(true);
+    expect(store.history.undo).toBe(hist + 1);
+    expect(store.state.surfaces.map((s) => s.id)).toEqual([s2]);
+    expect('surface' in store.state.nodes[o1]).toBe(false);
+    expect('surface' in store.state.nodes[f1]).toBe(false);
+    expect(store.state.nodes[f1].targets).toEqual([]); // atıl döner, tüm çıktıya yayılmaz
+    expect(store.state.nodes[o2].surface).toBe(s2);
+    store.undo();
+    expect(store.state.surfaces).toHaveLength(2);
+    expect(store.state.nodes[o1].surface).toBe(s1);
+    expect(store.state.nodes[f1].surface).toBe(s1);
+    expectRejected(store, { type: 'surface.remove', id: 's_yok' }, 'not-found');
+  });
+
+  it.each([
+    ['corners', TRAP, true],
+    ['corners', [0, 0, 1, 1, 1, 0, 0, 1], false], // kelebek: dışbükey değil
+    ['corners', [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1], false], // alan yok
+    ['mask', [0, 0, 1, 0, 1, 1, 0, 1], true],
+    ['mask', [0, 0, 1, 1, 1, 0, 0, 1], false], // kendini keser
+    ['opacity', 0.4, true],
+    ['opacity', 1.5, false],
+    ['quality', 0.5, true],
+    ['aspect', 0.1, false],
+    ['enabled', false, true],
+    ['name', 'Sol', true],
+  ])('update %s=%j → ok:%s', (key, value, ok) => {
+    const { store, addSurface } = scene();
+    const id = addSurface();
+    const before = store.state;
+    const r = store.dispatch({ type: 'surface.update', id, patch: { [key]: value } });
+    expect(r.ok, JSON.stringify(r.error)).toBe(ok);
+    if (ok) expect(store.state.surfaces[0][key]).toEqual(value);
+    else expect(store.state).toBe(before);
+  });
+
+  it('update: köşe sürüklemesi aynı coalesceKey ile tek geri al adımı; aynı değer geçmişe girmez', () => {
+    const { store, addSurface } = scene();
+    const id = addSurface();
+    const key = surfaceCoalesceKey(id, 'corners');
+    const base = store.history.undo;
+    for (const dx of [0.01, 0.02, 0.03]) {
+      const corners = [0.25 + dx, 0.25, 0.75, 0.25, 0.75, 0.75, 0.25, 0.75];
+      expect(store.dispatch({ type: 'surface.update', id, patch: { corners } }, { coalesceKey: key }).ok).toBe(true);
+    }
+    expect(store.history.undo).toBe(base + 1);
+    expect(store.state.surfaces[0].corners[0]).toBeCloseTo(0.28);
+    const h = store.history.undo;
+    store.dispatch({ type: 'surface.update', id, patch: { name: store.state.surfaces[0].name } });
+    expect(store.history.undo).toBe(h);
+    store.undo();
+    expect(store.state.surfaces[0].corners[0]).toBe(0.25);
+    expectRejected(store, { type: 'surface.update', id: 's_yok', patch: { opacity: 0 } }, 'not-found');
+    expectRejected(store, { type: 'surface.update', id, patch: { id: 's_baska' } }, 'invalid-command');
+  });
+
+  it('reorder: sıra değişir, geri alınır; aralık dışı ve aynı sıra', () => {
+    const { store, addSurface } = scene();
+    const [a, b, c] = [addSurface(), addSurface(), addSurface()];
+    expect(store.dispatch({ type: 'surface.reorder', id: c, index: 0 }).ok).toBe(true);
+    expect(store.state.surfaces.map((s) => s.id)).toEqual([c, a, b]);
+    store.undo();
+    expect(store.state.surfaces.map((s) => s.id)).toEqual([a, b, c]);
+    const h = store.history.undo;
+    expect(store.dispatch({ type: 'surface.reorder', id: a, index: 0 }).ok).toBe(true);
+    expect(store.history.undo).toBe(h);
+    expectRejected(store, { type: 'surface.reorder', id: a, index: 3 }, 'out-of-range');
+  });
+
+  it('setSurface: nesne/fx atama, null ana katman, kurallar (unknown/body/signal); aynı değer geçmişe girmez', () => {
+    const { store, add, addSurface } = scene();
+    const s = addSurface();
+    const box = add('box');
+    const fx = add('blur');
+    const lfo = add('lfo');
+    const body = add('bodyfx');
+    expect(store.dispatch({ type: 'node.setSurface', id: box, surface: s }).ok).toBe(true);
+    expect(store.dispatch({ type: 'node.setSurface', id: fx, surface: s }).ok).toBe(true);
+    expect(store.state.nodes[box].surface).toBe(s);
+    const h = store.history.undo;
+    store.dispatch({ type: 'node.setSurface', id: box, surface: s });
+    expect(store.history.undo).toBe(h);
+    expectRejected(store, { type: 'node.setSurface', id: box, surface: 's_yok' }, 'surface-unknown');
+    expectRejected(store, { type: 'node.setSurface', id: body, surface: s }, 'surface-body');
+    expectRejected(store, { type: 'node.setSurface', id: lfo, surface: s });
+    expect(store.dispatch({ type: 'node.setSurface', id: box, surface: null }).ok).toBe(true);
+    expect('surface' in store.state.nodes[box]).toBe(false);
+    expect(store.dispatch({ type: 'node.setSurface', id: box, surface: null }).ok).toBe(true); // boş işlem
+    expectRejected(store, { type: 'node.add', operator: 'bodyfx', surface: s }, 'surface-body');
+    expectRejected(store, { type: 'node.add', operator: 'box', surface: 's_yok' }, 'surface-unknown');
+    expectRejected(store, { type: 'node.add', operator: 'lfo', surface: s });
+  });
+
+  it('setSurface: nesne fx hedeflerinden çıkar ([] kalır), fx yüzeye girerken targets silinir; tek geri al adımı', () => {
+    const { store, add, addSurface } = scene();
+    const s = addSurface();
+    const a = add('box');
+    const b = add('box');
+    const c = add('box');
+    const f1 = add('blur', { targets: [a] });
+    const f2 = add('blur', { targets: [a] }); // eşit küme: örtüşme kuralı izin verir
+    const f3 = add('blur', { targets: [b] });
+    const f4 = add('blur', { targets: [c] });
+    const h = store.history.undo;
+    expect(store.dispatch({ type: 'node.setSurface', id: a, surface: s }).ok).toBe(true);
+    expect(store.history.undo).toBe(h + 1);
+    expect(store.state.nodes[f1].targets).toEqual([]);
+    expect(store.state.nodes[f2].targets).toEqual([]);
+    expect(store.state.nodes[f3].targets).toEqual([b]);
+    expect(store.state.nodes[f4].targets).toEqual([c]);
+    store.undo();
+    expect(store.state.nodes[f1].targets).toEqual([a]);
+    expect(store.state.nodes[f2].targets).toEqual([a]);
+    expect('surface' in store.state.nodes[a]).toBe(false);
+    // fx yüzeye girer: kendi targets'ı aynı adımda silinir; yüzeyli fx'e targets verilemez
+    expect(store.dispatch({ type: 'node.setSurface', id: f3, surface: s }).ok).toBe(true);
+    expect('targets' in store.state.nodes[f3]).toBe(false);
+    expect(store.state.nodes[f3].surface).toBe(s);
+    expectRejected(store, { type: 'node.setTargets', id: f3, targets: [b] }, 'surface-targets');
+    expectRejected(store, { type: 'node.add', operator: 'blur', targets: [b], surface: s }, 'surface-targets');
+    store.undo();
+    expect(store.state.nodes[f3].targets).toEqual([b]);
+  });
+
+  it.each([
+    ['node.setTargets', (a, f) => ({ type: 'node.setTargets', id: f, targets: [a] })],
+    ['node.add targets', (a) => ({ type: 'node.add', operator: 'blur', targets: [a] })],
+  ])('yüzeyli nesne fx hedefi olamaz (%s) → surface-targets', (_n, cmd) => {
+    const { store, add, addSurface } = scene();
+    const s = addSurface();
+    const a = add('box', { surface: s });
+    const b = add('box');
+    const f = add('blur');
+    expectRejected(store, cmd(a, f), 'surface-targets');
+    expectRejected(store, { ...cmd(a, f), targets: [b, a] }, 'surface-targets'); // listede biri yüzeyli yeter
+    expect(store.dispatch(cmd(b, f)).ok).toBe(true); // yüzeysiz nesne hâlâ hedeflenebilir
+  });
+
+  it('dosya yükleme: yüzeyli nesne hedeften düşer + dangling-ref (proje reddedilmez); yapıştırma yüzeyli kopyayı hedeften çıkarır', () => {
+    const { store, add, addSurface } = scene();
+    const s = addSurface();
+    const a = add('box');
+    const b = add('box');
+    const f = add('blur', { targets: [a, b] });
+    const file = JSON.parse(serialize(store.state, { registry: fxRegistry }));
+    file.nodes.find((n) => n.id === a).surface = s; // elle düzenlenmiş dosya
+    const r = parse(JSON.stringify(file), { registry: fxRegistry });
+    expect(r.ok, JSON.stringify(r.errors)).toBe(true);
+    expect(r.state.nodes[f].targets).toEqual([b]);
+    expect(r.state.nodes[a].surface).toBe(s);
+    expect(r.warnings.some((w) => w.code === 'dangling-ref' && w.path.endsWith('.targets'))).toBe(true);
+    // yapıştırma: aynı panoda nesne (yüzeyli) ve fx → kopya fx hedefi yüzeyli kopyayı içermez
+    const o1 = add('box', { surface: s });
+    const o2 = add('box');
+    const f2 = add('blur', { targets: [o2] });
+    const payload = copyNodes(store.state, [o1, o2, f2], store.registry);
+    const p = store.dispatch({ type: 'nodes.paste', items: payload });
+    expect(p.ok, JSON.stringify(p.error)).toBe(true);
+    const [c1, c2, cf] = p.ids;
+    expect(store.state.nodes[c1].surface).toBe(s);
+    expect(store.state.nodes[cf].targets).toEqual([c2]);
+  });
+
+  it('dosya gidiş-dönüşü: yüzeyler ve düğüm atamaları korunur', () => {
+    const { store, add, addSurface } = scene();
+    const s = addSurface({ corners: TRAP, mask: [0, 0, 1, 0, 1, 1, 0, 1] });
+    const o = add('box', { surface: s });
+    const text = serialize(store.state, { registry: fxRegistry });
+    const r = parse(text, { registry: fxRegistry });
+    expect(r.ok, JSON.stringify(r.errors)).toBe(true);
+    expect(r.state.nodes[o].surface).toBe(s);
+    expect(r.state.surfaces).toEqual(store.state.surfaces);
+  });
+});
+
+describe('U-SURFACE-PASTE (F20a1 Y4) kopyala/yapıştır yüzey eşlemesi', () => {
+  const scene = () => {
+    const store = createStore({ registry: fxRegistry, config, random: rng(17), now: fixedNow });
+    const s = store.dispatch({ type: 'surface.add' }).id;
+    const box = store.dispatch({ type: 'node.add', operator: 'box', surface: s }).id;
+    const fx = store.dispatch({ type: 'node.add', operator: 'blur', surface: s }).id;
+    return { store, s, box, fx };
+  };
+
+  it('aynı projede surface korunur; tek geri al adımı', () => {
+    const { store, s, box, fx } = scene();
+    const payload = copyNodes(store.state, [box, fx], store.registry);
+    expect(payload.nodes.map((n) => n.surface)).toEqual([s, s]);
+    const h = store.history.undo;
+    const r = store.dispatch({ type: 'nodes.paste', items: payload });
+    expect(r.ok, JSON.stringify(r.error)).toBe(true);
+    expect(r.ids.map((id) => store.state.nodes[id].surface)).toEqual([s, s]);
+    expect(store.history.undo).toBe(h + 1);
+  });
+
+  it('hedef projede yüzey yoksa alan düşer (ana katman); yüzeysiz düğüm alan taşımaz; pano kopyası değişmez', () => {
+    const { store, box, fx } = scene();
+    const payload = copyNodes(store.state, [box, fx], store.registry);
+    const snapshot = structuredClone(payload);
+    const other = createStore({ registry: fxRegistry, config, random: rng(19), now: fixedNow });
+    const r = other.dispatch({ type: 'nodes.paste', items: payload });
+    expect(r.ok, JSON.stringify(r.error)).toBe(true);
+    for (const id of r.ids) expect('surface' in other.state.nodes[id]).toBe(false);
+    expect(payload).toEqual(snapshot);
+    // yüzeyi olmayan kaynaktan kopya yüzey eklemez
+    const plain = other.state.nodes[r.ids[0]];
+    const p2 = copyNodes(other.state, [plain.id], other.registry);
+    expect('surface' in p2.nodes[0]).toBe(false);
+  });
+
+  it('bozuk pano: signal düğümde / beden ışığı nesnesinde surface düşer, yapıştırma sürer', () => {
+    const { store, s, box } = scene();
+    const lfo = store.dispatch({ type: 'node.add', operator: 'lfo' }).id;
+    const body = store.dispatch({ type: 'node.add', operator: 'bodyfx' }).id;
+    const payload = copyNodes(store.state, [box, lfo, body], store.registry);
+    for (const n of payload.nodes) n.surface = s;
+    const r = store.dispatch({ type: 'nodes.paste', items: payload });
+    expect(r.ok, JSON.stringify(r.error)).toBe(true);
+    expect(r.ids.map((id) => store.state.nodes[id].surface)).toEqual([s, undefined, undefined]);
   });
 });

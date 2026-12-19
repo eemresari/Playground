@@ -83,7 +83,7 @@ export const config = deepFreeze({
 
   project: {
     format: 'playground',
-    version: 2, // ADR-0020 §8: v2 = varlık tablosu (`assets`); v1 dosyaları migrations[1] ile açılır
+    version: 3, // ADR-0020 §8: v2 = varlık tablosu (`assets`); v3 = yüzey listesi (`surfaces`, ADR-0046); eski dosyalar migrations ile açılır
     extension: 'studyo',
     maxBytes: 20_000_000,
     // Graph boyutu sınırları (dosya şeması, store.load ve ekleme komutları): yüklemeyi doğrusal ve sınırlı tutar
@@ -399,6 +399,46 @@ export const config = deepFreeze({
     haloFade: 0.15,
   },
 
+  // Yüzey projection mapping (ADR-0046; core/graph/surfaces.js + core/render/surfaceMath.js). maxContentHeight/maxFxPerSurface F20 lab (Y1,
+  // lab/surface/SONUC-F20.md) önerisi: 4K'da 4 yüzey içerik ≤1080 ile ~190 MB, 2160 ile ~475 MB; yüzey başı fx halkası ~1,5 ms (F19 çıkarımı).
+  // Köşeler çıktı uv'sinde (0..1, y aşağı), çıktı dışına biraz taşabilir [cornerMin, cornerMax]; minAreaUv: dörtgen alanı (uv², çıktı = 1) bunun
+  // altındaysa yüzey geçersiz. Maske içerik uv'sinde [0,1] çokgen, minMaskPoints..maxMaskPoints nokta. aspect: 0 (= çıktı en-boyu) ya da
+  // aspectMin..aspectMax; quality: qualityMin..1 (içerik yüksekliği = program yüksekliği × quality, üst sınır maxContentHeight).
+  // defaultSize/defaultStep/defaultStepCycle: yeni yüzeyin varsayılan dörtgeni (ortada defaultSize × defaultSize, her yeni yüzey
+  // defaultStep kadar kayar, defaultStepCycle yüzeyden sonra başa döner). geomEpsilon: kesişim/dışbükeylik testlerinde sıfır eşiği.
+  surface: {
+    maxSurfaces: 8,
+    minMaskPoints: 3,
+    maxMaskPoints: 16,
+    minAreaUv: 0.0025,
+    cornerMin: -0.5,
+    cornerMax: 1.5,
+    maskMin: 0,
+    maskMax: 1,
+    minMaskAreaUv: 0.0025, // maske çokgeni alanı (içerik uv², tam tuval = 1) bunun altındaysa yüzey görünmez kalır → reddedilir
+    aspectMin: 0.25,
+    aspectMax: 4,
+    qualityMin: 0.25,
+    maxContentHeight: 1080,
+    maxFxPerSurface: 2,
+    defaultSize: 0.5,
+    defaultStep: 0.04,
+    defaultStepCycle: 6,
+    geomEpsilon: 1e-9,
+    // Arayüz (ui/surface-model.js; F20b1): colors = tokens.css --surface-1..N (yüzey sırası döngüsel), cornerDecimals = köşe alanı hassasiyeti,
+    // aspectTolerance = en-boyun hazır orana denk sayılma payı, aspectPresets = en-boy segmentindeki hazır oranlar (genişlik / yükseklik).
+    ui: {
+      colors: 8,
+      cornerDecimals: 3,
+      aspectTolerance: 1e-3,
+      aspectPresets: [
+        { id: '1:1', w: 1, h: 1 },
+        { id: '4:3', w: 4, h: 3 },
+        { id: '16:9', w: 16, h: 9 },
+      ],
+    },
+  },
+
   // Kurulum ayarı (core/calib/setup.js; ADR-0023): kullanıcı ayarı, proje dosyasına girmez. YENİ (legacy: gommage.calibration)
   setup: {
     settingsKey: 'studyo.kurulum', // platform/settings anahtarı
@@ -409,7 +449,7 @@ export const config = deepFreeze({
   },
 
   // Kimlik üretimi (core/graph/ids.js): önek + `length` rastgele karakter; çakışmada en çok `maxAttempts` deneme
-  ids: { nodePrefix: 'n_', connectionPrefix: 'c_', length: 8, maxAttempts: 32 },
+  ids: { nodePrefix: 'n_', connectionPrefix: 'c_', surfacePrefix: 's_', length: 8, maxAttempts: 32 },
 
   // Yerel varlıklar (core/render/assets.js; ADR-0006: çalışma anında CDN yok)
   assets: {
@@ -528,13 +568,21 @@ export const config = deepFreeze({
     // Önizleme görünümleri (F8b1; core/render/preview.js + ui/panels/viewport.js). Yalnız önizleme canvas'ını etkiler (projektör aynı kalır).
     preview: {
       defaultView: 'edit', // açılış görünümü (oturum durumu; F9b-3: Düzenle); Çıktı istenirse yalnız bu satır
-      views: ['simulation', 'mask', 'align', 'output', 'edit'], // kısayol `1`–`5` ve viewport düğme sırası
-      keys: { simulation: '1', mask: '2', align: '3', output: '4', edit: '5', mirror: 'M' }, // tek tuş (Shift'siz); katman anahtarı Shift+Digit1..6
+      views: ['simulation', 'mask', 'align', 'output', 'edit', 'surfaces'], // kısayol `1`–`6` ve viewport düğme sırası (surfaces: F20b2 Yüzeyler hizalama görünümü, çıktı tabanlı)
+      keys: { simulation: '1', mask: '2', align: '3', output: '4', edit: '5', surfaces: '6', mirror: 'M' }, // tek tuş (Shift'siz); katman anahtarı Shift+Digit1..6
       simCameraDim: 0.35, // Simülasyon: kamera taban parlaklığı (çıktı üstüne toplamsal biner)
       maskTint: { rgb: [180, 140, 255], alpha: 0.5 }, // Maske görünümü tonu (sRGB 0..255) ve en yüksek opaklığı
       mirrorDefault: true, // kamera tabanlı görünümler varsayılan aynalı (Çıktı hiç aynalanmaz)
       hudMs: 500, // önizleme HUD/meta (seg ms vb.) güncelleme aralığı
     },
+    // Yüzeyler görünümü (F20b2; ui/surface-handles.js + ui/surface-layer.js). Çıktı tabanlı önizleme + SVG katmanı; yalnız arayüz, çıktı baytlarına girmez.
+    // padPx: canvas her kenarda bu kadar içeri (köşeler çıktı dışına taşabilir); handlePx/handleHitPx: tutamaç çizim/isabet boyu; edgeHitPx: maske kenarı isabet yarıçapı;
+    // nudgePx/nudgeBigPx: ok / Shift+ok adımı (çıktı pikseli); nudgeSessionMs: bu kadar duraksamadan sonraki ok basışı yeni geri al adımı açar.
+    surface: { padPx: 32, handlePx: 10, handleHitPx: 18, edgeHitPx: 8, nudgePx: 1, nudgeBigPx: 10, nudgeSessionMs: 600, coalesceMaskKey: 'mask', coalesceCornersKey: 'corners',
+      // Y18b: loupePx/loupeZoom = büyüteç kutusu (px) ve büyütme; loupeGapPx = noktayla kutu arası; padCollapseBelowPx = sahne bu genişlikten darsa itme pad'i kapalı başlar.
+      loupePx: 148, loupeZoom: 4, loupeGapPx: 24, padCollapseBelowPx: 640,
+      // loupeArmPx/loupeHolePx = büyüteç artı işaretinin kol uzunluğu ve ortadaki boşluk (px); handleNumGapPx/handleNumDropPx = köşe numarasının tutamaçtan uzaklığı ve metin aşağı payı; maskDotInsetPx = maske noktası çizim yarıçapı kırpması.
+      loupeArmPx: 18, loupeHolePx: 8, handleNumGapPx: 2, handleNumDropPx: 4, maskDotInsetPx: 1 },
     contextMenu: { margin: 4 }, // sağ tık menüsünün pencere kenarına en yakın payı, px (F19c C4; ui/context-menu.js)
     // Düzenle görünümü (F9b-3, ADR-0029; ui/edit/**). Yalnız önizleme çerçevesi/ızgara/seçim; çıktı baytlarına girmez.
     edit: {
@@ -551,6 +599,7 @@ export const config = deepFreeze({
       rotateSnapDeg: 15, // Shift ile döndürmede adım (derece)
       minDragPx: 3, // sürükleme eşiği (altı tıklama)
       coalescePrefix: 'edit', // geri al birleştirme anahtarı öneki
+      content: { miniWidthPx: 160, dropCoalescePrefix: 'content-drop' }, // yüzey içeriği görünümü (F20b2): "çıktıdaki yeri" mini kutusu genişliği; dosya bırakmada yüzey ataması tek geri al adımı
     },
     // Vision katmanları ve paneli (F8b1; ui/vision-model.js). Kullanıcı ayarı `settingsKey` (proje dosyası ve geri al geçmişi dışı).
     vision: {

@@ -4,9 +4,11 @@
 // kopyasını alır. Sürüm alanını `migrate` yazar. Testte tablo ve güncel sürüm enjekte edilir.
 //
 // 1 → 2 (ADR-0020 §8): varlık tablosu `assets` eklenir (v1'de varlık yok, tablo boş).
+// 2 → 3 (ADR-0046 §1): yüzey listesi `surfaces` eklenir (boş liste = bugünkü çıktı; düğümler değişmez).
 
 export const migrations = Object.freeze({
   1: (file) => ({ ...file, version: 2, assets: [] }),
+  2: (file) => ({ ...file, version: 3, surfaces: [] }),
 });
 
 /**

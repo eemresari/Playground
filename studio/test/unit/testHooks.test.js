@@ -1,6 +1,6 @@
 // testHooks.js (F8 T9a): sentetik gövde fabrikası, maskStats, kanca bağlaması. Gerçek Mask + config; GPU/DOM yok.
 import { describe, it, expect, vi } from 'vitest';
-import { createSyntheticBody, maskStats } from '../../src/testHooks.js';
+import { createSyntheticBody, maskStats, installTestHooks } from '../../src/testHooks.js';
 import { createMask } from '../../src/core/inputs/mask.js';
 import { config } from '../../src/config.js';
 
@@ -43,3 +43,29 @@ describe('createSyntheticBody', () => {
 
 });
 
+
+describe('installTestHooks surfaces (F20a2 Y9)', () => {
+  it('U-SURF-HOOK: add/update/assign store komutlarına, testPattern/stats/frameMs yüzey modülüne gider; reddedilen komut atar', () => {
+    const dispatch = vi.fn((c) => (c.type === 'surface.add' ? { ok: true, id: 's1' } : c.id === 'bad' ? { ok: false } : { ok: true }));
+    const sf = { setTestPattern: vi.fn(), stats: vi.fn(() => ({ active: 1, targets: 1, skippedFx: 0, builds: 1 })) };
+    const h = installTestHooks({
+      store: { dispatch, state: {} },
+      renderer: { test: {}, surfaces: sf, lastFrameMs: 3.5, frames: 0 },
+      bridge: {},
+      audio: {},
+    });
+    expect(h.surfaces.add({ name: 'A' })).toBe('s1');
+    expect(dispatch).toHaveBeenLastCalledWith({ type: 'surface.add', name: 'A' });
+    h.surfaces.update('s1', { opacity: 0.5 });
+    expect(dispatch).toHaveBeenLastCalledWith({ type: 'surface.update', id: 's1', patch: { opacity: 0.5 } });
+    h.surfaces.assign('n1', 's1');
+    expect(dispatch).toHaveBeenLastCalledWith({ type: 'node.setSurface', id: 'n1', surface: 's1' });
+    h.surfaces.assign('n1', null);
+    expect(dispatch).toHaveBeenLastCalledWith({ type: 'node.setSurface', id: 'n1', surface: null });
+    h.surfaces.testPattern('all');
+    expect(sf.setTestPattern).toHaveBeenLastCalledWith('all');
+    expect(h.surfaces.stats()).toEqual({ active: 1, targets: 1, skippedFx: 0, builds: 1 });
+    expect(h.surfaces.frameMs()).toBe(3.5);
+    expect(() => h.surfaces.update('bad', {})).toThrow(/reddedildi/);
+  });
+});

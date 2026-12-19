@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { fitRect } from '../../../src/core/render/previewGeometry.js';
-import { frameRect, screenToWorld, worldToScreen, gridLines, gridPath } from '../../../src/ui/edit/edit-geometry.js';
+import { frameRect, screenToWorld, worldToScreen, gridLines, gridPath, activeAspect } from '../../../src/ui/edit/edit-geometry.js';
 
 const A169 = 16 / 9;
 const A219 = 21 / 9;
@@ -49,5 +49,27 @@ describe('yapı (K137)', () => {
     expect(src).not.toMatch(/^\s*import\s/m);
     expect(src).not.toMatch(/\b(document|window)\b/);
     expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+  });
+});
+
+describe('activeAspect (F20b2, yüzey içeriği görünümü)', () => {
+  it('içerik kipinde yüzey en-boyu; kip yok ya da geçersiz yüzey en-boyunda çıktı en-boyu', () => {
+    expect(activeAspect(A169, 's1', 1)).toBe(1);
+    expect(activeAspect(A169, null, 1)).toBe(A169);
+    expect(activeAspect(A169, undefined, 1)).toBe(A169);
+    expect(activeAspect(A169, 's1', null)).toBe(A169);
+    expect(activeAspect(A169, 's1', 0)).toBe(A169);
+    expect(activeAspect(A169, 's1', NaN)).toBe(A169);
+  });
+  it('yüzey en-boyuyla oturan çerçevede dünya ⇄ ekran gidiş-dönüş tutar ve dikey [-1,1] korunur', () => {
+    const box = { w: 800, h: 450 };
+    const f = frameRect(box, 1); // kare yüzey: 450x450 ortada
+    expect(f.w).toBeCloseTo(450);
+    expect(f.h).toBeCloseTo(450);
+    expect(screenToWorld({ x: f.x, y: f.y }, f, 1)).toEqual({ x: -1, y: 1 }); // sol-üst = (-aspect, 1)
+    const p = worldToScreen({ x: 0.4, y: -0.3 }, f, 1);
+    const w = screenToWorld(p, f, 1);
+    expect(w.x).toBeCloseTo(0.4);
+    expect(w.y).toBeCloseTo(-0.3);
   });
 });

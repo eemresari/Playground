@@ -21,6 +21,11 @@
 // `node.add`, bağlar `connection.add` tarifleriyle (tüm kurallar) bir çalışma durumuna art arda uygulanır; herhangi biri hata verirse hiçbir şey eklenmez.
 // Sonuç `{ ok, id?, ids, skippedNodes, skippedConnections, targetsReset }`.
 //
+// Yüzeyler (ADR-0046 §3): `surface.add { id?, name?, ...kısmi alanlar }`, `surface.remove { id }` (ona atanmış düğümlerin `surface` alanı aynı adımda düşer),
+// `surface.update { id, patch }` (köşe sürüklemesi çağıranın `coalesceKey: surfaceCoalesceKey(id, 'corners')` göndermesiyle tek adım), `surface.reorder { id, index }`,
+// `node.setSurface { id, surface | null }` (nesne yüzeye girerken her fx `targets`'ından çıkar; fx yüzeye girerken kendi `targets`'ı silinir),
+// `node.add` isteğe bağlı `surface`. Geçerlilik rules.js `checkSurfaces` / `checkNodeSurface` (dosya yüklemesiyle aynı işlev); hata yolu `surfaces.<id>` / `nodes.<id>.surface`.
+//
 // `node` parametreleri (F9b-4, kural 10): yazımda checkNodeParams; `node.remove` aynı tarifte, silinen düğüme başvuran
 // tüm `node` parametrelerini '' yapar (tek geri al adımı).
 import * as v from 'valibot';
@@ -28,7 +33,8 @@ import { GraphError } from './model.js';
 import { nodeSchema, runSchema, PARSE_CONFIG, issuesToErrors, isPlainObject } from './schema.js';
 import { checkFxTargets } from './fxTargets.js';
 import { planPaste } from './clipboard.js';
-import { own, checkConnection, checkSingleInstance, checkAssetParams, checkNodeParams, createsCycle, signalEdges } from './rules.js';
+import { createSurface } from './surfaces.js';
+import { own, checkSurfaces, checkNodeSurface, checkConnection, checkSingleInstance, checkAssetParams, checkNodeParams, createsCycle, signalEdges } from './rules.js';
 
 export const COMMAND_TYPES = Object.freeze([
   'node.add',
@@ -45,7 +51,15 @@ export const COMMAND_TYPES = Object.freeze([
   'project.rename',
   'asset.register',
   'nodes.paste',
+  'surface.add',
+  'surface.remove',
+  'surface.update',
+  'surface.reorder',
+  'node.setSurface',
 ]);
+
+/** Köşe/maske/yüzey alanı sürüklemesi için tek geri al adımı anahtarı (ADR-0040 emsali): dispatch(cmd, { coalesceKey }). */
+export const surfaceCoalesceKey = (id, field) => `surface:${id}:${field}`;
 
 const isParamValue = (x) => typeof x === 'boolean' || typeof x === 'string' || typeof x === 'number';
 /** -0 → 0 (JSON gidiş-dönüşünde ve toStrictEqual'da ayrışmasın). */
@@ -72,17 +86,27 @@ export function commandSchema(base) {
     invert: v.optional(v.boolean('invert true/false olmalı')),
     colors: v.optional(v.tuple([v.string('renk metni olmalı'), v.string('renk metni olmalı')], 'colors [hexA, hexB] olmalı')),
   });
+  const se = base.surfaceEntry.entries;
+  const surfaceFields = {
+    enabled: v.optional(se.enabled),
+    opacity: v.optional(se.opacity),
+    corners: v.optional(se.corners),
+    mask: v.optional(se.mask),
+    aspect: v.optional(se.aspect),
+    quality: v.optional(se.quality),
+  };
   const cmd = (type, entries) => v.strictObject({ type: v.literal(type), ...entries });
   schema = v.variant(
     'type',
     [
-      cmd('node.add', { operator: operatorId, id: v.optional(id), name: v.optional(name), params: v.optional(values), index: v.optional(index), targets: v.optional(base.targets) }),
+      cmd('node.add', { operator: operatorId, id: v.optional(id), name: v.optional(name), params: v.optional(values), index: v.optional(index), targets: v.optional(base.targets), surface: v.optional(id) }),
       cmd('node.remove', { id }),
       cmd('node.rename', { id, name }),
       cmd('node.setParam', { id, key, value }),
       cmd('node.setParams', { id, values }),
       cmd('node.setEnabled', { id, enabled: v.boolean('enabled true/false olmalı') }),
       cmd('node.setTargets', { id, targets: v.nullable(base.targets) }),
+      cmd('node.setSurface', { id, surface: v.nullable(id) }),
       cmd('node.move', { id, index }),
       cmd('connection.add', {
         id: v.optional(id),
@@ -95,6 +119,10 @@ export function commandSchema(base) {
       cmd('connection.setMap', { id, map: mapPatch }),
       cmd('project.rename', { name }),
       cmd('asset.register', { id: base.assetId, ...base.assetFields }),
+      cmd('surface.add', { id: v.optional(se.id), name: v.optional(se.name), ...surfaceFields }),
+      cmd('surface.remove', { id }),
+      cmd('surface.update', { id, patch: v.strictObject({ name: v.optional(se.name), ...surfaceFields }) }),
+      cmd('surface.reorder', { id, index }),
       cmd('nodes.paste', {
         items: v.custom(isPlainObject, 'items pano nesnesi olmalı'),
         offset: v.optional(v.strictObject({ dx: num, dy: num })),
@@ -181,6 +209,28 @@ function checkTargets(state, model, node) {
   if (e) throw new GraphError(e.code, e.message, `nodes.${node.id}.targets.${e.index}`);
 }
 
+/** Yüzey atamasını (ADR-0046 §2) durumdaki yüzey listesine karşı denetler. Hata yolu `nodes.<id>.surface`. */
+function checkSurfaceRef(state, model, node) {
+  if (node.surface === undefined) return;
+  const e = checkNodeSurface(node, new Set((state.surfaces ?? []).map((s) => s.id)), model.registry.entry);
+  if (e) throw new GraphError(e.code, e.message, `nodes.${node.id}.surface`);
+}
+
+/** Yüzey listesi kuralları (yinelenen kimlik, sayı sınırı, geometri): ilk hata atılır. Hata yolu `surfaces.<id>`. */
+function checkSurfaceList(model, list, id) {
+  const [e] = checkSurfaces(list, model.config.surface);
+  if (e) throw new GraphError(e.code, e.message, `surfaces.${id}${e.field ? `.${e.field}` : ''}`);
+}
+
+const needSurface = (state, id) => {
+  const index = (state.surfaces ?? []).findIndex((s) => s.id === id);
+  if (index < 0) throw new GraphError('not-found', `yüzey yok: ${id}`, 'id');
+  return { surface: state.surfaces[index], index };
+};
+
+/** Yüzey alanı değeri: -0 → 0, dizi kopyalanır. */
+const surfaceValue = (x) => (Array.isArray(x) ? x.map(norm) : typeof x === 'number' ? norm(x) : x);
+
 function checkIndex(i, max, path) {
   if (i < 0 || i > max) throw new GraphError('out-of-range', `sıra 0..${max} aralığında olmalı`, path);
 }
@@ -241,7 +291,9 @@ const prepare = {
     if (cmd.params) writeParams(entry, params, cmd.params, 'params');
     const node = { id, type: entry.type, kind: entry.kind, name: cmd.name ?? defaultName(state, entry), enabled: true, params };
     if (cmd.targets !== undefined) node.targets = [...cmd.targets];
+    if (cmd.surface !== undefined) node.surface = cmd.surface;
     validateEntity(nodeSchema(model.base, entry), node, `nodes.${id}`);
+    checkSurfaceRef(state, model, node);
     if (node.targets) checkTargets(state, model, node);
     checkAssets(state, entry, id, params);
     checkNodeRefs(state, model, entry, id, params);
@@ -337,9 +389,41 @@ const prepare = {
     }
     const next = { ...node, targets: [...cmd.targets] };
     validateEntity(nodeSchema(model.base, entry), next, `nodes.${node.id}`); // fx dışı türde "bilinmeyen alan"
+    checkSurfaceRef(state, model, next); // yüzeyli fx nesne hedefi taşıyamaz (surface-targets)
     checkTargets(state, model, next);
     if (node.targets && node.targets.length === next.targets.length && node.targets.every((t, i) => t === next.targets[i])) return { recipe: () => {} };
     return { recipe: (draft) => void (draft.nodes[node.id].targets = next.targets) };
+  },
+
+  'node.setSurface'(state, cmd, model) {
+    const node = needNode(state, cmd.id);
+    const entry = needEntry(model, node);
+    if (cmd.surface === null) {
+      if (node.surface === undefined) return { recipe: () => {} };
+      return { recipe: (draft) => void delete draft.nodes[node.id].surface };
+    }
+    // fx yüzeye girerken kendi hedefleri silinir (yüzey içinde nesne hedefi Sonra; plan kararı 4)
+    const { targets: _dropped, ...rest } = node;
+    const next = { ...(node.kind === 'fx' ? rest : node), surface: cmd.surface };
+    validateEntity(nodeSchema(model.base, entry), next, `nodes.${node.id}`); // nesne/fx dışı türde "bilinmeyen alan"
+    checkSurfaceRef(state, model, next); // surface-unknown, surface-body
+    // ADR-0046 §2: yüzeye giren nesne her fx'in targets'ından çıkar (boşalan [] kalır, tüm çıktıya dönmez)
+    const fxRefs = [];
+    if (node.kind === 'object') {
+      for (const nid of state.order) {
+        const other = state.nodes[nid];
+        if (other.kind === 'fx' && other.targets?.includes(node.id)) fxRefs.push([nid, other.targets.filter((t) => t !== node.id)]);
+      }
+    }
+    const clearTargets = node.kind === 'fx' && node.targets !== undefined;
+    if (node.surface === cmd.surface && fxRefs.length === 0 && !clearTargets) return { recipe: () => {} };
+    return {
+      recipe(draft) {
+        for (const [nid, targets] of fxRefs) draft.nodes[nid].targets = targets;
+        if (clearTargets) delete draft.nodes[node.id].targets;
+        draft.nodes[node.id].surface = cmd.surface;
+      },
+    };
   },
 
   'node.move'(state, cmd) {
@@ -424,6 +508,65 @@ const prepare = {
     return { recipe: (draft) => void (draft.meta.name = cmd.name) };
   },
 
+  'surface.add'(state, cmd, model, ids) {
+    const list = state.surfaces ?? [];
+    if (list.length >= model.config.surface.maxSurfaces) throw new GraphError('surface-limit', `en çok ${model.config.surface.maxSurfaces} yüzey olabilir`, 'surfaces');
+    let id = cmd.id;
+    if (id === undefined) id = ids.next(model.ids.surfacePrefix, (x) => list.some((s) => s.id === x));
+    else if (list.some((s) => s.id === id)) throw new GraphError('duplicate-id', `yinelenen yüzey kimliği: ${id}`, 'id');
+    const used = new Set(list.map((s) => s.name));
+    let name = cmd.name;
+    for (let n = list.length + 1; name === undefined; n++) if (!used.has(`Yüzey ${n}`)) name = `Yüzey ${n}`;
+    const { type: _t, id: _i, name: _n, ...rest } = cmd;
+    const surface = createSurface({ id, name, index: list.length });
+    for (const k of Object.keys(rest)) if (rest[k] !== undefined) surface[k] = surfaceValue(rest[k]);
+    validateEntity(model.base.surfaceEntry, surface, `surfaces.${id}`);
+    checkSurfaceList(model, [...list, surface], id);
+    return { id, recipe: (draft) => void draft.surfaces.push(surface) };
+  },
+
+  'surface.remove'(state, cmd) {
+    needSurface(state, cmd.id);
+    // ADR-0046 §3: o yüzeydeki nesne ve fx'ler ana katmana döner (aynı adım). Sahne güvenliği: yüzeyin fx'i tüm çıktıya
+    // birden yayılmasın diye `targets: []` (atıl, ADR-0042 planFxLayers boş listeyi atlar) ile döner; kullanıcı hedefi kendisi seçer.
+    const users = state.order.filter((nid) => state.nodes[nid].surface === cmd.id);
+    return {
+      recipe(draft) {
+        for (const nid of users) {
+          delete draft.nodes[nid].surface;
+          if (draft.nodes[nid].kind === 'fx') draft.nodes[nid].targets = [];
+        }
+        draft.surfaces = state.surfaces.filter((s) => s.id !== cmd.id);
+      },
+    };
+  },
+
+  'surface.update'(state, cmd, model) {
+    const { surface, index } = needSurface(state, cmd.id);
+    const patch = {};
+    for (const k of Object.keys(cmd.patch)) if (cmd.patch[k] !== undefined) patch[k] = surfaceValue(cmd.patch[k]);
+    const next = { ...surface, ...patch };
+    validateEntity(model.base.surfaceEntry, next, `surfaces.${surface.id}`);
+    checkSurfaceList(model, state.surfaces.map((s, i) => (i === index ? next : s)), surface.id);
+    const same = (a, b) => (Array.isArray(a) || Array.isArray(b) ? Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]) : a === b);
+    const keys = Object.keys(patch).filter((k) => !same(patch[k], surface[k]));
+    return {
+      recipe(draft) {
+        const target = draft.surfaces[index];
+        for (const k of keys) target[k] = patch[k];
+      },
+    };
+  },
+
+  'surface.reorder'(state, cmd) {
+    const { surface, index: from } = needSurface(state, cmd.id);
+    checkIndex(cmd.index, state.surfaces.length - 1, 'index');
+    if (from === cmd.index) return { recipe: () => {} };
+    const list = state.surfaces.filter((s) => s.id !== surface.id);
+    list.splice(cmd.index, 0, surface);
+    return { recipe: (draft) => void (draft.surfaces = list) };
+  },
+
   'nodes.paste'(state, cmd, model, ids) {
     const plan = planPaste(state, model.registry, cmd.items, { offset: cmd.offset, index: cmd.index, config: model.config, ids });
     if (!plan.ok) throw new GraphError(plan.error.code, plan.error.message, plan.error.path);
@@ -438,7 +581,7 @@ const prepare = {
     const base = plan.index ?? work.order.length;
     if (plan.nodes.length) checkIndex(base, work.order.length, 'index');
     plan.nodes.forEach((p, k) => {
-      const r = prepare['node.add'](work, { type: 'node.add', operator: p.type, id: p.id, name: p.name, params: p.params, index: base + k }, model, ids);
+      const r = prepare['node.add'](work, { type: 'node.add', operator: p.type, id: p.id, name: p.name, params: p.params, index: base + k, ...(p.surface !== undefined ? { surface: p.surface } : {}) }, model, ids);
       r.recipe(work);
       if (!p.enabled) work.nodes[p.id] = { ...work.nodes[p.id], enabled: false };
     });
@@ -457,7 +600,7 @@ const prepare = {
         try {
           checkTargets(work, model, next);
         } catch (e) {
-          if (!(e instanceof GraphError) || !e.code.startsWith('fx-target')) throw e;
+          if (!(e instanceof GraphError) || !(e.code.startsWith('fx-target') || e.code === 'surface-targets')) throw e;
           next = { ...next, targets: [] }; // çakışan hedef: kopya atıl gelir (ADR-0043 §2)
           targetsReset++;
         }

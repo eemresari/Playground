@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>A · Sahne listesinde Yüzeyler grubu</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600&amp;family=Atkinson+Hyperlegible+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#171615}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
+button:focus-visible{outline:2px solid #E0A456;outline-offset:2px}
+.m{font-family:'Atkinson Hyperlegible Mono',monospace;font-variant-numeric:tabular-nums}
+.k{font-family:'Atkinson Hyperlegible Mono',monospace;font-size:11px;color:#918B81;border:1px solid #3A3733;border-radius:4px;padding:0 4px;line-height:16px}
+.row{height:28px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;margin:0 6px;border-radius:6px;color:#D9D3C9;position:relative}
+.fs{position:relative;height:28px;flex:none;border-radius:6px;background:#262422;display:flex;align-items:center;padding:0 10px;overflow:hidden;color:#B3ADA3;font-size:12.5px}
+.fs:focus-within{outline:2px solid #E0A456;outline-offset:1px}
+.fill{position:absolute;left:0;top:0;bottom:0;background:#34312C}
+.lbl{position:relative;flex:1}
+.val{position:relative;font-family:'Atkinson Hyperlegible Mono',monospace;color:#E6E1D8;font-size:12px}
+input.val{width:54px;text-align:right;background:none;border:0;padding:0;outline:none}
+.seg{display:flex;background:#151412;border-radius:7px;padding:2px;font-size:12.5px;flex:none}
+.seg button{flex:1;padding:4px;border-radius:5px;color:#B3ADA3}
+.grp{font-size:12px;color:#918B81;margin-top:8px}
+</style>
+</helmet>
+<div style="width:100%;min-height:900px;display:flex;flex-direction:column;background:#171615;color:#E6E1D8;font-family:'Atkinson Hyperlegible Next',sans-serif;font-size:13px">
+
+  <header style="height:44px;flex:none;display:flex;align-items:center;gap:16px;padding:0 10px 0 16px;background:#1D1C1A;border-bottom:1px solid #2E2C29">
+    <span style="font-weight:600">Gece provası</span>
+    <span style="color:#918B81;font-size:12px">Kaydedilmedi</span>
+    <div class="seg" style="margin-left:8px;flex:none">
+      <button style="padding:5px 14px">Kurulum</button>
+      <button style="padding:5px 14px;background:#2E2C29;color:#F2EDE4">Sahne</button>
+      <button style="padding:5px 14px">Canlı</button>
+    </div>
+    <div style="flex:1"></div>
+    <button style="color:#B3ADA3;font-size:12.5px">Projektör: 1920×1080</button>
+    <span class="m" style="color:#918B81;font-size:12px">60 fps</span>
+    <button style="height:30px;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:7px;background:#2A1D1A;border:1px solid #5A2E28;color:#F0A090;font-weight:600">Karart <span class="k" style="color:#C98B7E;border-color:#5A2E28">B</span></button>
+  </header>
+
+  <div style="flex:1;display:flex;min-height:856px">
+    <main style="flex:1;min-width:0;display:flex;flex-direction:column">
+      <div style="height:40px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid #2E2C29;background:#1A1918;white-space:nowrap;overflow:hidden">
+        <div style="display:flex;gap:2px">
+          <button style="padding:5px 10px;border-radius:6px;color:#B3ADA3">Simülasyon</button>
+          <button style="padding:5px 10px;border-radius:6px;color:#B3ADA3">Maske</button>
+          <button style="padding:5px 10px;border-radius:6px;color:#B3ADA3">Hizalama</button>
+          <button style="padding:5px 10px;border-radius:6px;color:#B3ADA3">Çıktı</button>
+          <button style="padding:5px 10px;border-radius:6px;background:#2E2C29;color:#F2EDE4">Düzenle</button>
+        </div>
+        <div style="flex:1"></div>
+        <span style="font-size:12px;color:#918B81">Görünüm</span>
+        <div class="seg" style="min-width:190px">
+          <button style="background:#2E2C29;color:#F2EDE4">Çıktı</button>
+          <button>Yüzey içeriği</button>
+        </div>
+        <button style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#B3ADA3;padding:5px 8px;border-radius:6px">Test deseni <span class="k">T</span></button>
+      </div>
+
+      <div style="flex:1;min-height:0;display:grid;place-items:center;padding:20px 20px 34px;background:#121110;position:relative">
+        <div style="width:100%;max-width:1000px;aspect-ratio:16/9;background:#000;position:relative;box-shadow:0 0 0 1px #2E2C29;border-radius:2px">
+          <svg viewBox="0 0 1600 900" width="100%" height="100%" style="display:block" role="img" aria-label="Çıktı küçük resmi: üç bükülmüş yüzey, Küp ön seçili">
+            <polygon points="110,150 640,110 650,640 130,700" fill="#86C09A" fill-opacity="0.16" stroke="#86C09A" stroke-width="2"/>
+            <path d="M375,130 L390,670 M120,425 L645,375" stroke="#86C09A" stroke-opacity="0.35" stroke-width="1.5" fill="none"/>
+            <circle cx="230" cy="300" r="7" fill="#86C09A"/><circle cx="330" cy="240" r="5" fill="#86C09A"/><circle cx="470" cy="360" r="9" fill="#86C09A"/><circle cx="260" cy="500" r="6" fill="#86C09A"/><circle cx="520" cy="520" r="5" fill="#86C09A"/><circle cx="400" cy="450" r="8" fill="#86C09A"/>
+            <text x="126" y="186" font-size="24" fill="#86C09A" font-family="Atkinson Hyperlegible Next, sans-serif">Duvar sol</text>
+
+            <polygon points="900,640 1480,600 1570,820 840,860" fill="#E39AB0" fill-opacity="0.16" stroke="#E39AB0" stroke-width="2" stroke-dasharray="10 6"/>
+            <path d="M1190,620 L1205,840 M870,750 L1525,710" stroke="#E39AB0" stroke-opacity="0.35" stroke-width="1.5" fill="none"/>
+            <text x="920" y="680" font-size="24" fill="#E39AB0" font-family="Atkinson Hyperlegible Next, sans-serif">Zemin</text>
+
+            <polygon points="760,230 1130,200 1150,560 770,600" fill="#B3A1E6" fill-opacity="0.2" stroke="#E0A456" stroke-width="3"/>
+            <path d="M945,215 L960,580 M765,415 L1140,380" stroke="#B3A1E6" stroke-opacity="0.4" stroke-width="1.5" fill="none"/>
+            <circle cx="900" cy="360" r="38" fill="#B3A1E6" fill-opacity="0.55"/><circle cx="1010" cy="430" r="26" fill="#B3A1E6" fill-opacity="0.45"/><circle cx="880" cy="470" r="18" fill="#B3A1E6" fill-opacity="0.5"/>
+            <text x="776" y="262" font-size="24" fill="#E0A456" font-family="Atkinson Hyperlegible Next, sans-serif">Küp ön</text>
+            <rect x="752" y="222" width="16" height="16" fill="#000" stroke="#E0A456" stroke-width="2"/><rect x="1122" y="192" width="16" height="16" fill="#000" stroke="#E0A456" stroke-width="2"/><rect x="1142" y="552" width="16" height="16" fill="#000" stroke="#E0A456" stroke-width="2"/><rect x="762" y="592" width="16" height="16" fill="#000" stroke="#E0A456" stroke-width="2"/>
+          </svg>
+        </div>
+        <div class="m" style="position:absolute;left:20px;bottom:10px;font-size:11.5px;color:#918B81">Seçili: Küp ön · 4:3 · kalite 0,75</div>
+        <div class="m" style="position:absolute;right:20px;bottom:10px;font-size:11.5px;color:#918B81">Önizleme 1000×563 · 3 yüzey</div>
+      </div>
+    </main>
+
+    <div style="width:1px;background:#2E2C29;flex:none"></div>
+    <aside style="width:360px;flex:none;display:flex;flex-direction:column;background:#1D1C1A">
+
+      <div style="flex:none;display:flex;flex-direction:column;padding:10px 0 12px;border-bottom:1px solid #2E2C29;position:relative">
+        <div style="display:flex;align-items:center;padding:0 16px 6px">
+          <span style="font-weight:600">Sahne</span>
+          <div style="flex:1"></div>
+          <button style="display:flex;align-items:center;gap:8px;height:26px;padding:0 10px;border-radius:6px;background:#2E2C29;color:#E6E1D8;font-size:12.5px">Ekle <span class="k">⌘K</span></button>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:8px;padding:6px 16px 2px;font-size:12px;color:#918B81">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>
+          <span>Ana katman</span><span>·&nbsp;tüm çıktı</span><span class="m" style="margin-left:auto">2</span>
+        </div>
+        <div class="row" style="opacity:.55;border:1px dashed #5A5348;background:#22201D">
+          <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true" style="color:#918B81"><circle cx="3" cy="3" r="1.2"/><circle cx="7" cy="3" r="1.2"/><circle cx="3" cy="7" r="1.2"/><circle cx="7" cy="7" r="1.2"/><circle cx="3" cy="11" r="1.2"/><circle cx="7" cy="11" r="1.2"/></svg>
+          Sürü<span style="margin-left:auto;font-size:12px;color:#918B81">taşınıyor</span>
+        </div>
+        <div class="row">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#9CC6D4" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="5.5" width="7" height="5" rx="1"/><path d="M4 5.5V4a2 2 0 014 0v1.5"/></svg>
+          Siluet parıltısı<span style="margin-left:auto;font-size:12px;color:#9CC6D4">beden ışığı</span>
+        </div>
+        <div style="padding:0 16px 0 40px;font-size:11.5px;color:#918B81">Yüzeye atanamaz: beden kameraya hizalı.</div>
+
+        <div style="display:flex;align-items:center;gap:8px;padding:12px 16px 4px;font-size:12px;color:#918B81">
+          <span>Yüzeyler</span><span class="m">3/8</span>
+          <div style="flex:1"></div>
+          <button style="display:flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:6px;background:#2E2C29;color:#E6E1D8;font-size:12.5px">
+            <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 1v8M1 5h8"/></svg>Yüzey <span class="k">Y</span></button>
+        </div>
+
+        <div class="row">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#918B81" stroke-width="1.5" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>
+          <span style="width:10px;height:10px;border-radius:3px;background:#86C09A;flex:none"></span>
+          <span style="color:#F2EDE4">Duvar sol</span><span class="m" style="font-size:12px;color:#918B81">2</span>
+          <button aria-label="Duvar sol yüzeyini kapat" style="margin-left:auto;color:#B3ADA3;display:grid;place-items:center;width:24px;height:24px"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1 7s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4z"/><circle cx="7" cy="7" r="1.6"/></svg></button>
+        </div>
+        <div class="row" style="margin-left:20px;box-shadow:inset 2px 0 0 #86C09A;border-radius:0 6px 6px 0">Parçacık alanı<span style="margin-left:auto;font-size:12px;color:#918B81">1 efekt</span></div>
+        <div class="row" style="margin-left:20px;box-shadow:inset 2px 0 0 #86C09A;border-radius:0 6px 6px 0">Metin · Lirik</div>
+
+        <div class="row" style="background:#33302A;color:#F2EDE4;box-shadow:inset 3px 0 0 #E0A456">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#B3ADA3" stroke-width="1.5" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>
+          <span style="width:10px;height:10px;border-radius:3px;background:#B3A1E6;flex:none"></span>
+          <span style="font-weight:600">Küp ön</span><span class="m" style="font-size:12px;color:#B3ADA3">1</span>
+          <button aria-label="Küp ön yüzeyini kapat" style="margin-left:auto;color:#E6E1D8;display:grid;place-items:center;width:24px;height:24px"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1 7s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4z"/><circle cx="7" cy="7" r="1.6"/></svg></button>
+        </div>
+        <div class="row" style="margin-left:20px;box-shadow:inset 2px 0 0 #B3A1E6;border-radius:0 6px 6px 0;background:#26241F">Ses bulutu
+          <button style="margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12px;color:#E0A456;height:22px;padding:0 6px;border-radius:5px">
+            <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 2l6 6M8 2L2 8"/></svg>Yüzeyden çıkar</button>
+        </div>
+
+        <div class="row" style="background:#2E2A20;outline:1.5px dashed #E0A456;outline-offset:-1.5px;color:#F2EDE4">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#B3ADA3" stroke-width="1.5" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>
+          <span style="width:10px;height:10px;border-radius:3px;background:#E39AB0;flex:none"></span>
+          <span>Zemin</span><span class="m" style="font-size:12px;color:#B3ADA3">0</span>
+          <span style="margin-left:auto;font-size:12px;color:#EBC170">Buraya bırak</span>
+        </div>
+        <div class="row" style="margin-left:20px;height:26px;border:1px dashed #5C4A22;color:#918B81;font-size:12px;border-radius:5px;justify-content:center">Sürü buraya taşınacak</div>
+
+        <div style="position:absolute;left:150px;top:316px;display:flex;align-items:center;gap:8px;height:28px;padding:0 12px 0 10px;border-radius:7px;background:#3A352B;border:1px solid #E0A456;box-shadow:0 6px 18px rgba(0,0,0,.5);color:#F2EDE4;pointer-events:none">
+          <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true"><circle cx="3" cy="3" r="1.2"/><circle cx="7" cy="3" r="1.2"/><circle cx="3" cy="7" r="1.2"/><circle cx="7" cy="7" r="1.2"/><circle cx="3" cy="11" r="1.2"/><circle cx="7" cy="11" r="1.2"/></svg>
+          Sürü
+        </div>
+      </div>
+
+      <div style="flex:1;padding:12px 16px 16px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:2px">
+          <span style="width:12px;height:12px;border-radius:3px;background:#B3A1E6"></span>
+          <span style="font-size:16px;font-weight:600;color:#F2EDE4">Küp ön</span>
+          <span style="font-size:12px;color:#918B81">Yüzey</span>
+          <div style="flex:1"></div>
+          <button role="switch" aria-checked="true" aria-label="Yüzey açık" style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#B3ADA3">Açık
+            <span style="width:30px;height:16px;border-radius:8px;background:#E0A456;position:relative;display:block"><span style="position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:6px;background:#1D1C1A"></span></span></button>
+        </div>
+        <label class="fs"><span class="lbl">Ad</span><input class="val" value="Küp ön" style="width:110px;font-family:'Atkinson Hyperlegible Next',sans-serif;font-size:12.5px"/></label>
+        <div class="fs"><span class="fill" style="width:85%"></span><span class="lbl">Opaklık</span><span class="val">0,85</span></div>
+        <div style="font-size:12px;color:#918B81;margin-top:2px">En-boy</div>
+        <div class="seg"><button>Çıktı</button><button>1:1</button><button style="background:#2E2C29;color:#F2EDE4">4:3</button><button>16:9</button><button>Özel</button></div>
+        <div class="fs"><span class="fill" style="width:67%"></span><span class="lbl">Kalite</span><span class="val">0,75</span></div>
+
+        <div class="grp">Köşeler <span style="color:#918B81">· çıktı uv 0–1</span></div>
+        <sc-for list="{{corners}}" as="it" hint-placeholder-count="4">
+          <div style="display:grid;grid-template-columns:62px 1fr 1fr;gap:6px;align-items:center">
+            <span style="font-size:12px;color:#B3ADA3">{{it.name}}</span>
+            <label class="fs"><span class="lbl">X</span><input class="val" aria-label="{{it.lx}}" value="{{it.x}}"/></label>
+            <label class="fs"><span class="lbl">Y</span><input class="val" aria-label="{{it.ly}}" value="{{it.y}}"/></label>
+          </div>
+        </sc-for>
+
+        <div class="grp">Maske</div>
+        <div style="display:flex;align-items:center;gap:10px;font-size:12.5px;color:#B3ADA3">
+          <span class="m" style="color:#E6E1D8">4 nokta</span><span style="color:#918B81">3–16 arası</span>
+          <div style="flex:1"></div>
+          <button style="padding:4px 10px;border-radius:6px;background:#2E2C29;color:#E6E1D8">Maskeyi temizle</button>
+        </div>
+
+        <div class="grp">Yüzey efektleri <span class="m">2/2</span></div>
+        <div style="display:flex;flex-direction:column;margin:0 -6px">
+          <div class="row"><span class="m" style="color:#918B81;font-size:12px;width:12px">1</span>Bloom</div>
+          <div class="row"><span class="m" style="color:#918B81;font-size:12px;width:12px">2</span>Kromatik</div>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:6px">
+          <button style="flex:1;height:30px;border-radius:6px;background:#2E2C29;color:#E6E1D8;display:flex;align-items:center;justify-content:center;gap:8px">Test deseni <span class="k">T</span></button>
+          <button style="flex:1;height:30px;border-radius:6px;background:#2E2C29;color:#E6E1D8;display:flex;align-items:center;justify-content:center;gap:8px">Hizala (6) <span class="k">H</span></button>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const c = (name, x, y) => ({ name, x, y, lx: name + ' X', ly: name + ' Y' });
+    return {
+      corners: [
+        c('Sol-üst', '0,47', '0,26'),
+        c('Sağ-üst', '0,71', '0,22'),
+        c('Sağ-alt', '0,72', '0,62'),
+        c('Sol-alt', '0,48', '0,67')
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

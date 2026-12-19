@@ -3,6 +3,7 @@
 // Teşhis: window.studio.test.fxFrames / fxStats() (testHooks.js). Sayılar e2e.config.js `fx`. Yalnız Chromium.
 import { test, expect } from './helpers/studio.js';
 import { e2e } from './e2e.config.js';
+import { sf } from './helpers/surface.js';
 import { readOut, pollOut, expectPureBlack, maxDiff, round } from './helpers/scene.js';
 import { stats, whole, worldEllipse } from './helpers/pixels.js';
 import { readStable } from './helpers/ui-flows.js';
@@ -220,6 +221,49 @@ test.describe('F10a1 çıktı efektleri', () => {
       expect((await s.api.state()).nodes[fxId].targets, 'Tüm çıktıya uygula: targets yok').toBeUndefined();
       expect(bd(ref, await readOut(s), 0, 1), 'tüm çıktı = ilk referans').toBe(0);
       void sB; void h0;
+    });
+    await test.step('F20a2 K10 yüzey fx\'i yalnız o yüzeyi işler; tüm-çıktı fx yüzeyleri de işler; fx yoksa ek hedef yok', async () => {
+      for (const id of Object.keys((await s.api.state()).nodes)) await s.api.removeNode(id);
+      const sa = await sf(s, 'add', { corners: [0.05, 0.2, 0.45, 0.2, 0.45, 0.8, 0.05, 0.8], aspect: 1 });
+      const sb = await sf(s, 'add', { corners: [0.55, 0.2, 0.95, 0.2, 0.95, 0.8, 0.55, 0.8], aspect: 1 });
+      const mk = (x, y) => ({ form: 'rect', x, y, width: 0.8, height: 0.8, color: '#ffffff' });
+      const nA = await s.api.addNode('shape', mk(0, 0)), nB = await s.api.addNode('shape', mk(0, 0));
+      await sf(s, 'assign', nA, sa);
+      await sf(s, 'assign', nB, sb);
+      const nMain = await s.api.addNode('shape', { form: 'rect', x: 0, y: -0.85, width: 0.3, height: 0.2, color: '#ffffff' }); // ana katman: alt orta
+      await settle(s);
+      expect((await sf(s, 'stats')).targets, 'fx yokken hedef = yüzey sayısı (ek pingpong yok)').toBe(2);
+      const ref = await readOut(s);
+      const reg = (img, x0, x1, y0 = 0, y1 = 1) => stats(img, { x0, x1, y0, y1 });
+      const diffIn = (a, b, x0, x1, y0, y1) => {
+        let m = 0;
+        for (let y = Math.floor(y0 * a.h); y < Math.ceil(y1 * a.h); y++) for (let x = Math.floor(x0 * a.w); x < Math.ceil(x1 * a.w); x++) { const i = (y * a.w + x) * 4; for (let c = 0; c < 3; c++) m = Math.max(m, Math.abs(a.data[i + c] - b.data[i + c])); }
+        return m;
+      };
+      expect(reg(ref, 0.05, 0.45, 0.2, 0.8).max, 'pozitif kontrol: A yanıyor').toBeGreaterThan(200);
+      // yüzey fx'i: yalnız A (kenar yumuşatma için bölgeyi biraz daralt: kutu içi; fx kayması dışarı taşan halo yaratabilir, bu yüzden A bölgesi yüzey çerçevesi)
+      const fxA = await s.api.dispatchOk({ type: 'node.add', operator: 'rgbKaydirFx', params: { amount: 0.05, angle: 0 } });
+      await s.api.dispatchOk({ type: 'node.setSurface', id: fxA, surface: sa });
+      await settle(s);
+      const hit = await readOut(s);
+      const dA = diffIn(ref, hit, 0.05, 0.45, 0.2, 0.8), dB = diffIn(ref, hit, 0.5, 1, 0, 1), dMain = diffIn(ref, hit, 0.4, 0.6, 0.85, 1);
+      console.log(`[e2e] K10 yüzey fx: A farkı ${dA}, B farkı ${dB}, ana katman farkı ${dMain}, hedef ${(await sf(s, 'stats')).targets}, skippedFx ${(await sf(s, 'stats')).skippedFx}`);
+      await s.shot('fx-yuzey', 'projector');
+      expect(dA, 'K10 A fark ≥ 40/255').toBeGreaterThanOrEqual(40);
+      expect(dB, 'K10 B farkı 0').toBe(0);
+      expect(dMain, 'K10 ana katman farkı 0').toBe(0);
+      // tüm-çıktı fx: hem A hem B (ve ana katman) işlenir. fxA'yı ana katmana al, yeni fx'i çıktı fx'i bırak.
+      await s.api.dispatchOk({ type: 'node.setSurface', id: fxA, surface: null });
+      await s.api.dispatchOk({ type: 'node.setParam', id: fxA, key: 'enabled', value: false }).catch(() => {});
+      await s.api.removeNode(fxA);
+      await s.api.dispatchOk({ type: 'node.add', operator: 'rgbKaydirFx', params: { amount: 0.05, angle: 0 } });
+      await settle(s);
+      const all = await readOut(s);
+      const eA = diffIn(ref, all, 0.05, 0.45, 0.2, 0.8), eB = diffIn(ref, all, 0.55, 0.95, 0.2, 0.8);
+      console.log(`[e2e] K10 tüm-çıktı fx: A farkı ${eA}, B farkı ${eB}`);
+      expect(eA, 'tüm-çıktı fx A yüzeyini işler').toBeGreaterThanOrEqual(40);
+      expect(eB, 'tüm-çıktı fx B yüzeyini işler').toBeGreaterThanOrEqual(40);
+      expect(nMain).toBeTruthy();
     });
   });
 

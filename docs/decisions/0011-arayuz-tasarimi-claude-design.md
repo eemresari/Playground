@@ -37,6 +37,9 @@ B. Kod yazılmadan önce (F1) tasarım dili ve ana ekranlar Claude Design ile ta
 
 F1'de (2026-11-30) kullanıcı seçti. Ayrıntı, bağlantılar ve seçilmeyenler: `docs/design/README.md`.
 
+F20 (2026-12-19, ADR-0046) yüzey mapping ekranları: Yüzey listesi **A · Yüzeyler grubu**, Hizalama **B · Küçük resimler + büyüteç**,
+Yüzey içeriği **A · Tuval + mini önizleme** (https://claude.ai/artifact/JkSSVnBGrLs91SZGBWJXAL).
+
 | Ekran | Seçilen |
 |---|---|
 | Tasarım dili | Stüdyo: B · Konsol renkleri + C · Sahne biçimi (Manrope + DM Mono, 40 px yuvarlak kontroller) |

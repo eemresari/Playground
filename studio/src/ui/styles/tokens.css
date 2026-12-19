@@ -58,6 +58,18 @@
   --sig-pose: #b9a3d9;
   --sig-phone: #d9a0b4;
 
+  /* Yüzey rengi (F20b1, ADR-0046): projection mapping yüzeylerinin ayırt etme işareti (Sahne listesi, ileride önizleme ve Inspector). Yüzey sırasından
+     döngüyle atanır (surface-model.js `surfaceColorVar`). Anlam rengi değil, kimlik rengi: kehribar (seçim) ve camgöbeği (sinyal) tonlarından
+     uzak; düşük doygunluk, açık ton. Zeminlerde (bg/panel/field) kontrast >= 6; tokens.test.js sınar. */
+  --surface-1: #86c09a; /* yeşil */
+  --surface-2: #e39ab0; /* gül */
+  --surface-3: #b3a1e6; /* mor */
+  --surface-4: #8fa6e6; /* çivit */
+  --surface-5: #b8c46e; /* limon */
+  --surface-6: #d9a07a; /* bakır */
+  --surface-7: #c98fbf; /* orkide */
+  --surface-8: #cdb7a0; /* kum */
+
   /* Boşluk (6'nın katları); --gap panel arası ve dock kenar boşluğu (ADR-0032 §6) */
   --gap: 6px;
   --space-1: 6px;

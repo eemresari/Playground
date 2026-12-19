@@ -10,7 +10,7 @@ export { createSampler, edgeToRgba } from '../../core/render/overlayMath.js';
 
 /** Overlay yönünde etkin ayna: kullanıcı ayarı ve görünüm Çıktı/Düzenle değil (Düzenle'de önizleme de aynasız, ADR-0029). */
 export function effectiveMirror(view, mirror) {
-  return Boolean(mirror) && view !== 'output' && view !== 'edit';
+  return Boolean(mirror) && view !== 'output' && view !== 'edit' && view !== 'surfaces';
 }
 
 /**

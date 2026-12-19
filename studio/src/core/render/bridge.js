@@ -30,6 +30,12 @@
 //     [{ key, items }])` + `sceneOf(key)` + `layerStats()` sunuyorsa hedef nesnelerin Group'u katman sahnesine taşınır; katman
 //     kalkınca/atlanınca/halkası kurulamayınca taban sahneye geri döner (renderOrder/visible korunur). Gövde quad'ı ve bodyLight
 //     nesneleri (ışık veren beden efektleri) asla taşınmaz. Hedefli fx yokken alıcıya `setLayers` ile hiç dokunulmaz.
+//   - Yüzey (ADR-0046; F20a2 Y8): `surfaces` alıcısı (render/surfaces.js createSurfaces) varsa `node.surface` taşıyan nesnelerin Group'u
+//     `surfaces.sceneOf(id)` sahnesine taşınır (bodyLight asla; yüzey önceliklidir, ADR-0042 katmanına girmez). Yüzey silinince/kapanınca/
+//     sahne yoksa grup ana sahneye döner. Durum değişiminde sıra: gruplar geri alınır → `surfaces.sync` → yeni yerlere taşınır (graph
+//     değişimi onChange'de hemen, fx öğeleri taze). Yüzeydeki nesnenin `ctx.space.outAspect()` ve `frame.outAspect` değeri yüzey en-boyudur
+//     (düğüm başına `space`; yüzey yoksa program en-boyu). `kind: 'fx'` + `surface` → yalnız o yüzeyin zincirine (`fxBySurface`);
+//     tüm-çıktı zincirine ve katman planına girmez. `surfaces` yokken (null) hiçbir davranış değişmez. `surfaces.update(frame)` köprüde.
 //   - trigger(id) / reset(id) / phase(id): düğümün örneğine (yoksa güvenle reddedilir); canTrigger/canReset(id): saf erişimci (F8b2).
 // Değişiklikler immer'in yapısal paylaşımıyla (referans eşitliği) bulunur; yamalar okunmaz.
 //
@@ -39,6 +45,7 @@ import { Group } from 'three';
 import { uniform } from 'three/tsl';
 import { createRegistry } from '../graph/spec.js';
 import { planFxLayers } from '../graph/fxTargets.js';
+import { isResident } from './surfacePlan.js';
 import { createEvaluator } from '../signals/evaluate.js';
 
 const has = Object.hasOwn;
@@ -68,6 +75,8 @@ function cameraView(src) {
  *   ile isteyen operatörün ctx.inputs'una girer (ADR-0019 §2). `camera` salt okunur { status, size } görünümüne daraltılır
  * @param {{ setChain(list: object[]): void, update(frame: object): void } | null} [o.fx] çıktı efekti zinciri alıcısı
  *   (render/index.js `r.fx`; tembel: ilk boş olmayan listeye dek GPU nesnesi yok). Yoksa fx düğümleri kurulur ama zincire girmez
+ * @param {object | null} [o.surfaces] yüzey alıcısı (render/surfaces.js): `sync(surfaces, fxBySurface)`, `sceneOf(id)`, `aspectOf(id)`, `update(frame)`.
+ *   Yoksa `surface` alanı yok sayılır (nesneler ana sahnede, yüzeyli fx zincire girmez)
  * @param {object | null} [o.body] gövde katmanı (render/body.js createBody): ctx.body/builtin, load(), setNodes(). Yoksa
  *   `needs: ['body']` operatörleri ctx.body almaz (kurulumları kendi create'lerinde hata verir, yalıtılır)
  */
@@ -82,6 +91,7 @@ export function createBridge({
   inputs = {},
   body = null,
   fx = null,
+  surfaces = null,
 }) {
   /** @type {Map<string, Entry>} */
   const entries = new Map();
@@ -94,6 +104,48 @@ export function createBridge({
   let state = null;
   let disposed = false;
   let updateMs = 0;
+
+  // --- Yüzey (ADR-0046; Y8) ---
+  /** Yüzeye taşınmış gruplar: nesne kimliği → yüzey sahnesi. Yüzey grubun taban değil katmandan da önce sahibidir. */
+  const surfaceMoved = new Map();
+  let surfaceDirty = true; // graph (yüzeyler/düğümler/sıra) ya da giriş kümesi değişti: tam yerleştirme gerekir
+  let surfaceKey = { surfaces: null, nodes: null, order: null };
+  let surfaceFxIds = new Set(); // son gönderilen yüzey fx halkaları (kimlik)
+  let surfaceLive = false; // son `surfaces.sync` boş olmayan listeyle yapıldı (boşalınca bir kez daha sync gerekir)
+  /** Kapalı (ya da sınır dışı) yüzeyin nesneleri: sahneye bağlı olmayan tutucu; çizilmez. `visible`/`renderOrder` grupta aynen kalır. */
+  const parkGroup = new Group();
+  parkGroup.name = 'SurfaceParked';
+
+  /** Nesnenin yüzey kimliği (ADR-0046 §2): yalnız `object`, bodyLight değil; yoksa undefined. */
+  function surfaceOf(e) {
+    const node = e.node;
+    if (!surfaces || node.kind !== 'object' || node.surface === undefined) return undefined;
+    return graph.entry(node.type)?.bodyLight === true ? undefined : node.surface;
+  }
+
+  /** İçerik en-boyu: yüzey kaynak tutuyorsa yüzeyin, değilse (yüzeyli değil, devre dışı, sahne yok) `fallback()`. */
+  function aspectFor(e, fallback) {
+    const sid = surfaceOf(e);
+    if (sid !== undefined) {
+      const a = surfaces.aspectOf(sid); // sync sonrası program en-boyu hesabı dahil
+      if (Number.isFinite(a)) return a;
+      const s = state?.surfaces?.find((x) => x.id === sid); // sync'ten önce (create anı): graph'tan
+      if (s && s.aspect > 0) return s.aspect; // kapalı yüzey de en-boyunu korur (nesne park halinde)
+    }
+    return fallback();
+  }
+
+  /** Düğüm başına `ctx.space` (ana katman düğümünde program en-boyu aynen). */
+  function nodeSpace(entry, base) {
+    return Object.freeze({ ...base, outAspect: () => aspectFor(entry, () => base.outAspect()) });
+  }
+
+  /** Yüzeydeki nesneye yüzey en-boyuyla kare; yüzeyli değilse kare aynen. */
+  function frameFor(e, frame) {
+    if (surfaceOf(e) === undefined) return frame;
+    const a = aspectFor(e, () => frame.outAspect);
+    return a === frame.outAspect ? frame : { ...frame, outAspect: a };
+  }
 
   /** Uygulanan (çözülmüş) parametrelerden opaklık; hazır değilse taban. */
   function opacityOf(entry) {
@@ -247,6 +299,7 @@ export function createBridge({
     };
     entry.opacity.value = opacityOf(entry);
     entries.set(node.id, entry);
+    surfaceDirty = true;
     const isFx = node.kind === 'fx';
     if (!isFx) scene.add(group); // fx çıktı geçişidir: sahneye nesne eklenmez
 
@@ -266,10 +319,12 @@ export function createBridge({
         onRetry: () => scheduleRetry(node.id),
       });
     }
+    const space = surfaces && context.space ? nodeSpace(entry, context.space) : null;
     const ctx = isFx
       ? Object.freeze({ ...(entry.assets ? { assets: entry.assets.api } : {}) }) // ADR-0030 §1: yalnız { assets }
       : Object.freeze({
         ...context,
+        ...(space ? { space } : {}),
         opacity: entry.opacity,
         ...(entry.assets ? { assets: entry.assets.api } : {}),
         ...(Object.keys(wanted).length ? { inputs: Object.freeze(wanted) } : {}),
@@ -316,6 +371,8 @@ export function createBridge({
     if (!entry) return;
     entries.delete(id);
     movedGroups.delete(id);
+    surfaceMoved.delete(id);
+    surfaceDirty = true;
     entry.group.removeFromParent();
     if (entry.instance) {
       for (const o of entry.instance.objects ?? []) o.removeFromParent();
@@ -410,6 +467,10 @@ export function createBridge({
       sync(next, prev);
     }
     syncBody();
+    if (surfaces && ((state.surfaces?.length ?? 0) > 0 || surfaceLive || surfaceMoved.size > 0 || surfaceFxIds.size > 0)) {
+      surfaceDirty = true;
+      syncSurfaces(collectFx(0).bySurface); // yüzey/atama değişimi hemen: gruplar geri → sync → yeni yerler (sorunda kare beklemez)
+    }
   }
 
   state = store.state;
@@ -438,7 +499,7 @@ export function createBridge({
   function runUpdate(entry, frame) {
     if (entry.status !== 'ready' || !entry.node.enabled || typeof entry.instance.update !== 'function') return;
     try {
-      entry.instance.update(frame);
+      entry.instance.update(surfaces ? frameFor(entry, frame) : frame);
     } catch (err) {
       fail(entry, 'update', err);
     }
@@ -479,7 +540,7 @@ export function createBridge({
       if (want.has(id)) continue;
       const e = entries.get(id);
       movedGroups.delete(id);
-      if (e && e.group.parent !== scene) scene.add(e.group);
+      if (e && !surfaceMoved.has(id) && e.group.parent !== scene) scene.add(e.group); // yüzeye geçmiş grup yüzeyde kalır
     }
   }
 
@@ -507,6 +568,7 @@ export function createBridge({
       for (const id of layer.targets) {
         const e = entries.get(id);
         if (!e || (e.status !== 'ready' && e.status !== 'pending') || graph.entry(e.node.type)?.bodyLight === true) continue;
+        if (e.node.surface !== undefined && surfaces) continue; // yüzey önceliklidir (savunma: kural yüzeyli hedefi zaten reddeder)
         want.set(id, target);
       }
     }
@@ -514,10 +576,14 @@ export function createBridge({
     return rings;
   }
 
-  function pushFx(dt) {
-    if (!fx || !state) return 0;
+  /**
+   * Kare başı fx öğeleri: tüm-çıktı (`list`), hedefli (`targeted`: fx kimliği → öğe), yüzeyli (`bySurface`: yüzey kimliği → öğeler).
+   * Çözülmüş `mix` yalnız burada; `dt` yumuşatma adımı (store değişiminde 0).
+   */
+  function collectFx(dt) {
     const list = [];
     const targeted = new Map(); // hedefli fx kimliği → halka öğesi (planlayıcı hangilerini katmana alacağına karar verir)
+    const bySurface = new Map();
     for (const id of state.order) {
       const e = entries.get(id);
       if (!e || e.node.kind !== 'fx' || e.status !== 'ready') continue;
@@ -537,20 +603,92 @@ export function createBridge({
         black: manifest.fx.black,
         feedback: manifest.fx.feedback === true,
       };
-      if (Array.isArray(e.node.targets)) targeted.set(id, item);
+      if (e.node.surface !== undefined) {
+        // Yüzeyli fx yalnız yüzey zincirine girer (ADR-0046); alıcı yoksa hiçbir zincire girmez
+        if (!bySurface.has(e.node.surface)) bySurface.set(e.node.surface, []);
+        bySurface.get(e.node.surface).push(item);
+      } else if (Array.isArray(e.node.targets)) targeted.set(id, item);
       else list.push(item);
     }
-    // Hedefli ↔ tüm-çıktı geçişi (node.setTargets null↔dizi): aynı örnek iki zincirde birden kurulmasın diye önce geçenler eski
-    // zincirinden bırakılır (adım 1), sonra tam listeler gider (adım 2).
-    const toLayer = [...targeted.keys()].some((id) => globalIds.has(id));
-    const toGlobal = list.some((it) => layerIds.has(it.id));
-    if (toLayer || toGlobal) {
-      pushGlobal(list.filter((it) => !layerIds.has(it.id)));
-      pushLayers(new Map([...targeted].filter(([id]) => !globalIds.has(id))));
+    return { list, targeted, bySurface };
+  }
+
+  /**
+   * Yüzey uzlaştırması (Y8). Graph (yüzeyler/düğümler/sıra) değiştiyse tam yol: gruplar ana sahneye geri alınır → `surfaces.sync` →
+   * gruplar `sceneOf(yüzey)` sahnelerine taşınır (sahne yoksa ana sahnede kalır). Değişmediyse yalnız `sync` (idempotent; fx öğeleri
+   * her kare taze), hiçbir grup taşınmaz.
+   */
+  function syncSurfaces(bySurface) {
+    if (!surfaces || !state || disposed) return;
+    const list = state.surfaces ?? [];
+    // Yüzeysiz proje (ve geride yüzey kalıntısı yok): kare başına hiçbir ayırma/iş yok (F20 öncesiyle aynı)
+    if (list.length === 0 && !surfaceLive && surfaceMoved.size === 0 && surfaceFxIds.size === 0) {
+      surfaceDirty = false;
+      surfaceKey = { surfaces: list, nodes: state.nodes, order: state.order };
+      return;
     }
-    const n = pushLayers(targeted);
-    pushGlobal(list);
-    return n + list.length;
+    const dirty = surfaceDirty || surfaceKey.surfaces !== list || surfaceKey.nodes !== state.nodes || surfaceKey.order !== state.order;
+    let known = null; // listedeki tüm yüzey kimlikleri
+    let resident = null; // kaynak tutabilenler (etkin ve sınır içi)
+    /** Nesnenin yeri: yüzey sahnesi; kapalı/sınır dışı yüzey → park (çizilmez); silinmiş/yüzeysiz/sahne yok → null (ana katman). */
+    const targetOf = (e) => {
+      const sid = surfaceOf(e);
+      if (sid === undefined) return null;
+      const t = surfaces.sceneOf(sid);
+      if (t) return t;
+      return known.has(sid) && !resident.has(sid) ? parkGroup : null;
+    };
+    if (dirty) {
+      known = new Set(list.map((x) => x.id));
+      resident = new Set(list.filter(isResident).slice(0, config.surface?.maxSurfaces ?? Infinity).map((x) => x.id));
+      // Yalnız yeri değişecek/bırakılacak yüzeydeki gruplar geri alınır (sürükleme sırasında aynı yerdekiler yerinde kalır)
+      for (const [id, target] of [...surfaceMoved]) {
+        const e = entries.get(id);
+        if (e && (e.status === 'ready' || e.status === 'pending') && targetOf(e) === target) continue;
+        if (e && e.group.parent !== scene) scene.add(e.group);
+        surfaceMoved.delete(id);
+      }
+    }
+    surfaces.sync(list, bySurface);
+    surfaceLive = list.length > 0;
+    surfaceFxIds = new Set([...(bySurface?.values() ?? [])].flatMap((items) => items.map((it) => it.id)));
+    if (!dirty) return;
+    for (const id of state.order) {
+      const e = entries.get(id);
+      if (!e || (e.status !== 'ready' && e.status !== 'pending')) continue;
+      if (surfaceOf(e) === undefined) continue;
+      const target = targetOf(e);
+      if (!target) continue; // silinmiş/yüzey sahnesi kurulamadı: nesne ana katmanda
+      if (e.group.parent !== target) target.add(e.group);
+      surfaceMoved.set(id, target);
+    }
+    surfaceDirty = false;
+    surfaceKey = { surfaces: list, nodes: state.nodes, order: state.order };
+  }
+
+  function pushFx(dt) {
+    if (!state || (!fx && !surfaces)) return 0;
+    const { list, targeted, bySurface } = collectFx(dt);
+    // Yüzeyden tüm-çıktıya/katmana geçen fx: önce yüzey zincirinden bırakılır (aynı örnek iki zincirde bulunmasın)
+    if (surfaces && surfaceFxIds.size > 0 && (list.some((it) => surfaceFxIds.has(it.id)) || [...targeted.keys()].some((id) => surfaceFxIds.has(id)))) {
+      syncSurfaces(bySurface);
+    }
+    let n = 0;
+    if (fx) {
+      // Hedefli ↔ tüm-çıktı geçişi (node.setTargets null↔dizi): aynı örnek iki zincirde birden kurulmasın diye önce geçenler eski
+      // zincirinden bırakılır (adım 1), sonra tam listeler gider (adım 2).
+      const toLayer = [...targeted.keys()].some((id) => globalIds.has(id));
+      const toGlobal = list.some((it) => layerIds.has(it.id));
+      if (toLayer || toGlobal) {
+        pushGlobal(list.filter((it) => !layerIds.has(it.id)));
+        pushLayers(new Map([...targeted].filter(([id]) => !globalIds.has(id))));
+      }
+      n = pushLayers(targeted);
+      pushGlobal(list);
+      n += list.length;
+    }
+    syncSurfaces(bySurface); // yüzeye geçen fx, eski zincirinden bırakıldıktan sonra yüzeye girer
+    return n;
   }
 
   function pushGlobal(list) {
@@ -628,6 +766,7 @@ export function createBridge({
       }
       // Çıktı efektleri: çözülmüş parametreler + sıra zincire; ardından örnek update'leri (fx.js yürütür)
       if (pushFx(dt) > 0) fx.update(frame);
+      if (surfaces && surfaceFxIds.size > 0) surfaces.update(frame); // yüzey fx örneklerini besler (fx.js)
       // Görsel kaynaklı beden düğümü varken: görselin çözülmüş (sinyale bağlı olabilen) dönüşümü kare başı gövdeye iner
       // (setNodes ucuz yol; quad yalnız light kümesi değişince derlenir). Görsel kaynak yokken ek iş yok.
       if (imageSources > 0) syncBody();
@@ -732,6 +871,9 @@ export function createBridge({
       if (layersPushed) fx.setLayers([]);
       layersPushed = false;
       movedGroups.clear();
+      surfaceMoved.clear();
+      if (surfaces && surfaceFxIds.size > 0) surfaces.sync(state?.surfaces ?? [], null); // örnekler dispose edildi: yüzey zincirleri boşalır
+      surfaceFxIds = new Set();
     },
   };
 }

@@ -62,6 +62,10 @@ export function resolveFxDrop(state, registry, hitId) {
 export function targetLabel(state, fx) {
   const node = typeof fx === 'string' ? nodeOf(state, fx) : fx;
   const targets = node?.targets;
+  if (node?.surface !== undefined) { // yüzeyli fx (ADR-0046): hedefi o yüzeyin içeriği
+    const sf = (state.surfaces ?? []).find((x) => x.id === node.surface);
+    return { text: `Yüzey: ${sf?.name ?? node.surface}`, warn: false };
+  }
   if (!Array.isArray(targets)) return { text: 'Tüm çıktı', warn: false };
   if (targets.length === 0) return { text: 'Hedef yok', warn: true };
   const names = targets.map((id) => nameOf(state, id));

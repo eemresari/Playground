@@ -215,7 +215,7 @@ Hedef: önce ana uygulama sahnede güvenle çalışsın. Telefonla ilgili işler
 - Vision düzeni B/C/D · kalibrasyon warp'lı önizleme · F8b1 küçük inceleme bulguları (ROADMAP notları)
 - Sihirbazın Ses girişi, İnce ayar, Gecikme adımları; kurulum içe/dışa aktarma (E106) · Inspector grup başlıkları
 - Ses kaynağını hatırlama · yanıtsız kamera izninde zaman aşımı
-- Program/Preview + cue · kayıt · yüzey mapping
+- Program/Preview + cue · kayıt · ~~yüzey mapping~~ (F20'ye alındı, Emre 2026-12-19)
 - Telefon kumandası · içe aktarma (ISF / Shadertoy / GLSL / HTML Kaynak) · Node görünümü · TD köprüsü / `.toe` · ses üretimi
 
 ## F9: Sağlamlaştırma ("ana uygulama düzgün çalışsın") · çekirdek kesimi (ADR-0026)
@@ -416,6 +416,21 @@ ADR-0026 sınıfı: Çekirdek değil (gösteri bunlarsız da yapılır), Emre'ni
 - Test bütçesi (ADR-0031): birim ≈ mevcut (+≈ 80 vaka, 3 yeni saf modül dosyası), Chromium e2e ≤ 45 (yeni spec yok), Electron yalnız F19c.
 - Kütüphane: yeni bağımlılık yok (ADR-0012 gerekçesi plan "Kütüphane adayları"nda).
 - Açık sorular (Emre): plan sonu "Açık sorular" (sim döndürme, sağ tık menüsü tasarımı, toplamsal bileşim, katmana katılma, çoklu seçim).
+
+## F20: Yüzey projection mapping (Emre isteği, 2026-12-19) · ADR-0046 Kabul (2026-12-19) · dal `faz/20-yuzey-mapping`
+
+Emre: "Yüzeylere kendi efektlerimizi ekleyebilelim, her biri ayrı projeksiyon çıktısıymış gibi." Kararlar: **tek projektör** (tek çıktı penceresinde çok yüzey; çok projektör/pencere Sonra),
+ilk kapıda **köşe (corner pin) + çokgen maske**; mesh/ızgara warp sonraki kapı. ADR-0026 sınıfı: çekirdek değil, VISION.md:14 + "Sonra"daki "yüzey mapping" Emre'nin açık isteğiyle çekirdeğe alındı.
+Plan: `docs/phases/F20-plan.md` (≈ 9 saat, dört alt kapı, sıra a1 → a2 → b1 → b2). **ADR-0046 Kabul** (Emre, 2026-12-19). Arayüz /tasarim turuyla; çakışmada ışık toplanır; "ana katmanı gizle" Sonra.
+
+- [x] **F20a1 Lab + model** (v0.39.0, onaylandı 2026-12-19; birim 1311/1311; lab: 4 yüzey 1080p 1,3-1,5 ms, 4K 2,6-4,8 ms, maske parça SDF; e2e E161 main'de de düşüyor, sebep v0.38 `fx.maxActive` 6→10, F20 dışı). `lab/surface` (perspektif-doğru bükme ağı, üçgenleme, kenar kalitesi, 4 yüzey ölçümü) · `surfaces` durumu + dosya **sürümü 3** (`migrations[2]`) · düğümde `surface` · komutlar (`surface.add/remove/update/reorder`, `node.setSurface`). Görevler Y1-Y6.
+- [x] **F20a2 Render** (v0.40.0, onaylandı 2026-12-19; birim 1348/1348, e2e 16/17 (E161 bilinen, F20 dışı); köşe < 0,2 px, perspektif ≤ 0,3 px, 4 yüzey × 3 nesne 1080p CPU p95 1,9 ms; kapalı yüzey içeriği söndürülür). Yüzey başına sahne + HalfFloat hedef + homografi bükme ağı → program hedefine screen bileşim; sıra postfx → yüzey → tüm-çıktı fx → desen → **güvenlik (yüz koruma, karartma, siyah)**; yüzey fx zinciri; yüzey en-boyu `outAspect`; test deseni; test kancası (UI yok). Görevler Y7-Y12.
+- [x] **F20b1 Yüzey listesi + atama + Inspector** (v0.41.0, onaylandı 2026-12-19; tasarım: Liste A, Hizalama B, İçerik A; birim 1398/1398, e2e ui/dnd/objects/boot/graph-render/edit 14/14; 2 düzeltme turu; Chromium e2e 48 > 45 bütçe, F20b2'de birleştirilecek; renk sıraya bağlı, silince kayar). Sahne listesi "Yüzeyler", nesneyi yüzeye sürükle/ata, Inspector köşe sayısal alanlar + test deseni. Görevler Y13-Y17.
+- [x] **F20b2 Köşe/maske tutamaçları + yüzey içeriği düzenleme** (v0.42.0, onaylandı 2026-12-19; tasarım: Hizalama B + İçerik A; birim 1427/1427, e2e 11/11 + önceki tur graph-render/black/preview/audio-viz; K17 40 px ±1, K18, K19 0,7 px; Chromium e2e 45/45 bütçe; büyüteç gerçek GPU'da görülmedi, RTX 5070 ölçülmedi). Önizleme "Yüzeyler" görünümü (4 köşe tutamacı, ok/Shift+ok ince ayar, maske noktası ekle/sil/sürükle), yüzey içeriği görünümü (Düzenle araçları yüzey en-boyuyla). Görevler Y18-Y21.
+- Kararlar (ADR-0046): ana katman (`surface` yok) bugünkü gibi çıktıya çizilir, atanan nesne ana katmandan çıkar; beden efektleri (`bodyLight`) yüzeye atanamaz; toplamsal ışık (üst üste binince toplanır); yüz koruma + karartma tüm çıktının son katmanı.
+- Test bütçesi (ADR-0031): birim +≈ 90 vaka, 4 yeni saf modül dosyası; Chromium e2e 45'te kalır (yeni spec yok); Electron'a dokunulmaz. Kütüphane: yeni bağımlılık yok (homografi `core/calib/homography.js`, üçgenleme three `ShapeUtils`).
+- Sonra: mesh/ızgara warp, kenar yumuşatma/karıştırma, çok projektör, yüzeye beden efekti, yüzeyli fx'e nesne hedefi, ana katmanı gizle, projektör penceresinde doğrudan köşe sürükleme, yüzey ön ayarı dışa/içe aktar.
+- Açık sorular (Emre): tasarım turu mu tasarımsız mı; opak "üstteki örter" kipi; "ana katmanı gizle" gerekli mi (plan sonu).
 
 ## Sonraki fazlar
 

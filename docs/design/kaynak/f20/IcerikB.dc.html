@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Yüzey içeriği, B: bölünmüş görünüm</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600&amp;family=Atkinson+Hyperlegible+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#171615}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
+button:focus-visible,input:focus-visible{outline:2px solid #E0A456;outline-offset:2px}
+.m{font-family:'Atkinson Hyperlegible Mono',monospace;font-variant-numeric:tabular-nums}
+.k{font-family:'Atkinson Hyperlegible Mono',monospace;font-size:11px;color:#918B81;border:1px solid #3A3733;border-radius:4px;padding:0 4px;line-height:16px}
+.tb{display:flex;align-items:center;gap:7px;padding:5px 10px;border-radius:6px;color:#B3ADA3;white-space:nowrap}
+.tb[aria-pressed="true"],.tb[aria-selected="true"]{background:#2E2C29;color:#F2EDE4}
+.row{height:28px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;margin:0 6px;border-radius:6px;color:#D9D3C9}
+.fs{position:relative;height:28px;flex:none;border-radius:6px;background:#262422;display:flex;align-items:center;padding:0 10px;overflow:hidden;color:#B3ADA3;font-size:12.5px}
+.fill{position:absolute;left:0;top:0;bottom:0;background:#34312C}
+.lbl{position:relative;flex:1}
+.val{position:relative;font-family:'Atkinson Hyperlegible Mono',monospace;color:#E6E1D8;font-size:12px}
+.ov{display:flex;align-items:center;gap:8px;background:#1D1C1A;border:1px solid #3A3733;border-radius:7px;padding:5px 10px;font-size:12.5px;color:#D9D3C9;white-space:nowrap}
+.th{width:20px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4}
+.sw{width:26px;height:14px;border-radius:7px;background:#34312C;position:relative;flex:none}
+.sw i{position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:#B3ADA3;transition:left 120ms ease}
+.sw[aria-checked="true"]{background:#E0A456}
+.sw[aria-checked="true"] i{left:14px;background:#171615}
+.sv{width:7px;flex:none;cursor:col-resize;display:flex;justify-content:center;touch-action:none}
+.sv span{background:#2E2C29;transition:background-color 120ms ease}
+.sv:hover span,.sv:focus-visible span{background:#E0A456}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</helmet>
+<div style="width:100%;min-height:900px;height:100vh;display:flex;flex-direction:column;background:#171615;color:#E6E1D8;font-family:'Atkinson Hyperlegible Next',sans-serif;font-size:13px;overflow:hidden;user-select:none">
+<header style="height:44px;flex:none;display:flex;align-items:center;gap:16px;padding:0 10px 0 16px;background:#1D1C1A;border-bottom:1px solid #2E2C29;white-space:nowrap">
+<span style="font-weight:600">Gece provası</span>
+<span style="color:#918B81;font-size:12px">Kaydedilmedi</span>
+<div style="display:flex;background:#151412;border-radius:7px;padding:2px;margin-left:8px">
+<button class="tb">Kurulum</button><button class="tb" aria-pressed="true">Sahne</button><button class="tb">Canlı</button>
+</div>
+<div style="flex:1"></div>
+<button style="color:#B3ADA3;font-size:12.5px">Projektör: 1920×1080</button>
+<span class="m" style="color:#918B81;font-size:12px">60 fps</span>
+<button style="height:30px;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:7px;background:#2A1D1A;border:1px solid #5A2E28;color:#F0A090;font-weight:600">Karart <span class="k" style="color:#C98B7E;border-color:#5A2E28">B</span></button>
+</header>
+<div style="flex:1;min-height:0;display:flex">
+<main style="flex:1;min-width:0;display:flex;flex-direction:column">
+<div style="height:40px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid #2E2C29;background:#1A1918;white-space:nowrap;overflow:hidden">
+<div style="display:flex;gap:2px">
+<button class="tb">Simülasyon <span class="k">1</span></button><button class="tb">Maske <span class="k">2</span></button><button class="tb">Hizalama <span class="k">3</span></button><button class="tb">Çıktı <span class="k">4</span></button><button class="tb" aria-pressed="true">Düzenle <span class="k">5</span></button>
+</div>
+<span style="width:1px;height:18px;background:#2E2C29;margin:0 4px"></span>
+<span style="font-size:12px;color:#918B81">Görünüm</span>
+<div style="display:flex;background:#151412;border-radius:7px;padding:2px;font-size:12.5px"><button class="tb">Tek</button><button class="tb" aria-pressed="true">Bölünmüş <span class="k">\</span></button></div>
+<span class="m" style="font-size:12px;color:#B3ADA3">%{{splitL}} / %{{splitR}}</span>
+<div style="flex:1"></div>
+<button style="display:flex;align-items:center;gap:8px;height:26px;padding:0 10px;border-radius:6px;background:#2E2C29;color:#F2EDE4;font-size:12.5px"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3L2.5 6.5L6 10M3 6.5h6.5a3 3 0 0 1 0 6H8"/></svg>Çıktıya dön <span class="k">Esc</span></button>
+</div>
+<div role="tablist" aria-label="Yüzey" style="height:36px;flex:none;display:flex;align-items:flex-end;gap:4px;padding:0 12px;background:#1A1918;border-bottom:1px solid #2E2C29;white-space:nowrap;overflow:hidden">
+<span style="font-size:12px;color:#918B81;align-self:center;margin-right:6px">Yüzey</span>
+<button role="tab" aria-selected="false" class="tb" style="height:30px;gap:8px;"><span style="display:flex;color:#B3ADA3"><svg class="th" viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="3" width="18" height="10" rx="1.5"/></svg></span>Çıktı<span class="m" style="font-size:11.5px;color:#918B81">16:9</span><span class="k">1</span></button>
+<button role="tab" aria-selected="false" class="tb" style="height:30px;gap:8px;"><span style="display:flex;color:#B3ADA3"><svg class="th" viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="3" width="18" height="10" rx="1.5"/></svg></span>Duvar sol<span class="m" style="font-size:11.5px;color:#918B81">16:9 · 3</span><span class="k">2</span></button>
+<button role="tab" aria-selected="true" class="tb" style="height:30px;gap:8px;box-shadow:inset 0 -2px #E0A456;border-radius:6px 6px 0 0;"><span style="display:flex;color:#E0A456"><svg class="th" viewBox="0 0 20 16" aria-hidden="true"><rect x="3" y="1" width="14" height="14" rx="1.5"/></svg></span>Küp ön<span class="m" style="font-size:11.5px;color:#918B81">1:1 · 2</span><span class="k">3</span></button>
+<button role="tab" aria-selected="false" class="tb" style="height:30px;gap:8px;"><span style="display:flex;color:#B3ADA3"><svg class="th" viewBox="0 0 20 16" aria-hidden="true"><rect x="2" y="2" width="16" height="12" rx="1.5"/></svg></span>Zemin<span class="m" style="font-size:11.5px;color:#918B81">4:3 · 1</span><span class="k">4</span></button>
+<button aria-label="Yüzey ekle" style="width:28px;height:28px;margin-bottom:1px;border-radius:6px;display:grid;place-items:center;color:#B3ADA3"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M7 2v10M2 7h10"/></svg></button>
+<div style="flex:1"></div><span style="font-size:12px;color:#918B81;align-self:center">Solda düzenle, sağda sonucu izle</span></div>
+<div ref="{{wrapRef}}" style="flex:1;min-height:0;display:flex;background:#121110">
+<section style="{{leftStyle}}" aria-label="Yüzey tuvali, düzenlenebilir">
+<svg viewBox="0 0 590 740" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Küp ön yüzeyinin düz tuvali, Metin Lirik seçili" style="position:absolute;inset:0;width:100%;height:100%">
+<defs><filter id="bl" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="9"/></filter><pattern id="tg" width="103.33" height="103.33" patternUnits="userSpaceOnUse"><path d="M103.33 0H0V103.33" fill="none" stroke="#7FB6C8" stroke-opacity=".45" stroke-width="2"/></pattern><g id="ct"><g fill="none" stroke-linecap="round" stroke-dasharray="0 14"><path d="M40 580C170 430 300 610 580 420" stroke="#7FB6C8" stroke-width="5"/><path d="M30 520C190 600 330 420 590 540" stroke="#9CC6D4" stroke-width="3"/><path d="M70 410C200 520 380 380 560 470" stroke="#E0A456" stroke-width="4" opacity=".85"/><path d="M20 460C150 390 260 480 600 390" stroke="#7FB6C8" stroke-width="2" stroke-dasharray="0 9"/><path d="M50 90C200 40 400 130 570 70" stroke="#9CC6D4" stroke-width="3"/></g><g font-size="64" font-weight="600" text-anchor="middle" fill="#EDE7DC"><text x="310" y="245">Gece,</text><text x="310" y="315">sonsuz</text></g></g><g id="ic"><rect width="620" height="620" fill="#000"/><rect width="620" height="620" fill="url(#tg)"/><path d="M0 0L620 620M620 0L0 620" stroke="#7FB6C8" stroke-opacity=".35" stroke-width="2"/><circle cx="310" cy="310" r="300" fill="none" stroke="#7FB6C8" stroke-opacity=".45" stroke-width="2"/><use href="#ct" filter="url(#bl)" opacity=".55"/><use href="#ct"/></g></defs>
+<use href="#ic" transform="translate(35 122) scale(0.8387)"/><rect x="34.5" y="121.5" width="521" height="521" fill="none" stroke="#3A3733"/><text x="295" y="660" font-size="11" fill="#918B81" text-anchor="middle" class="m">1080 px</text><text transform="translate(25 382) rotate(-90)" font-size="11" fill="#918B81" text-anchor="middle" class="m">1080 px</text>
+<g transform="translate(35 122)"><path d="M260.0 0V520" stroke="#E0A456" stroke-opacity=".6" stroke-dasharray="5 4"/><text x="260.0" y="-8" font-size="10.5" fill="#E0A456" text-anchor="middle">orta</text><rect x="83.9" y="151.0" width="352.3" height="130.0" fill="none" stroke="#E0A456" stroke-width="1.5"/><path d="M260.0 151.0V121.0" stroke="#E0A456" stroke-width="1.5"/><g fill="#000" stroke="#E0A456" stroke-width="1.5"><rect x="79.9" y="147.0" width="8" height="8"/><rect x="79.9" y="212.0" width="8" height="8"/><rect x="79.9" y="277.0" width="8" height="8"/><rect x="256.0" y="147.0" width="8" height="8"/><rect x="256.0" y="277.0" width="8" height="8"/><rect x="432.1" y="147.0" width="8" height="8"/><rect x="432.1" y="212.0" width="8" height="8"/><rect x="432.1" y="277.0" width="8" height="8"/><circle cx="260.0" cy="116.0" r="5.5"/></g><rect x="198.0" y="293.0" width="124" height="18" rx="4" fill="#E0A456"/><text x="260.0" y="306.0" font-size="11" fill="#171615" text-anchor="middle" class="m">732 × 270 · 0°</text></g>
+</svg>
+<div style="position:absolute;left:12px;top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap" role="status"><div class="ov" style="border-color:#E0A456;color:#F2EDE4;font-weight:500"><span style="color:#E0A456;display:flex"><svg class="th" viewBox="0 0 20 16" aria-hidden="true"><rect x="3" y="1" width="14" height="14" rx="1.5"/></svg></span>Yüzey: Küp ön · 1:1</div><span style="font-size:11.5px;color:#E0A456;border:1px solid #6B5326;border-radius:999px;padding:1px 8px">Düzenlenebilir</span></div>
+<div style="position:absolute;left:12px;bottom:10px;display:flex;gap:8px;flex-wrap:wrap"><label class="ov" style="gap:10px">Test deseni <button role="switch" aria-checked="true" aria-label="Test deseni" class="sw"><i></i></button><span class="k">T</span></label><label class="ov" style="gap:10px">Yüzey efektleri <button role="switch" aria-checked="true" aria-label="Yüzey efektleri" class="sw"><i></i></button><span class="k">E</span></label></div>
+</section>
+<button role="separator" aria-orientation="vertical" aria-label="Bölme konumunu sürükle" class="sv" onPointerDown="{{down}}" onPointerMove="{{move}}" onPointerUp="{{up}}" onKeyDown="{{key}}"><span style="width:1px;height:100%"></span></button>
+<section style="flex:1;min-width:0;position:relative" aria-label="Tüm çıktı, salt izleme">
+<svg viewBox="0 0 496 740" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Çıktıda üç yüzey; Küp ön bükülmüş, seçili Metin Lirik vurgulu" style="position:absolute;inset:0;width:100%;height:100%">
+<svg x="13" y="238" width="470" height="264" viewBox="0 0 470 264"><rect width="470" height="264" fill="#000"/><clipPath id="cqp"><polygon points="190,34 350,50 342,204 184,194"/></clipPath><clipPath id="cdp"><polygon points="14,66 160,80 160,176 14,162"/></clipPath><clipPath id="czp"><polygon points="120,220 340,224 420,258 60,258"/></clipPath><polygon points="14,66 160,80 160,176 14,162" fill="#0D1113"/><g clip-path="url(#cdp)"><g transform="matrix(.91 .09 0 1.07 14 66)" stroke="#7FB6C8" stroke-width="6" opacity=".75"><path d="M10 18H150M10 38H118M10 58H140M10 78H84"/></g></g><polygon points="120,220 340,224 420,258 60,258" fill="#14110C"/><g clip-path="url(#czp)" fill="none" stroke="#E0A456" stroke-width="3" opacity=".6"><ellipse cx="240" cy="240" rx="150" ry="16"/><ellipse cx="240" cy="240" rx="30" ry="3"/></g><g clip-path="url(#cqp)"><g transform="matrix(0.25806 0.02581 -0.00968 0.25806 190 34)"><use href="#ic"/></g></g><polygon points="14,66 160,80 160,176 14,162" fill="none" stroke="#3A3733" stroke-width="1.3"/><polygon points="120,220 340,224 420,258 60,258" fill="none" stroke="#3A3733" stroke-width="1.3"/><polygon points="190,34 350,50 342,204 184,194" fill="none" stroke="#5A554D" stroke-width="1.3"/><polygon points="214,83 322.5,93.8 321,133.8 212.5,123" fill="none" stroke="#E0A456" stroke-width="1.6" stroke-dasharray="5 3"/><rect x="211.52" y="80.476" width="5" height="5" fill="#000" stroke="#E0A456" stroke-width="1.2"/><rect x="320" y="91.324" width="5" height="5" fill="#000" stroke="#E0A456" stroke-width="1.2"/><rect x="318.5" y="131.324" width="5" height="5" fill="#000" stroke="#E0A456" stroke-width="1.2"/><rect x="210.02" y="120.476" width="5" height="5" fill="#000" stroke="#E0A456" stroke-width="1.2"/><text x="14" y="58" font-size="10.5" fill="#918B81" text-anchor="start">Duvar sol</text><text x="190" y="26" font-size="10.5" fill="#E0A456" text-anchor="start">Küp ön</text><text x="428" y="254" font-size="10.5" fill="#918B81" text-anchor="start">Zemin</text></svg>
+<rect x="12.5" y="237.5" width="471" height="265" fill="none" stroke="#2E2C29"/>
+<text x="248" y="522" font-size="11" fill="#918B81" text-anchor="middle" class="m">Çıktı 1920×1080</text>
+</svg>
+<div style="position:absolute;left:12px;top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><div class="ov">Çıktı · tüm projektör</div><span style="font-size:11.5px;color:#B3ADA3;border:1px solid #3A3733;border-radius:999px;padding:1px 8px">Salt izleme</span></div>
+<div style="position:absolute;left:12px;right:12px;bottom:10px;font-size:12px;color:#B3ADA3;line-height:1.35">Kehribar kesik çizgi: seçili nesne, bükülmüş haliyle.</div>
+</section>
+</div>
+<div style="height:28px;flex:none;display:flex;align-items:center;gap:18px;padding:0 14px;border-top:1px solid #2E2C29;background:#1A1918;font-size:12px;color:#918B81;white-space:nowrap;overflow:hidden"><span class="m">Tuval 1080×1080 · sığdır %48 · imleç 412, 366</span><div style="flex:1"></div><span><span class="k">←</span> <span class="k">→</span> ayırıcıyı kaydır</span><span><span class="k">1</span>–<span class="k">4</span> yüzey</span></div>
+</main>
+<aside style="width:340px;flex:none;display:flex;flex-direction:column;background:#1D1C1A;min-height:0;border-left:1px solid #2E2C29">
+<div style="flex:none;display:flex;flex-direction:column;padding-top:10px;padding-bottom:8px;border-bottom:1px solid #2E2C29">
+<div style="display:flex;align-items:center;padding:0 16px 6px">
+<span style="font-weight:600">Sahne</span>
+<span style="margin-left:10px;font-size:12px;color:#E0A456">Küp ön</span>
+<div style="flex:1"></div>
+<button style="font-size:12.5px;color:#B3ADA3;margin-right:10px">Gizle <span class="k">⌘\</span></button>
+<button style="display:flex;align-items:center;gap:8px;height:26px;padding:0 10px;border-radius:6px;background:#2E2C29;color:#E6E1D8;font-size:12.5px">Ekle <span class="k">⌘K</span></button>
+</div>
+<div style="padding:6px 16px 2px;font-size:12px;color:#918B81">Bu yüzeyin nesneleri (2)</div>
+<div class="row" style="background:#33302A;color:#F2EDE4">Metin · Lirik<span style="margin-left:auto;font-size:12px;color:#B3ADA3">Gece, sonsuz</span></div>
+<div class="row">Parçacık alanı<span style="margin-left:auto;font-size:12px;color:#918B81">akış</span></div>
+<div style="padding:8px 16px 2px;font-size:12px;color:#918B81">Yüzey efektleri, yukarıdan aşağı</div>
+<div class="row"><span class="m" style="color:#918B81;font-size:12px;width:12px">1</span>Bloom<span style="margin-left:auto"><button role="switch" aria-checked="true" aria-label="Bloom açık" class="sw"><i></i></button></span></div>
+<div class="row" style="color:#918B81"><span class="m" style="font-size:12px;width:12px">2</span>Film gren<span style="margin-left:auto"><button role="switch" aria-checked="false" aria-label="Film gren kapalı" class="sw"><i></i></button></span></div>
+<div style="display:flex;align-items:flex-start;gap:8px;margin:8px 16px 0;font-size:12px;color:#B3ADA3;line-height:1.35"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M1.5 7S4 3 7 3s5.5 4 5.5 4-2.5 4-5.5 4S1.5 7 1.5 7zM2 12L12 2"/></svg>Ana katmandaki 3 nesne bu tuvalde gösterilmez.</div>
+</div>
+<div style="flex:1;min-height:0;overflow:auto;padding:12px 16px 14px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:baseline;gap:10px;margin-bottom:2px">
+<span style="font-size:16px;font-weight:600;color:#F2EDE4">Metin · Lirik</span>
+<span style="font-size:12px;color:#918B81">Nesne</span>
+</div>
+<button class="fs" style="width:100%;text-align:left" aria-haspopup="listbox"><span class="lbl">Yüzey</span><span style="position:relative;color:#E6E1D8;margin-right:8px">Küp ön</span><span style="position:relative"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 3.5L5 6.5L8 3.5"/></svg></span></button>
+<button style="text-align:left;font-size:12.5px;color:#B3ADA3;flex:none">Ana katmana al</button>
+<div style="display:flex;align-items:baseline;gap:8px;font-size:12px;color:#918B81;margin-top:8px">Yerleşim <span class="m">tuval 1080×1080</span></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex:none">
+<div class="fs"><span class="lbl">X</span><span class="val">0,50</span></div>
+<div class="fs"><span class="lbl">Y</span><span class="val">0,43</span></div>
+<div class="fs"><span class="fill" style="width:62%"></span><span class="lbl">Ölçek</span><span class="val">0,62</span></div>
+<div class="fs"><span class="lbl">Dönüş</span><span class="val">0°</span></div>
+</div>
+<label for="mt" style="font-size:12px;color:#918B81;margin-top:8px">Metin</label>
+<input id="mt" value="Gece, sonsuz" style="height:28px;box-sizing:border-box;border-radius:6px;background:#262422;border:0;color:#E6E1D8;font:inherit;font-size:12.5px;padding:0 10px">
+<button style="text-align:left;font-size:12.5px;color:#B3ADA3;margin-top:6px;flex:none">Gelişmiş ayarlar (6)</button>
+</div>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  state = { split: 54, drag: false };
+  clamp(v) { return Math.max(30, Math.min(70, Math.round(v))); }
+  renderVals() {
+    const s = this.state;
+    return {
+      wrapRef: (el) => { this.wrap = el; },
+      leftStyle: 'flex:0 0 ' + s.split + '%;min-width:0;position:relative',
+      splitL: s.split, splitR: 100 - s.split,
+      down: (e) => { e.currentTarget.setPointerCapture(e.pointerId); this.setState({ drag: true }); },
+      up: () => this.setState({ drag: false }),
+      move: (e) => {
+        if (!this.state.drag || !this.wrap) return;
+        const r = this.wrap.getBoundingClientRect();
+        this.setState({ split: this.clamp((e.clientX - r.left) / r.width * 100) });
+      },
+      key: (e) => {
+        if (e.key === 'ArrowLeft') this.setState({ split: this.clamp(this.state.split - 2) });
+        if (e.key === 'ArrowRight') this.setState({ split: this.clamp(this.state.split + 2) });
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

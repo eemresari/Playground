@@ -10,6 +10,7 @@ import { blurAll } from './helpers/preview.js';
 import { body } from './helpers/setup-wizard.js';
 import { config } from '../../src/config.js';
 import { e2e } from './e2e.config.js';
+import { sf, fullSurfaceWith } from './helpers/surface.js';
 
 test.use({ fakeCamera: 'body' });
 
@@ -58,6 +59,19 @@ test.describe('F9 karartma', () => {
       expect(back.ok, `kapanınca içerik geri (yüz ${face})`).toBe(true);
       expect(back.frames, `kapanınca içerik ≤ 2 rAF (yüz ${face}; okuma ${back.reads})`).toBeLessThanOrEqual(2);
     }
+    // F20a2 K9: yüzey içeriği + karartma → tüm piksel (0,0,0); karartma kalkınca yüzey geri gelir
+    if (!studio.isElectron) {
+      await test.step('K9 yüzey içeriği + karartma', async () => {
+        for (const id of Object.keys((await s.api.state()).nodes)) await s.api.removeNode(id);
+        await fullSurfaceWith(s, { corners: [0.1, 0.1, 0.9, 0.15, 0.85, 0.9, 0.15, 0.85] });
+        expect((await pollOut(s, lit, { maxFrames: 8 })).ok, 'pozitif kontrol: yüzey içeriği yanar').toBe(true);
+        expect((await sf(s, 'stats')).targets, 'yüzey etkin').toBe(1);
+        await bo.set(s, true);
+        for (let i = 0; i < 3; i++) expectPureBlack(await readOut(s, 'projector'), `yüzey + karartma ${i + 1}`);
+        await bo.set(s, false);
+        expect((await pollOut(s, lit, { maxFrames: 6 })).ok, 'karartma kalkınca yüzey geri').toBe(true);
+      });
+    }
     // FPS: karartma her 250 ms'de değişirken (K62)
     const m = await s.page.evaluate(async (dur) => {
       const t = window.studio.test;
@@ -76,81 +90,81 @@ test.describe('F9 karartma', () => {
     else expect(fps).toBeGreaterThan(0);
   });
 
-  test('E112 önizleme içerikte kalır, KARARTMA rozeti, Karart düğmesi aria-pressed', async ({ studio }) => {
+  test('E114+E112+E115 karartma: undo/dirty/serialize, önizleme/rozet, yüz koruma', async ({ studio }) => {
     test.skip(studio.isElectron, 'chromium');
     const s = await openUi(studio);
-    await litScene(s);
-    const badge = s.page.locator('[data-panel="onizleme"] > span.blackout-badge');
-    const btn = s.page.locator('button.projector-blackout');
-    await s.page.locator('button.chip-projector').click(); // F12b: Karart düğmesi kartın içinde
-    await expect(btn).toBeVisible();
-    await expect(badge).toBeHidden();
-    await expect(btn).toHaveAttribute('aria-pressed', 'false');
-    expect((await btn.boundingBox()).height, 'dokunma hedefi ≥ 32 px').toBeGreaterThanOrEqual(32);
-    await btn.click();
-    expect(await bo.get(s)).toBe(true);
-    await expect(btn).toHaveAttribute('aria-pressed', 'true');
-    await expect(btn).toHaveClass(/is-active/);
-    await expect(btn).toContainText('Karartmayı kaldır');
-    await expect(badge).toBeVisible();
-    await expect(badge).toContainText('KARARTMA');
-    await expect(badge).toHaveAttribute('role', 'status');
-    await s.api.frames(3);
-    expect(whole(await readOut(s, 'preview')).nonZero, 'önizleme içerikte (sıfırdan farklı piksel)').toBeGreaterThan(0);
-    expectPureBlack(await readOut(s, 'projector'), 'projektör');
-    await s.shot('karartma-kontrol', 'control');
-    await btn.click();
-    expect(await bo.get(s)).toBe(false);
-    await expect(btn).toHaveAttribute('aria-pressed', 'false');
-    await expect(badge).toBeHidden();
-  });
-
-  test('E114 karartma undo/dirty/serialize\'a girmez; undo sonrası hâlâ siyah', async ({ studio }) => {
-    test.skip(studio.isElectron, 'chromium');
-    const s = await openUi(studio);
-    await s.api.newProject();
-    await s.page.waitForTimeout(config.autosave.delayMs + e2e.waits.autosavePad);
-    expect(await dirtyShown(s), 'başlangıçta temiz').toBe(false);
-    const st0 = JSON.stringify(await s.api.state());
-    const h0 = await s.page.evaluate(() => JSON.stringify(window.studio.store.history));
-    await bo.set(s, true);
-    await bo.toggle(s); await bo.toggle(s);
-    await s.page.waitForTimeout(config.autosave.delayMs + e2e.waits.autosavePad);
-    expect(await bo.get(s)).toBe(true);
-    expect(await dirtyShown(s), 'karartma kirli yapmaz').toBe(false);
-    expect(JSON.stringify(await s.api.state()), 'state aynı bayt').toBe(st0);
-    expect(await s.page.evaluate(() => JSON.stringify(window.studio.store.history)), 'geçmiş aynı').toBe(h0);
-    expect(await s.api.canUndo(), 'undo yığını boş').toBe(false);
-    // içerik ekle, undo/redo: karartma kalkmaz
-    await bo.set(s, false);
-    await litScene(s);
-    await bo.set(s, true);
-    await s.api.undo();
-    expect(await bo.get(s), 'undo sonrası karartma sürer').toBe(true);
-    expectPureBlack(await readOut(s, 'projector'), 'undo sonrası');
-    await blurAll(s);
-    await s.page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+z`);
-    await s.api.redo();
-    expect(await bo.get(s), 'klavye undo/redo sonrası').toBe(true);
-    expectPureBlack(await readOut(s, 'projector'), 'redo sonrası');
-  });
-
-  test('E115 yüz koruma + karartma: faceDim ≥ dimMin sürer; karartma kalkınca elips kısılı', async ({ studio }) => {
-    test.skip(studio.isElectron, 'chromium');
-    const s = await studio.open({ projector: true });
-    await litScene(s);
-    await s.api.setFace(EL);
-    await s.api.frames(4);
-    const dim0 = await s.api.faceDim();
-    expect(dim0, 'yüz kısması uygulanıyor').toBeGreaterThanOrEqual(config.safety.face.dimMin);
-    await bo.set(s, true);
-    await s.api.frames(3);
-    expect(await s.api.faceDim(), 'karartmada faceDim ≥ dimMin').toBeGreaterThanOrEqual(config.safety.face.dimMin);
-    expectPureBlack(await readOut(s, 'projector'), 'yüz + karartma');
-    await bo.set(s, false);
-    const r = await pollOut(s, lit, { maxFrames: 4 });
-    expect(r.ok).toBe(true);
-    expect(await s.api.faceDim(), 'kapanınca faceDim').toBeGreaterThanOrEqual(config.safety.face.dimMin);
+    await test.step('E114 karartma undo/dirty/serialize\'a girmez; undo sonrası hâlâ siyah', async () => {
+      await s.api.newProject();
+      await s.page.waitForTimeout(config.autosave.delayMs + e2e.waits.autosavePad);
+      expect(await dirtyShown(s), 'başlangıçta temiz').toBe(false);
+      const st0 = JSON.stringify(await s.api.state());
+      const h0 = await s.page.evaluate(() => JSON.stringify(window.studio.store.history));
+      await bo.set(s, true);
+      await bo.toggle(s); await bo.toggle(s);
+      await s.page.waitForTimeout(config.autosave.delayMs + e2e.waits.autosavePad);
+      expect(await bo.get(s)).toBe(true);
+      expect(await dirtyShown(s), 'karartma kirli yapmaz').toBe(false);
+      expect(JSON.stringify(await s.api.state()), 'state aynı bayt').toBe(st0);
+      expect(await s.page.evaluate(() => JSON.stringify(window.studio.store.history)), 'geçmiş aynı').toBe(h0);
+      expect(await s.api.canUndo(), 'undo yığını boş').toBe(false);
+      // içerik ekle, undo/redo: karartma kalkmaz
+      await bo.set(s, false);
+      await litScene(s);
+      await bo.set(s, true);
+      await s.api.undo();
+      expect(await bo.get(s), 'undo sonrası karartma sürer').toBe(true);
+      expectPureBlack(await readOut(s, 'projector'), 'undo sonrası');
+      await blurAll(s);
+      await s.page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+z`);
+      await s.api.redo();
+      expect(await bo.get(s), 'klavye undo/redo sonrası').toBe(true);
+      expectPureBlack(await readOut(s, 'projector'), 'redo sonrası');
+    });
+    await test.step('E112 önizleme içerikte kalır, KARARTMA rozeti, Karart düğmesi aria-pressed', async () => {
+      await bo.set(s, false);
+      await s.api.newProject();
+      await litScene(s);
+      const badge = s.page.locator('[data-panel="onizleme"] > span.blackout-badge');
+      const btn = s.page.locator('button.projector-blackout');
+      await s.page.locator('button.chip-projector').click(); // F12b: Karart düğmesi kartın içinde
+      await expect(btn).toBeVisible();
+      await expect(badge).toBeHidden();
+      await expect(btn).toHaveAttribute('aria-pressed', 'false');
+      expect((await btn.boundingBox()).height, 'dokunma hedefi ≥ 32 px').toBeGreaterThanOrEqual(32);
+      await btn.click();
+      expect(await bo.get(s)).toBe(true);
+      await expect(btn).toHaveAttribute('aria-pressed', 'true');
+      await expect(btn).toHaveClass(/is-active/);
+      await expect(btn).toContainText('Karartmayı kaldır');
+      await expect(badge).toBeVisible();
+      await expect(badge).toContainText('KARARTMA');
+      await expect(badge).toHaveAttribute('role', 'status');
+      await s.api.frames(3);
+      expect(whole(await readOut(s, 'preview')).nonZero, 'önizleme içerikte (sıfırdan farklı piksel)').toBeGreaterThan(0);
+      expectPureBlack(await readOut(s, 'projector'), 'projektör');
+      await s.shot('karartma-kontrol', 'control');
+      await btn.click();
+      expect(await bo.get(s)).toBe(false);
+      await expect(btn).toHaveAttribute('aria-pressed', 'false');
+      await expect(badge).toBeHidden();
+    });
+    await test.step('E115 yüz koruma + karartma: faceDim ≥ dimMin sürer; karartma kalkınca elips kısılı', async () => {
+      await bo.set(s, false);
+      await s.api.newProject();
+      await litScene(s);
+      await s.api.setFace(EL);
+      await s.api.frames(4);
+      const dim0 = await s.api.faceDim();
+      expect(dim0, 'yüz kısması uygulanıyor').toBeGreaterThanOrEqual(config.safety.face.dimMin);
+      await bo.set(s, true);
+      await s.api.frames(3);
+      expect(await s.api.faceDim(), 'karartmada faceDim ≥ dimMin').toBeGreaterThanOrEqual(config.safety.face.dimMin);
+      expectPureBlack(await readOut(s, 'projector'), 'yüz + karartma');
+      await bo.set(s, false);
+      const r = await pollOut(s, lit, { maxFrames: 4 });
+      expect(r.ok).toBe(true);
+      expect(await s.api.faceDim(), 'kapanınca faceDim').toBeGreaterThanOrEqual(config.safety.face.dimMin);
+    });
   });
 
   test('E120 beforeunload: kirli projede iptal diyaloğı, temizde yok', async ({ studio }) => {
