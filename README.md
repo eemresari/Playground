@@ -9,7 +9,7 @@
 >
 > - 50+ operators and effects (visual, audio-reactive, tracking-driven, post-processing)
 > - Camera pipeline (hand, pose, person segmentation) runs fully on-device; frames are never recorded or uploaded
-> - 49 architecture decision records in [`docs/decisions`](docs/decisions/README.md), ~150 unit/e2e test files
+> - 48 architecture decision records in [`docs/decisions`](docs/decisions/README.md), ~150 unit/e2e test files
 > - Prebuilt macOS (Apple Silicon) app on the [Releases](https://github.com/eemresari/Playground/releases) page;
 >   Windows runs from source
 >
