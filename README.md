@@ -1,5 +1,23 @@
 # Playground
 
+> **English summary**
+>
+> Playground is an open-source desktop studio (Electron + Three.js/WebGPU) for live visuals driven by projection,
+> camera, sound and movement. You start from an empty scene, add lines, text, video, 3D models, particles, fluid
+> simulations or post effects, bind any parameter to a live signal (audio bands, hand or body tracking via MediaPipe,
+> LFOs) and send the result to a projector, with surface projection mapping built in.
+>
+> - 50+ operators and effects (visual, audio-reactive, tracking-driven, post-processing)
+> - Camera pipeline (hand, pose, person segmentation) runs fully on-device; frames are never recorded or uploaded
+> - 49 architecture decision records in [`docs/decisions`](docs/decisions/README.md), ~150 unit/e2e test files
+> - Prebuilt macOS (Apple Silicon) app on the [Releases](https://github.com/eemresari/Playground/releases) page;
+>   Windows runs from source
+>
+> Quick start from source: `git clone https://github.com/eemresari/Playground.git && cd Playground/studio && npm install && npm run studio`
+> (Node.js 22.12+). The rest of this README and the docs are in Turkish; issues in English are welcome.
+>
+> License: [MIT](LICENSE). Third-party libraries and assets: [studio/THIRD_PARTY.md](studio/THIRD_PARTY.md).
+
 Projeksiyon, kamera, ses ve hareketle çalışan canlı görseller için masaüstü stüdyo. Boş bir sahneye çizgi, yazı, video,
 3D model, parçacık ya da efekt eklersin; parametrelerini sese, eline ya da bedenine bağlarsın; sonucu projektöre
 yansıtırsın.
@@ -101,3 +119,9 @@ metnini yaz.
 - `studio/` güncel uygulama, `legacy/` eski prototip (salt okunur)
 - Testler: `cd studio`, sonra `npm test`
 - Kullanılan kütüphaneler ve lisansları: [studio/THIRD_PARTY.md](studio/THIRD_PARTY.md)
+
+## Lisans
+
+[MIT](LICENSE) © 2026 Emre Sarı. Üçüncü taraf kütüphane ve varlıkların lisansları
+[studio/THIRD_PARTY.md](studio/THIRD_PARTY.md) içindedir. `WebGPU-clair-obscur-gommage-codrops/` klasörü Codrops'un
+kendi [MIT lisansı](WebGPU-clair-obscur-gommage-codrops/LICENSE) altındadır.
