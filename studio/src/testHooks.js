@@ -116,6 +116,7 @@ export function maskStats(mask, threshold) {
     height: mask.height,
     hasMask: mask.hasMask,
     version: mask.version,
+    sizeVersion: mask.sizeVersion ?? 0,
     frozen: Boolean(mask.frozen),
     bbox: { ...mask.bbox },
     coverage: cpu.length ? n / cpu.length : 0,

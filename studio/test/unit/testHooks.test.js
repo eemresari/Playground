@@ -44,6 +44,20 @@ describe('createSyntheticBody', () => {
 });
 
 
+describe('maskStats F21', () => {
+  it('F21-L3 maskStats.sizeVersion: boyut değişince artar, aynı boyutta sabit', () => {
+    const { syn, mask } = make();
+    syn.set(true);
+    const a = maskStats(mask, config.mask.bboxThreshold).sizeVersion;
+    expect(a).toBe(mask.sizeVersion);
+    mask.update(new Float32Array(16).fill(0.5), 4, 4);
+    const b = maskStats(mask, config.mask.bboxThreshold).sizeVersion;
+    expect(b).toBeGreaterThan(a);
+    mask.update(new Float32Array(16).fill(0.6), 4, 4);
+    expect(maskStats(mask, config.mask.bboxThreshold).sizeVersion).toBe(b);
+  });
+});
+
 describe('installTestHooks surfaces (F20a2 Y9)', () => {
   it('U-SURF-HOOK: add/update/assign store komutlarına, testPattern/stats/frameMs yüzey modülüne gider; reddedilen komut atar', () => {
     const dispatch = vi.fn((c) => (c.type === 'surface.add' ? { ok: true, id: 's1' } : c.id === 'bad' ? { ok: false } : { ok: true }));

@@ -64,17 +64,13 @@ export function createCropper(cfg) {
 }
 
 /**
- * Kırpılmış maskeyi tam kare tampona yerleştirir; dışı "kişi yok" (arka plan modelinde 1, kişi modelinde 0).
- * Kenar kontrolü: kırpma kenarı kare kenarı değilse ve orada kişi varsa kaçan parça olabilir → `touch` true.
+ * Kırpma kenarı kare kenarı değilse ve kırpma maskesinin o kenarında kişi varsa kaçan parça olabilir → true
+ * (sonraki kare tam kareden yapılır). `edgePx` kuralı: kenardan edgePx piksel içeride, 2 piksel adımlı tarama.
  * @param {Float32Array} data kırpılmış maske (mw × mh)
- * @param {Float32Array} full W × H hedef (üzerine yazılır)
- * @param {{x:number,y:number}} rect kırpma bölgesi
- * @returns {boolean} touch
+ * @param {{x:number,y:number}} rect kırpma bölgesi (W × H içinde)
  */
-export function embedCropped(data, mw, mh, rect, W, H, isBackground, full, edgePx) {
-  full.fill(isBackground ? 1 : 0);
+export function cropTouchesEdge(data, mw, mh, rect, W, H, isBackground, edgePx) {
   const cw = Math.min(mw, W - rect.x), ch = Math.min(mh, H - rect.y);
-  for (let y = 0; y < ch; y++) full.set(data.subarray(y * mw, y * mw + cw), (rect.y + y) * W + rect.x);
   const person = (v) => (isBackground ? 1 - v : v) > 0.5;
   const hit = (x, y) => person(data[y * mw + x]);
   for (let k = 0; k < edgePx; k++) {
@@ -86,6 +82,21 @@ export function embedCropped(data, mw, mh, rect, W, H, isBackground, full, edgeP
     }
   }
   return false;
+}
+
+/**
+ * Kırpılmış maskeyi tam kare tampona yerleştirir; dışı "kişi yok" (arka plan modelinde 1, kişi modelinde 0).
+ * Kenar kontrolü `cropTouchesEdge`. (F21c: segmenter sabit boyuta geçince gömme `maskResample.embedCropResampled`a gider.)
+ * @param {Float32Array} data kırpılmış maske (mw × mh)
+ * @param {Float32Array} full W × H hedef (üzerine yazılır)
+ * @param {{x:number,y:number}} rect kırpma bölgesi
+ * @returns {boolean} touch
+ */
+export function embedCropped(data, mw, mh, rect, W, H, isBackground, full, edgePx) {
+  full.fill(isBackground ? 1 : 0);
+  const cw = Math.min(mw, W - rect.x), ch = Math.min(mh, H - rect.y);
+  for (let y = 0; y < ch; y++) full.set(data.subarray(y * mw, y * mw + cw), (rect.y + y) * W + rect.x);
+  return cropTouchesEdge(data, mw, mh, rect, W, H, isBackground, edgePx);
 }
 
 /**

@@ -189,4 +189,69 @@ describe('mask', () => {
     expect(s.invert).toBe(config.mask.invert);
     expect(Object.isFrozen(config.mask)).toBe(true);
   });
+
+  it('F21-L3 update stamp\'ı mask.stamp\'a yazar; verilmezse null', () => {
+    const { s } = make();
+    expect(s.stamp).toBeNull();
+    s.update(filled(0.5), W, H, false, 1234.5);
+    expect(s.stamp).toBe(1234.5);
+    s.update(filled(0.5), W, H);
+    expect(s.stamp).toBeNull();
+  });
+});
+
+describe('F21 L12 Mask.adopt (ADR-0047 §3-4)', () => {
+  const frameOf = (w, h, v, bbox = { empty: false, x0: 0.25, y0: 0.25, x1: 0.75, y1: 0.75 }) => ({
+    cpu: new Float32Array(w * h).fill(v), bytes: new Uint8Array(w * h).fill(Math.round(v * 255)), bbox, width: w, height: h,
+  });
+
+  it('F21-L12 adopt aynı boyutta dizi kimliğini korur, sizeVersion sabit, version++, stamp/bbox işlenir', () => {
+    const { s } = make();
+    s.adopt(frameOf(W, H, 0.5), 10); // ilk boyut değişimi
+    const cpu = s.cpu, bytes = s.bytes, sv = s.sizeVersion, v = s.version;
+    s.adopt(frameOf(W, H, 0.8), 20);
+    expect(s.cpu).toBe(cpu);
+    expect(s.bytes).toBe(bytes);
+    expect(s.sizeVersion).toBe(sv);
+    expect(s.version).toBe(v + 1);
+    expect(s.cpu[3]).toBeCloseTo(0.8, 6);
+    expect(s.bytes[3]).toBe(204);
+    expect(s.stamp).toBe(20);
+    expect(s.bbox).toMatchObject({ empty: false, x0: 0.25, x1: 0.75 });
+    expect(s.hasMask).toBe(true);
+  });
+
+  it('F21-L12 adopt farklı boyutta yeniden boyutlar (sizeVersion++, yeni diziler)', () => {
+    const { s } = make();
+    s.adopt(frameOf(W, H, 0.5));
+    const old = s.cpu, sv = s.sizeVersion;
+    s.adopt(frameOf(16, 9, 0.3));
+    expect([s.width, s.height, s.cpu.length]).toEqual([16, 9, 144]);
+    expect(s.cpu).not.toBe(old);
+    expect(s.sizeVersion).toBe(sv + 1);
+  });
+
+  it('F21-L12 adopt donmuşken yok sayılır', () => {
+    const { s } = make();
+    s.adopt(frameOf(W, H, 0.5));
+    const v = s.version;
+    s.setFrozen(true);
+    s.adopt(frameOf(W, H, 1));
+    expect(s.version).toBe(v);
+    expect(s.cpu[0]).toBeCloseTo(0.5, 6);
+  });
+
+  it('F21-L12 adopt cpu null: holdMs boyunca son maske tutulur, sonra boşaltılır (update(null) yolu)', () => {
+    const { s, clock } = make();
+    s.adopt(frameOf(W, H, 0.5));
+    const v = s.version;
+    s.adopt({ cpu: null, bytes: null, bbox: null, width: 0, height: 0 });
+    expect(s.cpu[0]).toBeCloseTo(0.5, 6);
+    expect(s.version).toBe(v);
+    clock.advance(config.mask.holdMs + 1);
+    s.adopt({ cpu: null, bytes: null, bbox: null, width: 0, height: 0 });
+    expect(s.cpu[0]).toBe(0);
+    expect(s.bbox.empty).toBe(true);
+    expect(s.version).toBe(v + 1);
+  });
 });

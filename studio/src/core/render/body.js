@@ -430,6 +430,8 @@ export function createBody({
     U.H2.value.set(H[6], H[7], H[8]);
   }
 
+  let uploadSeen = -1;
+
   function maskBytes() {
     if (mask.bytes instanceof Uint8Array && mask.bytes.length === mask.width * mask.height) return mask.bytes;
     const n = mask.width * mask.height;
@@ -446,6 +448,10 @@ export function createBody({
   }
 
   function syncTextures() {
+    if (mask.version !== uploadSeen) {
+      uploadSeen = mask.version;
+      inputs.maskUploaded?.(mask.stamp ?? null); // F21 ölçümü: yeni maske sürümü yükleme için ilk kez görüldü
+    }
     const thr = maskThreshold();
     if (mask.version !== distVersion || thr !== distThr) {
       distVersion = mask.version;

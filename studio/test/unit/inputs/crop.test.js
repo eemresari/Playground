@@ -1,7 +1,7 @@
 // crop.js (↺ legacy segmenter kırpma): kırpma dikdörtgeni, kenara değince tam kare, tam kareye yerleştirme, sınır kutusu.
 import { describe, expect, it } from 'vitest';
 import { config } from '../../../src/config.js';
-import { createCropper, embedCropped } from '../../../src/core/inputs/crop.js';
+import { createCropper, cropTouchesEdge, embedCropped } from '../../../src/core/inputs/crop.js';
 
 const C = config.inputs.vision.segmentation.crop;
 const W = 1280;
@@ -57,6 +57,20 @@ describe('embedCropped', () => {
     embedCropped(mk(1), 8, 8, rect, 40, 30, true, bg, 3);
     expect(bg[0]).toBe(1); // dışı arka plan = 1
     expect(bg[(6 + 3) * 40 + 10 + 4]).toBe(1);
+  });
+
+  it('cropTouchesEdge: embedCropped dönüşüyle aynı (kenarda kişi → true, ortada false, kare kenarında false)', () => {
+    const edge = mk(0);
+    edge[0 * 8 + 4] = 1; // kırpma üst kenarı, rect.y > 0
+    const mid = mk(0);
+    mid[3 * 8 + 4] = 1;
+    for (const [d, bg] of [[edge, false], [mid, false], [mk(0), true], [mk(1), true]]) {
+      const full = new Float32Array(40 * 30);
+      expect(cropTouchesEdge(d, 8, 8, rect, 40, 30, bg, 3)).toBe(embedCropped(d, 8, 8, rect, 40, 30, bg, full, 3));
+    }
+    expect(cropTouchesEdge(edge, 8, 8, rect, 40, 30, false, 3)).toBe(true);
+    expect(cropTouchesEdge(mid, 8, 8, rect, 40, 30, false, 3)).toBe(false);
+    expect(cropTouchesEdge(edge, 8, 8, { x: 0, y: 0 }, 8, 8, false, 3)).toBe(false); // kare kenarı
   });
 
 });

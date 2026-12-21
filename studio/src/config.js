@@ -250,6 +250,7 @@ export const config = deepFreeze({
       delegate: 'GPU', // 'GPU' | 'CPU' (legacy mediapipe.delegate)
       fallbackDelegate: 'CPU', // GPU kurulamazsa
       statsWindow: 240, // stats() ms penceresi (kare)
+      rateWindowMs: 2000, // F21: camHz/visionHz kayan pencere süresi (ms); kare sayısı bu pencerede sayılır
       // YENİ: worker bekçisi. Gönderilen kare bu süre (ms) içinde sonuç vermezse busy sıfırlanır (kare atlanır, sayaç artar, tek uyarı):
       // askıda kalan bitmap/worker hattı yeni kareleri sonsuza dek engellemesin. Tipik gidiş-dönüş ≈ 50 ms; sınır bunun çok üstünde.
       watchdogMs: 2000,
@@ -290,7 +291,14 @@ export const config = deepFreeze({
 
   // Maske deposu (core/inputs/mask.js; legacy config.mask birebir)
   mask: {
-    emaAlpha: 0.6, // 1 = yumuşatma yok, küçüldükçe daha yumuşak/gecikmeli
+    // Uyarlamalı EMA'nın en düşük α'sı (alphaMin; durağan kenar titremesi bu kadar yumuşar). 1 = yumuşatma yok, küçüldükçe daha yumuşak.
+    // 0,6 → 0,4 (F21 K10 kararı): durağan gürültüde σ oranı 0,66 → 0,50; hareket α → 1 ile 1 karede izlendiği için gecikme bedeli yok.
+    emaAlpha: 0.4,
+    // F21c (ADR-0047 §3-4): worker çıktısı HER ZAMAN sabit boyutta (kırpmalı/kırpmasız), genişlik buradan, yükseklik kamera en-boyundan
+    // (1280×720 → 640×360); ters çevirme ve uyarlamalı EMA worker'da, ana taraf `Mask.adopt` ile bellekten belleğe alır.
+    out: { width: 640 },
+    // Uyarlamalı EMA: α = emaAlpha + (1 - emaAlpha)·smoothstep(d0, d1, |yeni - eski|); d0 altı güçlü yumuşatma, d1 üstü α = 1 (gecikmesiz). Canlı ayar Emre'de.
+    adaptive: { d0: 0.04, d1: 0.30 },
     invert: false, // model arka planı veriyorsa çevir
     disposeDelayMs: 500, // boyut değişiminde eski texture'ın bırakılma gecikmesi
     bboxThreshold: 0.5, // gövde sınır kutusu için maske eşiği
