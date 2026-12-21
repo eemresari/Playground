@@ -126,6 +126,28 @@ describe('U-BODY-3 bayat vision ve CPU işi', () => {
 
 });
 
+describe('F21 L3 maskUploaded kancası', () => {
+  it('F21-L3 maskUploaded sürüm başına bir kez (stamp ile); yeni sürümde yeniden; stamp yoksa null', () => {
+    const maskUploaded = vi.fn();
+    const mask = makeMask();
+    mask.stamp = 777;
+    const { body, clock } = makeBody({ mask, inputs: { lastFrameAt: () => clock.t, maskUploaded } });
+    body.setNodes([{ id: 'a', ...light(), opacity: uniform(1) }]);
+    clock.t = 10;
+    body.update();
+    body.update();
+    expect(maskUploaded).toHaveBeenCalledTimes(1);
+    expect(maskUploaded).toHaveBeenLastCalledWith(777);
+    mask.version = 2;
+    delete mask.stamp;
+    clock.t = 20;
+    body.update();
+    body.update();
+    expect(maskUploaded).toHaveBeenCalledTimes(2);
+    expect(maskUploaded).toHaveBeenLastCalledWith(null);
+  });
+});
+
 describe('U-BODY-4 ctx.body anahtarları ve donmuşluk', () => {
   it('U-BODY-4 ctx donmuş; beklenen anahtarlar var; kısma/güvenlik/gain anahtarı yok; yazma reddedilir', () => {
     const { body } = makeBody();

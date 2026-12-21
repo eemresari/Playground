@@ -150,7 +150,7 @@ test('W1 çalışma alanı: tek sütun, segment, sash, taraf, şerit, sahne modu
   // 'canvas' ölçüsü = önizleme sahnesi (.vp-stage); Düzenle görünümünde #preview kenar payı (--vp-edit-pad) kadar küçüktür, ayrıca MEAS'a yazılır
   const canvasBox = () => box(page.locator('.vp-stage'));
   const innerCanvas = async () => { const b = await box(page.locator(e2e.ui.selectors.canvasPreview)); return [b.width, b.height]; };
-  const layoutBtn = page.locator('.vp-layout-btn');
+  const layoutBtn = page.getByTitle('Panel düzeni'); // .vp-layout-btn sınıfını F20b2 yüzey içeriği düğmesi de taşır
   const menuPick = async (role, name) => { await layoutBtn.click(); await page.getByRole(role, { name }).click(); await page.waitForTimeout(e2e.waits.settleMs + 200); };
   const preset = (name) => menuPick('menuitemradio', name);
   const tb = await box(page.locator('.vp-toolbar'));

@@ -27,3 +27,6 @@ public/models/*.bad
 assets-local/
 public/fonts/msdf/local-*
 src/operators/_shared/local-fonts.json
+
+# F21 ölçüm sonuçları (npm run olcum:vision)
+test/perf/results/

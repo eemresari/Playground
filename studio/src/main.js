@@ -29,7 +29,7 @@
 //            `operators: { verify }` dahil) }
 //
 // Vision hattı (F8; ADR-0021..0024): kamera (kendiliğinden açılmaz) → vision (worker) → maske/kenar alanı → gövde katmanı. Kare sırası:
-// audio.update → vision.update → (sentetik tik) → body.update → bridge.update; yüz koruma kaynağı (faceSource) renderer'a verilir ve
+// audio.update → vision.update (yalnız yaşam döngüsü; F21b: sonuçlar onmessage'da) → (sentetik tik) → body.update → bridge.update; yüz koruma kaynağı (faceSource) renderer'a verilir ve
 // güvenlik bileşimi her karede BİR kez ilerletir (main `current()` çağırmaz). Kalibrasyon kaydı settings `studyo.kurulum` (proje dışı).
 //
 // Varlıklar (ADR-0020, F6b T16): renderer URL'yi platform.assets.url/release'ten alır; başarılı her içe aktarmadan
@@ -617,7 +617,7 @@ async function boot() {
       return s ? { w: s.w, h: s.h } : { w: config.output.virtualWidth, h: config.output.virtualHeight };
     },
   });
-  const vision = createVision({ camera, config, notify, now: nowMs, maskSink: mask });
+  const vision = createVision({ camera, config, notify, now: nowMs, maskSink: mask, logModelSize: testHooks });
   window.addEventListener('pagehide', () => {
     vision.dispose(); // worker sonlanır
     camera.dispose(); // izler durur
@@ -659,6 +659,8 @@ async function boot() {
       return f && f.height > 0 ? f.width / f.height : null; // null → gövde katmanı config kamera oranına düşer
     },
     faceEllipse: () => faceSource.cameraEllipse,
+    // F21 ölçümü: body.js yeni maske sürümünü yükleme için ilk gördüğünde (stamp = kamera geri çağrısı zamanı).
+    maskUploaded: (stamp) => vision.markUploaded(stamp),
     // Son yeni kare zamanı (body.js bayat kuralı). Kamera durunca (running değil) da son kare zamanı döner: maske kameradan
     // beslenmediği için kendiliğinden boşalmaz (e2e E97 ölçümü), bayat kuralı gövde ışığını staleMs sonra 0 yapar (ADR-0022 B2).
     // Kamera hiç açılmadıysa frameAge sonsuzdur → null (bayat sayılmaz).
@@ -744,8 +746,10 @@ async function boot() {
   vision.setDemand({ hand: needsHand(store.state) });
   store.subscribe(({ state }) => vision.setDemand({ hand: needsHand(state) }));
 
-  // Kare sırası (ADR-0019 §1, ADR-0021): ses öznitelikleri → vision (maske, el, poz) → gövde katmanı (maske/kenar alanı/homografi)
-  // → köprü (sinyaller → nesneler) → render (renderer içinde; güvenlik bileşimi yüz kaynağını burada ilerletir)
+  // Kare sırası (ADR-0019 §1, ADR-0021): ses öznitelikleri → vision yaşam döngüsü (F21b: kare gönderme ve worker sonuçları render
+  // tikinden BAĞIMSIZ, kamera rVFC geri çağrısı ve onmessage'da; maske deposuna render ortasında yazılmaz, JS tek iş parçacıklı)
+  // → gövde katmanı (maske sürümü/kenar alanı/homografi; sürüm denetli) → köprü (sinyaller → nesneler) → render (renderer içinde;
+  // güvenlik bileşimi yüz kaynağını burada ilerletir)
   r.start((frame) => {
     audio.update(frame);
     lyrics.tick();
@@ -812,7 +816,8 @@ async function boot() {
     settings,
     config,
     onMask: (key, value) => {
-      mask[key] = value;
+      mask[key] = value; // sentetik gövde / ham `update` yolu
+      vision.setMaskParams({ alphaMin: key === 'emaAlpha' ? value : undefined, invert: key === 'invert' ? value : undefined }); // worker (F21c)
     },
   });
   const overlay = createOverlay({

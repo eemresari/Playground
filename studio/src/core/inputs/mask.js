@@ -3,6 +3,9 @@
 // (`config.mask`); GPU dokusu (R8 DataTexture) gövde katmanındadır (core/render/body.js), burada yalnız baytlar ve sürüm sayaçları.
 // Satır 0 = görüntünün üstü (MediaPipe düzeni); shader'da maske v ekseni çevrilerek örneklenir.
 //
+// F21c (ADR-0047): gerçek kamera maskesi worker'da sabit boyuta örneklenir, ters çevrilir ve uyarlamalı EMA ile yumuşatılır; ana taraf `adopt`
+// ile bellekten belleğe alır. `update` (ham maske + sabit α EMA) sentetik gövde, testler ve `adopt`ı olmayan alıcılar için kalır.
+//
 // Legacy'den farklar: three yok → `texture`/`textureVersion` yerine `bytes` (R8 yükleme kaynağı) ve `sizeVersion` (boyut değişince
 // artar; gövde katmanı yeni doku kurar, eskisini `disposeDelayMs` sonra bırakır); saat (`now`, ms) enjekte edilir.
 
@@ -24,6 +27,8 @@ export class Mask {
   version = 0;
   /** Boyut her değiştiğinde artar (cpu/bytes yeni dizi olur; gövde katmanı yeni doku kurar). */
   sizeVersion = 0;
+  /** Son uygulanan karenin kamera zaman damgası (ms; F21 ölçümü, ham güncellemelerde null). */
+  stamp = null;
   /** Kişinin sınır kutusu, maske uzayında [0,1] (y aşağı). */
   bbox = { empty: true, x0: 0, y0: 0, x1: 1, y1: 1 };
   emaAlpha;
@@ -54,8 +59,9 @@ export class Mask {
    * Segmenter çıktısıyla çağrılır. data null ise kişi yok → holdMs sonra maske boşaltılır.
    * @param {Float32Array|null} data  w×h, 0..1, satır 0 üstte
    * @param {boolean} [isBackground]  model arka plan olasılığı veriyor (kişi = 1 - değer)
+   * @param {number|null} [stamp]  F21 ölçümü: karenin kamera geri çağrısı zamanı (ms); `stamp` alanına yazılır
    */
-  update(data, w, h, isBackground = false) {
+  update(data, w, h, isBackground = false, stamp = null) {
     if (this.frozen) return;
     if (!data) {
       const now = this.#now();
@@ -70,6 +76,7 @@ export class Mask {
       return;
     }
     this.#lostAt = -1;
+    this.stamp = stamp;
     if (w !== this.width || h !== this.height) this.#resize(w, h);
 
     const a = this.hasMask ? this.emaAlpha : 1;
@@ -100,6 +107,39 @@ export class Mask {
       b.y0 = y0 / h;
       b.x1 = (x1 + 1) / w;
       b.y1 = (y1 + 1) / h;
+    }
+    this.hasMask = true;
+    this.version++;
+  }
+
+  /**
+   * F21c: worker'ın yumuşattığı maskeyi bellekten belleğe alır (piksel döngüsü yok; ADR-0047 §3-4). Girdi zaten kişi olasılığı,
+   * ters çevrilmiş ve EMA uygulanmış. Boyut aynıysa `cpu`/`bytes` dizileri AYNI kalır (GPU dokusu yeniden kurulmaz, sizeVersion artmaz).
+   * Donmuşken yok sayılır. Maske yoksa `update(null, ...)` yolu kullanılır (holdMs).
+   * @param {{ cpu: Float32Array, bytes: Uint8Array, bbox: { empty: boolean, x0: number, y0: number, x1: number, y1: number }|null,
+   *   width: number, height: number }} m
+   * @param {number|null} [stamp]  F21 ölçümü: kamera geri çağrısı zamanı (ms)
+   */
+  adopt(m, stamp = null) {
+    if (this.frozen) return;
+    if (!m || !m.cpu) {
+      this.update(null, 0, 0);
+      return;
+    }
+    this.#lostAt = -1;
+    this.stamp = stamp;
+    if (m.width !== this.width || m.height !== this.height) this.#resize(m.width, m.height);
+    this.cpu.set(m.cpu);
+    this.bytes.set(m.bytes);
+    const b = this.bbox;
+    const s = m.bbox;
+    if (!s || s.empty) b.empty = true;
+    else {
+      b.empty = false;
+      b.x0 = s.x0;
+      b.y0 = s.y0;
+      b.x1 = s.x1;
+      b.y1 = s.y1;
     }
     this.hasMask = true;
     this.version++;

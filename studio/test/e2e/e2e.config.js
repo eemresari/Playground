@@ -404,6 +404,20 @@ export const e2e = {
     budget: { fpsRatioMin: 0.85, segP50MaxMs: 15, poseHandP95MaxMs: 12, sampleMs: 3_000, warmupMs: 1_500 },
   },
 
+  // F21 ölçüm koşucusu (docs/phases/F21-plan.md L2; `npm run olcum:vision`, test:e2e paketine GİRMEZ). Eşik yok, yalnız ölçüm süreleri.
+  perf: {
+    warmupMs: 2_000, // kamera + ilk maske geldikten sonra ek ısınma
+    measureMs: 10_000, // ölçüm penceresi
+    readyMs: 20_000, // kameranın ilk vision sonucunu vermesi için üst sınır
+    testTimeoutMs: 90_000,
+    scenarios: [
+      { id: 'S0', label: 'boş sahne, kamera açık', operator: null },
+      { id: 'S1', label: 'neonGlitch', operator: 'neonGlitch' },
+    ],
+    outDir: 'test/perf/results', // gitignore'lu; dosya adı F21_LABEL (varsayılan 'once')
+    defaultLabel: 'once',
+  },
+
   // F6b varlıklı nesneler e2e'si (docs/phases/F6b-plan.md §2 K21-K38, E72-E85). Fikstür üretimi:
   // scripts/make-asset-fixtures.mjs (üretilenler gitignore'lu, depodakiler KAYNAK.md'li). Eşikler plan §2'den; testte sabit yok.
   assets: {
